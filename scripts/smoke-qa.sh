@@ -38,14 +38,14 @@ credits() {
 # ask KIND TOPIC QUESTION [ID] -> POST /tuvi/qa/readings
 ask() { call POST "$READING/tuvi/qa/readings" "{\"reading_id\":\"${4:-$(uuid)}\",\"kind\":\"$1\",\"topic\":\"$2\",\"question\":\"$3\",\"lang\":\"vi\"}" "$SESSION"; }
 # has EVENT -> the last stream contains `event:EVENT` (Spring may or may not add a space)
-has() { printf '%s' "$JSON" | grep -Eq "event: ?$1( |$)"; }
+has() { grep -Eq "event: ?$1( |$)" <<<"$JSON"; }
 expect_done() {
   [ "$STATUS" = "200" ] || fail "$1: expected 200, got $STATUS: $JSON"
   has meta && has "done" || fail "$1: stream lacks meta/done: $JSON"
 }
 expect_409() {
   [ "$STATUS" = "409" ] || fail "$1: expected 409, got $STATUS: $JSON"
-  printf '%s' "$JSON" | grep -q "\"reason\":\"$2\"" || fail "$1: expected reason $2: $JSON"
+  grep -q "\"reason\":\"$2\"" <<<"$JSON" || fail "$1: expected reason $2: $JSON"
 }
 
 EMAIL="smoke+$(date +%s)@example.test"
@@ -68,7 +68,7 @@ for _ in $(seq 1 20); do
 done
 [ -n "$MSG_ID" ] || fail "no mail arrived in Mailpit"
 MAIL=$(curl -sS "$MAILPIT/api/v1/message/$MSG_ID" | tr -d '\r\n')
-printf '%s' "$MAIL" | grep -qF "$EMAIL" || fail "newest mail is not addressed to this run"
+grep -qF "$EMAIL" <<<"$MAIL" || fail "newest mail is not addressed to this run"
 LINK_TOKEN=$(printf '%s' "$MAIL" | sed -n 's/.*xac-nhan?token=\([A-Za-z0-9_-]*\).*/\1/p')
 [ -n "$LINK_TOKEN" ] || fail "no token in the newest mail"
 

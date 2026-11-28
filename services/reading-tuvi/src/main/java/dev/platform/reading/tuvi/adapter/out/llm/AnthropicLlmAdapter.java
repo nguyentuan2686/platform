@@ -182,13 +182,18 @@ public class AnthropicLlmAdapter implements LlmProviderPort {
           "llm provider refused provider={} category={}",
           id(),
           root.path("stop_details").path("category").asString("unknown"));
-      throw new LlmUnavailableException("llm provider " + id() + " refused", out);
+      throw new LlmUnavailableException(
+          "llm provider " + id() + " refused", out, LlmUnavailableException.Reason.REFUSED);
     }
     // Thinking shares max_tokens: a cut-off reply is never served as a complete answer.
     if (stop.equals("max_tokens") || out.text().isBlank()) {
       LOG.warn("llm provider reply unusable provider={} stop_reason={}", id(), stop);
       throw new LlmUnavailableException(
-          "llm provider " + id() + " returned no complete text (stop_reason " + stop + ")", out);
+          "llm provider " + id() + " returned no complete text (stop_reason " + stop + ")",
+          out,
+          stop.equals("max_tokens")
+              ? LlmUnavailableException.Reason.TRUNCATED
+              : LlmUnavailableException.Reason.ERROR);
     }
     return out;
   }

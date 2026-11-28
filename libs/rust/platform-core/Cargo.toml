@@ -24,6 +24,7 @@ time = { workspace = true, features = ["serde", "parsing"] }
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
+rustls.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tracing-opentelemetry.workspace = true

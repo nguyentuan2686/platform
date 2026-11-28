@@ -146,9 +146,9 @@ upload_uses_stamp_prefix_and_prunes() {
   prepare_upload
   env BACKUP_REQUIRED=1 "${S3_ENV[@]}" bash -c "$(declare -f runner); tmp='$tmp'; ALL_DBS='$ALL_DBS'; rc=0; runner '$backup' upload; echo \$rc >'$tmp/rc'"
   [ "$(cat "$tmp/rc")" -eq 0 ] || fail "${FUNCNAME[0]}" "expected exit 0: $(cat "$tmp/out")"
-  sed -n 1p "$tmp/log/rclone.log" | grep -q -- "^copy $tmp/backup :s3,provider=Other,endpoint=\"http://minio.example:9000\",region=us-east-1,env_auth=false:pg-backups/pg/20260102T030405Z" \
+  grep -q -- "^copy $tmp/backup :s3,provider=Other,endpoint=\"http://minio.example:9000\",region=us-east-1,env_auth=false:pg-backups/pg/20260102T030405Z" <<<"$(sed -n 1p "$tmp/log/rclone.log")" \
     || fail "${FUNCNAME[0]}" "copy argv wrong: $(cat "$tmp/log/rclone.log")"
-  sed -n 2p "$tmp/log/rclone.log" | grep -q -- '^delete --min-age 14d :s3,.*:pg-backups/pg$' \
+  grep -q -- '^delete --min-age 14d :s3,.*:pg-backups/pg$' <<<"$(sed -n 2p "$tmp/log/rclone.log")" \
     || fail "${FUNCNAME[0]}" "prune argv wrong: $(cat "$tmp/log/rclone.log")"
   grep -q '^backup: uploaded 5 dumps to pg/20260102T030405Z$' "$tmp/out" || fail "${FUNCNAME[0]}" "summary missing: $(cat "$tmp/out")"
   ! grep -q -e test-ak-id -e test-sk-secret "$tmp/log/rclone.log" || fail "${FUNCNAME[0]}" "credentials on rclone argv"
@@ -179,6 +179,17 @@ heartbeat_failure_propagates() {
   env HEALTHCHECKS_URL=https://hc.example/ping/abc STUB_CURL_RC=22 bash -c "$(declare -f runner); tmp='$tmp'; ALL_DBS='$ALL_DBS'; rc=0; runner '$heartbeat'; echo \$rc >'$tmp/rc'"
   [ "$(cat "$tmp/rc")" -eq 22 ] || fail "${FUNCNAME[0]}" "expected exit 22, got $(cat "$tmp/rc")"
   grep -q -- '-fsS -m 10 --retry 3 https://hc.example/ping/abc' "$tmp/log/curl.log" || fail "${FUNCNAME[0]}" "curl argv: $(cat "$tmp/log/curl.log")"
+  echo "ok ${FUNCNAME[0]}"
+}
+
+# Every run prints one line, so the heartbeat pods are a steady log source for the log-pipeline-down alert; the
+# secret URL itself is never printed.
+heartbeat_success_prints_a_line_without_the_url() {
+  setup
+  env HEALTHCHECKS_URL=https://hc.example/ping/abc bash -c "$(declare -f runner); tmp='$tmp'; ALL_DBS='$ALL_DBS'; rc=0; runner '$heartbeat'; echo \$rc >'$tmp/rc'"
+  [ "$(cat "$tmp/rc")" -eq 0 ] || fail "${FUNCNAME[0]}" "expected exit 0, got $(cat "$tmp/rc")"
+  grep -q '^heartbeat: ok$' "$tmp/out" || fail "${FUNCNAME[0]}" "no ok line: $(cat "$tmp/out")"
+  ! grep -q hc.example "$tmp/out" || fail "${FUNCNAME[0]}" "URL printed"
   echo "ok ${FUNCNAME[0]}"
 }
 
@@ -220,6 +231,7 @@ upload_uses_stamp_prefix_and_prunes
 upload_pings_backup_heartbeat_when_set
 heartbeat_unset_skips
 heartbeat_failure_propagates
+heartbeat_success_prints_a_line_without_the_url
 dump_failure_exits_1_without_stamp
 copy_failure_does_not_prune_or_ping
 restore_refuses_production_target

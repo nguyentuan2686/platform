@@ -1,0 +1,13 @@
+name: t
+on: push
+jobs:
+  j:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: ok
+        run: |
+          out="$(cmd)"
+          grep -q a <<<"$out"
+      - name: bad
+        run: |
+          cmd | grep -q a

@@ -602,17 +602,23 @@ public class QaService {
       try {
         completion = gateway.complete(request);
       } catch (AllProvidersExhaustedException e) {
+        gateway.recordAnswer("none", "all_providers_exhausted");
         return new Attempt.Failed("all_providers_exhausted", called);
       }
       called = true;
       Optional<RefusalReason> sentinel = Sentinel.detect(completion.text());
       if (sentinel.isPresent()) {
+        gateway.recordAnswer(
+            completion.provider(),
+            sentinel.get() == RefusalReason.OFF_TOPIC ? "ngoai_pham_vi" : "khong_du_tu_lieu");
         return new Attempt.Declined(sentinel.get(), completion.provider());
       }
       FilterResult filtered = AnswerFilter.check(completion.text(), limits(job));
       if (filtered instanceof FilterResult.Pass pass) {
+        gateway.recordAnswer(completion.provider(), "answered");
         return new Attempt.Text(pass.cleaned(), completion.provider());
       }
+      gateway.recordAnswer(completion.provider(), "filter_rejected");
       rule = ((FilterResult.Reject) filtered).rule();
       LOG.info(
           "qa answer rejected reading_id={} provider={} rule={}",

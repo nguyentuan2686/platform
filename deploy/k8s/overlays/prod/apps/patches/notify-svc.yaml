@@ -1,0 +1,11 @@
+# notify-svc reads the optional gdrive-secrets (daily report upload) only at start. After gdrive-secrets is (re)sealed
+# (token re-issued, folder moved), bump this revision in a later PR: Argo then rolls notify-svc with the new values.
+# Never bump it in the sealing PR itself: the roll can win the race with the controller unsealing the Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notify-svc, namespace: apps}
+spec:
+  template:
+    metadata:
+      annotations:
+        platform.dev/gdrive-secrets-rev: "2"

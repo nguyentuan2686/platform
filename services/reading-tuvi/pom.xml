@@ -28,7 +28,8 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
-    <!-- Q&A counters (qa.answers, qa.intent) via PlatformMeter; the agent provides the SDK. -->
+    <!-- Q&A counters (qa.answers, qa.intent, ...) via PlatformMeter and the LLM counters for the
+         daily report (adapter/out/llm/OtelLlmMetricsAdapter); the agent provides the SDK. -->
     <dependency>
       <groupId>io.opentelemetry</groupId>
       <artifactId>opentelemetry-api</artifactId>

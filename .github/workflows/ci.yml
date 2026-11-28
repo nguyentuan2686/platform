@@ -423,6 +423,8 @@ jobs:
         run: actionlint
       - name: Action SHA pins
         run: bash scripts/check-action-pins.sh
+      - name: No early-closing readers on a pipe (SIGPIPE under pipefail)
+        run: bash scripts/check-pipe-early-close.sh
       - name: Install kubeseal (pinned in infra/bootstrap/versions.env, sha256-verified)
         run: bash scripts/seal-secrets.sh --install-only
       - name: Script tests

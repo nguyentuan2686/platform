@@ -13,7 +13,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # --- 1. apply (a first apply can race CRD registration: retry once on "no matches for kind")
 if ! out=$(kubectl apply -k deploy/k8s/overlays/e2e 2>&1); then
   echo "$out"
-  printf '%s' "$out" | grep -q 'no matches for kind' || fail "kubectl apply failed"
+  grep -q 'no matches for kind' <<<"$out" || fail "kubectl apply failed"
   echo "retrying apply once (no matches for kind)"
   kubectl apply -k deploy/k8s/overlays/e2e
 else
