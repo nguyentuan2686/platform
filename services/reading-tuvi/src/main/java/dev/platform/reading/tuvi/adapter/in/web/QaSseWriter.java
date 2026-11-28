@@ -40,7 +40,17 @@ final class QaSseWriter {
 
   record Delta(String text) {}
 
-  record Done(@JsonProperty("reading_id") UUID readingId, int seq, String disclaimer) {}
+  /**
+   * {@code source} is {@code llm}, {@code extractive} or {@code facts}; {@code note} is null for a
+   * model answer.
+   */
+  @JsonInclude(JsonInclude.Include.ALWAYS)
+  record Done(
+      @JsonProperty("reading_id") UUID readingId,
+      int seq,
+      String disclaimer,
+      String source,
+      String note) {}
 
   record Refused(
       @JsonProperty("reading_id") UUID readingId, String reason, String text, String disclaimer) {}
@@ -108,7 +118,10 @@ final class QaSseWriter {
         for (String sentence : sentences(a.text())) {
           send(emitter, "delta", new Delta(sentence));
         }
-        send(emitter, "done", new Done(a.readingId(), a.seq(), a.disclaimer()));
+        send(
+            emitter,
+            "done",
+            new Done(a.readingId(), a.seq(), a.disclaimer(), a.source().wire(), a.note()));
       }
       case QaOutcome.Refused r ->
           send(

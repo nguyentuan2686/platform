@@ -49,7 +49,17 @@ class KnowledgeFilesTest {
           "qa_insufficient",
           "qa_queued",
           "qa_busy",
-          "qa_refunded");
+          "qa_refunded",
+          "qa_extractive",
+          "qa_out_of_scope",
+          "qa_examples_tinhduyen",
+          "qa_examples_sunghiep",
+          "qa_examples_tailoc",
+          "qa_examples_suckhoe",
+          "qa_examples_giadao",
+          "qa_examples_vannam",
+          "qa_daily_trivia",
+          "qa_no_material");
 
   private static Schema schema() throws IOException {
     Path file = ROOT.resolve("contracts").resolve("knowledge").resolve("tuvi-record.schema.json");
@@ -103,7 +113,7 @@ class KnowledgeFilesTest {
     assertThat(keys)
         .containsExactlyInAnyOrderElementsOf(
             FRAME_IDS.stream().map(i -> "tuvi:frame=" + i).toList());
-    assertThat(keys).hasSize(25);
+    assertThat(keys).hasSize(35);
     for (String line : Files.readAllLines(KNOWLEDGE.resolve("frames.vi.jsonl"))) {
       assertThat(JsonMapper.shared().readTree(line).get("status").stringValue())
           .as(line)

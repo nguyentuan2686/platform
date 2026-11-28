@@ -1,5 +1,6 @@
 package dev.platform.reading.tuvi.adapter.out.persistence;
 
+import dev.platform.reading.tuvi.application.qa.AnswerSource;
 import dev.platform.reading.tuvi.application.qa.QaKind;
 import dev.platform.reading.tuvi.application.qa.QaReading;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
@@ -28,27 +29,37 @@ public class JdbcQaRepository implements QaRepositoryPort {
   private static final String READING_COLUMNS =
       "id, subject_kind, subject_id, kind, topic, lang, chart_hash, status, refusal_reason,"
           + " credit_source, attempts, next_attempt_at, retry_until, last_error, created_at,"
-          + " answered_at, refunded_at";
+          + " answered_at, refunded_at, answer_source";
+
+  /** SQL form of {@code QaReading.refundedAfterOutcome()}: a model refusal or extractive answer. */
+  private static final String REFUNDED_AFTER_OUTCOME =
+      "(status = 'REFUSED' or (status = 'ANSWERED' and answer_source in ('extractive', 'facts')))";
 
   /** SQL form of {@code QaReading.owed()}: still owed an answer or a refund, never deletable. */
   private static final String OWED =
       "(status in "
           + list(QaStatus.IN_PROGRESS)
-          + " or (kind = 'PAID' and status = 'REFUSED' and credit_source is not null"
-          + " and refunded_at is null))";
+          + " or (kind = 'PAID' and "
+          + REFUNDED_AFTER_OUTCOME
+          + " and credit_source is not null and refunded_at is null))";
 
   /**
-   * FREE chats that reached (or will reach) the model: pending, answered, or declined by the model
-   * (REFUSED with a chart hash; a guard refusal has chart_hash '' and never reaches the model).
+   * FREE chats that used a free chat: pending, or answered by a model. A refusal or redirect (by
+   * the guard, the scope or the model) and an answer compiled from the knowledge base never do.
    */
   private static final String COUNTED_FREE =
-      " kind = 'FREE' and (status in ('PENDING', 'ANSWERED')"
-          + " or (status = 'REFUSED' and chart_hash <> '')) and created_at >= ?";
+      " kind = 'FREE' and (status = 'PENDING'"
+          + " or (status = 'ANSWERED' and coalesce(answer_source, 'llm') = 'llm'))"
+          + " and created_at >= ?";
 
-  /** The global cap also counts failed chats, so provider spend stays bounded. */
-  private static final String COUNTED_FREE_GLOBAL =
-      " kind = 'FREE' and (status in ('PENDING', 'ANSWERED', 'FAILED')"
-          + " or (status = 'REFUSED' and chart_hash <> '')) and created_at >= ?";
+  /**
+   * FREE chats in flight or that called a model, whatever the user was shown (an answer, a model
+   * refusal, a knowledge-base answer after a decline, a filter failure): the global provider-spend
+   * cap and the per-subject/per-chart abuse limit. An answer made without any model call (every
+   * provider exhausted) costs nothing and is not counted.
+   */
+  private static final String COUNTED_FREE_MODEL =
+      " kind = 'FREE' and (status = 'PENDING' or model_called) and created_at >= ?";
 
   private static final RowMapper<QaReading> READING =
       (rs, n) ->
@@ -69,7 +80,8 @@ public class JdbcQaRepository implements QaRepositoryPort {
               rs.getString("last_error"),
               instant(rs, "created_at"),
               instant(rs, "answered_at"),
-              instant(rs, "refunded_at"));
+              instant(rs, "refunded_at"),
+              AnswerSource.fromWire(rs.getString("answer_source")));
 
   private static final RowMapper<StoredMessage> MESSAGE =
       (rs, n) ->
@@ -186,8 +198,11 @@ public class JdbcQaRepository implements QaRepositoryPort {
                 "update qa_reading set status = 'REFUND_PENDING', last_error = ?,"
                     + " next_attempt_at = ?, claim_token = null where id = ?"
                     + from(QaStatus.REFUND_PENDING)
-                    // a refusal whose refund is already recorded never goes back to pending
+                    // a refusal or extractive answer whose refund is already recorded never goes
+                    // back to pending; a model answer never does
                     + " and (status <> 'REFUSED' or refunded_at is null)"
+                    + " and (status <> 'ANSWERED' or (answer_source in ('extractive', 'facts')"
+                    + " and refunded_at is null))"
                     + fence(claim),
                 args(claim, lastError, ts(notBefore), id))
             == 1;
@@ -235,7 +250,8 @@ public class JdbcQaRepository implements QaRepositoryPort {
   @Override
   public boolean recordRefund(UUID id, Instant at) {
     return jdbc.update(
-            "update qa_reading set refunded_at = ? where id = ? and status = 'REFUSED'"
+            "update qa_reading set refunded_at = ? where id = ? and "
+                + REFUNDED_AFTER_OUTCOME
                 + " and refunded_at is null",
             ts(at),
             id)
@@ -246,7 +262,9 @@ public class JdbcQaRepository implements QaRepositoryPort {
   public boolean recordNotCharged(UUID id) {
     return jdbc.update(
             "update qa_reading set credit_source = null, last_error = 'refund:not_charged'"
-                + " where id = ? and status = 'REFUSED' and refunded_at is null",
+                + " where id = ? and "
+                + REFUNDED_AFTER_OUTCOME
+                + " and refunded_at is null",
             id)
         == 1;
   }
@@ -310,22 +328,23 @@ public class JdbcQaRepository implements QaRepositoryPort {
   }
 
   @Override
-  public boolean markAnswered(UUID id, Instant at) {
-    return answered(id, at, null);
+  public boolean markAnswered(UUID id, Instant at, AnswerSource source) {
+    return answered(id, at, source, null);
   }
 
   @Override
   public boolean markAnsweredClaimed(UUID id, UUID claim, Instant at) {
-    return answered(id, at, claim);
+    // the retry job stores model answers only
+    return answered(id, at, AnswerSource.LLM, claim);
   }
 
-  private boolean answered(UUID id, Instant at, UUID claim) {
+  private boolean answered(UUID id, Instant at, AnswerSource source, UUID claim) {
     return jdbc.update(
-            "update qa_reading set status = 'ANSWERED', answered_at = ?, next_attempt_at = null,"
-                + " claim_token = null where id = ?"
+            "update qa_reading set status = 'ANSWERED', answered_at = ?, answer_source = ?,"
+                + " next_attempt_at = null, claim_token = null where id = ?"
                 + from(QaStatus.ANSWERED)
                 + fence(claim),
-            args(claim, ts(at), id))
+            args(claim, ts(at), source.wire(), id))
         == 1;
   }
 
@@ -410,7 +429,22 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   @Override
   public int countFreeGlobal(Instant since) {
-    return count(COUNTED_FREE_GLOBAL, ts(since));
+    return count(COUNTED_FREE_MODEL, ts(since));
+  }
+
+  @Override
+  public int countFreeModelBySubject(UUID subjectId, Instant since) {
+    return count("subject_id = ? and" + COUNTED_FREE_MODEL, subjectId, ts(since));
+  }
+
+  @Override
+  public int countFreeModelByChart(String chartHash, Instant since) {
+    return count("chart_hash = ? and" + COUNTED_FREE_MODEL, chartHash, ts(since));
+  }
+
+  @Override
+  public void markModelCalled(UUID id) {
+    jdbc.update("update qa_reading set model_called = true where id = ?", id);
   }
 
   private int count(String where, Object... args) {
@@ -558,7 +592,8 @@ public class JdbcQaRepository implements QaRepositoryPort {
   @Override
   public List<UUID> unrefundedRefusals(Instant olderThan, int limit) {
     return jdbc.query(
-        "select id from qa_reading where kind = 'PAID' and status = 'REFUSED'"
+        "select id from qa_reading where kind = 'PAID' and "
+            + REFUNDED_AFTER_OUTCOME
             + " and credit_source is not null and refunded_at is null and created_at < ?"
             + " order by created_at limit ?",
         (rs, n) -> rs.getObject("id", UUID.class),

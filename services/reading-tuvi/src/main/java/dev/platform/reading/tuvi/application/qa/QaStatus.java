@@ -13,8 +13,9 @@ import java.util.Set;
  *   PENDING        -> ANSWERED | RETRYING | REFUND_PENDING | REFUSED (sentinel) | FAILED (free)
  *   RETRYING       -> ANSWERED | RETRYING | REFUND_PENDING            (retry job)
  *   REFUSED        -> REFUND_PENDING                                  (refund of a refusal failed)
+ *   ANSWERED       -> REFUND_PENDING   (extractive answer only: its refund failed; SQL-guarded)
  *   REFUND_PENDING -> REFUNDED | FAILED (identity: never charged)     (retry job)
- *   ANSWERED, REFUNDED, FAILED: terminal
+ *   ANSWERED, REFUNDED, FAILED: terminal (an LLM answer never moves again)
  * </pre>
  */
 public enum QaStatus {
@@ -34,7 +35,7 @@ public enum QaStatus {
     return switch (this) {
       case PENDING -> EnumSet.noneOf(QaStatus.class);
       case ANSWERED, RETRYING -> EnumSet.of(PENDING, RETRYING);
-      case REFUND_PENDING -> EnumSet.of(PENDING, RETRYING, REFUSED);
+      case REFUND_PENDING -> EnumSet.of(PENDING, RETRYING, REFUSED, ANSWERED);
       case REFUSED -> EnumSet.of(PENDING);
       case REFUNDED -> EnumSet.of(REFUND_PENDING);
       case FAILED -> EnumSet.of(PENDING, REFUND_PENDING);

@@ -8,6 +8,7 @@ import dev.platform.reading.tuvi.domain.qa.FilterResult.Reject;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -59,29 +60,9 @@ public final class AnswerFilter {
   public static FilterResult check(String answer, AnswerLimits limits) {
     String cleaned = clean(answer);
     String lower = cleaned.toLowerCase(Locale.ROOT);
-    // matching form: old-style tone placement unified (hoá giải reads as hóa giải)
-    String match = SafetyLexicon.canonicalTones(lower);
-    if (SafetyLexicon.BANNED.stream()
-        .anyMatch(t -> match.contains(SafetyLexicon.canonicalTones(t)))) {
-      return new Reject("banned");
-    }
-    if (any(SafetyLexicon.ADVICE, match)) {
-      return new Reject("advice");
-    }
-    if (any(SafetyLexicon.FEAR, match)) {
-      return new Reject("fear");
-    }
-    if (any(SafetyLexicon.CITATION, match)) {
-      return new Reject("citation");
-    }
-    if (LEAK_LITERALS.stream().anyMatch(cleaned::contains) || any(LEAK_WORDS, match)) {
-      return new Reject("leak");
-    }
-    if (any(CONTACT, cleaned)) {
-      return new Reject("contact");
-    }
-    if (cleaned.codePoints().anyMatch(SafetyLexicon::isCjk)) {
-      return new Reject("cjk");
+    Optional<String> content = contentRule(cleaned);
+    if (content.isPresent()) {
+      return new Reject(content.get());
     }
     if (!VI_DIACRITIC.matcher(lower).find()) {
       return new Reject("diacritic");
@@ -93,6 +74,39 @@ public final class AnswerFilter {
       return new Reject("length");
     }
     return new Pass(cleaned);
+  }
+
+  /**
+   * The first content rule {@code fragment} breaks (banned, advice, fear, citation, leak, contact,
+   * cjk), whatever its length, voice or diacritics: lets a part of an answer be checked alone.
+   */
+  public static Optional<String> contentRule(String fragment) {
+    String cleaned = clean(fragment);
+    // matching form: old-style tone placement unified (hoá giải reads as hóa giải)
+    String match = SafetyLexicon.canonicalTones(cleaned.toLowerCase(Locale.ROOT));
+    if (SafetyLexicon.BANNED.stream()
+        .anyMatch(t -> match.contains(SafetyLexicon.canonicalTones(t)))) {
+      return Optional.of("banned");
+    }
+    if (any(SafetyLexicon.ADVICE, match)) {
+      return Optional.of("advice");
+    }
+    if (any(SafetyLexicon.FEAR, match)) {
+      return Optional.of("fear");
+    }
+    if (any(SafetyLexicon.CITATION, match)) {
+      return Optional.of("citation");
+    }
+    if (LEAK_LITERALS.stream().anyMatch(cleaned::contains) || any(LEAK_WORDS, match)) {
+      return Optional.of("leak");
+    }
+    if (any(CONTACT, cleaned)) {
+      return Optional.of("contact");
+    }
+    if (cleaned.codePoints().anyMatch(SafetyLexicon::isCjk)) {
+      return Optional.of("cjk");
+    }
+    return Optional.empty();
   }
 
   private static String clean(String answer) {

@@ -16,6 +16,7 @@ import dev.platform.reading.tuvi.application.TodayReading;
 import dev.platform.reading.tuvi.application.TodayUseCase;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.UpstreamValidationException;
+import dev.platform.reading.tuvi.application.qa.AnswerSource;
 import dev.platform.reading.tuvi.application.qa.FreeQuota;
 import dev.platform.reading.tuvi.application.qa.QaConflictException;
 import dev.platform.reading.tuvi.application.qa.QaKind;
@@ -112,7 +113,8 @@ class ContractTest {
                 2,
                 "Ta đang ngẫm.",
                 "Lời nhắc.",
-                List.of(new ReadingDetail.Message(0, "Tài lộc ra sao", null, at))));
+                List.of(new ReadingDetail.Message(0, "Tài lộc ra sao", null, at)),
+                null));
 
     JsonNode json = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings/" + QA_ID)));
 
@@ -131,7 +133,8 @@ class ContractTest {
                 0,
                 null,
                 "Lời nhắc.",
-                List.of(new ReadingDetail.Message(0, "Tài lộc ra sao", "Con à.", at))));
+                List.of(new ReadingDetail.Message(0, "Tài lộc ra sao", "Con à.", at)),
+                AnswerSource.LLM));
     JsonNode answered = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings/" + QA_ID)));
     assertThat(ContractSupport.componentSchema("QaReading").validate(answered)).isEmpty();
   }

@@ -2,6 +2,7 @@ package dev.platform.reading.tuvi.application.qa;
 
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
+import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +28,15 @@ public class QaFrames {
     return text.isEmpty() ? FALLBACK_DISCLAIMER : text;
   }
 
-  public String forRefusal(RefusalReason reason) {
+  /**
+   * The refusal text; an out-of-scope question also gets example questions for its {@code topic}.
+   */
+  public String forRefusal(RefusalReason reason, QaTopic topic) {
+    if (reason == RefusalReason.OFF_TOPIC) {
+      return frame("qa_out_of_scope")
+          + " "
+          + frame("qa_examples_" + topic.name().toLowerCase(java.util.Locale.ROOT));
+    }
     return frame(
         switch (reason) {
           case MEDICAL -> "qa_refuse_medical";
@@ -39,6 +48,7 @@ public class QaFrames {
           case RITUAL -> "qa_refuse_ritual";
           case INSUFFICIENT -> "qa_insufficient";
           case INJECTION, OFF_TOPIC -> "qa_refuse_offtopic";
+          case DAILY_TRIVIA -> "qa_daily_trivia";
         });
   }
 
@@ -52,6 +62,16 @@ public class QaFrames {
 
   public String refunded() {
     return frame("qa_refunded");
+  }
+
+  /** The note under a chart-facts-only answer: the material for this point is still missing. */
+  public String noMaterial() {
+    return frame("qa_no_material");
+  }
+
+  /** The note under an answer compiled from the knowledge base (no model could answer). */
+  public String extractive() {
+    return frame("qa_extractive");
   }
 
   private String frame(String id) {

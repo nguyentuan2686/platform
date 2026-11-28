@@ -8,8 +8,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Body of {@code GET /tuvi/qa/readings/{id}}. Nullable fields are written as {@code null}. {@code
- * toString} is redacted.
+ * Body of {@code GET /tuvi/qa/readings/{id}}. Nullable fields are written as {@code null}; {@code
+ * answer_source} is {@code llm}, {@code extractive} or null (not answered). {@code toString} is
+ * redacted.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record QaReadingResponse(
@@ -22,7 +23,8 @@ public record QaReadingResponse(
     @JsonProperty("follow_ups_left") int followUpsLeft,
     String notice,
     String disclaimer,
-    List<Message> messages) {
+    List<Message> messages,
+    @JsonProperty("answer_source") String answerSource) {
 
   @JsonInclude(JsonInclude.Include.ALWAYS)
   public record Message(
@@ -47,7 +49,8 @@ public record QaReadingResponse(
         d.disclaimer(),
         d.messages().stream()
             .map(m -> new Message(m.seq(), m.question(), m.answer(), m.createdAt()))
-            .toList());
+            .toList(),
+        d.answerSource() == null ? null : d.answerSource().wire());
   }
 
   @Override

@@ -4,8 +4,9 @@ import { createSseParser } from "@/lib/sse";
 export type QaEvent =
   | { type: "meta"; followUpsLeft: number | null }
   | { type: "delta"; text: string }
-  | { type: "done"; disclaimer: string }
-  | { type: "refused"; text: string; disclaimer: string }
+  /** `note`: the extractive or no-material note when no model wrote the answer, else empty. */
+  | { type: "done"; disclaimer: string; note: string }
+  | { type: "refused"; reason: string; text: string; disclaimer: string }
   | { type: "queued"; text: string }
   | { type: "busy"; text: string }
   | { type: "error" };
@@ -29,9 +30,10 @@ function toEvent(name: string, data: unknown): QaEvent | null {
     case "delta":
       return str(d.text) ? { type: "delta", text: str(d.text) } : null;
     case "done":
-      return { type: "done", disclaimer: str(d.disclaimer) };
+      // extractive (knowledge base) and facts (chart facts alone) both carry their note
+      return { type: "done", disclaimer: str(d.disclaimer), note: d.source === "extractive" || d.source === "facts" ? str(d.note) : "" };
     case "refused":
-      return { type: "refused", text: str(d.text), disclaimer: str(d.disclaimer) };
+      return { type: "refused", reason: str(d.reason), text: str(d.text), disclaimer: str(d.disclaimer) };
     case "queued":
       return { type: "queued", text: str(d.text) };
     case "busy":

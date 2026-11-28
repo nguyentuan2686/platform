@@ -32,6 +32,9 @@ qa:
   # 0 disables free chat.
   free-daily-per-subject: ${QA_FREE_DAILY_PER_SUBJECT:3}
   free-global-daily-cap: ${QA_FREE_GLOBAL_DAILY_CAP:500}
+  # hidden abuse limit: free readings a subject (or a chart) may send to a model a day, counted
+  # even when the user is shown a knowledge-base answer or a refusal; the UI counter stays 3.
+  free-model-daily-per-subject: ${QA_FREE_MODEL_DAILY_PER_SUBJECT:10}
   retry-window: ${QA_RETRY_WINDOW:PT24H}
   # wait before refunding a question whose credit consume failed (identity may still commit it).
   consume-refund-grace: ${QA_CONSUME_REFUND_GRACE:PT2M}

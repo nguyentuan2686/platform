@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.adapter.config;
 import dev.platform.reading.tuvi.adapter.in.schedule.QaJobs;
 import dev.platform.reading.tuvi.adapter.out.crypto.AesGcmQaCipherAdapter;
 import dev.platform.reading.tuvi.adapter.out.identity.IdentitySvcClient;
+import dev.platform.reading.tuvi.adapter.out.metrics.OtelQaMetrics;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.llm.LlmGateway;
@@ -10,6 +11,7 @@ import dev.platform.reading.tuvi.application.qa.IdentityPort;
 import dev.platform.reading.tuvi.application.qa.QaAnswerCachePort;
 import dev.platform.reading.tuvi.application.qa.QaFrames;
 import dev.platform.reading.tuvi.application.qa.QaMergeUseCase;
+import dev.platform.reading.tuvi.application.qa.QaMetricsPort;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
 import dev.platform.reading.tuvi.application.qa.QaRetentionUseCase;
 import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
@@ -17,9 +19,12 @@ import dev.platform.reading.tuvi.application.qa.QaService;
 import dev.platform.reading.tuvi.application.qa.QaSettings;
 import dev.platform.reading.tuvi.application.qa.QaStore;
 import dev.platform.reading.tuvi.application.qa.QaTextCipherPort;
+import dev.platform.starter.telemetry.PlatformMeter;
+import io.opentelemetry.api.OpenTelemetry;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -50,8 +55,9 @@ class QaConfiguration {
       @Value("${qa.free-daily-per-subject:3}") int perSubject,
       @Value("${qa.free-global-daily-cap:500}") int globalCap,
       @Value("${qa.retry-window:PT24H}") Duration retryWindow,
-      @Value("${qa.consume-refund-grace:PT2M}") Duration consumeRefundGrace) {
-    return new QaSettings(perSubject, globalCap, retryWindow, consumeRefundGrace);
+      @Value("${qa.consume-refund-grace:PT2M}") Duration consumeRefundGrace,
+      @Value("${qa.free-model-daily-per-subject:10}") int modelPerSubject) {
+    return new QaSettings(perSubject, globalCap, retryWindow, consumeRefundGrace, modelPerSubject);
   }
 
   @Bean
@@ -76,9 +82,17 @@ class QaConfiguration {
       QaTextCipherPort cipher,
       QaFrames frames,
       Clock clock,
-      QaSettings settings) {
+      QaSettings settings,
+      QaMetricsPort metrics) {
     return new QaService(
-        identity, charts, knowledge, gateway, repo, store, cache, cipher, frames, clock, settings);
+        identity, charts, knowledge, gateway, repo, store, cache, cipher, frames, clock, settings,
+        metrics);
+  }
+
+  /** OpenTelemetry Q&A counters; an {@link OpenTelemetry} bean wins (tests), else the agent. */
+  @Bean
+  QaMetricsPort qaMetrics(ObjectProvider<OpenTelemetry> otel) {
+    return new OtelQaMetrics(PlatformMeter.of(otel));
   }
 
   @Bean

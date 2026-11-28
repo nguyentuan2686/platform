@@ -87,6 +87,11 @@ export function QaResult({ view, question, readingId }: { view: QaView; question
 
       {phase === "done" && (
         <div className="qa-after">
+          {view.note && (
+            <p className="qa-notice qa-note" role="note">
+              {view.note}
+            </p>
+          )}
           <section className="disclaimer">
             {view.disclaimer && <p>{view.disclaimer}</p>}
             <p>{AI_LABEL}</p>
@@ -99,6 +104,13 @@ export function QaResult({ view, question, readingId }: { view: QaView; question
       {phase === "refused" && (
         <section className="qa-refused">
           <p>{view.text}</p>
+          {view.reason === "daily_trivia" && (
+            <p>
+              <Link href="/vi/la-so#hom-nay" className="tag">
+                Xem Vận hôm nay
+              </Link>
+            </p>
+          )}
           <p className="disclaimer-line">{view.disclaimer}</p>
         </section>
       )}

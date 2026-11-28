@@ -55,7 +55,10 @@ public interface QaRepositoryPort {
   // (claim_token = claim), so a row re-claimed by another replica after the lease ended is never
   // overwritten by the earlier holder.
 
-  /** Status {@code REFUND_PENDING}, due at once; the stored prompt is dropped. */
+  /**
+   * Status {@code REFUND_PENDING}, due at once; the stored prompt is dropped. Also from an
+   * extractive {@code ANSWERED} reading whose refund is not recorded (never from a model answer).
+   */
   boolean markRefundPending(UUID id, String lastError);
 
   /**
@@ -70,13 +73,16 @@ public interface QaRepositoryPort {
   /** Status {@code REFUSED} with the reason; the stored prompt is dropped. */
   boolean markRefused(UUID id, RefusalReason reason);
 
-  /** Sets {@code refunded_at} once on a {@code REFUSED} reading (its status stays). */
+  /**
+   * Sets {@code refunded_at} once on a {@code REFUSED} or extractive {@code ANSWERED} reading (its
+   * status stays).
+   */
   boolean recordRefund(UUID id, Instant at);
 
   /**
-   * identity-svc reports it never charged this {@code REFUSED} reading (refund 404): clears {@code
-   * credit_source} and sets {@code last_error = refund:not_charged}, so the reading is settled (no
-   * longer {@link QaReading#owed()}) without claiming a refund happened.
+   * identity-svc reports it never charged this {@code REFUSED} or extractive reading (refund 404):
+   * clears {@code credit_source} and sets {@code last_error = refund:not_charged}, so the reading
+   * is settled (no longer {@link QaReading#owed()}) without claiming a refund happened.
    */
   boolean recordNotCharged(UUID id);
 
@@ -98,7 +104,8 @@ public interface QaRepositoryPort {
   /** {@link #markFailed} by the holder of {@code claim}. */
   boolean markFailedClaimed(UUID id, UUID claim, String lastError);
 
-  boolean markAnswered(UUID id, Instant at);
+  /** Status {@code ANSWERED} with its {@code answer_source}. */
+  boolean markAnswered(UUID id, Instant at, AnswerSource source);
 
   /** {@link #markAnswered} by the holder of {@code claim}. */
   boolean markAnsweredClaimed(UUID id, UUID claim, Instant at);
@@ -132,8 +139,20 @@ public interface QaRepositoryPort {
   /** As {@link #countFreeBySubject}, per chart. */
   int countFreeByChart(String chartHash, Instant since);
 
-  /** As {@link #countFreeBySubject}, for everyone, and also counting {@code FAILED} chats. */
+  /**
+   * FREE chats since {@code since}, for everyone, that are in flight ({@code PENDING}) or called a
+   * model (whatever the user was shown): the provider-spend cap.
+   */
   int countFreeGlobal(Instant since);
+
+  /** As {@link #countFreeGlobal}, per subject: the abuse limit on model calls. */
+  int countFreeModelBySubject(UUID subjectId, Instant since);
+
+  /** As {@link #countFreeGlobal}, per chart. */
+  int countFreeModelByChart(String chartHash, Instant since);
+
+  /** Records that a model produced a completion for this reading (counted by the caps above). */
+  void markModelCalled(UUID id);
 
   /** Transaction-scoped advisory lock on the chart hash. */
   void lockChart(String chartHash);
@@ -188,8 +207,9 @@ public interface QaRepositoryPort {
   int requeueStalePending(Instant olderThan, Instant now, Duration retryWindow);
 
   /**
-   * Charged PAID {@code REFUSED} readings created before {@code olderThan} whose refund was never
-   * recorded (the process died between the refusal and the refund call).
+   * Charged PAID readings refunded after their outcome (a model refusal, an extractive answer),
+   * created before {@code olderThan}, whose refund was never recorded (the process died between
+   * storing the outcome and the refund call).
    */
   List<UUID> unrefundedRefusals(Instant olderThan, int limit);
 

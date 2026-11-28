@@ -23,14 +23,16 @@ export type QaView = {
   disclaimer: string;
   /** The server's words (refused, queued, busy). */
   text: string;
-  /** The refusing reason when phase is "failed". */
+  /** The reason when phase is "failed" (the problem) or "refused" (e.g. off_topic, daily_trivia). */
   reason: string;
+  /** Set when the knowledge base wrote the answer (no model could): shown under it. */
+  note: string;
 };
 
 /** A phase after which the question is settled: asking again needs a new question. */
 export const SETTLED: ReadonlySet<QaPhase> = new Set<QaPhase>(["done", "refused", "queued"]);
 
-const IDLE: QaView = { phase: "idle", sentences: [], followUpsLeft: 0, disclaimer: "", text: "", reason: "" };
+const IDLE: QaView = { phase: "idle", sentences: [], followUpsLeft: 0, disclaimer: "", text: "", reason: "", note: "" };
 
 /**
  * Runs one Q&A stream at a time and exposes what arrived. `start` returns false (and does
@@ -58,9 +60,9 @@ export function useQaStream(initialLeft = 0) {
           case "delta":
             return { ...v, sentences: [...v.sentences, e.text] };
           case "done":
-            return { ...v, phase: "done", disclaimer: e.disclaimer };
+            return { ...v, phase: "done", disclaimer: e.disclaimer, note: e.note };
           case "refused":
-            return { ...v, phase: "refused", text: e.text, disclaimer: e.disclaimer };
+            return { ...v, phase: "refused", reason: e.reason, text: e.text, disclaimer: e.disclaimer };
           case "queued":
             return { ...v, phase: "queued", text: e.text };
           case "busy":

@@ -61,9 +61,13 @@ public record TimingIntent(boolean timing, Optional<Integer> targetYear) {
 
   /** {@code question} in any form (it is normalized here); {@code currentYear} in Vietnam. */
   public static TimingIntent detect(String question, int currentYear) {
-    String match = QuestionNormalizer.matchForm(question == null ? "" : question);
+    String match = QuestionNormalizer.intentForm(question == null ? "" : question);
     String unaccented = QuestionNormalizer.unaccentedWords(match);
-    boolean timing = any(TIMING_ACCENTED, match) || any(TIMING_FOLDED, unaccented);
+    // a "when" by nature (cưới asks when) counts as timing too
+    boolean timing =
+        any(TIMING_ACCENTED, match)
+            || any(TIMING_FOLDED, unaccented)
+            || QuestionIntent.detect(question).timing();
     Optional<Integer> year = explicitYear(match, currentYear);
     if (year.isEmpty() && (any(NEXT_ACCENTED, match) || any(NEXT_FOLDED, unaccented))) {
       year = Optional.of(currentYear + 1);

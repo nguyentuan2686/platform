@@ -7,12 +7,28 @@ import java.util.UUID;
 /** What the user is told, ending a stream. Texts are server-side frames or the filtered answer. */
 public sealed interface QaOutcome {
 
-  record Answered(UUID readingId, int seq, String text, String disclaimer, int followUpsLeft)
+  /**
+   * {@code source} says whether a model or the knowledge base wrote {@code text}; {@code note} is
+   * the extractive frame for a knowledge-base answer, else null.
+   */
+  record Answered(
+      UUID readingId,
+      int seq,
+      String text,
+      String disclaimer,
+      int followUpsLeft,
+      AnswerSource source,
+      String note)
       implements QaOutcome {
+
+    /** A model answer. */
+    public Answered(UUID readingId, int seq, String text, String disclaimer, int followUpsLeft) {
+      this(readingId, seq, text, disclaimer, followUpsLeft, AnswerSource.LLM, null);
+    }
 
     @Override
     public String toString() {
-      return "Answered[readingId=" + readingId + ", seq=" + seq + "]";
+      return "Answered[readingId=" + readingId + ", seq=" + seq + ", source=" + source + "]";
     }
   }
 

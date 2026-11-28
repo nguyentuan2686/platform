@@ -43,6 +43,22 @@ final class QaFakes {
 
   private QaFakes() {}
 
+  /** {@code job} as if its knowledge-base answer had not passed the filter (old failure paths). */
+  static Prepared.Job withoutExtractive(Prepared.Job job) {
+    return new Prepared.Job(
+        job.readingId(),
+        job.kind(),
+        job.topic(),
+        job.followUpsLeft(),
+        job.seq(),
+        job.createdAt(),
+        job.prompt(),
+        job.usedKeys(),
+        job.cacheKey(),
+        null,
+        job.scope());
+  }
+
   static final String GOOD =
       "Con hỏi về chuyện này, ta xem lá số của con thì thấy cung Phu Thê có sao tốt chiếu."
           + " Con cứ bình tâm mà làm, việc gì cũng có thời của nó."
@@ -145,11 +161,19 @@ final class QaFakes {
     final Map<String, String> frames = new HashMap<>();
     boolean failFrames;
 
+    /** No passage at all (frames only): the no-material path. */
+    boolean noMaterial;
+
     FakeKnowledge() {
       frames.put("qa_disclaimer", "LỜI-NHẮC");
       frames.put("qa_queued", "ĐANG-NGẪM");
       frames.put("qa_busy", "MỎI-RỒI");
       frames.put("qa_refunded", "ĐÃ-TRẢ");
+      frames.put("qa_extractive", "TƯ-LIỆU-NOTE");
+      frames.put("qa_no_material", "CHƯA-CÓ-TƯ-LIỆU");
+      frames.put("qa_out_of_scope", "NGOÀI-LÁ-SỐ:");
+      frames.put("qa_examples_tinhduyen", "VÍ-DỤ-TÌNH-DUYÊN");
+      frames.put("qa_daily_trivia", "XEM-VẬN-HÔM-NAY");
       frames.put("qa_insufficient", "CHƯA-ĐỦ");
       frames.put("qa_refuse_offtopic", "NGOÀI-LỀ");
       for (String r :
@@ -167,8 +191,8 @@ final class QaFakes {
       if (v.startsWith("tuvi:frame=")) {
         return Optional.ofNullable(frames.get(v.substring("tuvi:frame=".length())));
       }
-      // every palace overview has a passage
-      if (v.matches("tuvi:palace=[A-Za-z]+")) {
+      // every palace overview has a passage, unless the material is switched off
+      if (!noMaterial && v.matches("tuvi:palace=[A-Za-z]+")) {
         return Optional.of("Tư liệu về " + v.substring(12) + ".");
       }
       return Optional.empty();
@@ -291,6 +315,7 @@ final class QaFakes {
     final List<StoredMessage> messages = new ArrayList<>();
     final Map<String, String> providers = new HashMap<>();
     final List<String> locks = new ArrayList<>();
+    final java.util.Set<UUID> modelCalled = new java.util.HashSet<>();
 
     QaReading reading(UUID id) {
       return readings.get(id);
@@ -394,13 +419,19 @@ final class QaFakes {
 
     @Override
     public boolean markAnsweredClaimed(UUID id, UUID claim, Instant at) {
-      return claimed(id, claim, () -> markAnswered(id, at));
+      return claimed(id, claim, () -> markAnswered(id, at, AnswerSource.LLM));
     }
 
     @Override
     public boolean markRefundPending(UUID id, String lastError, Instant notBefore) {
       QaReading current = readings.get(id);
       if (current != null && current.status() == QaStatus.REFUSED && current.refundedAt() != null) {
+        return false;
+      }
+      // as the SQL guard: never a model answer, an extractive one only while its refund is owed
+      if (current != null
+          && current.status() == QaStatus.ANSWERED
+          && !(current.extractive() && current.refundedAt() == null)) {
         return false;
       }
       boolean ok =
@@ -430,7 +461,7 @@ final class QaFakes {
     @Override
     public synchronized boolean recordRefund(UUID id, Instant at) {
       QaReading r = readings.get(id);
-      if (r == null || r.status() != QaStatus.REFUSED || r.refundedAt() != null) {
+      if (r == null || !r.refundedAfterOutcome() || r.refundedAt() != null) {
         return false;
       }
       readings.put(id, r.withRefundedAt(at));
@@ -440,7 +471,7 @@ final class QaFakes {
     @Override
     public synchronized boolean recordNotCharged(UUID id) {
       QaReading r = readings.get(id);
-      if (r == null || r.status() != QaStatus.REFUSED || r.refundedAt() != null) {
+      if (r == null || !r.refundedAfterOutcome() || r.refundedAt() != null) {
         return false;
       }
       readings.put(id, r.withCreditSource(null).withLastError("refund:not_charged"));
@@ -466,9 +497,11 @@ final class QaFakes {
     }
 
     @Override
-    public boolean markAnswered(UUID id, Instant at) {
+    public boolean markAnswered(UUID id, Instant at, AnswerSource source) {
       return transition(
-          id, QaStatus.ANSWERED, r -> r.withStatus(QaStatus.ANSWERED).withAnsweredAt(at));
+          id,
+          QaStatus.ANSWERED,
+          r -> r.withStatus(QaStatus.ANSWERED).withAnsweredAt(at).withAnswerSource(source));
     }
 
     @Override
@@ -560,12 +593,14 @@ final class QaFakes {
                   && m.answerEnc() == null);
     }
 
-    /** As the JDBC adapter: reached the model (model refusals have a chart hash). */
+    /**
+     * As the JDBC adapter: used a free chat (pending, or a model answer); refusals, redirects and
+     * extractive answers never do.
+     */
     private boolean countedFree(QaReading r, Instant since) {
       return r.kind() == QaKind.FREE
           && (r.status() == QaStatus.PENDING
-              || r.status() == QaStatus.ANSWERED
-              || (r.status() == QaStatus.REFUSED && !r.chartHash().isEmpty()))
+              || (r.status() == QaStatus.ANSWERED && !r.extractive()))
           && !r.createdAt().isBefore(since);
     }
 
@@ -585,17 +620,37 @@ final class QaFakes {
               .count();
     }
 
+    /** As COUNTED_FREE_MODEL: pending, or a model produced a completion, whatever was shown. */
+    private boolean countedModel(QaReading r, Instant since) {
+      return r.kind() == QaKind.FREE
+          && (r.status() == QaStatus.PENDING || modelCalled.contains(r.id()))
+          && !r.createdAt().isBefore(since);
+    }
+
     @Override
     public int countFreeGlobal(Instant since) {
+      return (int) readings.values().stream().filter(r -> countedModel(r, since)).count();
+    }
+
+    @Override
+    public int countFreeModelBySubject(UUID subjectId, Instant since) {
       return (int)
           readings.values().stream()
-              .filter(
-                  r ->
-                      countedFree(r, since)
-                          || (r.kind() == QaKind.FREE
-                              && r.status() == QaStatus.FAILED
-                              && !r.createdAt().isBefore(since)))
+              .filter(r -> r.subjectId().equals(subjectId) && countedModel(r, since))
               .count();
+    }
+
+    @Override
+    public int countFreeModelByChart(String chartHash, Instant since) {
+      return (int)
+          readings.values().stream()
+              .filter(r -> r.chartHash().equals(chartHash) && countedModel(r, since))
+              .count();
+    }
+
+    @Override
+    public synchronized void markModelCalled(UUID id) {
+      modelCalled.add(id);
     }
 
     @Override
@@ -662,7 +717,8 @@ final class QaFakes {
                   r.lastError(),
                   r.createdAt(),
                   r.answeredAt(),
-                  r.refundedAt()));
+                  r.refundedAt(),
+                  r.answerSource()));
           moved++;
         }
       }
@@ -696,7 +752,8 @@ final class QaFakes {
           r.lastError(),
           r.createdAt(),
           r.answeredAt(),
-          r.refundedAt());
+          r.refundedAt(),
+          r.answerSource());
     }
 
     private synchronized Optional<QaReading> claim(
@@ -765,7 +822,7 @@ final class QaFakes {
           .filter(
               r ->
                   r.kind() == QaKind.PAID
-                      && r.status() == QaStatus.REFUSED
+                      && r.refundedAfterOutcome()
                       && r.creditSource() != null
                       && r.refundedAt() == null
                       && r.createdAt().isBefore(olderThan))

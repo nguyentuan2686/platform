@@ -2,6 +2,7 @@ package dev.platform.reading.tuvi.application.qa;
 
 import dev.platform.reading.tuvi.domain.qa.Prompt;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
+import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,7 +27,11 @@ public sealed interface Prepared {
 
   /**
    * A stored, possibly charged message waiting for the model. {@code cacheKey} is null for
-   * follow-ups (never cached). {@code toString} is redacted: the prompt holds the question.
+   * follow-ups (never cached). {@code extractive} is the answer compiled from the knowledge base,
+   * already filtered, used when no model can answer (null for follow-ups, the retry job, or when it
+   * cannot pass the filter); never stored before it is used. {@code scope} decides what a model
+   * decline means ({@code AMBIGUOUS}: the model may rule the question out of scope). {@code
+   * toString} is redacted: the prompt holds the question.
    */
   record Job(
       UUID readingId,
@@ -37,8 +42,35 @@ public sealed interface Prepared {
       Instant createdAt,
       Prompt prompt,
       List<String> usedKeys,
-      String cacheKey)
+      String cacheKey,
+      Extractive extractive,
+      QuestionScope.Decision scope)
       implements Prepared {
+
+    /** Without an extractive fallback. */
+    public Job(
+        UUID readingId,
+        QaKind kind,
+        QaTopic topic,
+        int followUpsLeft,
+        int seq,
+        Instant createdAt,
+        Prompt prompt,
+        List<String> usedKeys,
+        String cacheKey) {
+      this(
+          readingId,
+          kind,
+          topic,
+          followUpsLeft,
+          seq,
+          createdAt,
+          prompt,
+          usedKeys,
+          cacheKey,
+          null,
+          new QuestionScope.Decision(QuestionScope.Scope.IN_SCOPE, true));
+    }
 
     public boolean followUp() {
       return seq > 0;

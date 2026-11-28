@@ -23,7 +23,8 @@ class QaStatusTest {
           RETRYING, EnumSet.of(ANSWERED, RETRYING, REFUND_PENDING),
           REFUSED, EnumSet.of(REFUND_PENDING),
           REFUND_PENDING, EnumSet.of(REFUNDED, FAILED),
-          ANSWERED, EnumSet.noneOf(QaStatus.class),
+          // an extractive answer only (its refund failed); the SQL guard refuses model answers
+          ANSWERED, EnumSet.of(REFUND_PENDING),
           REFUNDED, EnumSet.noneOf(QaStatus.class),
           FAILED, EnumSet.noneOf(QaStatus.class));
 
@@ -41,7 +42,7 @@ class QaStatusTest {
   @Test
   void terminal_states_are_never_overwritten() {
     for (QaStatus to : QaStatus.values()) {
-      assertThat(ANSWERED.canMoveTo(to)).isFalse();
+      assertThat(ANSWERED.canMoveTo(to)).isEqualTo(to == REFUND_PENDING);
       assertThat(REFUNDED.canMoveTo(to)).isFalse();
       assertThat(FAILED.canMoveTo(to)).isFalse();
     }

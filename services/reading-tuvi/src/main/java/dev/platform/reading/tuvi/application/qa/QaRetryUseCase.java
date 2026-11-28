@@ -108,7 +108,7 @@ public class QaRetryUseCase {
     if (requeued > 0) {
       LOG.warn("qa stale pending readings requeued count={}", requeued);
     }
-    // refused, charged and never refunded: the refund call was lost
+    // refused or answered extractively, charged and never refunded: the refund call was lost
     for (UUID id : repo.unrefundedRefusals(now.minus(STALE), RECOVERY_BATCH)) {
       if (repo.markRefundPending(id, "refund_unrecorded")) {
         LOG.warn("qa unrefunded refusal recovered reading_id={} status=REFUND_PENDING", id);

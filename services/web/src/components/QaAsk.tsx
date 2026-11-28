@@ -68,14 +68,10 @@ export function QaAsk({
     });
     if (res === null) return; // already sending
     // The header balance and the free count are read on the server: re-read them whenever they may have
-    // moved. A model refusal of a free question uses a free chat (a paid one is refunded), and a
-    // free_quota refusal means the shown count is stale.
-    if (
-      res.phase === "done" ||
-      res.phase === "queued" ||
-      res.phase === "refused" ||
-      (res.phase === "failed" && res.reason === "free_quota")
-    ) {
+    // moved. A refusal or redirect never uses a free chat or a credit; a free_quota failure means the
+    // shown count is stale. An answer compiled from the knowledge base is not counted either, but the
+    // page cannot tell it from a model answer before the re-read, so every "done" re-reads.
+    if (res.phase === "done" || res.phase === "queued" || (res.phase === "failed" && res.reason === "free_quota")) {
       router.refresh();
     }
     // The id is spent when the server will not replay a usable answer for it.

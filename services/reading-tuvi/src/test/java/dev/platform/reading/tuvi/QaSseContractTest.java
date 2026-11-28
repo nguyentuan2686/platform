@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import dev.platform.reading.tuvi.adapter.in.web.QaController;
 import dev.platform.reading.tuvi.adapter.in.web.ReadingExceptionHandler;
+import dev.platform.reading.tuvi.application.qa.AnswerSource;
 import dev.platform.reading.tuvi.application.qa.Prepared;
 import dev.platform.reading.tuvi.application.qa.QaKind;
 import dev.platform.reading.tuvi.application.qa.QaOutcome;
@@ -65,6 +66,9 @@ class QaSseContractTest {
   @Autowired MockMvc mvc;
   @MockitoBean QaService qa;
 
+  /** The data of the last {@code done} event streamed. */
+  String lastDone;
+
   List<String> stream(Prepared prepared) throws Exception {
     when(qa.prepare(any())).thenReturn(prepared);
     String body =
@@ -100,6 +104,9 @@ class QaSseContractTest {
       assertThat(ContractSupport.componentSchema(SCHEMAS.get(name)).validate(json))
           .as(name + " " + data)
           .isEmpty();
+      if (name.equals("done")) {
+        lastDone = data;
+      }
       names.add(name);
     }
     return names;
@@ -118,6 +125,26 @@ class QaSseContractTest {
                     ID, 0, "Câu một. Câu hai! Câu ba? Hết…  Thêm", "Lời nhắc.", 2)));
 
     assertThat(names).containsExactly("meta", "delta", "delta", "delta", "delta", "delta", "done");
+    assertThat(lastDone).contains("\"source\":\"llm\"", "\"note\":null");
+  }
+
+  /** The done event of a knowledge-base answer carries its source and note (schema-checked). */
+  @Test
+  void extractive_answer_stream_carries_source_and_note() throws Exception {
+    List<String> names =
+        stream(
+            immediate(
+                new QaOutcome.Answered(
+                    ID,
+                    0,
+                    "Con hỏi về chuyện tình duyên. Cung Phu Thê có Thái Dương.",
+                    "Lời nhắc.",
+                    0,
+                    AnswerSource.EXTRACTIVE,
+                    "Thầy đang bận.")));
+
+    assertThat(names).containsExactly("meta", "delta", "delta", "done");
+    assertThat(lastDone).contains("\"source\":\"extractive\"", "\"note\":\"Thầy đang bận.\"");
   }
 
   @Test

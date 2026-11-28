@@ -1,0 +1,190 @@
+# topic	intent	palaces that must be included (- none)	timing y/n	question
+TinhDuyen	marriage	PhuThe	y	Bao giờ con lấy chồng ạ?
+TinhDuyen	marriage	PhuThe	y	khi nao toi lay vo duoc
+TinhDuyen	marriage	PhuThe	y	bh e mới cưới đc ck ạ
+TinhDuyen	marriage	PhuThe	y	năm nào tôi kết hôn
+TinhDuyen	marriage	PhuThe	y	Con có cưới được trong năm nay không thầy?
+TinhDuyen	marriage	PhuThe	y	ket hon som hay muon
+TinhDuyen	marriage	PhuThe	y	tôi 32 tuổi rồi mà chưa lập gia đình, liệu có muộn không ạ
+TinhDuyen	marriage	PhuThe	y	cuoi vo nam sau co tot khong
+TinhDuyen	marriage	PhuThe	y	Mấy tuổi thì con lấy chồng
+TinhDuyen	marriage	PhuThe	y	đám cưới của con có suôn sẻ không
+TinhDuyen	marriage	PhuThe	y	Thưa thầy, con và bạn trai yêu nhau 5 năm rồi, gia đình hai bên đều ủng hộ nhưng anh ấy cứ chần chừ chưa muốn cưới, con muốn biết bao giờ thì chúng con mới về chung một nhà được ạ?
+TinhDuyen	marriage	PhuThe	y	lay chong xa hay gan
+TinhDuyen	marriage	PhuThe	y	2027 cưới được không
+TinhDuyen	marriage	PhuThe	y	ket hon
+TinhDuyen	love	PhuThe	n	Tình duyên của con thế nào ạ?
+TinhDuyen	love	PhuThe	y	bao gio co nguoi yeu
+TinhDuyen	love	PhuThe	n	e có ny chưa
+TinhDuyen	love	PhuThe	n	crush có thích con không
+TinhDuyen	love	PhuThe	y	tôi bị ế mãi, khi nào thoát ế
+TinhDuyen	love	PhuThe	n	chính duyên của tôi là người như thế nào
+TinhDuyen	love	PhuThe	n	nguoi ay co thuong minh that long khong
+TinhDuyen	love	PhuThe	n	sao con yêu ai cũng không bền
+TinhDuyen	love	PhuThe	n	có nên tỏ tình với bạn ấy không
+TinhDuyen	love	PhuThe	n	tinh cam cua toi nam nay
+TinhDuyen	love	PhuThe	n	độc thân lâu quá rồi thầy ơi
+TinhDuyen	love	PhuThe	n	tôi có đào hoa không
+TinhDuyen	love	PhuThe	n	ban gai toi co hop voi toi khong
+TinhDuyen	love	PhuThe	n	mối tình này có đi đến đâu không
+TinhDuyen	breakup	PhuThe	n	Con mới chia tay, có quay lại với người cũ được không?
+TinhDuyen	breakup	PhuThe	n	chồng có ngoại tình không
+TinhDuyen	breakup	PhuThe	n	vo chong toi co ly hon khong
+TinhDuyen	breakup	PhuThe	n	nyc co quay lai khong
+TinhDuyen	breakup	PhuThe	n	hôn nhân có đổ vỡ không ạ
+TinhDuyen	breakup	PhuThe	n	có người thứ ba xen vào không
+TinhDuyen	breakup	PhuThe	n	li di roi co tai hop duoc khong
+TinhDuyen	spouse	PhuThe	n	chồng tương lai của con làm nghề gì
+TinhDuyen	spouse	PhuThe	n	vk sau nay cua minh the nao
+TinhDuyen	spouse	PhuThe	n	ck e có thương e ko
+TinhDuyen	spouse	PhuThe	n	ông xã tôi có giàu không
+TinhDuyen	spouse	PhuThe	n	Vợ chồng con hay cãi nhau, sau này có êm ấm hơn không ạ
+TinhDuyen	spouse	PhuThe	n	hon nhan cua toi ra sao
+TinhDuyen	spouse	PhuThe	n	chồng con tuổi gì thì hợp
+GiaDao	children	TuTuc	y	bao giờ con có con
+GiaDao	children	TuTuc	n	sinh con trai hay con gái
+GiaDao	children	TuTuc	n	vo chong toi hiem muon, co con duoc khong
+GiaDao	children	TuTuc	n	con cái sau này có hiếu thảo không
+GiaDao	children	TuTuc	n	năm sau có bầu được không ạ
+GiaDao	children	TuTuc	n	dua con dau long cua toi co khoe khong
+GiaDao	children	TuTuc	n	mấy đứa con
+GiaDao	children	TuTuc	y	sinh em be nam nao tot
+GiaDao	children	TuTuc	n	con trai tôi học hành có giỏi không
+GiaDao	children	TuTuc	n	Con mang thai lần đầu, thầy xem giúp con đường con cái của con với ạ
+GiaDao	children	TuTuc	n	nuoi con co vat va khong
+GiaDao	parents	PhuMau	n	bố mẹ con có khỏe không
+GiaDao	parents	PhuMau	n	cha me toi song lau khong
+GiaDao	parents	PhuMau	n	mẹ chồng có thương con không ạ
+GiaDao	parents	PhuMau	n	quan hệ với nhà chồng thế nào
+GiaDao	parents	PhuMau	n	ba má con có hòa thuận không
+GiaDao	parents	PhuMau	n	bo vo co ung ho toi khong
+GiaDao	parents	PhuMau	n	tôi có được ông bà phù hộ không
+GiaDao	siblings	HuynhDe	n	anh chị em trong nhà có hòa thuận không
+GiaDao	~siblings	HuynhDe	n	anh trai toi lam an the nao
+GiaDao	siblings	HuynhDe	n	em gái con có giúp được con không
+GiaDao	siblings	HuynhDe	n	chi em toi hay mau thuan
+GiaDao	siblings	HuynhDe	n	huynh đệ của tôi ra sao
+SuNghiep	job_change	QuanLoc,ThienDi	n	Có nên chuyển việc không ạ?
+SuNghiep	job_change	QuanLoc,ThienDi	n	nhay viec nam nay co tot khong
+SuNghiep	job_change	QuanLoc,ThienDi	n	tôi muốn đổi nghề sang làm kinh doanh, có hợp không
+SuNghiep	job_change	QuanLoc,ThienDi	y	khi nào nên nghỉ việc
+SuNghiep	job_change	QuanLoc,ThienDi	n	co nen bo viec o cty hien tai khong
+SuNghiep	job_change	QuanLoc,ThienDi	n	chuyển công ty mới thì lương có cao hơn không
+SuNghiep	job_change	QuanLoc,ThienDi	n	e định nghỉ làm để học thêm, thầy thấy sao
+SuNghiep	job_change	QuanLoc,ThienDi	n	chuyen nganh co duoc khong
+SuNghiep	job_change	QuanLoc,ThienDi	y	bh mình nên chuyển cv
+SuNghiep	job_change	QuanLoc,ThienDi	n	Con làm kế toán 8 năm rồi nhưng thấy chán, muốn trái ngành sang làm thiết kế, liệu con có làm được không hay nên ở lại công ty cũ cho ổn định ạ?
+SuNghiep	job_change	QuanLoc,ThienDi	n	việc mới có ổn không
+SuNghiep	job_change	QuanLoc,ThienDi	n	sang cong ty khac
+SuNghiep	job_search	QuanLoc	y	bao giờ tìm được việc
+SuNghiep	job_search	QuanLoc	n	tôi thất nghiệp 3 tháng rồi
+SuNghiep	job_search	QuanLoc	n	phong van tuan sau co dau khong
+SuNghiep	job_search	QuanLoc	n	xin viec o ngan hang co duoc nhan khong
+SuNghiep	job_search	QuanLoc	n	ra trường có dễ kiếm việc không
+SuNghiep	job_search	QuanLoc	n	có việc làm ổn định không ạ
+SuNghiep	promotion	QuanLoc	n	năm nay con có được thăng chức không
+SuNghiep	promotion	QuanLoc	y	bao gio duoc len chuc
+SuNghiep	promotion	QuanLoc	n	sếp có quý tôi không
+SuNghiep	promotion	QuanLoc	n	co duoc tang luong khong
+SuNghiep	promotion	QuanLoc	n	công danh của con thế nào
+SuNghiep	promotion	QuanLoc	n	tôi có làm quản lý được không
+SuNghiep	promotion	QuanLoc	n	thang tien trong su nghiep
+SuNghiep	promotion	QuanLoc	n	quan lộc của tôi tốt hay xấu
+SuNghiep	business	QuanLoc,TaiBach	n	có nên mở quán cà phê không
+SuNghiep	business	QuanLoc,TaiBach	n	kinh doanh online có thành công không
+SuNghiep	business	QuanLoc,TaiBach	n	toi muon khoi nghiep
+SuNghiep	business	QuanLoc,TaiBach	n	làm ăn với bạn có được không
+SuNghiep	business	QuanLoc,TaiBach	n	mo shop quan ao co lai khong
+SuNghiep	business	QuanLoc,TaiBach	n	góp vốn hợp tác với người quen có ổn không ạ
+SuNghiep	business	QuanLoc,TaiBach	n	buôn bán nhỏ có khá lên không
+SuNghiep	business	QuanLoc,TaiBach	n	tu kinh doanh hay di lam thue
+SuNghiep	colleagues	NoBoc	n	đồng nghiệp có ai hại con không
+SuNghiep	colleagues	NoBoc	n	co quy nhan giup do khong
+SuNghiep	colleagues	NoBoc	n	bạn bè có tốt với tôi không
+SuNghiep	colleagues	NoBoc	n	cấp dưới có nghe lời không
+SuNghiep	colleagues	NoBoc	n	de bi tieu nhan khong
+SuNghiep	~colleagues	NoBoc	n	đối tác làm ăn có tin được không
+SuNghiep	self	-	n	con hợp nghề gì
+SuNghiep	self	-	n	toi hop lam nghe gi
+SuNghiep	self	-	n	điểm mạnh của tôi trong công việc
+SuNghiep	study	QuanLoc,PhuMau	n	con thi đại học có đỗ không
+SuNghiep	study	QuanLoc,PhuMau	n	thi cong chuc nam nay co dau khong
+SuNghiep	study	QuanLoc,PhuMau	n	học bổng du học có xin được không
+SuNghiep	study	QuanLoc,PhuMau	n	việc học của con có thuận không
+SuNghiep	study	QuanLoc,PhuMau	n	co nen hoc len thac si khong
+SuNghiep	study	QuanLoc,PhuMau	n	ôn thi mãi mà không vào, kỳ thi tới có khá hơn không
+TaiLoc	money	TaiBach	n	tài lộc năm nay của con thế nào
+TaiLoc	money	TaiBach	y	bao giờ tôi giàu
+TaiLoc	money	TaiBach	n	co giau khong thay
+TaiLoc	money	TaiBach	n	thu nhập có tăng không
+TaiLoc	money	TaiBach	n	kiem tien co de khong
+TaiLoc	money	TaiBach	y	bh mới hết nợ
+TaiLoc	money	TaiBach	n	tiền bạc có giữ được không hay cứ kiếm được lại tiêu hết
+TaiLoc	money	TaiBach	n	tôi có tích lũy được của cải không
+TaiLoc	money	TaiBach	y	phat tai tu nam nao
+TaiLoc	money	TaiBach	n	lương có đủ sống không
+TaiLoc	money	TaiBach	y	Năm nay con làm nhiều mà tiền cứ đi đâu hết, nợ nần chồng chất, thầy xem giúp con bao giờ tài chính mới dư dả được ạ
+TaiLoc	~money	TaiBach	n	tien
+TaiLoc	property	DienTrach	y	bao giờ con mua được nhà
+TaiLoc	property	DienTrach	y	nam nao mua dat tot
+TaiLoc	property	DienTrach	n	có nên mua chung cư không
+TaiLoc	property	DienTrach	n	xây nhà năm sau có được không
+TaiLoc	property	DienTrach	n	đầu tư bđs có hợp không
+TaiLoc	property	DienTrach	n	nha cua dat dai cua toi
+TaiLoc	property	DienTrach	n	tôi có nhà riêng không
+TaiLoc	property	DienTrach	n	sua nha co nen khong
+TaiLoc	house_move	DienTrach,ThienDi	n	có nên chuyển nhà không
+TaiLoc	house_move	DienTrach,ThienDi	n	don nha nam nay
+TaiLoc	house_move	DienTrach,ThienDi	n	ra ở riêng có tốt không
+VanNam	travel_abroad	ThienDi	n	năm nay con có đi nước ngoài được không
+VanNam	travel_abroad	ThienDi	n	co nen di xkld khong
+VanNam	travel_abroad	ThienDi	n	đi Nhật làm việc có ổn không
+VanNam	travel_abroad	ThienDi	n	du hoc uc co thanh cong khong
+VanNam	travel_abroad	ThienDi	n	định cư ở Mỹ được không ạ
+VanNam	travel_abroad	ThienDi	n	đi xa lập nghiệp có tốt hơn ở quê không
+VanNam	travel_abroad	ThienDi	n	xuat ngoai
+VanNam	travel_abroad	ThienDi	n	lên thành phố làm ăn có khá không
+VanNam	travel_abroad	ThienDi	n	đi công tác nhiều có ảnh hưởng gì không
+VanNam	travel_abroad	ThienDi	n	du lịch tháng sau có thuận lợi không
+VanNam	luck	-	n	năm nay có gặp hạn không
+VanNam	luck	-	n	van han nam 2027 cua toi
+VanNam	luck	-	n	năm tuổi có xui không thầy
+VanNam	luck	-	n	co bi tam tai khong
+VanNam	luck	-	n	vận may của con năm tới
+VanNam	luck	-	n	năm nay tốt hay xấu
+VanNam	luck	-	n	sao hạn năm nay
+VanNam	luck	-	n	den dui qua thay oi
+VanNam	self	-	n	tương lai của con thế nào
+VanNam	self	-	n	cuộc đời tôi có sướng không
+VanNam	self	-	n	so phan toi ra sao
+VanNam	self	-	n	thầy xem giúp lá số của con
+VanNam	self	-	n	tinh cach cua toi
+SucKhoe	health	TatAch	n	sức khỏe của con năm nay thế nào
+SucKhoe	health	TatAch	n	suc khoe bo me toi
+SucKhoe	health	TatAch	n	tôi hay mệt mỏi, căng thẳng
+SucKhoe	health	TatAch	n	có hay ốm vặt không
+SucKhoe	health	TatAch	n	năm nay có tai nạn gì không
+SucKhoe	health	TatAch	n	tinh than toi dao nay khong on
+SucKhoe	health	TatAch	n	mất ngủ hoài thầy ơi
+SucKhoe	health	TatAch	n	the chat cua con co tot khong
+SucKhoe	health	TatAch	n	stress cv quá
+SuNghiep	none	-	n	xin chào thầy
+VanNam	none	-	n	thầy ơi con hỏi chút
+TinhDuyen	love	PhuThe	n	thầy ơi người iu con có thật lòng ko
+SuNghiep	~job_change	QuanLoc,ThienDi	n	chuyển vịec có tốt k thầy
+TaiLoc	~money	TaiBach	n	tiềnn bạc năm nay sao rồi
+TinhDuyen	marriage	PhuThe	y	ket hon nam 2028 co dc ko
+GiaDao	children	TuTuc	n	có thai trong năm nay không ạ
+SuNghiep	business	QuanLoc,TaiBach	n	Con đang làm văn phòng nhưng muốn mở cửa hàng bán đồ ăn vặt, vốn ít, chưa có kinh nghiệm, liệu có nên liều không thầy?
+VanNam	travel_abroad	ThienDi	n	di han xuat khau lao dong
+TinhDuyen	breakup	PhuThe	n	chia tay rồi buồn quá
+GiaDao	parents	PhuMau	n	bố con dạo này yếu, con lo lắm
+SuNghiep	promotion	QuanLoc	y	bao giờ được đề bạt
+TaiLoc	property	DienTrach	n	mua nha tra gop co nen khong
+TinhDuyen	marriage	PhuThe	y	Thầy ơi con năm nay 27 tuổi, mẹ con giục lấy chồng quá, mà con chưa có ai, thầy xem bao giờ con gặp được người phù hợp để thành gia thất ạ?
+SuNghiep	study	QuanLoc,PhuMau	n	thi tot nghiep co qua khong
+VanNam	luck	-	n	vận trình năm nay
+SucKhoe	health	TatAch	n	khỏe không thầy
+GiaDao	siblings	HuynhDe	n	em trai con có nên đi làm xa không
+TinhDuyen	spouse	PhuThe	n	chg e có thay lòng ko
+TinhDuyen	love	PhuThe	y	bao h mình mới có bồ

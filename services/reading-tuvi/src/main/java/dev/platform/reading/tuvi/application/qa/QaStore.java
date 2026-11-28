@@ -19,7 +19,9 @@ public class QaStore {
   public enum FreeInsert {
     INSERTED,
     DUPLICATE,
-    BUSY
+    BUSY,
+    /** The subject or chart reached its daily limit of free chats that called a model. */
+    MODEL_LIMIT
   }
 
   /** Result of reserving the next follow-up seq. */
@@ -58,6 +60,13 @@ public class QaStore {
     if (repo.countFreeBySubject(reading.subjectId(), since) >= limit
         || repo.countFreeByChart(reading.chartHash(), since) >= limit) {
       throw new QaConflictException("free_quota");
+    }
+    // abuse limit: free chats that called a model, shown as a used chat or not (a refusal, a
+    // knowledge-base answer after a decline); the shown counter stays as it is
+    int modelLimit = settings.freeModelDailyPerSubject();
+    if (repo.countFreeModelBySubject(reading.subjectId(), since) >= modelLimit
+        || repo.countFreeModelByChart(reading.chartHash(), since) >= modelLimit) {
+      return FreeInsert.MODEL_LIMIT;
     }
     if (repo.countFreeGlobal(since) >= settings.freeGlobalDailyCap()) {
       return FreeInsert.BUSY;
@@ -119,7 +128,20 @@ public class QaStore {
       String provider,
       List<String> usedKeys,
       Instant now) {
-    if (seq == 0 && !repo.markAnswered(readingId, now)) {
+    return answer(readingId, seq, answerEnc, provider, usedKeys, now, AnswerSource.LLM);
+  }
+
+  /** As above; {@code source} is recorded on the reading with the first answer. */
+  @Transactional
+  public boolean answer(
+      UUID readingId,
+      int seq,
+      byte[] answerEnc,
+      String provider,
+      List<String> usedKeys,
+      Instant now,
+      AnswerSource source) {
+    if (seq == 0 && !repo.markAnswered(readingId, now, source)) {
       return false;
     }
     if (!repo.answerMessage(readingId, seq, answerEnc, provider, usedKeys, now)) {

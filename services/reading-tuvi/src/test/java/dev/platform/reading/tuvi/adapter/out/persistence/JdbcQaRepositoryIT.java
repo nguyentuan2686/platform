@@ -1,7 +1,9 @@
 package dev.platform.reading.tuvi.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.tuvi.application.qa.AnswerSource;
 import dev.platform.reading.tuvi.application.qa.IdentitySubject;
 import dev.platform.reading.tuvi.application.qa.QaKind;
 import dev.platform.reading.tuvi.application.qa.QaReading;
@@ -77,13 +79,16 @@ class JdbcQaRepositoryIT {
         UUID id = insert(from);
         boolean changed =
             switch (to) {
-              case ANSWERED -> repo.markAnswered(id, NOW);
+              case ANSWERED -> repo.markAnswered(id, NOW, AnswerSource.LLM);
               case RETRYING -> repo.markRetrying(id, 1, NOW, NOW, "x");
               case REFUND_PENDING -> repo.markRefundPending(id, "x");
               case REFUSED -> repo.markRefused(id, RefusalReason.OFF_TOPIC);
               default -> repo.markFailed(id, "x");
             };
-        assertThat(changed).as(from + " -> " + to).isEqualTo(from.canMoveTo(to));
+        // ANSWERED -> REFUND_PENDING is for extractive answers only (none here: SQL refuses it)
+        boolean expected =
+            from.canMoveTo(to) && !(from == QaStatus.ANSWERED && to == QaStatus.REFUND_PENDING);
+        assertThat(changed).as(from + " -> " + to).isEqualTo(expected);
         assertThat(status(id)).as(from + " -> " + to).isEqualTo(changed ? to : from);
       }
     }
@@ -92,17 +97,128 @@ class JdbcQaRepositoryIT {
   @Test
   void answered_reading_is_not_overwritten() {
     UUID id = insert(QaStatus.PENDING);
-    assertThat(repo.markAnswered(id, NOW)).isTrue();
+    assertThat(repo.markAnswered(id, NOW, AnswerSource.LLM)).isTrue();
 
     assertThat(repo.markRetrying(id, 1, NOW, NOW, "internal")).isFalse();
     assertThat(repo.markFailed(id, "internal")).isFalse();
     assertThat(repo.markRefundPending(id, "x")).isFalse();
-    assertThat(repo.markAnswered(id, NOW)).isFalse();
+    assertThat(repo.markAnswered(id, NOW, AnswerSource.LLM)).isFalse();
 
     assertThat(status(id)).isEqualTo(QaStatus.ANSWERED);
     assertThat(
             jdbc.queryForObject("select last_error from qa_reading where id = ?", String.class, id))
         .isNull();
+  }
+
+  String answerSource(UUID id) {
+    return jdbc.queryForObject(
+        "select answer_source from qa_reading where id = ?", String.class, id);
+  }
+
+  @Test
+  void answer_source_is_written_with_the_answer_and_read_back() {
+    UUID llm = insert(QaStatus.PENDING);
+    UUID kb = insert(QaStatus.PENDING);
+
+    assertThat(repo.markAnswered(llm, NOW, AnswerSource.LLM)).isTrue();
+    assertThat(repo.markAnswered(kb, NOW, AnswerSource.EXTRACTIVE)).isTrue();
+
+    assertThat(answerSource(llm)).isEqualTo("llm");
+    assertThat(answerSource(kb)).isEqualTo("extractive");
+    assertThat(repo.find(kb).orElseThrow().answerSource()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(repo.find(insert(QaStatus.PENDING)).orElseThrow().answerSource()).isNull();
+    assertThatThrownBy(
+            () -> jdbc.update("update qa_reading set answer_source = 'bogus' where id = ?", llm))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void the_retry_job_answer_is_a_model_answer() {
+    UUID id = insert(QaStatus.RETRYING);
+    UUID claim = UUID.randomUUID();
+    jdbc.update("update qa_reading set claim_token = ? where id = ?", claim, id);
+
+    assertThat(repo.markAnsweredClaimed(id, claim, NOW)).isTrue();
+
+    assertThat(answerSource(id)).isEqualTo("llm");
+  }
+
+  @Test
+  void an_extractive_answer_is_refunded_like_a_refusal_a_model_answer_never() {
+    UUID kb = insert(QaStatus.PENDING);
+    repo.markCharged(kb, "CREDIT");
+    repo.markAnswered(kb, NOW, AnswerSource.EXTRACTIVE);
+    UUID llm = insert(QaStatus.PENDING);
+    repo.markCharged(llm, "CREDIT");
+    repo.markAnswered(llm, NOW, AnswerSource.LLM);
+
+    // owed until the refund is recorded: never deleted, found by the recovery sweep
+    assertThat(repo.anyInProgress(subject.id())).isTrue();
+    assertThat(repo.unrefundedRefusals(NOW.plusSeconds(1), 10)).containsExactly(kb);
+    assertThat(repo.recordRefund(llm, NOW)).isFalse();
+    assertThat(repo.recordNotCharged(llm)).isFalse();
+    assertThat(repo.markRefundPending(llm, "x")).isFalse();
+
+    assertThat(repo.recordRefund(kb, NOW)).isTrue();
+    assertThat(repo.recordRefund(kb, NOW)).isFalse();
+    assertThat(repo.anyInProgress(subject.id())).isFalse();
+    assertThat(repo.unrefundedRefusals(NOW.plusSeconds(1), 10)).isEmpty();
+    // a recorded refund never goes back to pending
+    assertThat(repo.markRefundPending(kb, "x")).isFalse();
+    assertThat(status(kb)).isEqualTo(QaStatus.ANSWERED);
+  }
+
+  @Test
+  void a_failed_extractive_refund_goes_pending_once() {
+    UUID kb = insert(QaStatus.PENDING);
+    repo.markCharged(kb, "CREDIT");
+    repo.markAnswered(kb, NOW, AnswerSource.EXTRACTIVE);
+
+    assertThat(repo.markRefundPending(kb, "refund_unavailable")).isTrue();
+
+    assertThat(status(kb)).isEqualTo(QaStatus.REFUND_PENDING);
+    assertThat(repo.markRefundPending(kb, "again")).isFalse();
+  }
+
+  @Test
+  void kb_and_facts_answers_are_no_free_chat_and_count_for_the_cap_only_after_a_model_call() {
+    Instant since = NOW.minusSeconds(60);
+    UUID declinedThenKb = null;
+    for (AnswerSource source :
+        List.of(AnswerSource.LLM, AnswerSource.EXTRACTIVE, AnswerSource.FACTS)) {
+      UUID id = UUID.randomUUID();
+      repo.insert(
+          QaReading.create(
+              id, subject, QaKind.FREE, QaTopic.TaiLoc, "vi", "c", QaStatus.PENDING, null, NOW),
+          new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
+      if (source != AnswerSource.FACTS) {
+        repo.markModelCalled(id); // the llm answer, and a model decline shown as extractive
+      }
+      repo.markAnswered(id, NOW, source);
+      if (source == AnswerSource.EXTRACTIVE) {
+        declinedThenKb = id;
+      }
+    }
+
+    assertThat(answerSource(declinedThenKb)).isEqualTo("extractive");
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(1);
+    assertThat(repo.countFreeByChart("c", since)).isEqualTo(1);
+    assertThat(repo.countFreeGlobal(since)).isEqualTo(2);
+    assertThat(repo.countFreeModelBySubject(subject.id(), since)).isEqualTo(2);
+    assertThat(repo.countFreeModelByChart("c", since)).isEqualTo(2);
+    assertThat(repo.countFreeModelByChart("other", since)).isZero();
+  }
+
+  @Test
+  void a_failed_facts_refund_goes_pending_like_an_extractive_one() {
+    UUID facts = insert(QaStatus.PENDING);
+    repo.markCharged(facts, "CREDIT");
+    repo.markAnswered(facts, NOW, AnswerSource.FACTS);
+
+    assertThat(repo.unrefundedRefusals(NOW.plusSeconds(1), 10)).containsExactly(facts);
+    assertThat(repo.markRefundPending(facts, "refund_unavailable")).isTrue();
+    assertThat(status(facts)).isEqualTo(QaStatus.REFUND_PENDING);
+    assertThat(repo.find(facts).orElseThrow().answerSource()).isEqualTo(AnswerSource.FACTS);
   }
 
   @Test
@@ -182,18 +298,21 @@ class JdbcQaRepositoryIT {
   }
 
   @Test
-  void free_counts_include_model_refusals_but_not_guard_refusals() {
+  void no_refusal_uses_a_free_chat_but_model_calls_count_toward_the_global_cap() {
     Instant since = NOW.minusSeconds(60);
-    insertFree("c", QaStatus.ANSWERED);
+    repo.markModelCalled(insertFree("c", QaStatus.ANSWERED));
     insertFree("c", QaStatus.PENDING);
-    insertFree("c", QaStatus.REFUSED); // declined by the model: has a chart hash
-    insertFree("", QaStatus.REFUSED); // guard refusal: never reached the model
-    insertFree("c", QaStatus.FAILED);
+    repo.markModelCalled(insertFree("c", QaStatus.REFUSED)); // declined by the model
+    insertFree("", QaStatus.REFUSED); // guard or scope refusal: never reached the model
+    insertFree("c", QaStatus.FAILED); // no provider answered: nothing spent
+    repo.markModelCalled(insertFree("c", QaStatus.FAILED)); // every reply filtered out
 
-    assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(3);
-    assertThat(repo.countFreeByChart("c", since)).isEqualTo(3);
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(2);
+    assertThat(repo.countFreeByChart("c", since)).isEqualTo(2);
     assertThat(repo.countFreeGlobal(since)).isEqualTo(4);
+    assertThat(repo.countFreeModelBySubject(subject.id(), since)).isEqualTo(4);
     assertThat(repo.countFreeBySubject(subject.id(), NOW.plusSeconds(1))).isZero();
+    assertThat(repo.countFreeGlobal(NOW.plusSeconds(1))).isZero();
   }
 
   @Test
