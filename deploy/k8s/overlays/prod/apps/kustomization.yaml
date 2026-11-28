@@ -47,11 +47,11 @@ replacements:
         fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=MAIL_FROM].value"]
         options: {delimiter: "@", index: 1} # no-reply@<APP_DOMAIN>; MAIL_HOST is the SMTP relay, not domain-bound
 images:
-  - {name: ghcr.io/nguyentuan2686/order-svc, newTag: sha-4587ac4c9c3732068dba2a62247f2c19b104e517}
-  - {name: ghcr.io/nguyentuan2686/notify-svc, newTag: sha-4587ac4c9c3732068dba2a62247f2c19b104e517}
-  - {name: ghcr.io/nguyentuan2686/chart-svc, newTag: sha-d9110b38ebcd935a3bdfc0f4f23b8364b6be200a}
-  - {name: ghcr.io/nguyentuan2686/reading-tuvi, newTag: sha-318eaeafc5dddb598356c4b561e3484d820d8529}
-  - {name: ghcr.io/nguyentuan2686/identity-svc, newTag: sha-4587ac4c9c3732068dba2a62247f2c19b104e517}
-  - {name: ghcr.io/nguyentuan2686/payment-svc, newTag: sha-4587ac4c9c3732068dba2a62247f2c19b104e517}
-  - {name: ghcr.io/nguyentuan2686/web, newTag: sha-1358e075f388bac5d360e6153c2c9608a93dcb5c}
+  - {name: ghcr.io/nguyentuan2686/order-svc, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
+  - {name: ghcr.io/nguyentuan2686/notify-svc, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
+  - {name: ghcr.io/nguyentuan2686/chart-svc, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
+  - {name: ghcr.io/nguyentuan2686/reading-tuvi, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
+  - {name: ghcr.io/nguyentuan2686/identity-svc, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
+  - {name: ghcr.io/nguyentuan2686/payment-svc, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
+  - {name: ghcr.io/nguyentuan2686/web, newTag: sha-e1763426a8a09e4000fa9940971ed2f9d574377f}
   # new-service: prod-images (scripts/new-service.sh inserts above this line; CD bumps these tags)
