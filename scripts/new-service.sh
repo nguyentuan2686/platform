@@ -163,7 +163,9 @@ else
     done
   else
     # A member must not share its name with a locked package or another crate (cargo normalizes - and _).
-    if sed -n 's/^name = "\([^"]*\)".*/\1/p' Cargo.lock | tr '_' '-' | grep -qx -- "$name"; then
+    # Capture first: `sed | grep -q` under pipefail is SIGPIPE (141) on a large Cargo.lock, i.e. "not found".
+    locked="$(sed -n 's/^name = "\([^"]*\)".*/\1/p' Cargo.lock | tr '_' '-')"
+    if grep -qx -- "$name" <<<"$locked"; then
       refuse "Cargo package or crate '$name' / '$crate' already exists in Cargo.lock"
     fi
   fi
