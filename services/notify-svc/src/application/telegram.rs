@@ -1,22 +1,18 @@
-//! Telegram use cases: record a top-up (and queue its message), deliver the outbox, queue the daily summary.
+//! Telegram use cases: record a top-up (and queue its message) and deliver the outbox.
 
 use std::sync::Arc;
 
 use sqlx::{Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
 
-use super::ports::{
-    Clock, DayMetricsPort, MessengerPort, OutboxItem, OutboxPort, PaymentRepositoryPort,
-};
-use crate::domain::{day_range, due_day, DailySummary, PaymentSucceeded, TopUp, TopUpError};
+use super::ports::{Clock, MessengerPort, OutboxItem, OutboxPort, PaymentRepositoryPort};
+use crate::domain::{PaymentSucceeded, TopUp, TopUpError};
 
 /// A message still unsent after this long is dropped instead of sent late (e.g. Telegram configured much later).
 pub const OUTBOX_MAX_AGE: Duration = Duration::hours(24);
 /// First retry delay; doubled per failed attempt up to [`MAX_RETRY_DELAY`].
 pub const FIRST_RETRY_DELAY: Duration = Duration::seconds(30);
 pub const MAX_RETRY_DELAY: Duration = Duration::hours(1);
-/// How long after the day ends the summary waits for Prometheus/Grafana before it is sent with gaps.
-pub const SUMMARY_GRACE: Duration = Duration::minutes(30);
 /// Messages delivered per sender pass.
 pub const SEND_BATCH: u32 = 20;
 
@@ -168,83 +164,6 @@ impl<O: OutboxPort> OutboxSender<O> {
     }
 }
 
-/// What a summary tick did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SummaryTick {
-    AlreadyQueued,
-    /// Prometheus or Grafana did not answer and the grace period is not over: try again next tick.
-    Waiting,
-    Queued,
-}
-
-pub struct SummaryService<P, O> {
-    payments: P,
-    outbox: O,
-    metrics: Arc<dyn DayMetricsPort>,
-    clock: Arc<dyn Clock>,
-}
-
-impl<P: PaymentRepositoryPort, O: OutboxPort> SummaryService<P, O> {
-    pub fn new(
-        payments: P,
-        outbox: O,
-        metrics: Arc<dyn DayMetricsPort>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
-        Self {
-            payments,
-            outbox,
-            metrics,
-            clock,
-        }
-    }
-
-    /// Queues the summary of the due day once (outbox key `summary:<day>`).
-    pub async fn tick(&self) -> anyhow::Result<SummaryTick> {
-        let now = self.clock.now();
-        let day = due_day(now);
-        let key = format!("summary:{day}");
-        if self.outbox.contains(&key).await? {
-            return Ok(SummaryTick::AlreadyQueued);
-        }
-        let (from, end) = day_range(day);
-        // At 23:59 the day is not over yet: count up to now.
-        let to = if now < end { now } else { end };
-        let revenue = self.payments.revenue(from, to).await?;
-        let uses = self.metrics.uses(from, to).await;
-        let error_rates = self.metrics.error_rates(from, to).await;
-        let alerts = self.metrics.alerts_fired(from, to).await;
-        let any_failed = uses.is_err() || error_rates.is_err() || alerts.is_err();
-        if any_failed && now < end + SUMMARY_GRACE {
-            return Ok(SummaryTick::Waiting);
-        }
-        for e in [
-            uses.as_ref().err(),
-            error_rates.as_ref().err(),
-            alerts.as_ref().err(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            tracing::warn!(
-                error = %format!("{e:#}"),
-                error_type = "SummaryMetricUnavailable",
-                %day,
-                "daily summary sent without one section"
-            );
-        }
-        let summary = DailySummary {
-            day,
-            revenue,
-            uses: uses.ok(),
-            error_rates: error_rates.ok(),
-            alerts_fired: alerts.ok(),
-        };
-        self.outbox.enqueue(&key, &summary.message(), now).await?;
-        Ok(SummaryTick::Queued)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -255,7 +174,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::domain::{ErrorRate, Money, RevenueLine, Uses};
+    use crate::domain::RevenueLine;
 
     struct At(Mutex<OffsetDateTime>);
     impl Clock for At {
@@ -400,34 +319,6 @@ mod tests {
         }
     }
 
-    struct Metrics {
-        ok: bool,
-    }
-    #[async_trait]
-    impl DayMetricsPort for Metrics {
-        async fn uses(&self, _: OffsetDateTime, _: OffsetDateTime) -> anyhow::Result<Uses> {
-            if self.ok {
-                Ok(Uses {
-                    basic_readings: 3,
-                    qa: 1,
-                    number_checks: 2,
-                })
-            } else {
-                anyhow::bail!("prometheus down")
-            }
-        }
-        async fn error_rates(
-            &self,
-            _: OffsetDateTime,
-            _: OffsetDateTime,
-        ) -> anyhow::Result<Vec<ErrorRate>> {
-            Ok(vec![])
-        }
-        async fn alerts_fired(&self, _: OffsetDateTime, _: OffsetDateTime) -> anyhow::Result<u64> {
-            Ok(1)
-        }
-    }
-
     fn payment(paid_at: OffsetDateTime) -> PaymentSucceeded {
         PaymentSucceeded {
             order_id: Uuid::from_u128(1),
@@ -529,87 +420,5 @@ mod tests {
         assert!(!sender.enabled());
         assert_eq!(sender.deliver_due().await.unwrap(), Delivery::default());
         assert_eq!(store.status("payment:a"), "pending");
-    }
-
-    fn summary(
-        store: &Arc<Store>,
-        now: OffsetDateTime,
-        ok: bool,
-    ) -> SummaryService<Arc<Store>, Arc<Store>> {
-        SummaryService::new(
-            store.clone(),
-            store.clone(),
-            Arc::new(Metrics { ok }),
-            at(now),
-        )
-    }
-
-    #[tokio::test]
-    async fn summary_is_queued_once_per_day_up_to_now() {
-        let store = Arc::new(Store {
-            revenue: vec![RevenueLine {
-                product_code: "CREDIT_1".into(),
-                count: 1,
-                total: Money {
-                    minor: 1_000_000,
-                    currency: "VND".into(),
-                },
-            }],
-            ..Store::default()
-        });
-        let at_2359 = datetime!(2026-11-28 16:59 UTC); // 23:59 VN
-        assert_eq!(
-            summary(&store, at_2359, true).tick().await.unwrap(),
-            SummaryTick::Queued
-        );
-        assert_eq!(
-            summary(&store, at_2359 + Duration::minutes(5), true)
-                .tick()
-                .await
-                .unwrap(),
-            SummaryTick::AlreadyQueued
-        );
-        assert_eq!(
-            *store.ranges.lock().unwrap(),
-            vec![(datetime!(2026-11-27 17:00 UTC), at_2359)]
-        );
-        let text = store.rows.lock().unwrap()["summary:2026-11-28"]
-            .text
-            .clone();
-        assert!(
-            text.starts_with("📊 Tổng kết 28/11/2026\nDoanh thu: 10.000đ (1 lần nạp)"),
-            "{text}"
-        );
-        assert!(
-            text.contains("Lượt dùng: luận giải 3, hỏi đáp 1, xem số 2"),
-            "{text}"
-        );
-    }
-
-    #[tokio::test]
-    async fn summary_waits_for_metrics_then_sends_with_a_gap() {
-        let store = Arc::new(Store::default());
-        let at_2359 = datetime!(2026-11-28 16:59 UTC);
-        assert_eq!(
-            summary(&store, at_2359, false).tick().await.unwrap(),
-            SummaryTick::Waiting
-        );
-        assert!(!store.contains("summary:2026-11-28").await.unwrap());
-        // 00:31 VN, past the grace period: sent without that section, full day counted
-        let late = datetime!(2026-11-28 17:31 UTC);
-        assert_eq!(
-            summary(&store, late, false).tick().await.unwrap(),
-            SummaryTick::Queued
-        );
-        assert_eq!(
-            store.ranges.lock().unwrap().last(),
-            Some(&(
-                datetime!(2026-11-27 17:00 UTC),
-                datetime!(2026-11-28 17:00 UTC)
-            ))
-        );
-        assert!(store.rows.lock().unwrap()["summary:2026-11-28"]
-            .text
-            .contains("Lượt dùng: không lấy được"));
     }
 }

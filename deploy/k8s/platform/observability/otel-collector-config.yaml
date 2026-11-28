@@ -37,6 +37,10 @@ receivers:
   k8s_cluster:
     collection_interval: 30s
     node_conditions_to_report: [Ready, DiskPressure]
+    # Daily report (notify-svc, sheet Ổn định): the reason a container is waiting/terminated (CrashLoopBackOff,
+    # OOMKilled, ...), 1 while it holds.
+    metrics:
+      k8s.container.status.reason: {enabled: true}
 
   # Node filesystem usage/capacity for the disk-usage-high alert, read from the node's kubelet (nodes/stats RBAC), so no
   # pod needs the host filesystem. See rbac.yaml and docs/runbooks/alerts.md (collector privileges).
@@ -45,7 +49,8 @@ receivers:
     auth_type: serviceAccount
     endpoint: ${env:K8S_NODE_IP}:10250
     insecure_skip_verify: true # kubelet serving cert is self-signed (k3s, kind); the token still authenticates us to it
-    metric_groups: [node]
+    # node: disk alerts; container + volume: the daily report's Tài nguyên sheet (CPU, RAM, PVC use per pod).
+    metric_groups: [node, container, volume]
     metrics:
       k8s.node.filesystem.usage: {enabled: true}
       k8s.node.filesystem.capacity: {enabled: true}

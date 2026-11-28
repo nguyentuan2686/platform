@@ -36,8 +36,10 @@ spec:
             - {name: OTEL_METRIC_EXPORT_INTERVAL, value: "60000"}
           envFrom:
             - secretRef: {name: notify-svc-secrets}
-            # Telegram bot + chat for top-up and daily-summary messages; absent: messages are queued, not sent.
+            # Telegram bot + chat for top-up messages; absent: messages are queued, not sent.
             - secretRef: {name: notify-telegram-secrets, optional: true}
+            # Google Drive target of the daily report (all four GDRIVE_* keys); absent: generated, not uploaded.
+            - secretRef: {name: gdrive-secrets, optional: true}
           resources:
             requests: {cpu: 25m, memory: 128Mi}
             limits: {memory: 128Mi}

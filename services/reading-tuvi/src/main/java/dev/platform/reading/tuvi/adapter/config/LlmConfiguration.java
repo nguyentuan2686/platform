@@ -6,10 +6,13 @@ import dev.platform.reading.tuvi.adapter.out.llm.FakeLlmProvider;
 import dev.platform.reading.tuvi.adapter.out.llm.FakeMode;
 import dev.platform.reading.tuvi.adapter.out.llm.OpenAiCompatibleLlmAdapter;
 import dev.platform.reading.tuvi.adapter.out.llm.OpenAiCompatibleSettings;
+import dev.platform.reading.tuvi.adapter.out.llm.OtelLlmMetricsAdapter;
 import dev.platform.reading.tuvi.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.application.llm.LlmProviderPort;
 import dev.platform.reading.tuvi.application.llm.LlmUsagePort;
 import dev.platform.reading.tuvi.application.llm.PaidPricing;
+import dev.platform.starter.telemetry.PlatformMeter;
+import io.opentelemetry.api.OpenTelemetry;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Clock;
@@ -20,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -188,11 +192,13 @@ class LlmConfiguration {
       ProviderPricing providerPricing,
       PaidPricing pricing,
       Clock clock,
-      Environment env) {
+      Environment env,
+      ObjectProvider<OpenTelemetry> otel) {
     // a 429 without Retry-After skips the provider this long (quotas reset on the provider's clock)
     Duration backoff = Duration.parse(env.getProperty("LLM_RATE_LIMIT_BACKOFF", "PT1H").strip());
+    var metrics = new OtelLlmMetricsAdapter(PlatformMeter.of(otel), providerPricing.byId());
     return new LlmGateway(
-        providers.ordered(), usage, providerPricing.byId(), pricing, clock, backoff);
+        providers.ordered(), usage, providerPricing.byId(), pricing, clock, backoff, metrics);
   }
 
   /**

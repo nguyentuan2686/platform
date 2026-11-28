@@ -1,5 +1,5 @@
 //! Startup wiring: pool → platform + service migrations → HTTP server, the two Kafka consumers (`OrderPlaced`,
-//! `PaymentSucceeded`) and the Telegram loop (daily summary + outbox delivery).
+//! `PaymentSucceeded`), the Telegram outbox loop and the daily report loop (23:00, xlsx to Google Drive).
 //!
 //! The HTTP port is bound only after the pool is connected and migrations are applied. The
 //! consumer runs in its own task; Kafka failures are logged and retried and never stop the HTTP
@@ -21,16 +21,19 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::adapters::db::{self, NotificationRepositoryAdapter, PgReadiness, TelegramStoreAdapter};
+use crate::adapters::gdrive::{DriveConfig, DriveUploader};
 use crate::adapters::http;
 use crate::adapters::messaging::{
     OrderPlacedHandler, PaymentSucceededHandler, CONSUMER_NAME, PAYMENTS_CONSUMER_NAME,
     PAYMENTS_TOPIC, TOPIC,
 };
-use crate::adapters::outbound::{self, ClusterDayMetrics, TelegramMessenger};
+use crate::adapters::outbound::{self, TelegramMessenger};
+use crate::adapters::report_source::ClusterReportSource;
 use crate::adapters::system::{RandomIds, SystemClock};
+use crate::adapters::xlsx::XlsxRenderer;
 use crate::application::{
     Clock, Delivery, MessengerPort, NotificationService, OutboxPort, OutboxSender,
-    PaymentRepositoryPort, SummaryService, SummaryTick, TopUpService,
+    PaymentRepositoryPort, ReportLogPort, ReportService, ReportUploadPort, TopUpService,
 };
 use crate::config::Config;
 
@@ -120,16 +123,43 @@ async fn start(
         )) as Arc<dyn MessengerPort>
     });
     if messenger.is_none() {
-        warn!("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset: top-up and daily-summary messages are queued, not sent");
+        warn!("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset: top-up messages are queued, not sent");
     }
     let sender = OutboxSender::new(store.clone(), messenger, clock.clone());
-    let metrics = Arc::new(ClusterDayMetrics::new(
-        client,
-        &config.prometheus_url,
-        &config.grafana_url,
-    ));
-    let summary = SummaryService::new(store.clone(), store, metrics, clock);
-    tokio::spawn(telegram_loop(sender, summary, shutdown.clone()));
+    tokio::spawn(telegram_loop(sender, shutdown.clone()));
+
+    let uploader: Option<Arc<dyn ReportUploadPort>> = if let Some(g) = &config.gdrive {
+        Some(Arc::new(DriveUploader::new(
+            client.clone(),
+            DriveConfig {
+                client_id: g.client_id.clone(),
+                client_secret: g.client_secret.clone(),
+                refresh_token: g.refresh_token.clone(),
+                folder_id: g.folder_id.clone(),
+                token_url: g.token_url.clone(),
+                api_url: g.api_url.clone(),
+            },
+        )?))
+    } else {
+        warn!(
+            missing = %config.gdrive_missing.join(","),
+            "GDRIVE_* not all set: the daily report is generated at 23:00 but not uploaded"
+        );
+        None
+    };
+    let report = ReportService::new(
+        store.clone(),
+        store,
+        Arc::new(ClusterReportSource::new(
+            client,
+            &config.prometheus_url,
+            &config.grafana_url,
+        )),
+        Arc::new(XlsxRenderer),
+        uploader,
+        clock,
+    );
+    tokio::spawn(report_loop(report, shutdown.clone()));
 
     let router = http::router(service, Arc::new(PgReadiness::new(pool.clone())));
     info!(addr = %listener.local_addr()?, "http server listening");
@@ -246,29 +276,15 @@ async fn consume(
 /// How often the Telegram loop queues the due daily summary and delivers the outbox.
 pub const TELEGRAM_TICK: Duration = Duration::from_secs(15);
 
-/// Until shutdown: every [`TELEGRAM_TICK`], queue the daily summary when due, then deliver due messages. Failures
-/// are logged and retried next tick; they never stop the service.
-async fn telegram_loop<O, P>(
-    sender: OutboxSender<O>,
-    summary: SummaryService<P, O>,
-    shutdown: CancellationToken,
-) where
-    O: OutboxPort,
-    P: PaymentRepositoryPort,
-{
+/// Until shutdown: every [`TELEGRAM_TICK`], deliver the due Telegram messages. Failures are logged and retried next
+/// tick; they never stop the service.
+async fn telegram_loop<O: OutboxPort>(sender: OutboxSender<O>, shutdown: CancellationToken) {
     let mut tick = tokio::time::interval(TELEGRAM_TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             () = shutdown.cancelled() => return,
             _ = tick.tick() => {}
-        }
-        match summary.tick().await {
-            Ok(SummaryTick::Queued) => info!("daily summary queued"),
-            Ok(_) => {}
-            Err(e) => {
-                error!(error = %format!("{e:#}"), error_type = "SummaryFailed", "daily summary tick failed");
-            }
         }
         match sender.deliver_due().await {
             Ok(d) if d == Delivery::default() => {}
@@ -281,6 +297,28 @@ async fn telegram_loop<O, P>(
             Err(e) => {
                 error!(error = %format!("{e:#}"), error_type = "OutboxFailed", "telegram outbox pass failed");
             }
+        }
+    }
+}
+
+/// How often the report loop checks whether the day's report (23:00 local time) is due.
+pub const REPORT_TICK: Duration = Duration::from_secs(60);
+
+/// Until shutdown: every [`REPORT_TICK`], build and upload the due daily report once (see `ReportService::tick`).
+async fn report_loop<P, L>(report: ReportService<P, L>, shutdown: CancellationToken)
+where
+    P: PaymentRepositoryPort,
+    L: ReportLogPort,
+{
+    let mut tick = tokio::time::interval(REPORT_TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            _ = tick.tick() => {}
+        }
+        if let Err(e) = report.tick().await {
+            error!(error = %format!("{e:#}"), error_type = "ReportFailed", "daily report tick failed");
         }
     }
 }

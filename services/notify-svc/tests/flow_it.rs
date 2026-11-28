@@ -212,6 +212,8 @@ fn config(db_url: String, kafka: &str) -> Config {
         telegram_api_url: NOWHERE.to_owned(),
         prometheus_url: NOWHERE.to_owned(),
         grafana_url: NOWHERE.to_owned(),
+        gdrive: None,
+        gdrive_missing: notify_svc::config::GDRIVE_KEYS.to_vec(),
     }
 }
 
@@ -604,8 +606,8 @@ async fn scalar(db_url: &str, sql: &'static str) -> anyhow::Result<i64> {
 }
 
 /// A top-up arrives three times (same event twice, then a new event id for the same order) next to an old replayed
-/// payment: one payments row per order, exactly one Telegram message (the recent one), and the daily summary of
-/// the past day is sent too (its metrics are unreachable, so it goes out with gaps after the grace period).
+/// payment: one payments row per order and exactly one Telegram message (the recent one). Nothing else reaches
+/// Telegram: the daily report goes to Google Drive only.
 async fn payment_succeeded_is_recorded_and_announced_once(env: &Env) -> anyhow::Result<()> {
     let db_url = env.new_db_url().await?;
     let (telegram_url, texts) = fake_telegram().await?;
@@ -647,14 +649,6 @@ async fn payment_succeeded_is_recorded_and_announced_once(env: &Env) -> anyhow::
             Ok(texts.lock().unwrap().iter().any(topup))
         })
         .await?;
-        wait_for("daily summary sent", Duration::from_secs(30), || async {
-            Ok(texts
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|t| t.starts_with("📊 Tổng kết")))
-        })
-        .await?;
         let sent: Vec<String> = texts
             .lock()
             .unwrap()
@@ -663,6 +657,8 @@ async fn payment_succeeded_is_recorded_and_announced_once(env: &Env) -> anyhow::
             .cloned()
             .collect();
         ensure!(sent.len() == 1, "exactly one top-up message: {sent:?}");
+        let all = texts.lock().unwrap().clone();
+        ensure!(all.len() == 1, "only the top-up reaches Telegram: {all:?}");
         ensure!(
             sent[0].contains("Gói: CREDIT_5 (5 lượt)\nSố tiền: 50.000đ\nLúc: "),
             "text: {}",
@@ -682,6 +678,63 @@ async fn payment_succeeded_is_recorded_and_announced_once(env: &Env) -> anyhow::
     .await;
     app.stop().await?;
     outcome
+}
+
+/// The daily report's Postgres side: one `daily_reports` row per day (a second record of the day is ignored), and
+/// revenue summed per package for a half-open window.
+async fn report_log_and_revenue_against_real_db(env: &Env) -> anyhow::Result<()> {
+    use notify_svc::adapters::db::TelegramStoreAdapter;
+    use notify_svc::application::{PaymentRepositoryPort, ReportLogPort};
+    use time::macros::{date, datetime};
+
+    let pool = db::connect(&env.new_db_url().await?).await?;
+    db::migrate(&pool).await?;
+    let store = TelegramStoreAdapter::new(pool.clone());
+    let day = date!(2026 - 11 - 28);
+    let now = datetime!(2026-11-28 16:00 UTC);
+    ensure!(!store.is_done(day).await?, "fresh day");
+    store.record(day, "skipped_no_drive", 12_345, now).await?;
+    store.record(day, "uploaded", 1, now).await?;
+    ensure!(store.is_done(day).await?, "recorded");
+    let status: String = sqlx::query_scalar("SELECT status FROM daily_reports WHERE day = $1")
+        .bind(day)
+        .fetch_one(&pool)
+        .await?;
+    ensure!(status == "skipped_no_drive", "first record kept: {status}");
+
+    for (order, product, minor, paid) in [
+        (
+            1u128,
+            "CREDIT_5",
+            5_000_000i64,
+            datetime!(2026-11-27 17:00 UTC),
+        ),
+        (2, "CREDIT_5", 5_000_000, datetime!(2026-11-28 15:59 UTC)),
+        (3, "CREDIT_1", 1_000_000, datetime!(2026-11-28 16:00 UTC)), // at `to`: excluded
+    ] {
+        sqlx::query("INSERT INTO payments (order_id, product_code, amount_minor, currency, paid_at) VALUES ($1, $2, $3, 'VND', $4)")
+            .bind(Uuid::from_u128(order))
+            .bind(product)
+            .bind(minor)
+            .bind(paid)
+            .execute(&pool)
+            .await?;
+    }
+    let lines = store
+        .revenue(
+            datetime!(2026-11-27 17:00 UTC),
+            datetime!(2026-11-28 16:00 UTC),
+        )
+        .await?;
+    ensure!(
+        lines.len() == 1
+            && lines[0].product_code == "CREDIT_5"
+            && lines[0].count == 2
+            && lines[0].total.minor == 10_000_000,
+        "revenue: {lines:?}"
+    );
+    pool.close().await;
+    Ok(())
 }
 
 macro_rules! scenario {
@@ -716,6 +769,7 @@ fn notify_svc_flow_integration() {
         );
         let mut failures: Vec<String> = Vec::new();
         scenario!(&env, failures, record_and_list_against_real_db);
+        scenario!(&env, failures, report_log_and_revenue_against_real_db);
         scenario!(&env, failures, kafka_unavailable_http_still_serves);
         scenario!(&env, failures, missing_database_fails_fast);
         scenario!(&env, failures, consumes_order_placed_end_to_end);

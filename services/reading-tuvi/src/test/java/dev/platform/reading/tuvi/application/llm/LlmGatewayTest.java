@@ -393,4 +393,115 @@ class LlmGatewayTest {
 
     assertThat(usage.requestsOn("a", LocalDate.of(2026, 11, 25))).isEqualTo(2);
   }
+
+  /** Records every metric call as one line, e.g. {@code call groq ok}. */
+  static class RecordingMetrics implements LlmMetricsPort {
+    final List<String> events = new ArrayList<>();
+
+    @Override
+    public void call(String provider, String outcome) {
+      events.add("call " + provider + " " + outcome);
+    }
+
+    @Override
+    public void skip(String provider, String reason) {
+      events.add("skip " + provider + " " + reason);
+    }
+
+    @Override
+    public void tokens(String provider, int input, int output, long costMicroUsd) {
+      events.add("tokens " + provider + " " + input + " " + output + " " + costMicroUsd);
+    }
+
+    @Override
+    public void answer(String provider, String result) {
+      events.add("answer " + provider + " " + result);
+    }
+  }
+
+  LlmGateway measured(RecordingMetrics metrics, LlmProviderPort... providers) {
+    return new LlmGateway(
+        List.of(providers), usage, Map.of(), PRICING, clock, Duration.ofHours(1), metrics);
+  }
+
+  @Test
+  void metrics_count_each_outcome_skip_and_tokens() {
+    var metrics = new RecordingMetrics();
+    var limited = new StubProvider("gemini", false, 100);
+    limited.script.add(new LlmRateLimitedException(Optional.empty()));
+    var cut = new StubProvider("cerebras", false, 100);
+    cut.script.add(
+        new LlmUnavailableException(
+            "cut off",
+            new LlmCompletion("", "cerebras", 7, 3),
+            LlmUnavailableException.Reason.TRUNCATED));
+    var full = new StubProvider("openrouter", false, 0);
+    var groq = new StubProvider("groq", false, 100);
+    var gw = measured(metrics, limited, cut, full, groq);
+
+    gw.complete(REQ);
+    gw.complete(REQ);
+
+    assertThat(metrics.events)
+        .containsExactly(
+            "call gemini rate_limited",
+            "call cerebras truncated",
+            "tokens cerebras 7 3 0",
+            "skip openrouter daily_limit",
+            "call groq ok",
+            "tokens groq 10 5 0",
+            // second question: gemini is backing off; cerebras' script repeats, so it is cut off
+            // again
+            "skip gemini exhausted",
+            "call cerebras truncated",
+            "tokens cerebras 7 3 0",
+            "skip openrouter daily_limit",
+            "call groq ok",
+            "tokens groq 10 5 0");
+  }
+
+  @Test
+  void metrics_count_refusals_errors_and_budget_skips() {
+    var metrics = new RecordingMetrics();
+    var claude = new StubProvider("claude", true, 100);
+    claude.script.add(
+        new LlmUnavailableException(
+            "refused",
+            new LlmCompletion("", "claude", 1_000_000, 0),
+            LlmUnavailableException.Reason.REFUSED));
+    var broken = new StubProvider("groq", false, 100);
+    broken.script.add(new LlmUnavailableException("groq returned 503"));
+    var tiny =
+        new PaidPricing(new BigDecimal("0.10"), new BigDecimal("0.50"), new BigDecimal("0.05"));
+    var gw =
+        new LlmGateway(
+            List.of(claude, broken),
+            usage,
+            Map.of("claude", tiny),
+            PRICING,
+            clock,
+            Duration.ofHours(1),
+            metrics);
+
+    assertThatThrownBy(() -> gw.complete(REQ)).isInstanceOf(AllProvidersExhaustedException.class);
+    assertThatThrownBy(() -> gw.complete(REQ)).isInstanceOf(AllProvidersExhaustedException.class);
+
+    assertThat(metrics.events)
+        .containsExactly(
+            "call claude refused",
+            "tokens claude 1000000 0 100000",
+            "call groq error",
+            "skip claude budget",
+            "call groq error");
+  }
+
+  @Test
+  void answers_are_recorded_through_the_gateway() {
+    var metrics = new RecordingMetrics();
+    var gw = measured(metrics, new StubProvider("groq", false, 100));
+
+    gw.recordAnswer("groq", "khong_du_tu_lieu");
+
+    assertThat(metrics.events).containsExactly("answer groq khong_du_tu_lieu");
+  }
 }

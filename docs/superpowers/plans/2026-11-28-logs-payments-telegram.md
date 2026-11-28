@@ -1,4 +1,4 @@
-# Plan: durable logs, top-up and daily-summary Telegram
+# Plan: durable logs, top-up Telegram, daily Excel report
 
 Spec: `docs/superpowers/specs/2026-11-28-logs-payments-telegram-design.md`. One PR.
 
@@ -25,11 +25,17 @@ Spec: `docs/superpowers/specs/2026-11-28-logs-payments-telegram-design.md`. One 
    `PROMETHEUS_URL`, `GRAFANA_URL`.
 6. Contract test against `payment-succeeded.v1.schema.json`; schema description lists notify-svc.
 
-## C. Daily summary
-1. Domain: target-day rule (latest 23:59 passed), summary text (revenue lines, uses, 5xx, alerts, `không lấy được`).
-2. Application: `SummaryService::tick` with fakes (already sent -> nothing; metrics fail before deadline -> retry;
-   after deadline -> partial).
-3. Adapters: Prometheus instant query client, Grafana annotations client, repo revenue-by-day query.
+## C. Daily Excel report (replaces the Telegram summary)
+1. reading-tuvi (red first): `LlmMetricsPort` + `OtelLlmMetricsAdapter` (calls/skips/tokens/cost/answers, budget
+   gauge); gateway records them; `LlmUnavailableException.Reason` (refused/truncated); QaService records answers.
+2. Collector: kubeletstats `container` + `volume`, k8s_cluster `k8s.container.status.reason`; e2e probe of the names.
+3. notify-svc domain `report.rs`: 23:00 day rule and window, verdicts, anomaly rule, fixture `sample()`.
+4. Application `ReportService::tick` with fakes: once per day, wait for sources until 23:45, skip without Drive,
+   retry the upload for 6h, replace on re-run.
+5. Adapters: `report_source.rs` (PromQL + Grafana annotations, alert pairing), `xlsx.rs` (sheet builders + writer),
+   `gdrive.rs` (token refresh, find, multipart create/update), migration `0003_daily_reports`.
+6. `examples/sample_report.rs` + CI artifact `bao-cao-mau`; `scripts/gdrive-oauth.{sh,py}` + test; runbook
+   `docs/runbooks/daily-report.md`; optional secret `gdrive-secrets`.
 
 ## D. Deploy and docs
 - notify-svc deployment env + optional `notify-telegram-secrets` ref; secrets.tsv row; sealed copy (prod).

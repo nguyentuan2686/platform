@@ -9,11 +9,11 @@ use platform_core::db::migrate_platform;
 use platform_core::http::ReadinessCheck;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgPool, Postgres, Transaction};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::{
-    NotificationRepositoryPort, OutboxItem, OutboxPort, PaymentRepositoryPort,
+    NotificationRepositoryPort, OutboxItem, OutboxPort, PaymentRepositoryPort, ReportLogPort,
 };
 use crate::domain::{Channel, Money, Notification, RevenueLine, TopUp};
 
@@ -283,6 +283,39 @@ impl OutboxPort for TelegramStoreAdapter {
             .execute(&self.pool)
             .await
             .context("rescheduling message")?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ReportLogPort for TelegramStoreAdapter {
+    async fn is_done(&self, day: Date) -> anyhow::Result<bool> {
+        let n: (i64,) = sqlx::query_as("SELECT count(*) FROM daily_reports WHERE day = $1")
+            .bind(day)
+            .fetch_one(&self.pool)
+            .await
+            .context("reading daily_reports")?;
+        Ok(n.0 > 0)
+    }
+
+    async fn record(
+        &self,
+        day: Date,
+        status: &str,
+        bytes: usize,
+        now: OffsetDateTime,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO daily_reports (day, status, bytes, created_at) VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (day) DO NOTHING",
+        )
+        .bind(day)
+        .bind(status)
+        .bind(i32::try_from(bytes).unwrap_or(i32::MAX))
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .context("recording daily report")?;
         Ok(())
     }
 }

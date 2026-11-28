@@ -164,6 +164,21 @@ probe_metric_present_log_export() {
   has "$r" '"exporter" *: *"otlphttp' && has "$r" '"value" *: *\[[0-9.]+, *"[1-9]'
 }
 
+# The daily report (notify-svc adapters/report_source.rs) reads these exact names: container usage and limits
+# (kubeletstats container group, k8s_cluster), PVC volumes (kubeletstats volume group), container readiness, and the
+# reading-tuvi LLM counters (smoke-qa drives the fake provider through the gateway).
+probe_metric_present_report() {
+  local r m
+  for m in container_memory_working_set_bytes container_cpu_usage k8s_container_memory_limit_bytes \
+    k8s_volume_capacity_bytes llm_calls_total qa_answers_total; do
+    r=$(prom "count({__name__=\"$m\"})") || { printf '%s' "$r"; return 1; }
+    has "$r" '"value" *: *\[[0-9.]+, *"[1-9]' || { printf 'no series %s: %s' "$m" "$(printf '%s' "$r" | cut -c1-200)"; return 1; }
+  done
+  r=$(prom 'count({__name__=~"k8s_container_ready(_ratio)?"})') || { printf '%s' "$r"; return 1; }
+  has "$r" '"value" *: *\[[0-9.]+, *"[1-9]' || { printf 'no k8s_container_ready series: %s' "$(printf '%s' "$r" | cut -c1-200)"; return 1; }
+  printf 'report metrics present'
+}
+
 # check NAME PROBE -> polls PROBE until it passes or the deadline passes
 check() {
   local name="$1" probe="$2" last deadline=$((SECONDS + DEADLINE_S))
@@ -195,4 +210,5 @@ check retention probe_retention || failed=1
 check metric-present-restarts probe_metric_present_restarts || failed=1
 check metric-present-disk probe_metric_present_disk || failed=1
 check metric-present-log-export probe_metric_present_log_export || failed=1
+check metric-present-report probe_metric_present_report || failed=1
 exit "$failed"
