@@ -23,3 +23,9 @@ secretGenerator, like `notify-telegram-secrets.env`).
 
 ## Escalation
 none (first occurrence)
+
+## Follow-up: the roll raced the unseal
+The same PR bumped `platform.dev/gdrive-secrets-rev`, so Argo rolled notify-svc in the same sync that created the
+SealedSecret. The pod started before the controller had written the Secret (an optional `envFrom` does not wait) and
+came up without the `GDRIVE_*` values. Fix: bump the revision again in a later PR. Rule in the patch comment: for a
+secret read only at start, bump the revision in a PR after the seal has landed.
