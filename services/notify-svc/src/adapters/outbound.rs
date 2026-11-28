@@ -16,8 +16,7 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// One HTTP client for all outbound calls (TLS via rustls + ring; system roots of the image).
 pub fn http_client() -> anyhow::Result<reqwest::Client> {
-    // catch-ok: Err only means a provider is already installed for this process, which is what we need.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    platform_core::telemetry::install_crypto_provider();
     reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()

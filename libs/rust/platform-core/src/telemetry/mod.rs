@@ -69,12 +69,22 @@ pub fn env_filter() -> EnvFilter {
     })
 }
 
+/// Installs rustls' ring provider as the process default (idempotent). A workspace build that
+/// enables reqwest's `rustls-no-provider` (notify-svc's outbound HTTPS) makes every reqwest
+/// client, the OTLP exporter's included, panic when no process default exists. Call it before
+/// building any HTTP client; `init` does.
+pub fn install_crypto_provider() {
+    // catch-ok: Err only means a provider is already installed for this process, which is what we need.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 /// Installs the global tracing subscriber (JSON layer on stdout, `RUST_LOG` filter defaulting to
 /// `info`, an `OTel` tracer provider always, the OTLP exporter only when
 /// `OTEL_EXPORTER_OTLP_ENDPOINT` is set) and the W3C propagator.
 ///
 /// Returns an error (never panics) if a global subscriber is already installed.
 pub fn init(service_name: &str) -> anyhow::Result<TelemetryGuard> {
+    install_crypto_provider();
     opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
 
     let filter = env_filter();
