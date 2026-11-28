@@ -84,12 +84,15 @@ class QaRetryUseCaseTest {
     provider.fallback = () -> GOOD;
   }
 
-  /** A charged PAID question whose first generation failed: RETRYING, attempts 1, next +5m. */
+  /**
+   * A charged PAID question whose first generation failed with no knowledge-base answer to fall
+   * back on (it did not pass the filter): RETRYING, attempts 1, next +5m.
+   */
   UUID retrying() {
     failModel();
     UUID id = UUID.randomUUID();
     Prepared p = qa.prepare(new AskCommand("acc", id, QaKind.PAID, QaTopic.TinhDuyen, Q, "vi"));
-    qa.generate((Prepared.Job) p);
+    qa.generate(QaFakes.withoutExtractive((Prepared.Job) p));
     assertThat(repo.reading(id).status()).isEqualTo(QaStatus.RETRYING);
     return id;
   }

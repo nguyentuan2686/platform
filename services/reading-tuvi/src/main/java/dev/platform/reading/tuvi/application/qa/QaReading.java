@@ -7,7 +7,8 @@ import java.util.UUID;
 /**
  * One {@code qa_reading} row. {@code subjectKind} is {@code guest} or {@code account}; {@code
  * chartHash} is empty for questions refused before the chart was cast; {@code lastError} holds a
- * code only ({@code all_providers_exhausted}, {@code filter:<rule>}, {@code executor_full}, ...).
+ * code only ({@code all_providers_exhausted}, {@code filter:<rule>}, {@code executor_full}, ...);
+ * {@code answerSource} is set once the first message is answered (null before).
  */
 public record QaReading(
     UUID id,
@@ -26,19 +27,53 @@ public record QaReading(
     String lastError,
     Instant createdAt,
     Instant answeredAt,
-    Instant refundedAt) {
+    Instant refundedAt,
+    AnswerSource answerSource) {
 
   /**
    * Still owed an answer or a refund, so never deletable: {@link QaStatus#IN_PROGRESS}, or a
-   * charged PAID reading the model refused whose refund has not been recorded yet (the refund call
-   * runs after the refusal is stored). The JDBC adapter mirrors this predicate in SQL.
+   * charged PAID reading that is refunded after its outcome is stored (a model refusal, an
+   * extractive answer) whose refund has not been recorded yet. The JDBC adapter mirrors this
+   * predicate in SQL.
    */
   public boolean owed() {
     return QaStatus.IN_PROGRESS.contains(status)
         || (kind == QaKind.PAID
-            && status == QaStatus.REFUSED
+            && refundedAfterOutcome()
             && creditSource != null
             && refundedAt == null);
+  }
+
+  /** A model refusal or an extractive answer: the credit goes back once it is stored. */
+  public boolean refundedAfterOutcome() {
+    return status == QaStatus.REFUSED || extractive();
+  }
+
+  /** Answered from the knowledge base, without a model. */
+  public boolean extractive() {
+    return status == QaStatus.ANSWERED && answerSource == AnswerSource.EXTRACTIVE;
+  }
+
+  public QaReading withAnswerSource(AnswerSource source) {
+    return new QaReading(
+        id,
+        subjectKind,
+        subjectId,
+        kind,
+        topic,
+        lang,
+        chartHash,
+        status,
+        refusalReason,
+        creditSource,
+        attempts,
+        nextAttemptAt,
+        retryUntil,
+        lastError,
+        createdAt,
+        answeredAt,
+        refundedAt,
+        source);
   }
 
   /** A new reading in {@code status}, created at {@code now}. */
@@ -69,6 +104,7 @@ public record QaReading(
         null,
         now,
         null,
+        null,
         null);
   }
 
@@ -90,7 +126,8 @@ public record QaReading(
         lastError,
         createdAt,
         answeredAt,
-        refundedAt);
+        refundedAt,
+        answerSource);
   }
 
   public QaReading withCreditSource(String source) {
@@ -111,7 +148,8 @@ public record QaReading(
         lastError,
         createdAt,
         answeredAt,
-        refundedAt);
+        refundedAt,
+        answerSource);
   }
 
   public QaReading withRefusal(String reason) {
@@ -132,7 +170,8 @@ public record QaReading(
         lastError,
         createdAt,
         answeredAt,
-        refundedAt);
+        refundedAt,
+        answerSource);
   }
 
   public QaReading withLastError(String error) {
@@ -153,7 +192,8 @@ public record QaReading(
         error,
         createdAt,
         answeredAt,
-        refundedAt);
+        refundedAt,
+        answerSource);
   }
 
   public QaReading withRetry(int tries, Instant next, Instant until, String error) {
@@ -174,7 +214,8 @@ public record QaReading(
         error,
         createdAt,
         answeredAt,
-        refundedAt);
+        refundedAt,
+        answerSource);
   }
 
   public QaReading withAnsweredAt(Instant at) {
@@ -195,7 +236,8 @@ public record QaReading(
         lastError,
         createdAt,
         at,
-        refundedAt);
+        refundedAt,
+        answerSource);
   }
 
   public QaReading withRefundedAt(Instant at) {
@@ -216,6 +258,7 @@ public record QaReading(
         lastError,
         createdAt,
         answeredAt,
-        at);
+        at,
+        answerSource);
   }
 }

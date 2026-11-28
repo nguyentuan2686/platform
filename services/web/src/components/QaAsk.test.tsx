@@ -62,6 +62,42 @@ function fill(opts: { topic?: string; question?: string; consent?: boolean } = {
 const freeBtn = () => screen.getByRole("button", { name: /Hỏi miễn phí/ });
 const sent = (n = 0) => JSON.parse(String((fetchMock.mock.calls[n][1] as RequestInit).body)) as Record<string, unknown>;
 
+describe("QaAsk: an answer compiled from the knowledge base", () => {
+  const NOTE = "Thầy đang bận, đây là phần luận từ tư liệu trên lá số của con.";
+  const EXTRACTIVE = ev("done", {
+    reading_id: "x",
+    seq: 0,
+    disclaimer: "Lời ta chỉ để tham khảo.",
+    source: "extractive",
+    note: NOTE,
+  });
+
+  it("renders like a normal answer with the note, and re-reads the counter without spending it", async () => {
+    fetchMock.mockImplementation(async () =>
+      streamOf([META, sentence("Con hỏi về chuyện sự nghiệp, ta xem lá số của con như sau. "), EXTRACTIVE]),
+    );
+    view({ freeLeft: 2 });
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(NOTE)).toBeTruthy());
+    expect(document.body.textContent).toContain("Con hỏi về chuyện sự nghiệp");
+    expect(screen.getByText("Lời ta chỉ để tham khảo.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Xem lại" })).toBeTruthy();
+    // the server does not count it: the page re-reads the count, nothing is taken off here
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Hỏi miễn phí/ }).textContent).toContain("còn 2 câu");
+  });
+
+  it("shows no note for a model answer", async () => {
+    view();
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(document.querySelector(".qa-note")).toBeNull();
+  });
+});
+
 describe("QaAsk", () => {
   it("streams the answer, then shows the seal, the AI label, the disclaimer and the link back", async () => {
     view();
@@ -337,13 +373,30 @@ describe("QaAsk: what the server must re-read", () => {
 
   // Prod 2026-11-28: a free question the model declined (off_topic) still used a free chat, but the
   // counter kept saying "còn 1 câu hôm nay" until the server refused the next one with free_quota.
-  it("refreshes after a refusal (a model refusal of a free question uses a free chat)", async () => {
-    fetchMock.mockImplementation(async () => streamOf([META, ev("refused", { reading_id: "x", reason: "off_topic", text: "Câu này nằm ngoài.", disclaimer: "d" })]));
-    view();
+  // 2026-11-29: no refusal or redirect uses a free chat or a credit, so nothing is re-read and the
+  // counter stays as it was
+  it("an out-of-scope refusal shows the example questions and leaves the counter alone", async () => {
+    const text = "Câu này nằm ngoài những gì lá số kể được. Con có nên chuyển việc năm nay không?";
+    fetchMock.mockImplementation(async () => streamOf([META, ev("refused", { reading_id: "x", reason: "off_topic", text, disclaimer: "d" })]));
+    view({ freeLeft: 2 });
     fill();
     fireEvent.click(freeBtn());
-    await waitFor(() => expect(screen.getByText("Câu này nằm ngoài.")).toBeTruthy());
-    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
+    expect(refresh).not.toHaveBeenCalled();
+    expect(freeBtn().textContent).toContain("còn 2 câu");
+    expect(screen.queryByRole("link", { name: "Xem Vận hôm nay" })).toBeNull();
+  });
+
+  it("a daily-trivia redirect links to today's reading and leaves the counter alone", async () => {
+    const text = "Lá số tử vi không luận chuyện ăn uống, sinh hoạt từng ngày đâu con ạ.";
+    fetchMock.mockImplementation(async () => streamOf([META, ev("refused", { reading_id: "x", reason: "daily_trivia", text, disclaimer: "d" })]));
+    view({ freeLeft: 2 });
+    fill({ question: "hôm nay tôi ăn cá có tốt không" });
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
+    expect(screen.getByRole("link", { name: "Xem Vận hôm nay" }).getAttribute("href")).toBe("/vi/la-so#hom-nay");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(freeBtn().textContent).toContain("còn 2 câu");
   });
 
   it("refreshes on 409 free_quota so the counter shows none left", async () => {

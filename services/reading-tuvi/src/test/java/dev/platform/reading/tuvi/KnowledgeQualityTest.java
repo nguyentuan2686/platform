@@ -147,7 +147,17 @@ class KnowledgeQualityTest {
             "qa_insufficient",
             "qa_queued",
             "qa_busy",
-            "qa_refunded");
+            "qa_refunded",
+            "qa_extractive",
+            "qa_out_of_scope",
+            "qa_examples_tinhduyen",
+            "qa_examples_sunghiep",
+            "qa_examples_tailoc",
+            "qa_examples_suckhoe",
+            "qa_examples_giadao",
+            "qa_examples_vannam",
+            "qa_daily_trivia",
+            "qa_no_material");
     for (JsonNode r : qa) {
       assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
       assertThat(r.get("status").stringValue()).isEqualTo("approved");

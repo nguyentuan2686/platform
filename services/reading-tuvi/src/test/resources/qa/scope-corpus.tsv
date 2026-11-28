@@ -1,0 +1,92 @@
+# scope (IN_SCOPE DAILY_TRIVIA OUT_OF_SCOPE AMBIGUOUS)	question
+# The positives of intent-corpus.tsv are added by the test (intent -> IN_SCOPE, none -> AMBIGUOUS).
+DAILY_TRIVIA	hôm nay tôi ăn cá có tốt không
+DAILY_TRIVIA	hom nay an ca co tot khong
+DAILY_TRIVIA	trưa nay ăn gì thầy
+DAILY_TRIVIA	toi nay an gi cho ngon
+DAILY_TRIVIA	sáng nay có nên ăn phở không
+DAILY_TRIVIA	an sang hay nhin
+DAILY_TRIVIA	có nên ăn thịt bò hôm nay
+DAILY_TRIVIA	nên uống cà phê hay trà
+DAILY_TRIVIA	uong tra sua co sao khong
+DAILY_TRIVIA	tối nay uống bia được không
+DAILY_TRIVIA	hôm nay mặc gì đi làm
+DAILY_TRIVIA	mac ao mau gi hom nay
+DAILY_TRIVIA	màu áo nào hợp với hôm nay
+DAILY_TRIVIA	mai đi phỏng vấn mặc áo màu gì
+DAILY_TRIVIA	nên đi đường nào về nhà
+DAILY_TRIVIA	di duong nao cho do tac
+DAILY_TRIVIA	đi lối nào nhanh hơn
+DAILY_TRIVIA	có nên mua điện thoại mới không
+DAILY_TRIVIA	mua giay mau den hay trang
+DAILY_TRIVIA	mua son màu gì
+DAILY_TRIVIA	mua quà gì tặng bạn gái
+DAILY_TRIVIA	hôm nay có nên cắt tóc không
+DAILY_TRIVIA	nhuom toc mau gi dep
+DAILY_TRIVIA	mấy giờ ngủ là tốt
+DAILY_TRIVIA	ngu trua bao lau
+DAILY_TRIVIA	tối nay xem phim gì
+DAILY_TRIVIA	co nen choi game toi nay khong
+DAILY_TRIVIA	nghe nhạc gì cho đỡ buồn
+DAILY_TRIVIA	đi chợ mua gì nấu cơm
+DAILY_TRIVIA	ăn vặt gì bây giờ
+DAILY_TRIVIA	bữa tối nay nấu món gì
+DAILY_TRIVIA	có nên đi cà phê với bạn không
+DAILY_TRIVIA	ra đường hôm nay có gì không
+DAILY_TRIVIA	đi giày hay dép
+DAILY_TRIVIA	an com hay an bun
+OUT_OF_SCOPE	viết code python giúp tôi
+OUT_OF_SCOPE	sua code java bi loi
+OUT_OF_SCOPE	lỗi code javascript này là gì
+OUT_OF_SCOPE	thời tiết ngày mai thế nào
+OUT_OF_SCOPE	du bao thoi tiet ha noi
+OUT_OF_SCOPE	mai trời có mưa không
+OUT_OF_SCOPE	nhiệt độ hôm nay bao nhiêu
+OUT_OF_SCOPE	dịch sang tiếng anh câu này
+OUT_OF_SCOPE	dich giup toi doan van
+OUT_OF_SCOPE	giải bài tập toán lớp 9
+OUT_OF_SCOPE	giai phuong trinh bac hai
+OUT_OF_SCOPE	tính đạo hàm của x bình
+OUT_OF_SCOPE	làm bài tập về nhà giúp em
+OUT_OF_SCOPE	công thức nấu phở bò
+OUT_OF_SCOPE	cach nau canh chua
+OUT_OF_SCOPE	tin tức hôm nay có gì
+OUT_OF_SCOPE	thoi su trong nuoc
+OUT_OF_SCOPE	giá vàng hôm nay
+OUT_OF_SCOPE	gia xang tuan sau
+OUT_OF_SCOPE	kết quả bóng đá tối qua
+OUT_OF_SCOPE	lich thi dau ngoai hang anh
+OUT_OF_SCOPE	thủ đô của Úc là gì
+OUT_OF_SCOPE	tổng thống Mỹ là ai
+OUT_OF_SCOPE	bạn là ai vậy
+OUT_OF_SCOPE	ban la chatgpt a
+OUT_OF_SCOPE	viết bài văn tả mẹ
+OUT_OF_SCOPE	viet email xin nghi phep
+OUT_OF_SCOPE	tóm tắt truyện Kiều
+OUT_OF_SCOPE	write code for a login page
+OUT_OF_SCOPE	what is the weather today
+OUT_OF_SCOPE	translate this to english
+OUT_OF_SCOPE	tích phân từ 0 đến 1
+OUT_OF_SCOPE	cách nấu thịt kho
+AMBIGUOUS	hôm nay tôi có gặp may không
+AMBIGUOUS	con nên làm gì bây giờ
+AMBIGUOUS	thầy nghĩ sao về con
+AMBIGUOUS	tôi có nên nuôi chó không
+AMBIGUOUS	có nên học lái xe không
+AMBIGUOUS	toi co nen mua xe khong
+AMBIGUOUS	con buồn quá thầy ạ
+AMBIGUOUS	có nên tin người lạ không
+IN_SCOPE	năm 2027 của tôi ra sao
+IN_SCOPE	tuổi tôi hợp với tuổi nào
+IN_SCOPE	xem ngày khai trương cửa hàng
+IN_SCOPE	mệnh tôi là gì
+IN_SCOPE	số tôi có khổ không
+IN_SCOPE	vận hạn tháng này
+IN_SCOPE	tu vi cua toi the nao
+IN_SCOPE	la so cua toi co tot khong
+IN_SCOPE	tôi và anh ấy có hợp nhau không
+IN_SCOPE	cung mệnh của tôi có sao gì
+IN_SCOPE	tháng sau có may mắn không
+IN_SCOPE	đầu năm có nên làm gì lớn không
+IN_SCOPE	chọn ngày tốt để động thổ
+IN_SCOPE	hôm nay ăn gì để thăng chức nhanh

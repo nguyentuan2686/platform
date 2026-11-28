@@ -20,6 +20,7 @@ import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.qa.AnswerLimits;
+import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
 import dev.platform.reading.tuvi.domain.qa.FilterResult;
 import dev.platform.reading.tuvi.domain.qa.GuardResult;
 import dev.platform.reading.tuvi.domain.qa.PiiScrubber;
@@ -30,7 +31,9 @@ import dev.platform.reading.tuvi.domain.qa.QaContext;
 import dev.platform.reading.tuvi.domain.qa.QaContextBuilder;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.QuestionGuard;
+import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionNormalizer;
+import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.domain.qa.Sentinel;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
@@ -83,6 +86,7 @@ public class QaService {
   private final QaFrames frames;
   private final Clock clock;
   private final QaSettings settings;
+  private final QaMetricsPort metrics;
 
   public QaService(
       IdentityPort identity,
@@ -96,6 +100,35 @@ public class QaService {
       QaFrames frames,
       Clock clock,
       QaSettings settings) {
+    this(
+        identity,
+        charts,
+        knowledge,
+        gateway,
+        repo,
+        store,
+        cache,
+        cipher,
+        frames,
+        clock,
+        settings,
+        QaMetricsPort.NOOP);
+  }
+
+  public QaService(
+      IdentityPort identity,
+      ChartPort charts,
+      KnowledgePort knowledge,
+      LlmGateway gateway,
+      QaRepositoryPort repo,
+      QaStore store,
+      QaAnswerCachePort cache,
+      QaTextCipherPort cipher,
+      QaFrames frames,
+      Clock clock,
+      QaSettings settings,
+      QaMetricsPort metrics) {
+    this.metrics = metrics;
     this.identity = identity;
     this.charts = charts;
     this.knowledge = knowledge;
@@ -141,9 +174,20 @@ public class QaService {
     }
     String question = QuestionNormalizer.clean(cmd.question());
     if (guard instanceof GuardResult.Refused refused) {
+      metrics.scope(QuestionScope.Scope.OUT_OF_SCOPE.wire());
       return refuse(cmd, subject, question, refused.reason());
     }
     String sanitized = ((GuardResult.Ok) guard).sanitized();
+    // decided before the profile, the chart or any model call; a refusal or redirect is never
+    // charged and never counted as a free chat
+    QuestionScope.Scope scope = QuestionScope.decide(sanitized);
+    metrics.scope(scope.wire());
+    if (scope == QuestionScope.Scope.OUT_OF_SCOPE) {
+      return refuse(cmd, subject, question, RefusalReason.OFF_TOPIC);
+    }
+    if (scope == QuestionScope.Scope.DAILY_TRIVIA) {
+      return refuse(cmd, subject, question, RefusalReason.DAILY_TRIVIA);
+    }
     Birth birth =
         identity.profile(cmd.bearer()).orElseThrow(() -> new QaConflictException("no_profile"));
     ChartResult chart = charts.chart(birth);
@@ -189,13 +233,28 @@ public class QaService {
       }
       charge(subject, id, cmd.topic());
     }
+    // the matched intent id only, never the question
+    String intent = QuestionIntent.detect(sanitized).primary();
+    metrics.intent(intent);
     LOG.info(
-        "qa reading accepted reading_id={} kind={} topic={} status=PENDING",
+        "qa reading accepted reading_id={} kind={} topic={} intent={} scope={} status=PENDING",
         id,
         cmd.kind(),
-        cmd.topic());
+        cmd.topic(),
+        intent,
+        scope.wire());
     return new Prepared.Job(
-        id, cmd.kind(), cmd.topic(), followUps, 0, now, built.prompt(), built.usedKeys(), cacheKey);
+        id,
+        cmd.kind(),
+        cmd.topic(),
+        followUps,
+        0,
+        now,
+        built.prompt(),
+        built.usedKeys(),
+        cacheKey,
+        built.extractive(),
+        scope);
   }
 
   private void charge(IdentitySubject subject, UUID id, QaTopic topic) {
@@ -251,10 +310,10 @@ public class QaService {
         switch (r.status()) {
           case ANSWERED -> {
             StoredMessage first = repo.messages(r.id()).getFirst();
-            yield new Answered(
-                r.id(), 0, cipher.decrypt(aad(r.id(), 0), first.answerEnc()), disclaimer(), left);
+            yield storedAnswer(r, 0, cipher.decrypt(aad(r.id(), 0), first.answerEnc()), left);
           }
-          case REFUSED -> refusedOutcome(r.id(), RefusalReason.valueOf(r.refusalReason()));
+          case REFUSED ->
+              refusedOutcome(r.id(), RefusalReason.valueOf(r.refusalReason()), r.topic());
           case RETRYING, REFUND_PENDING -> new Queued(r.id(), r.retryUntil(), frames.queued());
           case REFUNDED, FAILED -> throw new QaConflictException("reading_refunded");
           case PENDING -> throw new QaConflictException("reading_in_progress");
@@ -286,7 +345,8 @@ public class QaService {
         cmd.kind(),
         cmd.topic(),
         reason);
-    return new Prepared.Immediate(id, cmd.kind(), cmd.topic(), 0, refusedOutcome(id, reason));
+    return new Prepared.Immediate(
+        id, cmd.kind(), cmd.topic(), 0, refusedOutcome(id, reason, cmd.topic()));
   }
 
   // ---------------------------------------------------------------- follow-ups
@@ -306,7 +366,10 @@ public class QaService {
     if (prior.isPresent()) {
       return replayMessage(reading, prior.get());
     }
-    if (reading.kind() != QaKind.PAID || reading.status() != QaStatus.ANSWERED) {
+    // an extractive answer is refunded and offers no follow-ups
+    if (reading.kind() != QaKind.PAID
+        || reading.status() != QaStatus.ANSWERED
+        || reading.extractive()) {
       throw new QaConflictException("reading_not_answered");
     }
     int used = repo.countFollowUps(reading.id());
@@ -320,7 +383,7 @@ public class QaService {
           reading.kind(),
           reading.topic(),
           MAX_FOLLOW_UPS - used,
-          refusedOutcome(reading.id(), refused.reason()));
+          refusedOutcome(reading.id(), refused.reason(), reading.topic()));
     }
     String sanitized = ((GuardResult.Ok) guard).sanitized();
     String question = QuestionNormalizer.clean(cmd.question());
@@ -428,10 +491,76 @@ public class QaService {
     }
     return switch (attempt(job)) {
       case Attempt.Text text -> answered(job, text.text(), text.provider(), job.usedKeys(), true);
-      case Attempt.Declined declined ->
-          sentinelRefusal(job, declined.reason(), declined.provider());
-      case Attempt.Failed failed -> failure(job, failed.code());
+      case Attempt.Declined declined -> declined(job, declined);
+      case Attempt.Failed failed ->
+          extractiveFits(job)
+              ? extractiveAnswer(job, failed.code(), null)
+              : failure(job, failed.code());
     };
+  }
+
+  /**
+   * A model decline. Only an ambiguous question may be ruled out of scope by the model; an in-scope
+   * one (an intent or a tử vi anchor, under a topic chip) is never refused: it falls back to the
+   * knowledge-base answer.
+   */
+  private QaOutcome declined(Prepared.Job job, Attempt.Declined d) {
+    boolean ruledOut =
+        job.scope() == QuestionScope.Scope.AMBIGUOUS && d.reason() == RefusalReason.OFF_TOPIC;
+    if (!ruledOut && extractiveFits(job)) {
+      return extractiveAnswer(job, "declined:" + d.reason(), d.provider());
+    }
+    return sentinelRefusal(job, d.reason(), d.provider());
+  }
+
+  /**
+   * A first question with a filtered knowledge-base answer at hand. One without any snippet (chart
+   * facts only) serves a free chat; a paid question waits for a model instead (the retry path).
+   */
+  private static boolean extractiveFits(Prepared.Job job) {
+    return !job.followUp()
+        && job.extractive() != null
+        && (job.extractive().material() || job.kind() == QaKind.FREE);
+  }
+
+  /**
+   * Stores the answer compiled from the knowledge base ({@code ANSWERED}, source extractive): a
+   * free chat is not counted, a paid credit is refunded (as for a model refusal), no follow-ups.
+   * Logged with the reason code and the provider that declined (if any), never text.
+   */
+  private QaOutcome extractiveAnswer(Prepared.Job job, String code, String declinedBy) {
+    UUID id = job.readingId();
+    if (!store.answer(
+        id,
+        0,
+        cipher.encrypt(aad(id, 0), job.extractive().text()),
+        AnswerSource.EXTRACTIVE.wire(),
+        job.usedKeys(),
+        clock.instant(),
+        AnswerSource.EXTRACTIVE)) {
+      skipped(id, "ANSWERED (extractive)");
+      return settled(job);
+    }
+    metrics.answered(AnswerSource.EXTRACTIVE);
+    LOG.info(
+        "qa answered reading_id={} kind={} topic={} seq=0 provider=extractive source=extractive"
+            + " reason={} declined_by={} status=ANSWERED",
+        id,
+        job.kind(),
+        job.topic(),
+        code,
+        declinedBy == null ? "none" : declinedBy);
+    if (job.kind() == QaKind.PAID) {
+      refundAfterOutcome(id);
+    }
+    return new Answered(
+        id,
+        0,
+        job.extractive().text(),
+        disclaimer(),
+        0,
+        AnswerSource.EXTRACTIVE,
+        job.extractive().material() ? frames.extractive() : frames.noMaterial());
   }
 
   /** Result of one model attempt (with its one regeneration on a filter reject). */
@@ -526,6 +655,7 @@ public class QaService {
           skipped(readingId, "ANSWERED (claim lost)");
           yield new Regeneration.Settled();
         }
+        metrics.answered(AnswerSource.LLM);
         yield new Regeneration.Answered(text.provider());
       }
       case Attempt.Declined declined ->
@@ -553,6 +683,9 @@ public class QaService {
         id, job.seq(), cipher.encrypt(aad(id, job.seq()), text), provider, keys, clock.instant())) {
       skipped(id, "ANSWERED");
       return settled(job);
+    }
+    if (job.seq() == 0) {
+      metrics.answered(AnswerSource.LLM);
     }
     if (putCache && job.cacheKey() != null) {
       try {
@@ -584,19 +717,19 @@ public class QaService {
         skipped(id, "follow-up refused");
         return settled(job);
       }
-      return refusedOutcome(id, reason);
+      return refusedOutcome(id, reason, job.topic());
     }
     if (!repo.markRefused(id, reason)) {
       skipped(id, "REFUSED");
       return settled(job);
     }
     if (job.kind() == QaKind.PAID) {
-      refundRefused(id);
+      refundAfterOutcome(id);
     }
-    return refusedOutcome(id, reason);
+    return refusedOutcome(id, reason, job.topic());
   }
 
-  private void refundRefused(UUID id) {
+  private void refundAfterOutcome(UUID id) {
     try {
       RefundOutcome outcome = identity.refund(id);
       boolean recorded =
@@ -658,19 +791,17 @@ public class QaService {
     Optional<StoredMessage> message =
         repo.messages(id).stream().filter(m -> m.seq() == job.seq()).findFirst();
     if (reading.isPresent() && message.isPresent() && message.get().answerEnc() != null) {
-      return new Answered(
-          id,
-          job.seq(),
-          cipher.decrypt(aad(id, job.seq()), message.get().answerEnc()),
-          disclaimer(),
-          job.followUpsLeft());
+      QaReading r = reading.get();
+      int left = r.extractive() ? 0 : job.followUpsLeft();
+      return storedAnswer(
+          r, job.seq(), cipher.decrypt(aad(id, job.seq()), message.get().answerEnc()), left);
     }
     if (reading.isEmpty() || job.followUp()) {
       return new Busy(frames.busy());
     }
     QaReading r = reading.get();
     return switch (r.status()) {
-      case REFUSED -> refusedOutcome(id, RefusalReason.valueOf(r.refusalReason()));
+      case REFUSED -> refusedOutcome(id, RefusalReason.valueOf(r.refusalReason()), r.topic());
       case RETRYING, REFUND_PENDING, PENDING -> new Queued(id, r.retryUntil(), frames.queued());
       default -> new Busy(frames.busy());
     };
@@ -715,6 +846,7 @@ public class QaService {
         switch (r.status()) {
           case RETRYING, REFUND_PENDING -> frames.queued();
           case REFUNDED -> frames.refunded();
+          case ANSWERED -> r.extractive() ? frames.extractive() : null;
           default -> null;
         };
     int followUps = (int) stored.stream().filter(m -> m.seq() > 0).count();
@@ -728,7 +860,8 @@ public class QaService {
         followUpsLeft(r, followUps),
         notice,
         disclaimer(),
-        List.copyOf(messages));
+        List.copyOf(messages),
+        r.answerSource());
   }
 
   public void deleteAll(String bearer) {
@@ -746,7 +879,8 @@ public class QaService {
 
   // ---------------------------------------------------------------- helpers
 
-  private record Built(Prompt prompt, List<String> usedKeys) {}
+  /** {@code extractive}: the filtered knowledge-base answer, null for follow-ups or a reject. */
+  private record Built(Prompt prompt, List<String> usedKeys, Extractive extractive) {}
 
   /** Context, snippets (first hit per chain, at most 12 and 3,500 chars) and the prompt. */
   private Built build(
@@ -790,7 +924,59 @@ public class QaService {
       }
     }
     Prompt prompt = PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind);
-    return new Built(prompt, List.copyOf(keys));
+    Extractive extractive = kind == PromptKind.FOLLOW_UP ? null : extractive(topic, ctx, kind);
+    return new Built(prompt, List.copyOf(keys), extractive);
+  }
+
+  /**
+   * The knowledge-base answer for a first question: per palace the first hit of each of its lookup
+   * chains (as for the prompt), composed and filtered like a model answer. Null when it cannot pass
+   * the filter; the reason is logged as a rule name only.
+   */
+  private Extractive extractive(QaTopic topic, QaContext ctx, PromptKind kind) {
+    List<List<String>> byPalace = new ArrayList<>();
+    List<String> seen = new ArrayList<>();
+    List<String> missed = new ArrayList<>();
+    int found = 0;
+    for (List<List<KnowledgeKey>> chains : ctx.palaceChains()) {
+      List<String> own = new ArrayList<>();
+      for (List<KnowledgeKey> chain : chains) {
+        boolean hit = false;
+        for (KnowledgeKey key : chain) {
+          Optional<String> text = knowledge.find(key, LANG);
+          if (text.isEmpty()) {
+            continue;
+          }
+          hit = true;
+          if (!seen.contains(key.value())) {
+            seen.add(key.value());
+            own.add(text.get().replace("{", "").replace("}", ""));
+          }
+          break;
+        }
+        if (!hit) {
+          chain.forEach(k -> missed.add(k.value()));
+        }
+      }
+      found += own.size();
+      byPalace.add(own);
+    }
+    if (found == 0) {
+      // the gap to write: knowledge key ids only, never the question or birth data
+      metrics.noMaterial(topic.name());
+      LOG.warn("qa no material topic={} missed_keys={}", topic, missed);
+    }
+    AnswerLimits limits = kind == PromptKind.PAID ? AnswerLimits.PAID : AnswerLimits.FREE;
+    Optional<String> composed = ExtractiveAnswer.compose(topic, ctx, byPalace, limits);
+    if (composed.isEmpty()) {
+      return null;
+    }
+    FilterResult filtered = AnswerFilter.check(composed.get(), limits);
+    if (filtered instanceof FilterResult.Reject reject) {
+      LOG.info("qa extractive answer rejected topic={} rule={}", topic, reject.rule());
+      return null;
+    }
+    return new Extractive(((FilterResult.Pass) filtered).cleaned(), found > 0);
   }
 
   /** Timing intent of a question and the yearly flow layer it needs (at most one daily call). */
@@ -831,8 +1017,8 @@ public class QaService {
     return job.kind() == QaKind.PAID ? AnswerLimits.PAID : AnswerLimits.FREE;
   }
 
-  private Refused refusedOutcome(UUID id, RefusalReason reason) {
-    return new Refused(id, reason, frames.forRefusal(reason), disclaimer());
+  private Refused refusedOutcome(UUID id, RefusalReason reason, QaTopic topic) {
+    return new Refused(id, reason, frames.forRefusal(reason, topic), disclaimer());
   }
 
   private String disclaimer() {
@@ -840,10 +1026,18 @@ public class QaService {
   }
 
   private static int followUpsLeft(QaReading r, int followUps) {
-    if (r.kind() != QaKind.PAID || r.status() != QaStatus.ANSWERED) {
+    if (r.kind() != QaKind.PAID || r.status() != QaStatus.ANSWERED || r.extractive()) {
       return 0;
     }
     return Math.max(0, MAX_FOLLOW_UPS - followUps);
+  }
+
+  /** A stored answer as the user is told it again: an extractive one carries its note. */
+  private Answered storedAnswer(QaReading r, int seq, String text, int followUpsLeft) {
+    return r.extractive()
+        ? new Answered(
+            r.id(), seq, text, disclaimer(), 0, AnswerSource.EXTRACTIVE, frames.extractive())
+        : new Answered(r.id(), seq, text, disclaimer(), followUpsLeft);
   }
 
   /** The question as the model sees it (cleaned, personal data hidden). */

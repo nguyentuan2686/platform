@@ -3,6 +3,8 @@ package dev.platform.reading.tuvi.domain.qa;
 import dev.platform.reading.tuvi.domain.SafetyLexicon;
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -91,6 +93,64 @@ public final class QuestionNormalizer {
     }
     return sb.toString();
   }
+
+  /**
+   * Intent-matching form: {@link #matchForm} with common teen-code and chat abbreviations written
+   * out ({@code ck} reads as {@code chồng}, {@code bh} as {@code bao giờ}, {@code ko} as {@code
+   * không}). For intent and timing detection only, never for the guard.
+   */
+  public static String intentForm(String text) {
+    Matcher m = WORD.matcher(matchForm(text));
+    StringBuilder out = new StringBuilder();
+    while (m.find()) {
+      m.appendReplacement(out, Matcher.quoteReplacement(TEEN.getOrDefault(m.group(), m.group())));
+    }
+    m.appendTail(out);
+    return out.toString();
+  }
+
+  private static final Pattern WORD =
+      Pattern.compile("(?<![\\p{L}\\p{N}])\\p{L}+(?![\\p{L}\\p{N}])");
+
+  private static final Map<String, String> TEEN =
+      Map.ofEntries(
+          Map.entry("ck", "chồng"),
+          Map.entry("chg", "chồng"),
+          Map.entry("vk", "vợ"),
+          Map.entry("ny", "người yêu"),
+          Map.entry("nyc", "người yêu cũ"),
+          Map.entry("iu", "yêu"),
+          Map.entry("cv", "công việc"),
+          Map.entry("cty", "công ty"),
+          Map.entry("bh", "bao giờ"),
+          Map.entry("bjo", "bao giờ"),
+          Map.entry("bgio", "bao giờ"),
+          Map.entry("bjh", "bao giờ"),
+          Map.entry("h", "giờ"),
+          Map.entry("ko", "không"),
+          Map.entry("k", "không"),
+          Map.entry("kh", "không"),
+          Map.entry("hok", "không"),
+          Map.entry("khum", "không"),
+          Map.entry("hem", "không"),
+          Map.entry("j", "gì"),
+          Map.entry("dc", "được"),
+          Map.entry("đc", "được"),
+          Map.entry("đk", "được"),
+          Map.entry("ntn", "như thế nào"),
+          Map.entry("mn", "mọi người"),
+          Map.entry("ng", "người"),
+          Map.entry("ngta", "người ta"),
+          Map.entry("vs", "với"),
+          Map.entry("mk", "mình"),
+          Map.entry("mik", "mình"),
+          Map.entry("gđ", "gia đình"),
+          Map.entry("gd", "gia đình"),
+          Map.entry("trc", "trước"),
+          Map.entry("nhiu", "nhiêu"),
+          Map.entry("xkld", "xuất khẩu lao động"),
+          Map.entry("bđs", "bất động sản"),
+          Map.entry("bds", "bất động sản"));
 
   /** Lowercase text with Vietnamese diacritics removed ({@code đ} becomes {@code d}). */
   public static String fold(String text) {

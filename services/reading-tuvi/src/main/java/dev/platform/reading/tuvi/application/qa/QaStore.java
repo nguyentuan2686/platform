@@ -119,7 +119,20 @@ public class QaStore {
       String provider,
       List<String> usedKeys,
       Instant now) {
-    if (seq == 0 && !repo.markAnswered(readingId, now)) {
+    return answer(readingId, seq, answerEnc, provider, usedKeys, now, AnswerSource.LLM);
+  }
+
+  /** As above; {@code source} is recorded on the reading with the first answer. */
+  @Transactional
+  public boolean answer(
+      UUID readingId,
+      int seq,
+      byte[] answerEnc,
+      String provider,
+      List<String> usedKeys,
+      Instant now,
+      AnswerSource source) {
+    if (seq == 0 && !repo.markAnswered(readingId, now, source)) {
       return false;
     }
     if (!repo.answerMessage(readingId, seq, answerEnc, provider, usedKeys, now)) {

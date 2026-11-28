@@ -602,7 +602,9 @@ components:
           maximum: 2
         notice:
           type: [string, 'null']
-          description: The qa_queued text while waiting, the qa_refunded text once refunded.
+          description: >-
+            The qa_queued text while waiting, the qa_refunded text once refunded, the qa_extractive
+            note for an answer compiled from the knowledge base.
         disclaimer:
           type: string
           description: The server-side qa_disclaimer frame shown under every answer.
@@ -611,6 +613,14 @@ components:
           maxItems: 3
           items:
             $ref: '#/components/schemas/QaMessage'
+        answer_source:
+          $ref: '#/components/schemas/QaAnswerSource'
+    QaAnswerSource:
+      type: [string, 'null']
+      enum: [llm, extractive, null]
+      description: >-
+        Who wrote the first answer: a model (llm) or the knowledge base when no model could answer
+        (extractive: never charged, not counted as a free chat, no follow-ups). Null until answered.
     QaFreeQuota:
       type: object
       required: [limit, used, remaining]
@@ -666,9 +676,23 @@ components:
           maximum: 2
         disclaimer:
           type: string
+        source:
+          type: string
+          enum: [llm, extractive]
+          description: >-
+            extractive: no model could answer (all providers busy, or the model declined), so the
+            answer was compiled from the knowledge base; the credit is refunded and a free chat is
+            not counted. Optional for older clients.
+        note:
+          type: [string, 'null']
+          description: The qa_extractive frame for an extractive answer, else null.
     QaEventRefused:
       type: object
-      description: 'SSE `event: refused`: declined without an answer; never charged.'
+      description: >-
+        SSE `event: refused`: declined without an answer; never charged and never counted as a free
+        chat. off_topic comes from the scope decision (or the model, for an ambiguous question) and
+        its text ends with example questions for the topic; daily_trivia (what to eat or wear) points
+        to the daily reading.
       required: [reading_id, reason, text, disclaimer]
       additionalProperties: false
       properties:
@@ -688,6 +712,7 @@ components:
             - injection
             - off_topic
             - insufficient
+            - daily_trivia
         text:
           type: string
         disclaimer:

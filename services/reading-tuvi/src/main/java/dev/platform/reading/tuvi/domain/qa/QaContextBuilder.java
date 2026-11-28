@@ -46,9 +46,13 @@ public final class QaContextBuilder {
         TopicPalaces.palaces(topic, normalizedQuestion, palaceLayer.map(FlowLayer::palaceKey));
     List<List<KnowledgeKey>> chains = new ArrayList<>();
     List<PalaceFact> facts = new ArrayList<>();
+    List<List<List<KnowledgeKey>>> palaceChains = new ArrayList<>();
     for (String key : keys) {
       Palace p = chart.palace(key);
-      ReadingPlan.palaceLines(chart, p).forEach(line -> chains.add(line.lookupOrder()));
+      List<List<KnowledgeKey>> own = new ArrayList<>();
+      ReadingPlan.palaceLines(chart, p).forEach(line -> own.add(line.lookupOrder()));
+      chains.addAll(own);
+      palaceChains.add(List.copyOf(own));
       facts.add(
           new PalaceFact(
               p.nameVi(),
@@ -64,7 +68,8 @@ public final class QaContextBuilder {
         List.copyOf(facts),
         layer.map(l -> yearlyFact(chart, l, yearLabel)),
         currentYear,
-        timing);
+        timing,
+        List.copyOf(palaceChains));
   }
 
   /** {@code "<nameVi> (<brightness>[, Hóa <x>])"}; parentheses are dropped when empty. */

@@ -58,9 +58,16 @@ class QaRetryIT extends QaItSupport {
     return jdbc.queryForObject("select status from qa_reading where id = ?", String.class, id);
   }
 
-  /** Model down (like {@code LLM_FAKE_MODE=fail}): the charged question is RETRYING. */
+  /**
+   * The first generation fails unexpectedly, so the charged question is RETRYING (a model that is
+   * merely down now gets the knowledge-base answer and a refund); after that the model is down
+   * (like {@code LLM_FAKE_MODE=fail}) for the retry job.
+   */
   UUID retrying() throws Exception {
-    doThrow(new AllProvidersExhaustedException()).when(gateway).complete(any());
+    doThrow(new IllegalStateException("generation crashed"))
+        .doThrow(new AllProvidersExhaustedException())
+        .when(gateway)
+        .complete(any());
     UUID id = UUID.randomUUID();
     HttpResponse<String> res =
         send("POST", "/tuvi/qa/readings", ask(id, "PAID", "TinhDuyen", QUESTION), ACCOUNT_BEARER);

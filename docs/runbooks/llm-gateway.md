@@ -56,6 +56,15 @@ Table `llm_usage` in the `reading_tuvi` database: one row per provider and day w
 - Which model answered or declined: logs `llm completed provider=...`, `qa answered ... provider=...`, `qa model declined ... reason=... provider=...` (retry job: `qa retry declined ... provider=...`).
 - Never probe or evaluate prompts with the prod keys: free tiers share one quota per key, and a probe session used up prod's Gemini daily quota once (lesson 2026-11-28). Use a separate dev key, a handful of calls, request bodies from a UTF-8 file.
 
+## 3a. Answers compiled from the knowledge base (extractive)
+When no model can answer a first question (every provider exhausted, two filter rejects, or a `NGOAI_PHAM_VI` / `KHONG_DU_TU_LIEU` sentinel), reading-tuvi answers it from the knowledge base instead (spec `docs/superpowers/specs/2026-11-29-qa-extractive-fallback-design.md`): the topic's palaces and stars, up to 3 snippets each, the year and timing lines, and the `qa_extractive` note. FREE: not counted as a free chat (still counts toward the global daily cap). PAID: the credit is refunded at once, and there are no follow-ups. Follow-ups, an executor-full rejection and an unexpected error keep the old paths.
+- Share of extractive answers: metric `qa_answers_total{source="extractive"}` vs `{source="llm"}`, or `select answer_source, count(*) from qa_reading where status = 'ANSWERED' and created_at >= current_date group by 1;`. A rising extractive share means the providers are out of quota: check section 3.
+- Log line: `qa answered ... provider=extractive source=extractive reason=<all_providers_exhausted|filter:<rule>|declined:<reason>> declined_by=<provider|none>`. `qa extractive answer rejected topic=... rule=...` means the compiled text did not pass `AnswerFilter` (the old path then ran).
+- Unmatched question wordings: `qa_intent_total{intent="none"}`; the accepted-question log has `intent=<id> scope=<scope>` (never the text). Add synonyms to `QuestionIntent` and lines to `src/test/resources/qa/intent-corpus.tsv`; the corpus test prints its hit rate.
+- Scope decisions (before any model call): `qa_scope_total{scope="in_scope|daily_trivia|out_of_scope|ambiguous"}` (guard refusals count as `out_of_scope`). A trivia redirect or an out-of-scope refusal is stored `REFUSED` (reason `DAILY_TRIVIA` / `OFF_TOPIC`, chart_hash `''`) and never charged or counted as a free chat; neither is any model refusal now. A question wrongly turned away: add an anchor or intent to `QuestionScope` / `QuestionIntent` and a line to `src/test/resources/qa/scope-corpus.tsv` (the test prints precision and recall per class).
+- Missing material: `qa_no_material_total{topic}` and WARN `qa no material topic=<T> missed_keys=[...]` list the knowledge keys to write; `QaKnowledgeCoverageTest` must stay at full coverage. A free chat then gets the chart facts only with the `qa_no_material` note; a paid one takes the retry path.
+- A charged extractive answer whose refund call failed is `REFUND_PENDING` (section 4); one whose refund was never recorded (crash) is picked up by the recovery sweep like a charged refusal.
+
 ## 4. Stuck RETRYING / REFUND_PENDING rows
 Status lives in `qa_reading.status`; the owner sees it at `GET /tuvi/qa/readings/{id}` (`status` plus the queued/refunded `notice`).
 - `RETRYING`: a charged paid question that no provider could answer. The job (`QA_JOB_INTERVAL`, default 1 min) retries until `retry_until` (`QA_RETRY_WINDOW`, 24 h). Normal while providers are down. If it persists, check the providers (keys, quota, budget) and that `QA_JOBS_ENABLED=true`. `last_error` holds a code only (for example `all_providers_exhausted`).
@@ -66,9 +75,9 @@ Status lives in `qa_reading.status`; the owner sees it at `GET /tuvi/qa/readings
 - The same job deletes free chats older than `QA_FREE_RETENTION` (90 days); paid readings stay until the user deletes them.
 
 ## 5. The `LLM_FAKE_MODE=fail` drill
-Proves the retry path end to end without a real provider.
+Proves the no-model path end to end without a real provider.
 1. `LLM_FAKE_MODE=fail docker compose -f deploy/local/docker-compose.yml --profile app up -d --no-deps reading-tuvi` (recreates the container).
-2. Log in (as `scripts/smoke-qa.sh` does), save a profile, and POST a PAID question: the stream is `event: meta` then `event: queued`, and the credit is consumed.
-3. `GET /tuvi/qa/readings/{id}` shows `status: RETRYING`.
-4. Restore `LLM_FAKE_MODE=ok` and recreate: within a job interval the row becomes `ANSWERED`. To see the refund instead, recreate with `QA_RETRY_WINDOW=PT1S`: the row goes `REFUND_PENDING`, then `REFUNDED`, and the credit is back.
+2. Log in (as `scripts/smoke-qa.sh` does), save a profile, and POST a PAID question: the stream is `event: meta`, the deltas of the knowledge-base answer, then `event: done` with `"source":"extractive"` and the `qa_extractive` note (section 3a). The credit is consumed, then refunded at once.
+3. `GET /tuvi/qa/readings/{id}` shows `status: ANSWERED`, `answer_source: extractive`, the note as `notice`, and `follow_ups_left: 0`. A FREE question in this mode does not lower `GET /tuvi/qa/free-quota`.
+4. The retry path (`RETRYING`, then `ANSWERED` or refunded after `QA_RETRY_WINDOW`) now runs only when the compiled answer cannot pass the filter, the executor is full, or generation fails unexpectedly; its unit tests are in `QaRetryUseCaseTest`.
 `LLM_FAKE_MODE=unsafe` returns an answer the output filter must block, for checking that path.

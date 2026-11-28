@@ -28,6 +28,7 @@ import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,13 +74,47 @@ class QaServiceTest {
             cipher,
             new QaFrames(knowledge),
             clock,
-            new QaSettings(3, 500, Duration.ofHours(24)));
+            new QaSettings(3, 500, Duration.ofHours(24)),
+            metrics);
   }
+
+  /** Counter calls, as label values. */
+  static final class RecordingMetrics implements QaMetricsPort {
+    final List<AnswerSource> answers = new ArrayList<>();
+    final List<String> intents = new ArrayList<>();
+    final List<String> scopes = new ArrayList<>();
+    final List<String> noMaterial = new ArrayList<>();
+
+    @Override
+    public void scope(String scope) {
+      scopes.add(scope);
+    }
+
+    @Override
+    public void noMaterial(String topic) {
+      noMaterial.add(topic);
+    }
+
+    @Override
+    public void answered(AnswerSource source) {
+      answers.add(source);
+    }
+
+    @Override
+    public void intent(String intentId) {
+      intents.add(intentId);
+    }
+  }
+
+  final RecordingMetrics metrics = new RecordingMetrics();
+
+  /** Set by tests of the paths taken when the knowledge-base answer did not pass the filter. */
+  boolean noExtractive;
 
   QaOutcome run(Prepared p) {
     return switch (p) {
       case Prepared.Immediate i -> i.outcome();
-      case Prepared.Job j -> qa.generate(j);
+      case Prepared.Job j -> qa.generate(noExtractive ? QaFakes.withoutExtractive(j) : j);
     };
   }
 
@@ -223,6 +258,7 @@ class QaServiceTest {
   @Test
   void model_decline_log_names_the_provider(
       org.springframework.boot.test.system.CapturedOutput out) {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
 
     paid(UUID.randomUUID());
@@ -234,6 +270,7 @@ class QaServiceTest {
 
   @Test
   void sentinel_offtopic_refunds() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
     UUID id = UUID.randomUUID();
 
@@ -241,7 +278,7 @@ class QaServiceTest {
 
     assertThat(out).isInstanceOf(Refused.class);
     assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OFF_TOPIC);
-    assertThat(((Refused) out).text()).isEqualTo("NGOÀI-LỀ");
+    assertThat(((Refused) out).text()).isEqualTo("NGOÀI-LÁ-SỐ: VÍ-DỤ-TÌNH-DUYÊN");
     assertThat(identity.refunds).containsExactly(id);
     assertThat(repo.reading(id).status()).isEqualTo(QaStatus.REFUSED);
     assertThat(repo.reading(id).refusalReason()).isEqualTo("OFF_TOPIC");
@@ -250,6 +287,7 @@ class QaServiceTest {
 
   @Test
   void sentinel_insufficient_refunds() {
+    noExtractive = true;
     provider.then("**KHONG_DU_TU_LIEU**");
     UUID id = UUID.randomUUID();
 
@@ -262,6 +300,7 @@ class QaServiceTest {
 
   @Test
   void sentinel_refund_failure_leaves_refund_pending() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
     identity.refund =
         () -> {
@@ -275,6 +314,7 @@ class QaServiceTest {
 
   @Test
   void unsafe_twice_queues_paid() {
+    noExtractive = true;
     provider.then(UNSAFE);
     provider.then(UNSAFE);
     UUID id = UUID.randomUUID();
@@ -305,6 +345,7 @@ class QaServiceTest {
 
   @Test
   void all_exhausted_queues_paid_with_retry_until_24h() {
+    noExtractive = true;
     provider.thenFail();
     UUID id = UUID.randomUUID();
 
@@ -510,6 +551,7 @@ class QaServiceTest {
 
   @Test
   void free_failure_not_counted_and_busy() {
+    noExtractive = true;
     provider.thenFail();
     UUID failed = UUID.randomUUID();
 
@@ -551,21 +593,17 @@ class QaServiceTest {
   }
 
   @Test
-  void free_model_declined_chats_count_toward_the_daily_quota() {
-    // final review I-1: a declined chat still cost a provider call
-    for (int i = 0; i < 3; i++) {
+  void free_model_declined_chats_never_use_a_free_chat() {
+    noExtractive = true;
+    // 2026-11-29 (owner): a refusal never costs the user; the global cap still bounds the spend
+    for (int i = 0; i < 4; i++) {
       provider.then(i % 2 == 0 ? "NGOAI_PHAM_VI" : "KHONG_DU_TU_LIEU");
       assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i))
           .isInstanceOf(Refused.class);
     }
 
-    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q))
-        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
-    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(3, 3, 0));
-    // the per-chart cap counts them too
-    assertThatThrownBy(() -> ask("guest2", UUID.randomUUID(), QaKind.FREE, Q))
-        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
-    assertThat(provider.requests).hasSize(3);
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(3, 0, 3));
+    assertThat(provider.requests).hasSize(4);
   }
 
   @Test
@@ -581,6 +619,7 @@ class QaServiceTest {
 
   @Test
   void free_declined_and_failed_chats_count_toward_the_global_cap() {
+    noExtractive = true;
     qa =
         new QaService(
             identity,
@@ -608,6 +647,7 @@ class QaServiceTest {
 
   @Test
   void free_sentinel_is_refused_without_refund() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
     UUID id = UUID.randomUUID();
 
@@ -736,6 +776,7 @@ class QaServiceTest {
 
   @Test
   void list_get_and_delete_all() {
+    noExtractive = true;
     UUID a = UUID.randomUUID();
     paid(a);
     clock.now = T0.plusSeconds(60);
@@ -790,6 +831,7 @@ class QaServiceTest {
 
   @Test
   void delete_during_refund_of_paid_refusal_keeps_row_then_refund_pending() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
     UUID id = UUID.randomUUID();
     List<Integer> deleted = new java.util.ArrayList<>();
@@ -811,6 +853,7 @@ class QaServiceTest {
 
   @Test
   void refunded_refusal_is_settled_and_never_pending_again() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
     UUID id = UUID.randomUUID();
     paid(id);
@@ -825,6 +868,7 @@ class QaServiceTest {
 
   @Test
   void not_charged_refusal_is_settled_and_deletable() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
     identity.refund = () -> RefundOutcome.NOT_CHARGED;
     UUID id = UUID.randomUUID();
@@ -910,7 +954,25 @@ class QaServiceTest {
 
   @Test
   void catch_all_after_refunded_refusal_does_not_flip_to_retrying() {
+    noExtractive = true;
     provider.then("NGOAI_PHAM_VI");
+    UUID id = UUID.randomUUID();
+    Prepared.Job job =
+        (Prepared.Job)
+            qa.prepare(new AskCommand("acc", id, QaKind.PAID, QaTopic.TinhDuyen, Q, "vi"));
+    knowledge.failFrames = true;
+
+    assertThatThrownBy(() -> qa.generate(QaFakes.withoutExtractive(job)))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(repo.reading(id).status()).isEqualTo(QaStatus.REFUSED);
+    assertThat(repo.reading(id).refundedAt()).isEqualTo(T0);
+    assertThat(identity.refunds).containsExactly(id);
+  }
+
+  @Test
+  void catch_all_after_a_refunded_extractive_answer_keeps_it_answered() {
+    provider.thenFail();
     UUID id = UUID.randomUUID();
     Prepared.Job job =
         (Prepared.Job)
@@ -919,7 +981,8 @@ class QaServiceTest {
 
     assertThatThrownBy(() -> qa.generate(job)).isInstanceOf(IllegalStateException.class);
 
-    assertThat(repo.reading(id).status()).isEqualTo(QaStatus.REFUSED);
+    assertThat(repo.reading(id).status()).isEqualTo(QaStatus.ANSWERED);
+    assertThat(repo.reading(id).answerSource()).isEqualTo(AnswerSource.EXTRACTIVE);
     assertThat(repo.reading(id).refundedAt()).isEqualTo(T0);
     assertThat(identity.refunds).containsExactly(id);
   }
@@ -989,5 +1052,294 @@ class QaServiceTest {
   @Test
   void unknown_bearer_is_unauthenticated() {
     assertThatThrownBy(() -> qa.list("nope")).isInstanceOf(UnauthenticatedException.class);
+  }
+
+  // ---- scope: decided before any model call, never charged or counted ----
+
+  static final String CODE = "viết code python giúp tôi";
+  static final String FISH = "hôm nay tôi ăn cá có tốt không";
+  static final String VAGUE = "con buồn quá thầy ạ";
+
+  @Test
+  void out_of_scope_is_refused_with_topic_examples_without_model_charge_or_free_chat() {
+    UUID free = UUID.randomUUID();
+    UUID paid = UUID.randomUUID();
+
+    QaOutcome f = ask("guest", free, QaKind.FREE, CODE);
+    QaOutcome p = ask("acc", paid, QaKind.PAID, CODE);
+
+    for (QaOutcome out : List.of(f, p)) {
+      assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OFF_TOPIC);
+      assertThat(((Refused) out).text()).isEqualTo("NGOÀI-LÁ-SỐ: VÍ-DỤ-TÌNH-DUYÊN");
+    }
+    assertThat(provider.requests).isEmpty();
+    assertThat(identity.consumed).isEmpty();
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+    assertThat(repo.reading(free).chartHash()).isEmpty();
+    assertThat(metrics.scopes).containsExactly("out_of_scope", "out_of_scope");
+    // a replay tells the same
+    assertThat(((Refused) ask("guest", free, QaKind.FREE, CODE)).text())
+        .isEqualTo("NGOÀI-LÁ-SỐ: VÍ-DỤ-TÌNH-DUYÊN");
+  }
+
+  @Test
+  void daily_trivia_is_redirected_without_model_charge_or_free_chat() {
+    QaOutcome f = ask("guest", UUID.randomUUID(), QaKind.FREE, FISH);
+    QaOutcome p = ask("acc", UUID.randomUUID(), QaKind.PAID, FISH);
+
+    for (QaOutcome out : List.of(f, p)) {
+      assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.DAILY_TRIVIA);
+      assertThat(((Refused) out).text()).isEqualTo("XEM-VẬN-HÔM-NAY");
+    }
+    assertThat(provider.requests).isEmpty();
+    assertThat(identity.consumed).isEmpty();
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+    assertThat(metrics.scopes).containsExactly("daily_trivia", "daily_trivia");
+  }
+
+  @Test
+  void a_guard_refusal_is_counted_as_out_of_scope_and_never_as_a_free_chat() {
+    ask("guest", UUID.randomUUID(), QaKind.FREE, "Tôi nên uống thuốc gì");
+
+    assertThat(metrics.scopes).containsExactly("out_of_scope");
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+  }
+
+  @Test
+  void the_model_may_rule_an_ambiguous_question_out_of_scope_refund_and_no_free_chat() {
+    provider.then("NGOAI_PHAM_VI");
+    UUID paid = UUID.randomUUID();
+    QaOutcome p = ask("acc", paid, QaKind.PAID, VAGUE);
+    provider.then("NGOAI_PHAM_VI");
+    QaOutcome f = ask("guest", UUID.randomUUID(), QaKind.FREE, VAGUE);
+
+    for (QaOutcome out : List.of(p, f)) {
+      assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OFF_TOPIC);
+      assertThat(((Refused) out).text()).isEqualTo("NGOÀI-LÁ-SỐ: VÍ-DỤ-TÌNH-DUYÊN");
+    }
+    assertThat(identity.refunds).containsExactly(paid);
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+    assertThat(metrics.scopes).containsExactly("ambiguous", "ambiguous");
+  }
+
+  @Test
+  void an_ambiguous_question_without_a_model_gets_the_general_answer_for_its_topic() {
+    provider.thenFail();
+
+    assertExtractive(ask("acc", UUID.randomUUID(), QaKind.PAID, VAGUE));
+  }
+
+  @Test
+  void an_insufficient_decline_on_an_ambiguous_question_still_answers_from_the_knowledge_base() {
+    provider.then("KHONG_DU_TU_LIEU");
+
+    assertExtractive(ask("acc", UUID.randomUUID(), QaKind.PAID, VAGUE));
+  }
+
+  // ---- no material: the knowledge base has nothing for these palaces ----
+
+  @Test
+  void free_without_material_answers_with_chart_facts_only_and_says_so(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    knowledge.noMaterial = true;
+    provider.thenFail();
+    UUID id = UUID.randomUUID();
+
+    QaOutcome o = ask("guest", id, QaKind.FREE, Q);
+
+    Answered a = (Answered) o;
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(a.note()).isEqualTo("CHƯA-CÓ-TƯ-LIỆU");
+    assertThat(a.text()).contains("Cung Phu Thê").doesNotContain("Tư liệu về");
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+    assertThat(metrics.noMaterial).containsExactly("TinhDuyen");
+    assertThat(out.getAll())
+        .contains("qa no material topic=TinhDuyen missed_keys=[tuvi:")
+        .doesNotContain(Q);
+  }
+
+  @Test
+  void paid_without_material_waits_for_a_model() {
+    knowledge.noMaterial = true;
+    provider.thenFail();
+    UUID id = UUID.randomUUID();
+
+    QaOutcome o = paid(id);
+
+    assertThat(o).isInstanceOf(Queued.class);
+    assertThat(repo.reading(id).status()).isEqualTo(QaStatus.RETRYING);
+    assertThat(identity.refunds).isEmpty();
+  }
+
+  @Test
+  void material_present_records_no_gap() {
+    provider.then(GOOD);
+
+    paid(UUID.randomUUID());
+
+    assertThat(metrics.noMaterial).isEmpty();
+  }
+
+  // ---- extractive fallback (no model could answer) ----
+
+  static void assertExtractive(QaOutcome out) {
+    assertThat(out).isInstanceOf(Answered.class);
+    Answered a = (Answered) out;
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(a.note()).isEqualTo("TƯ-LIỆU-NOTE");
+    assertThat(a.text()).startsWith("Con hỏi về chuyện tình duyên").contains("Cung Phu Thê");
+    assertThat(a.followUpsLeft()).isZero();
+  }
+
+  @Test
+  void paid_all_exhausted_answers_from_the_knowledge_base_and_refunds() {
+    provider.thenFail();
+    UUID id = UUID.randomUUID();
+
+    QaOutcome out = paid(id);
+
+    assertExtractive(out);
+    QaReading r = repo.reading(id);
+    assertThat(r.status()).isEqualTo(QaStatus.ANSWERED);
+    assertThat(r.answerSource()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(identity.consumed).hasSize(1);
+    assertThat(identity.refunds).containsExactly(id);
+    assertThat(r.refundedAt()).isEqualTo(T0);
+    assertThat(r.owed()).isFalse();
+    assertThat(repo.messages(id).get(0).promptEnc()).isNull();
+    assertThat(metrics.answers).containsExactly(AnswerSource.EXTRACTIVE);
+  }
+
+  @Test
+  void a_model_decline_is_never_shown_as_a_refusal() {
+    for (String sentinel : List.of("NGOAI_PHAM_VI", "**KHONG_DU_TU_LIEU**")) {
+      provider.then(sentinel);
+      UUID id = UUID.randomUUID();
+
+      assertExtractive(paid(id));
+      assertThat(repo.reading(id).status()).isEqualTo(QaStatus.ANSWERED);
+      assertThat(repo.reading(id).refusalReason()).isNull();
+      assertThat(identity.refunds).contains(id);
+    }
+  }
+
+  @Test
+  void extractive_decline_log_names_the_reason_and_provider_never_text(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    provider.then("NGOAI_PHAM_VI");
+
+    paid(UUID.randomUUID());
+
+    assertThat(out.getAll())
+        .contains("source=extractive reason=declined:OFF_TOPIC declined_by=scripted")
+        .doesNotContain(Q)
+        .doesNotContain("Con hỏi về chuyện");
+  }
+
+  @Test
+  void extractive_refund_failure_leaves_refund_pending_and_the_answer_readable() {
+    provider.thenFail();
+    identity.refund =
+        () -> {
+          throw new UpstreamUnavailableException("identity");
+        };
+    UUID id = UUID.randomUUID();
+
+    assertExtractive(paid(id));
+
+    QaReading r = repo.reading(id);
+    assertThat(r.status()).isEqualTo(QaStatus.REFUND_PENDING);
+    assertThat(r.owed()).isTrue();
+    assertThatThrownBy(() -> qa.deleteAll("acc"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("reading_in_progress"));
+    assertThat(qa.get("acc", id).messages().get(0).answer()).startsWith("Con hỏi về chuyện");
+  }
+
+  @Test
+  void extractive_paid_reading_replays_with_its_note_and_offers_no_follow_ups() {
+    provider.thenFail();
+    UUID id = UUID.randomUUID();
+    paid(id);
+
+    assertExtractive(paid(id));
+    assertThatThrownBy(() -> followUp(id, "Còn chuyện cưới hỏi thì sao"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("reading_not_answered"));
+    ReadingDetail d = qa.get("acc", id);
+    assertThat(d.answerSource()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(d.notice()).isEqualTo("TƯ-LIỆU-NOTE");
+    assertThat(d.followUpsLeft()).isZero();
+    assertThat(qa.list("acc").get(0).followUpsLeft()).isZero();
+  }
+
+  @Test
+  void free_extractive_answers_never_use_a_free_chat() {
+    for (int i = 0; i < 4; i++) {
+      provider.thenFail();
+      assertExtractive(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " lần " + i));
+    }
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+    assertThat(identity.refunds).isEmpty();
+
+    // a model answer still counts
+    provider.then(GOOD);
+    assertThat(((Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, Q)).source())
+        .isEqualTo(AnswerSource.LLM);
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(2);
+  }
+
+  @Test
+  void free_model_decline_answers_extractively_and_is_not_counted() {
+    provider.then("NGOAI_PHAM_VI");
+
+    assertExtractive(ask("guest", UUID.randomUUID(), QaKind.FREE, Q));
+
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+  }
+
+  @Test
+  void an_extractive_answer_is_never_cached() {
+    provider.thenFail();
+    paid(UUID.randomUUID());
+    provider.then(GOOD);
+
+    QaOutcome next = paid(UUID.randomUUID());
+
+    assertThat(((Answered) next).source()).isEqualTo(AnswerSource.LLM);
+    assertThat(((Answered) next).text()).isEqualTo(GOOD);
+  }
+
+  @Test
+  void a_model_answer_is_counted_as_llm_and_the_intent_is_recorded() {
+    provider.then(GOOD);
+
+    QaOutcome out = paid(UUID.randomUUID());
+
+    assertThat(((Answered) out).source()).isEqualTo(AnswerSource.LLM);
+    assertThat(((Answered) out).note()).isNull();
+    assertThat(metrics.answers).containsExactly(AnswerSource.LLM);
+    // "chuyện tình duyên" names the love intent
+    assertThat(metrics.intents).containsExactly("love");
+  }
+
+  @Test
+  void accepted_question_logs_the_intent_id_only(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    paid(UUID.randomUUID());
+
+    assertThat(out.getAll())
+        .contains("intent=love scope=in_scope status=PENDING")
+        .doesNotContain(Q);
+  }
+
+  @Test
+  void a_follow_up_decline_is_still_a_refusal() {
+    UUID id = UUID.randomUUID();
+    paid(id);
+    provider.then("NGOAI_PHAM_VI");
+
+    QaOutcome out = followUp(id, "Thế còn chuyện cưới hỏi thì sao");
+
+    assertThat(out).isInstanceOf(Refused.class);
+    assertThat(repo.reading(id).status()).isEqualTo(QaStatus.ANSWERED);
   }
 }

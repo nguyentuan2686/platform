@@ -4,7 +4,7 @@
   hoặc deploy (luật trong CLAUDE.md, check cứng: scripts/check-system-docs.sh, CI job system-docs).
   Mỗi lần sửa: thêm một dòng vào mục "Lịch sử" (id="lich-su") và cập nhật data-updated ở thẻ <html>.
 -->
-<html lang="vi" data-updated="2026-11-28">
+<html lang="vi" data-updated="2026-11-29">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -334,9 +334,11 @@ sequenceDiagram
   <ol class="steps">
     <li>Trình duyệt gửi <code>POST /api/qa/readings</code> với <code>reading_id</code> (UUID do client sinh, dùng làm khóa idempotent), loại, chủ đề và câu hỏi.</li>
     <li>web kiểm tra CSRF, kiểm tra cookie đồng ý gửi dữ liệu cho nhà cung cấp AI (<code>tv_ai_ok</code>), tạo session khách nếu cần, rồi mở stream SSE tới reading-tuvi.</li>
-    <li>reading-tuvi chạy phần chuẩn bị theo thứ tự: <b>guard câu hỏi</b> (<code>QuestionGuard</code>: che PII, từ chối tự hại, cờ bạc, y tế, giải hạn...), đọc hồ sơ, gọi chart-svc, ghi hàng <code>qa_reading</code>, và với PAID thì <b>trừ lượt</b> qua identity <code>/internal/credits/consume</code>.</li>
+    <li>reading-tuvi chạy phần chuẩn bị theo thứ tự: <b>guard câu hỏi</b> (<code>QuestionGuard</code>: che PII, từ chối tự hại, cờ bạc, y tế, giải hạn...), rồi <b>phân loại phạm vi</b> (<code>QuestionScope</code>, trước mọi lời gọi LLM): câu hợp tử vi (có ý định con hoặc từ neo như lá số, mệnh, vận hạn, năm nay, hợp tuổi) thì luận; câu chuyện vặt hằng ngày (ăn gì, mặc gì, đi đường nào) thì được chỉ sang "Vận hôm nay" (<code>/vi/la-so#hom-nay</code>); câu ngoài tử vi (viết code, thời tiết, bài tập, giá vàng...) thì từ chối kèm câu hỏi mẫu của chủ đề; câu mơ hồ thì để model quyết. Mọi lời từ chối hay chuyển hướng đều <b>không trừ lượt và không tính câu miễn phí</b>. Metric <code>qa_scope_total{scope}</code>. Sau đó mới đọc hồ sơ, gọi chart-svc, ghi hàng <code>qa_reading</code>, và với PAID thì <b>trừ lượt</b> qua identity <code>/internal/credits/consume</code>.</li>
+    <li>Câu hỏi được ánh xạ sang <b>ý định con</b> (<code>QuestionIntent</code>: chuyển việc, cưới hỏi, con cái, mua nhà... gồm cả không dấu và teen-code như <code>ck</code>, <code>bh</code>) để chọn thêm cung và biết câu hỏi về thời điểm. Log và metric <code>qa_intent_total{intent}</code> chỉ ghi id ý định (hoặc <code>none</code>), không bao giờ ghi nội dung câu hỏi.</li>
     <li>Prompt chỉ gồm persona, chủ đề, dữ kiện cung và các đoạn kho được chọn theo khóa, cùng câu hỏi đã che PII. Không bao giờ có tên, email, ngày sinh hay chart_hash.</li>
     <li>LLM gateway thử lần lượt theo <code>LLM_PROVIDERS</code> (prod: <code>claude,gemini,groq,openrouter,cerebras</code>; Claude dùng model <code>claude-haiku-5-5</code>, có ngân sách tháng riêng <code>ANTHROPIC_MONTHLY_BUDGET_USD</code>, chưa có key nên đang bị bỏ qua; Gemini trả lời trước, hết lượt hoặc 429 thì Groq, rồi OpenRouter (model free <code>google/gemma-4-31b-it:free</code>, đổi sang model trả phí như DeepSeek chỉ bằng env <code>OPENROUTER_*</code>), rồi Cerebras (chưa có key nên bị bỏ qua); PAID còn có thể rơi xuống <code>paid</code>). Có đủ câu trả lời mới chạy <code>AnswerFilter</code>; bị chặn thì sinh lại một lần. Sau đó trả về dạng SSE theo từng câu và nối disclaimer phía server.</li>
+    <li><b>Khi không model nào trả lời được</b> (hết provider, bị filter chặn hai lần, hoặc model đáp <code>NGOAI_PHAM_VI</code>/<code>KHONG_DU_TU_LIEU</code>): câu hỏi đầu được trả lời <b>trích từ kho tư liệu</b> (<code>ExtractiveAnswer</code>: cung, sao, đoạn kho, năm và thời vận) kèm ghi chú <code>qa_extractive</code> ("thầy đang bận, đây là phần luận từ tư liệu"). Câu FREE kiểu này không bị tính vào 3 câu/ngày (vẫn tính vào trần chung); câu PAID được <b>hoàn lượt</b> ngay và không có câu hỏi nối tiếp. Cột <code>qa_reading.answer_source</code> (<code>llm</code>/<code>extractive</code>, migration V7), sự kiện SSE <code>done</code> có <code>source</code> và <code>note</code>, metric <code>qa_answers_total{source}</code>. Kho đã phủ đủ mọi chuỗi tra cứu (test <code>QaKnowledgeCoverageTest</code>: 6192/6192); nếu vẫn không có đoạn kho nào thì chỉ kể các sao trên lá số kèm ghi chú <code>qa_no_material</code> (FREE, không tính lượt) hoặc chờ model (PAID, <code>RETRYING</code>), và ghi <code>qa_no_material_total{topic}</code> cùng log WARN chỉ có id khóa kho bị thiếu.</li>
     <li>Câu hỏi và trả lời được lưu mã hóa AES-GCM (<code>QA_ENC_KEY</code>). Log chỉ có id, trạng thái, provider, độ trễ và số token.</li>
   </ol>
   <div class="diagram"><pre class="mermaid">
@@ -347,8 +349,8 @@ stateDiagram-v2
   PREPARE --> GENERATING: FREE trong quota
   CHARGED --> GENERATING
   GENERATING --> ANSWERED: LLM trả lời + qua filter
-  GENERATING --> RETRYING: hết provider / lỗi
-  GENERATING --> REFUNDED: model từ chối, kho không đủ
+  GENERATING --> ANSWERED: không model nào được, trả lời từ kho (PAID hoàn lượt)
+  GENERATING --> RETRYING: lỗi khác, hoặc phần trích kho không qua filter
   RETRYING --> ANSWERED: job thử lại mỗi 1 phút
   RETRYING --> REFUND_PENDING: quá 24h
   REFUND_PENDING --> REFUNDED: identity /internal/credits/refund
@@ -359,7 +361,7 @@ stateDiagram-v2
     <p>Mỗi lần trừ khóa hàng account. Thứ tự ưu tiên: thẻ năm còn hạn → thẻ tháng sắp hết hạn nhất → credits lẻ. Thẻ năm không giới hạn nhưng có trần ngầm 30 câu/ngày. Lần trừ đầu tiên khóa ngày giờ sinh của hồ sơ, để một tài khoản không xem hộ nhiều người.</p>
     <p>Trừ và hoàn đều idempotent theo <code>reading_id</code>. Khi lời gọi trừ bị timeout (có thể đã trừ), hệ thống lên lịch hoàn sau <code>QA_CONSUME_REFUND_GRACE</code> (2 phút).</p>
   </details>
-  <div class="note"><b>Cần kiểm tra trên prod:</b> <code>ANTHROPIC_API_KEY</code> (tùy chọn, hiện chưa dùng: Hỏi thầy chạy trên Gemini/Groq miễn phí; muốn bật Claude thì xem runbook llm-gateway §2a), <code>GROQ_API_KEY</code>, <code>GEMINI_API_KEY</code> và <code>OPENROUTER_API_KEY</code> (đã seal) là khóa tùy chọn trong <code>reading-tuvi-secrets</code>. Provider không có key sẽ bị bỏ qua. Nếu chưa seal key thật, câu hỏi PAID rơi vào nhánh RETRYING rồi được hoàn lượt sau 24h. Em chưa kiểm tra giá trị trên cluster.</div>
+  <div class="note"><b>Cần kiểm tra trên prod:</b> <code>ANTHROPIC_API_KEY</code> (tùy chọn, hiện chưa dùng: Hỏi thầy chạy trên Gemini/Groq miễn phí; muốn bật Claude thì xem runbook llm-gateway §2a), <code>GROQ_API_KEY</code>, <code>GEMINI_API_KEY</code> và <code>OPENROUTER_API_KEY</code> (đã seal) là khóa tùy chọn trong <code>reading-tuvi-secrets</code>. Provider không có key sẽ bị bỏ qua. Nếu không provider nào trả lời được, câu hỏi được trả lời từ kho tư liệu (PAID hoàn lượt). Em chưa kiểm tra giá trị trên cluster.</div>
 
   <h3 id="nap-tien">2.4 Nạp tiền qua SePay / VietQR</h3>
   <div class="tbl"><table>
@@ -588,6 +590,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-11-29">2026-11-29</time><div>Hỏi thầy: khi không model nào trả lời được, câu hỏi đầu được trả lời trích từ kho tư liệu kèm ghi chú (FREE không tính lượt, PAID hoàn lượt); phân loại phạm vi <code>QuestionScope</code> trước khi gọi LLM (chuyện vặt hằng ngày được chỉ sang Vận hôm nay, câu ngoài tử vi bị từ chối kèm câu hỏi mẫu, câu mơ hồ để model quyết); mọi lời từ chối không còn tính câu miễn phí; ý định câu hỏi (<code>QuestionIntent</code>, cả không dấu và teen-code) chọn thêm cung. Migration V7 <code>qa_reading.answer_source</code>; SSE <code>done</code> thêm <code>source</code>, <code>note</code>, lý do từ chối mới <code>daily_trivia</code>; <code>GET /tuvi/qa/readings/{id}</code> thêm <code>answer_source</code>; metric <code>qa_answers_total{source}</code>, <code>qa_intent_total{intent}</code>, <code>qa_scope_total{scope}</code>, <code>qa_no_material_total{topic}</code>.</div></li>
     <li><time datetime="2026-11-28">2026-11-28</time><div>Thêm provider LLM OpenRouter (model free <code>google/gemma-4-31b-it:free</code>, cờ <code>OPENROUTER_PAID</code> và giá theo env để đổi sang model trả phí) và Cerebras (<code>gpt-oss-120b</code>, chưa có key) vào cuối danh sách: prod <code>LLM_PROVIDERS=claude,gemini,groq,openrouter,cerebras</code>.</div></li>
     <li><time datetime="2026-11-28">2026-11-28</time><div>Seal key thật <code>OPENROUTER_API_KEY</code> (tùy chọn) trong <code>reading-tuvi-secrets</code>, chờ provider OpenRouter. Sửa <code>scripts/seal-secrets.sh</code> chết im lặng exit 141 (SIGPIPE ở <code>tr | sed q</code>).</div></li>
     <li><time datetime="2026-11-28">2026-11-28</time><div>Tin cảnh báo Telegram ngắn gọn, tiếng Việt: 🔴 Lỗi / ✅ Đã ổn, một dòng lỗi gì, dịch vụ, giờ Việt Nam; bỏ danh sách nhãn và link. Sửa lỗi <code>$$labels</code> làm tin hiện nguyên mẫu. Đổi luật hoặc mẫu tin thì lgtm tự restart (ConfigMap có hash).</div></li>
