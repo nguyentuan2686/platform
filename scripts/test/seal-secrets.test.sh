@@ -170,7 +170,7 @@ kustomization_resources_sorted() {
   got=$(sed -n 's/^  - //p' "$repo/sealed/kustomization.yaml")
   want=$( { echo namespace-edge.yaml; echo ../../../platform/namespaces; required_names | sed 's/$/.sealedsecret.yaml/'; } | LC_ALL=C sort)
   [ "$got" = "$want" ] || fail "${FUNCNAME[0]}" "resources: got [$got] want [$want]"
-  head -n 1 "$repo/sealed/kustomization.yaml" | grep -qx '# header kept' || fail "${FUNCNAME[0]}" "header comment lost"
+  grep -qx '# header kept' <<<"$(sed -n 1p "$repo/sealed/kustomization.yaml")" || fail "${FUNCNAME[0]}" "header comment lost"
   echo "ok ${FUNCNAME[0]}"
 }
 

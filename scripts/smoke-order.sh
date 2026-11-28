@@ -6,9 +6,9 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 BODY='{"customerId":"smoke-customer","items":[{"sku":"SKU-1","quantity":2,"unitPrice":10.50},{"sku":"SKU-2","quantity":1,"unitPrice":4.00}]}'
 RESP=$(curl -sS -D - -o - -X POST "$BASE/orders" -H 'Content-Type: application/json' -d "$BODY") || fail "POST /orders unreachable"
-STATUS=$(printf '%s' "$RESP" | head -n1 | tr -d '\r' | awk '{print $2}')
+STATUS=$(printf '%s' "${RESP%%$'\n'*}" | tr -d '\r' | awk '{print $2}')
 [ "$STATUS" = "201" ] || fail "POST /orders expected 201, got '$STATUS'"
-LOCATION=$(printf '%s' "$RESP" | tr -d '\r' | grep -i '^location:' | head -n1 | sed 's/^[^:]*: *//')
+LOCATION=$(printf '%s' "$RESP" | tr -d '\r' | awk 'tolower($0) ~ /^location:/ && !seen { seen = 1; sub(/^[^:]*: */, ""); print }')
 [ -n "$LOCATION" ] || fail "no Location header"
 TOTAL1=$(printf '%s' "$RESP" | tr -d '\r\n' | sed -n 's/.*"total"[^0-9-]*\([0-9.]*\).*/\1/p')
 [ -n "$TOTAL1" ] || fail "no total in POST response"

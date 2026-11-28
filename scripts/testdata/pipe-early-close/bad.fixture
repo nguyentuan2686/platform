@@ -1,0 +1,17 @@
+v="$(sed -n 's/a/b/p' f | head -n1)"
+cmd | head
+x="$(cmd | head)"
+printf '%s' "$x" | grep -q needle
+cmd | grep -Eq "a|b" || fail
+cmd | grep -qx exact
+cmd | grep -m1 a
+cmd | grep -i -m 1 a
+cmd | grep --quiet a
+cmd | grep --max-count=1 a
+cmd | sed q
+cmd | sed -n 1q
+cmd | sed '/match/q'
+cmd | awk '/a/ { print; exit }'
+cmd|grep -q a
+  | grep -qx continued
+cmd | tr a b | head -n 1 | cut -c1-3

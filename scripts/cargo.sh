@@ -7,7 +7,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-TOOLCHAIN="$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' rust-toolchain.toml | head -n1)"
+TOOLCHAIN="$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' rust-toolchain.toml)"
+TOOLCHAIN="${TOOLCHAIN%%$'\n'*}" # first match only (no `| head`: SIGPIPE under pipefail)
 IMAGE="platform-rust-dev:${TOOLCHAIN}"
 
 case "$(uname -s)" in

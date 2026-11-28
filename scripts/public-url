@@ -37,7 +37,8 @@ fi
 
 domain=""
 if [ -r "$domain_file" ]; then
-  domain="$(tr -d '\r' <"$domain_file" | sed -n 's/^[[:space:]]*APP_DOMAIN:[[:space:]]*["'\'']\{0,1\}\([^"'\''[:space:]#]*\).*/\1/p' | head -n 1)"
+  domain="$(tr -d '\r' <"$domain_file" | sed -n 's/^[[:space:]]*APP_DOMAIN:[[:space:]]*["'\'']\{0,1\}\([^"'\''[:space:]#]*\).*/\1/p')"
+  domain="${domain%%$'\n'*}" # first match only (no `| head`: SIGPIPE under pipefail)
 fi
 if [ -n "$domain" ] && [[ "$domain" != *.invalid ]]; then echo "https://$domain"; exit 0; fi
 echo "no public URL yet" >&2
