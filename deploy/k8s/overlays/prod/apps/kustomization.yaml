@@ -25,6 +25,7 @@ patches:
   - path: patches/reading-tuvi.yaml
   - path: patches/identity-svc.yaml
   - path: patches/web.yaml
+  - path: patches/notify-svc.yaml
 replacements:
   - source: {kind: ConfigMap, name: app-domain, fieldPath: data.APP_DOMAIN}
     targets:
