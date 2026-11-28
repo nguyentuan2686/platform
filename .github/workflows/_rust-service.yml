@@ -48,6 +48,17 @@ jobs:
         run: >
           cargo llvm-cov --workspace --locked --fail-under-lines 80
           --ignore-filename-regex '(main\.rs|/tests/)'
+      # notify-svc only: the daily Excel report built from fixture data, so the owner can preview the sheets.
+      - name: Sample daily report (bao-cao-mau.xlsx)
+        if: ${{ inputs.package == 'notify-svc' }}
+        run: cargo run --locked -q -p notify-svc --example sample_report -- bao-cao-mau.xlsx
+      - name: Upload the sample daily report
+        if: ${{ inputs.package == 'notify-svc' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bao-cao-mau
+          path: bao-cao-mau.xlsx
+          if-no-files-found: error
 
   # Non-publish runs (PRs): build amd64 only, no push, to catch Dockerfile breakage.
   image-check:

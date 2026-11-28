@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
-use platform_core::telemetry::{env_filter, JsonLayer};
+use platform_core::telemetry::{env_filter, install_crypto_provider, JsonLayer};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 
@@ -41,6 +41,7 @@ fn unreachable_collector_logs_at_most_one_export_error() {
         .with(JsonLayer::new("t", buf.clone()).with_sdk_throttle(Duration::from_secs(300)));
     tracing::subscriber::set_global_default(subscriber).expect("only test in this binary");
 
+    install_crypto_provider();
     let exporter = opentelemetry_otlp::MetricExporter::builder()
         .with_http()
         .build()
