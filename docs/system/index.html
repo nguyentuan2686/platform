@@ -4,7 +4,7 @@
   hoặc deploy (luật trong CLAUDE.md, check cứng: scripts/check-system-docs.sh, CI job system-docs).
   Mỗi lần sửa: thêm một dòng vào mục "Lịch sử" (id="lich-su") và cập nhật data-updated ở thẻ <html>.
 -->
-<html lang="vi" data-updated="2026-11-28">
+<html lang="vi" data-updated="2026-11-29">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -547,7 +547,7 @@ flowchart LR
       <tr><td><code>cloudflared-secrets</code></td><td>edge</td><td>TUNNEL_TOKEN</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>alerting-secrets</code></td><td>observability</td><td>TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>notify-telegram-secrets</code></td><td>apps</td><td>TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (cùng bot và chat với <code>alerting-secrets</code>; tùy chọn: thiếu thì notify-svc chỉ xếp tin, không gửi)</td><td><span class="pill ok">đã seal</span></td></tr>
-      <tr><td><code>gdrive-secrets</code></td><td>apps</td><td>GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, GDRIVE_FOLDER_ID (OAuth của anh, scope drive.file; tùy chọn, mọi key được để trống: khi đó báo cáo không tải lên)</td><td><span class="pill bad">chưa có</span></td></tr>
+      <tr><td><code>gdrive-secrets</code></td><td>apps</td><td>GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, GDRIVE_FOLDER_ID (OAuth của anh, scope drive.file; tùy chọn, mọi key được để trống: khi đó báo cáo không tải lên)</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>ops-secrets</code></td><td>data</td><td>S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, HEALTHCHECKS_URL, HEALTHCHECKS_BACKUP_URL</td><td><span class="pill bad">chưa có</span></td></tr>
     </tbody>
   </table></div>
@@ -582,7 +582,7 @@ flowchart LR
       <tr><td>Thanh toán SePay</td><td><span class="pill ok">đã seal tài khoản nhận</span></td><td>trỏ webhook SePay tới <code>/webhooks/sepay</code>; chuyển thử 1.000đ</td></tr>
       <tr><td>Backup + log off-host</td><td><span class="pill bad">chưa bật</span></td><td>seal <code>ops-secrets</code> và đặt <code>BACKUP_REQUIRED="1"</code> (pg-backup và log-export) trong cùng một PR; diễn tập khôi phục</td></tr>
       <tr><td>Telegram nạp tiền</td><td><span class="pill ok">bật</span></td><td><code>notify-telegram-secrets</code> đã seal; đổi token thì seal lại rồi <code>kubectl -n apps rollout restart deployment/notify-svc</code></td></tr>
-      <tr><td>Báo cáo Excel 23:00 lên Google Drive</td><td><span class="pill warn">chưa tải lên</span></td><td>anh làm các bước trong <code>docs/runbooks/daily-report.md</code> (Drive API, consent screen chuyển Production, OAuth client Desktop, <code>scripts/gdrive-oauth.sh</code>), rồi seal <code>gdrive-secrets</code></td></tr>
+      <tr><td>Báo cáo Excel 23:00 lên Google Drive</td><td><span class="pill ok">đã cài</span></td><td>xong 2026-11-29: OAuth client Desktop <code>bao-cao</code> (app In production), thư mục Drive <code>Báo cáo xemtuvingay</code>, <code>gdrive-secrets</code> đã seal; nếu token bị thu hồi: chạy lại <code>scripts/gdrive-oauth.sh</code> rồi seal lại</td></tr>
       <tr><td>Cảnh báo Telegram</td><td><span class="pill ok">bật</span></td><td><code>alerting-secrets</code> đã seal; lgtm tự restart khi annotation <code>platform.dev/alerting-secrets-rev</code> đổi</td></tr>
       <tr><td>Mail magic link</td><td><span class="pill bad">chưa có relay</span></td><td>relay SMTP + SPF/DKIM; sửa <code>MAIL_HOST</code>/<code>MAIL_PORT</code> trong patch identity-svc</td></tr>
       <tr><td>LLM thật</td><td><span class="pill warn">đang bật</span></td><td>key Gemini và Groq đã seal (Gemini trả lời trước, hết lượt chuyển Groq); còn: đọc điều khoản gói free về dùng thương mại và dữ liệu, key Anthropic khi cần Claude</td></tr>
@@ -600,6 +600,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-11-29">2026-11-29</time><div>Seal <code>gdrive-secrets</code> (OAuth Desktop client của anh, refresh token scope <code>drive.file</code>, id thư mục Drive): báo cáo Excel 23:00 bắt đầu tải lên Google Drive.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>CI <code>ops-scripts</code> có kiểm tra mới <code>scripts/check-pipe-early-close.sh</code>: chặn kiểu <code>lệnh | grep -q</code> / <code>| head</code> trong script và workflow (dưới <code>pipefail</code> gây SIGPIPE, kết quả đúng thành sai, đã gặp 3 lần); sửa 14 chỗ đang có.</div></li>
     <li><time datetime="2026-11-28">2026-11-28</time><div>Log bền hơn: collector lưu vị trí đọc + hàng đợi gửi trên host, Loki giữ 30 ngày, CronJob <code>log-export</code> xuất log hằng ngày lên S3/R2 (chờ <code>ops-secrets</code>), cảnh báo <code>log-pipeline-down</code>. notify-svc đọc <code>payments.payment-succeeded.v1</code>: tin Telegram mỗi lần nạp tiền (secret mới <code>notify-telegram-secrets</code>); 23:00 mỗi ngày tạo báo cáo Excel <code>bao-cao-YYYY-MM-DD.xlsx</code> và tải lên Google Drive (secret tùy chọn <code>gdrive-secrets</code>); reading-tuvi có thêm metric LLM theo provider.</div></li>
     <li><time datetime="2026-11-28">2026-11-28</time><div>Thêm provider LLM OpenRouter (model free <code>google/gemma-4-31b-it:free</code>, cờ <code>OPENROUTER_PAID</code> và giá theo env để đổi sang model trả phí) và Cerebras (<code>gpt-oss-120b</code>, chưa có key) vào cuối danh sách: prod <code>LLM_PROVIDERS=claude,gemini,groq,openrouter,cerebras</code>.</div></li>
