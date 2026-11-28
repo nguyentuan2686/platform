@@ -11,10 +11,11 @@ import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.Meter;
 
 /**
- * Counters {@code qa.answers{source}}, {@code qa.intent{intent}}, {@code qa.scope{scope}} and
- * {@code qa.no_material{topic}} (Prometheus {@code qa_answers_total}, {@code qa_intent_total},
- * {@code qa_scope_total}, {@code qa_no_material_total}). Every label value is recorded at 0 first,
- * so a source or intent that never occurs still shows as a zero series. Labels are fixed ids.
+ * Counters {@code qa.answer_source{source}}, {@code qa.intent{intent}}, {@code qa.scope{scope}} and
+ * {@code qa.no_material{topic}} (Prometheus {@code qa_answer_source_total}, {@code
+ * qa_intent_total}, {@code qa_scope_total}, {@code qa_no_material_total}). Every label value is
+ * recorded at 0 first, so a source or intent that never occurs still shows as a zero series. Labels
+ * are fixed ids.
  */
 public final class OtelQaMetrics implements QaMetricsPort {
 
@@ -31,8 +32,8 @@ public final class OtelQaMetrics implements QaMetricsPort {
   public OtelQaMetrics(Meter meter) {
     this.answers =
         meter
-            .counterBuilder("qa.answers")
-            .setDescription("Stored first Q&A answers, by source (llm or extractive)")
+            .counterBuilder("qa.answer_source")
+            .setDescription("Stored first Q&A answers, by source (llm, extractive or facts)")
             .build();
     this.intents =
         meter

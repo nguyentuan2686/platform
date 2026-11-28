@@ -107,3 +107,7 @@ OUT_OF_SCOPE	Đậu phụ rán có ngon không
 OUT_OF_SCOPE	dich giup toi thu xin viec
 OUT_OF_SCOPE	giải bài tập để thi đậu đại học
 OUT_OF_SCOPE	viết bài văn về chuyến du lịch Đà Lạt
+# known misses (re-review 2026-11-29), labelled with the right answer and left failing on purpose:
+# a weak anchor (năm nay, tiền bạc) loses to the task verb "tóm tắt"; a strong anchor (tuổi Dần) beats "viết code".
+IN_SCOPE	Năm nay tiền bạc của tôi thế nào, tóm tắt giúp
+OUT_OF_SCOPE	viết code python cho người tuổi Dần

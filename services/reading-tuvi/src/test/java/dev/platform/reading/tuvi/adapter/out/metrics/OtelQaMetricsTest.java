@@ -35,10 +35,10 @@ class OtelQaMetricsTest {
 
     var all = reader.collectAllMetrics();
 
-    assertThat(value(all, "qa.answers", Attributes.of(OtelQaMetrics.SOURCE, "extractive")))
+    assertThat(value(all, "qa.answer_source", Attributes.of(OtelQaMetrics.SOURCE, "extractive")))
         .isEqualTo(2);
-    assertThat(value(all, "qa.answers", Attributes.of(OtelQaMetrics.SOURCE, "llm"))).isZero();
-    assertThat(all.stream().filter(m -> m.getName().equals("qa.answers")).findFirst())
+    assertThat(value(all, "qa.answer_source", Attributes.of(OtelQaMetrics.SOURCE, "llm"))).isZero();
+    assertThat(all.stream().filter(m -> m.getName().equals("qa.answer_source")).findFirst())
         .hasValueSatisfying(m -> assertThat(m).hasLongSumSatisfying(s -> s.isMonotonic()));
   }
 
