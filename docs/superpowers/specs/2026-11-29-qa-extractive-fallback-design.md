@@ -14,25 +14,30 @@ When no LLM can answer (every provider exhausted, two filter rejects) a free cha
 ### Billing (decision)
 Option chosen: **extractive answer + refund, no LLM retry** for paid. Reason: the CAS state machine treats `ANSWERED` as terminal; replacing an answer later needs a new state, a second answer write, a deferred charge and a live UI update. The simpler path mirrors the existing "model refusal of a paid question" flow exactly:
 - Paid: `PENDING -> ANSWERED` with `answer_source = 'extractive'`, then `identity.refund` (`recordRefund` / `recordNotCharged`, now also allowed on an extractive `ANSWERED` row). If the refund call fails: `ANSWERED(extractive) -> REFUND_PENDING` (new allowed edge, guarded in SQL by `answer_source = 'extractive'`), and the retry job refunds as today (`-> REFUNDED`). No follow-ups on an extractive answer. A charged, not yet refunded extractive reading is "owed" (never deleted), like a charged refusal.
-- Free: `PENDING -> ANSWERED` with `answer_source = 'extractive'`, excluded from the per-subject and per-chart free quota (`COUNTED_FREE`), so the counter does not move. It still counts toward the global daily cap (provider attempts were made).
+- Free: `PENDING -> ANSWERED` with `answer_source = 'extractive'`, excluded from the per-subject and per-chart free quota (`COUNTED_FREE`), so the counter does not move.
+- Spend and abuse (review fix): `qa_reading.model_called` is set once a model produced a completion for the reading (an answer, a decline, a filtered reply), whatever the user is shown. `COUNTED_FREE_MODEL` = FREE and (`PENDING` or `model_called`) feeds the global daily cap (an extractive answer after "all providers exhausted" cost nothing and is not counted) and a second, hidden per-subject and per-chart limit `QA_FREE_MODEL_DAILY_PER_SUBJECT` (default 10 a day), so a loop of questions the model declines (an extractive or refused answer, free for the UI counter) still stops. Over it the user gets the busy frame. The UI counter (`COUNTED_FREE`) is unchanged.
+- Display state (review fix): an extractive or facts answer shows and replays as `ANSWERED` with its note whatever its refund state (`ANSWERED`, `REFUND_PENDING`, `REFUNDED`, or `FAILED` after the refund window); the refund state stays in the database for the jobs.
 - A crash between storing the answer and the refund call is covered by the retry job's existing recovery sweep (`unrefundedRefusals`), which now also picks up charged extractive answers whose refund was never recorded and moves them to `REFUND_PENDING`.
 
 ### Answer source
-Migration `V7__qa_answer_source.sql`: `qa_reading.answer_source text NULL CHECK (answer_source IN ('llm','extractive'))`, backfilled `'llm'` for existing `ANSWERED` rows. `qa_message.provider` is `'extractive'` for such answers. Counter `qa.answers{source=llm|extractive}` (Prometheus `qa_answers_total{source}`), incremented once per stored first answer. The repo exports metrics with the OpenTelemetry API (`PlatformMeter`), not Micrometer, so the counters follow that convention; the Prometheus names are the ones asked for.
+Migration `V7__qa_answer_source.sql`: `qa_reading.answer_source text NULL CHECK (answer_source IN ('llm','extractive','facts'))`, backfilled `'llm'` for existing `ANSWERED` rows, and `model_called boolean NOT NULL DEFAULT false`, backfilled `true` where `chart_hash <> ''` (every such earlier reading went to a model). `facts` is a free answer from the chart facts alone (section 2a), kept apart so its replay shows the `qa_no_material` note. `qa_message.provider` is `'extractive'` / `'facts'` for such answers. Counter `qa.answers{source=llm|extractive|facts}` (Prometheus `qa_answers_total{source}`), incremented once per stored first answer. The repo exports metrics with the OpenTelemetry API (`PlatformMeter`), not Micrometer, so the counters follow that convention; the Prometheus names are the ones asked for.
 
 ## 2. Fewer refusals: the scope decision (revised the same day)
-`domain.qa.QuestionScope.decide`, after `QuestionGuard` (whose categories are unchanged) and before the profile, the chart or any model call. Precedence:
-1. a life-event intent (`QuestionIntent.Match.hasEvent`: chuyển việc, cưới, sinh con, mua nhà, ...) → `IN_SCOPE`;
-2. the out-of-scope lexicon (code, weather, maths/homework, translation, recipes, news, gold/fuel prices, coin, football results, trivia about the world, "bạn là ai") → `OUT_OF_SCOPE`;
-3. the daily-trivia lexicon (ăn gì/ăn cá, uống gì, mặc gì/màu áo, đi đường nào, small purchases, haircut, sleep, films, games) → `DAILY_TRIVIA`;
-4. any other intent, a tử vi anchor (lá số, mệnh, cung X, vận hạn, số tôi, tuổi, hợp tuổi, năm nay/sau, tháng này, tình duyên/công việc/tiền bạc wording, xem ngày, bao giờ/khi nào) or a calendar year → `IN_SCOPE`;
-5. else `AMBIGUOUS`.
-Bare words that are also everyday Vietnamese are anchors only inside phrases (`sao` = why, `cung cấp`, `vận chuyển`, `hợp đồng`).
+`domain.qa.QuestionScope.decision`, after `QuestionGuard` (whose categories are unchanged) and before the profile, the chart or any model call. It returns the scope and whether a tử vi anchor was found. Precedence (revised after the independent review):
+1. a strong tử vi anchor (lá số, mệnh, cung X, vận hạn, số tôi, tuổi, hợp tuổi, tình duyên, xem ngày, khai trương, may mắn, ...) → `IN_SCOPE`, anchored: it beats both lexicons ("Vận hạn năm nay ..., tin tức", "Tôi tuổi Dần ... nhiệt độ", "Tóm tắt lá số của tôi");
+2. an out-of-scope task verb (viết code/email/thư/bài, dịch, giải toán/bài tập, tóm tắt, công thức/cách nấu, a dish "... ngon không") → `OUT_OF_SCOPE`: it beats a bare event word ("viết code python ..., à tôi sắp phỏng vấn", "Viết email xin việc");
+3. a weak anchor (năm nay/sau, tháng này, bao giờ/khi nào, bình an, ...) or a calendar year → `IN_SCOPE`, anchored;
+4. any intent (including a bare event word: chuyển việc, cưới, sinh con, mua nhà, ...) → `IN_SCOPE`, not anchored;
+5. the out-of-scope domain lexicon (weather, news, gold/fuel prices, coin, football, world trivia, "bạn là ai") → `OUT_OF_SCOPE`;
+6. the daily-trivia lexicon (ăn gì/ăn cá, uống gì, mặc gì/màu áo, small purchases, haircut, sleep, films, games) → `DAILY_TRIVIA`;
+7. else `AMBIGUOUS`.
+Bare words that are also everyday Vietnamese are anchors only inside phrases (`sao` = why, `cung cấp`, `vận chuyển`, `hợp đồng`); folded trivia phrases never match inside a longer word ("binh an ca nam" is bình an, not ăn cá).
 
-Outcomes, none of which charges a credit or uses a free chat (stored `REFUSED` with chart_hash `''`, like guard refusals; a refusal no longer counts toward the per-subject or per-chart free quota at all; model refusals still count toward the global cap):
+Outcomes, none of which charges a credit or uses a free chat (stored `REFUSED` with chart_hash `''`, like guard refusals; a refusal no longer counts toward the per-subject or per-chart free quota at all; a model refusal still counts toward the global cap and the hidden model-call limit through `model_called`):
 - `OUT_OF_SCOPE`: refusal `off_topic`, text = frame `qa_out_of_scope` + the topic's example questions (`qa_examples_<topic>`).
 - `DAILY_TRIVIA`: refusal `daily_trivia`, frame `qa_daily_trivia`; the web adds a link to "Vận hôm nay" (`/vi/la-so#hom-nay`).
-- `IN_SCOPE`: the model answers; a model decline or no model falls back to the extractive answer, never a refusal.
+- `IN_SCOPE`, anchored: the model answers; a model decline or no model falls back to the extractive answer, never a refusal.
+- `IN_SCOPE` on an intent alone (no anchor): the model answers; `NGOAI_PHAM_VI` is the polite refusal (as `AMBIGUOUS`), not an extractive answer; `KHONG_DU_TU_LIEU` or no model → the extractive answer.
 - `AMBIGUOUS`: the model decides: `NGOAI_PHAM_VI` → refusal `off_topic` with examples (a paid credit is refunded); `KHONG_DU_TU_LIEU` or no model → the extractive answer for the topic.
 Counter `qa.scope{scope}` (`qa_scope_total`; guard refusals count as `out_of_scope`). The scope corpus (`qa/scope-corpus.tsv`, 68 negatives plus the intent corpus as positives) prints precision and recall per class; floors: IN_SCOPE recall 97%, the others 85%.
 
@@ -48,7 +53,7 @@ Counter `qa.scope{scope}` (`qa_scope_total`; guard refusals count as `out_of_sco
 - Golden corpus `src/test/resources/qa/intent-corpus.tsv`: >= 150 realistic questions (accented, no diacritics, teen-code, typos, very short, very long), each with topic, expected intent, expected palaces and timing. A parameterized test checks each line; the hit rate (lines whose intent, palaces and timing all match) is printed and must stay >= 90%.
 
 ## 4. Contract and web
-- SSE `done`: new optional `source` (`llm`|`extractive`) and `note` (string|null). `GET /tuvi/qa/readings/{id}`: new `answer_source` (`llm`|`extractive`|null); `notice` carries the note for an extractive answer.
+- SSE `done`: new optional `source` (`llm`|`extractive`|`facts`) and `note` (string|null). `GET /tuvi/qa/readings/{id}`: new `answer_source` (`llm`|`extractive`|`facts`|null); `notice` carries the note for an extractive or facts answer, and `status` is `ANSWERED` for them whatever the refund state.
 - Web renders an extractive answer like a normal one, with the note under it. The free counter is re-read after `done` (as today) and does not drop, because the server no longer counts the reading.
 
 ## Not in scope

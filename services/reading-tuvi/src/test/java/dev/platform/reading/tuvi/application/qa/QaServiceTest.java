@@ -618,7 +618,7 @@ class QaServiceTest {
   }
 
   @Test
-  void free_declined_and_failed_chats_count_toward_the_global_cap() {
+  void free_declined_chats_count_toward_the_global_cap_but_unreachable_models_do_not() {
     noExtractive = true;
     qa =
         new QaService(
@@ -637,9 +637,12 @@ class QaServiceTest {
             new QaFrames(knowledge),
             clock,
             new QaSettings(3, 2, Duration.ofHours(24)));
+    // no provider produced a completion: nothing was spent, the cap is untouched
+    provider.thenFail();
+    ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " mot");
     provider.then("NGOAI_PHAM_VI");
     ask("guest", UUID.randomUUID(), QaKind.FREE, Q);
-    provider.thenFail();
+    provider.then("NGOAI_PHAM_VI");
     ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " hai");
 
     assertThat(ask("guest2", UUID.randomUUID(), QaKind.FREE, Q + " ba")).isInstanceOf(Busy.class);
@@ -1136,6 +1139,83 @@ class QaServiceTest {
     assertExtractive(ask("acc", UUID.randomUUID(), QaKind.PAID, VAGUE));
   }
 
+  // ---- abuse: every free chat that called a model counts toward a separate limit ----
+
+  @Test
+  void looping_ambiguous_questions_the_model_declines_hits_the_model_call_limit() {
+    String joke = "kể chuyện cười đi thầy";
+    assertThat(dev.platform.reading.tuvi.domain.qa.QuestionScope.decide(joke))
+        .isEqualTo(dev.platform.reading.tuvi.domain.qa.QuestionScope.Scope.AMBIGUOUS);
+    int limit = QaSettings.DEFAULT_FREE_MODEL_DAILY_PER_SUBJECT;
+    for (int i = 0; i < limit; i++) {
+      provider.then("NGOAI_PHAM_VI");
+      assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, joke + " " + i))
+          .isInstanceOf(Refused.class);
+    }
+
+    // the next one never reaches a model, for this guest nor for another one on the same chart
+    assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, joke)).isInstanceOf(Busy.class);
+    assertThat(ask("guest2", UUID.randomUUID(), QaKind.FREE, joke)).isInstanceOf(Busy.class);
+    assertThat(provider.requests).hasSize(limit);
+    // the shown counter is untouched: no refusal used a free chat
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
+  }
+
+  @Test
+  void answers_without_any_model_call_never_fill_the_global_cap() {
+    qa =
+        new QaService(
+            identity,
+            charts,
+            knowledge,
+            new LlmGateway(
+                List.of(provider),
+                new MemoryUsage(),
+                new PaidPricing(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.TEN),
+                clock),
+            repo,
+            new QaStore(repo),
+            cache,
+            cipher,
+            new QaFrames(knowledge),
+            clock,
+            new QaSettings(3, 2, Duration.ofHours(24)),
+            metrics);
+    for (int i = 0; i < 3; i++) {
+      provider.thenFail();
+      assertExtractive(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i));
+    }
+
+    provider.then(GOOD);
+    assertThat(ask("guest2", UUID.randomUUID(), QaKind.FREE, Q)).isInstanceOf(Answered.class);
+  }
+
+  @Test
+  void a_declined_then_extractive_chat_counts_toward_the_global_cap() {
+    qa =
+        new QaService(
+            identity,
+            charts,
+            knowledge,
+            new LlmGateway(
+                List.of(provider),
+                new MemoryUsage(),
+                new PaidPricing(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.TEN),
+                clock),
+            repo,
+            new QaStore(repo),
+            cache,
+            cipher,
+            new QaFrames(knowledge),
+            clock,
+            new QaSettings(3, 1, Duration.ofHours(24)),
+            metrics);
+    provider.then("NGOAI_PHAM_VI");
+    assertExtractive(ask("guest", UUID.randomUUID(), QaKind.FREE, Q));
+
+    assertThat(ask("guest2", UUID.randomUUID(), QaKind.FREE, Q)).isInstanceOf(Busy.class);
+  }
+
   // ---- no material: the knowledge base has nothing for these palaces ----
 
   @Test
@@ -1148,8 +1228,14 @@ class QaServiceTest {
     QaOutcome o = ask("guest", id, QaKind.FREE, Q);
 
     Answered a = (Answered) o;
-    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(a.source()).isEqualTo(AnswerSource.FACTS);
     assertThat(a.note()).isEqualTo("CHƯA-CÓ-TƯ-LIỆU");
+    assertThat(repo.reading(id).answerSource()).isEqualTo(AnswerSource.FACTS);
+    // the replay keeps the no-material note, not the knowledge-base one
+    Answered replay = (Answered) ask("guest", id, QaKind.FREE, Q);
+    assertThat(replay.source()).isEqualTo(AnswerSource.FACTS);
+    assertThat(replay.note()).isEqualTo("CHƯA-CÓ-TƯ-LIỆU");
+    assertThat(replay.text()).isEqualTo(a.text());
     assertThat(a.text()).contains("Cung Phu Thê").doesNotContain("Tư liệu về");
     assertThat(qa.freeQuota("guest").remaining()).isEqualTo(3);
     assertThat(metrics.noMaterial).containsExactly("TinhDuyen");
@@ -1253,6 +1339,35 @@ class QaServiceTest {
     assertThatThrownBy(() -> qa.deleteAll("acc"))
         .satisfies(t -> assertThat(reason(t)).isEqualTo("reading_in_progress"));
     assertThat(qa.get("acc", id).messages().get(0).answer()).startsWith("Con hỏi về chuyện");
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(
+      value = QaStatus.class,
+      names = {"REFUND_PENDING", "REFUNDED", "FAILED"})
+  void an_extractive_answer_whose_refund_failed_still_shows_and_replays_as_answered(
+      QaStatus refundState) {
+    provider.thenFail();
+    identity.refund =
+        () -> {
+          throw new UpstreamUnavailableException("identity");
+        };
+    UUID id = UUID.randomUUID();
+    Answered first = (Answered) paid(id);
+    assertThat(repo.reading(id).status()).isEqualTo(QaStatus.REFUND_PENDING);
+    // the refund job later settles it either way; what the user was shown must not change
+    repo.readings.put(id, repo.reading(id).withStatus(refundState));
+
+    QaOutcome replay = paid(id);
+
+    assertThat(replay).isInstanceOf(Answered.class);
+    assertThat(((Answered) replay).text()).isEqualTo(first.text());
+    assertThat(((Answered) replay).note()).isEqualTo("TƯ-LIỆU-NOTE");
+    ReadingDetail d = qa.get("acc", id);
+    assertThat(d.status()).isEqualTo(QaStatus.ANSWERED);
+    assertThat(d.notice()).isEqualTo("TƯ-LIỆU-NOTE");
+    assertThat(d.messages().get(0).answer()).isEqualTo(first.text());
+    assertThat(qa.list("acc").get(0).status()).isEqualTo(QaStatus.ANSWERED);
   }
 
   @Test

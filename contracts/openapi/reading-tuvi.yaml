@@ -604,7 +604,9 @@ components:
           type: [string, 'null']
           description: >-
             The qa_queued text while waiting, the qa_refunded text once refunded, the qa_extractive
-            note for an answer compiled from the knowledge base.
+            note for an answer compiled from the knowledge base, the qa_no_material note for a facts
+            answer. An extractive or facts answer shows as ANSWERED with its note whatever its
+            refund state.
         disclaimer:
           type: string
           description: The server-side qa_disclaimer frame shown under every answer.
@@ -617,10 +619,12 @@ components:
           $ref: '#/components/schemas/QaAnswerSource'
     QaAnswerSource:
       type: [string, 'null']
-      enum: [llm, extractive, null]
+      enum: [llm, extractive, facts, null]
       description: >-
-        Who wrote the first answer: a model (llm) or the knowledge base when no model could answer
-        (extractive: never charged, not counted as a free chat, no follow-ups). Null until answered.
+        Who wrote the first answer: a model (llm), the knowledge base when no model could answer
+        (extractive), or the chart facts alone when the knowledge base had nothing either (facts).
+        extractive and facts are never charged, not counted as a free chat, no follow-ups. Null
+        until answered.
     QaFreeQuota:
       type: object
       required: [limit, used, remaining]
@@ -678,14 +682,17 @@ components:
           type: string
         source:
           type: string
-          enum: [llm, extractive]
+          enum: [llm, extractive, facts]
           description: >-
             extractive: no model could answer (all providers busy, or the model declined), so the
-            answer was compiled from the knowledge base; the credit is refunded and a free chat is
-            not counted. Optional for older clients.
+            answer was compiled from the knowledge base; facts: the same, but the knowledge base
+            had nothing, so only the chart facts are given. Either way the credit is refunded and
+            a free chat is not counted. Optional for older clients.
         note:
           type: [string, 'null']
-          description: The qa_extractive frame for an extractive answer, else null.
+          description: >-
+            The qa_extractive frame for an extractive answer, the qa_no_material frame for a facts
+            answer, else null.
     QaEventRefused:
       type: object
       description: >-

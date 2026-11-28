@@ -33,7 +33,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   /** SQL form of {@code QaReading.refundedAfterOutcome()}: a model refusal or extractive answer. */
   private static final String REFUNDED_AFTER_OUTCOME =
-      "(status = 'REFUSED' or (status = 'ANSWERED' and answer_source = 'extractive'))";
+      "(status = 'REFUSED' or (status = 'ANSWERED' and answer_source in ('extractive', 'facts')))";
 
   /** SQL form of {@code QaReading.owed()}: still owed an answer or a refund, never deletable. */
   private static final String OWED =
@@ -49,13 +49,17 @@ public class JdbcQaRepository implements QaRepositoryPort {
    */
   private static final String COUNTED_FREE =
       " kind = 'FREE' and (status = 'PENDING'"
-          + " or (status = 'ANSWERED' and answer_source is distinct from 'extractive'))"
+          + " or (status = 'ANSWERED' and coalesce(answer_source, 'llm') = 'llm'))"
           + " and created_at >= ?";
 
-  /** The global cap also counts failed chats, so provider spend stays bounded. */
-  private static final String COUNTED_FREE_GLOBAL =
-      " kind = 'FREE' and (status in ('PENDING', 'ANSWERED', 'FAILED')"
-          + " or (status = 'REFUSED' and chart_hash <> '')) and created_at >= ?";
+  /**
+   * FREE chats in flight or that called a model, whatever the user was shown (an answer, a model
+   * refusal, a knowledge-base answer after a decline, a filter failure): the global provider-spend
+   * cap and the per-subject/per-chart abuse limit. An answer made without any model call (every
+   * provider exhausted) costs nothing and is not counted.
+   */
+  private static final String COUNTED_FREE_MODEL =
+      " kind = 'FREE' and (status = 'PENDING' or model_called) and created_at >= ?";
 
   private static final RowMapper<QaReading> READING =
       (rs, n) ->
@@ -197,7 +201,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
                     // a refusal or extractive answer whose refund is already recorded never goes
                     // back to pending; a model answer never does
                     + " and (status <> 'REFUSED' or refunded_at is null)"
-                    + " and (status <> 'ANSWERED' or (answer_source = 'extractive'"
+                    + " and (status <> 'ANSWERED' or (answer_source in ('extractive', 'facts')"
                     + " and refunded_at is null))"
                     + fence(claim),
                 args(claim, lastError, ts(notBefore), id))
@@ -425,7 +429,22 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   @Override
   public int countFreeGlobal(Instant since) {
-    return count(COUNTED_FREE_GLOBAL, ts(since));
+    return count(COUNTED_FREE_MODEL, ts(since));
+  }
+
+  @Override
+  public int countFreeModelBySubject(UUID subjectId, Instant since) {
+    return count("subject_id = ? and" + COUNTED_FREE_MODEL, subjectId, ts(since));
+  }
+
+  @Override
+  public int countFreeModelByChart(String chartHash, Instant since) {
+    return count("chart_hash = ? and" + COUNTED_FREE_MODEL, chartHash, ts(since));
+  }
+
+  @Override
+  public void markModelCalled(UUID id) {
+    jdbc.update("update qa_reading set model_called = true where id = ?", id);
   }
 
   private int count(String where, Object... args) {

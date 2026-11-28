@@ -7,9 +7,11 @@ public enum AnswerSource {
   /** A model answer that passed the filter. */
   LLM,
   /** Compiled from the knowledge base when no model could answer (no charge, no free chat). */
-  EXTRACTIVE;
+  EXTRACTIVE,
+  /** The chart facts alone: the knowledge base had nothing either (a free chat only). */
+  FACTS;
 
-  /** The column and label value: {@code llm} or {@code extractive}. */
+  /** The column and label value: {@code llm}, {@code extractive} or {@code facts}. */
   public String wire() {
     return name().toLowerCase(Locale.ROOT);
   }

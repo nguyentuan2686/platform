@@ -139,8 +139,20 @@ public interface QaRepositoryPort {
   /** As {@link #countFreeBySubject}, per chart. */
   int countFreeByChart(String chartHash, Instant since);
 
-  /** As {@link #countFreeBySubject}, for everyone, and also counting {@code FAILED} chats. */
+  /**
+   * FREE chats since {@code since}, for everyone, that are in flight ({@code PENDING}) or called a
+   * model (whatever the user was shown): the provider-spend cap.
+   */
   int countFreeGlobal(Instant since);
+
+  /** As {@link #countFreeGlobal}, per subject: the abuse limit on model calls. */
+  int countFreeModelBySubject(UUID subjectId, Instant since);
+
+  /** As {@link #countFreeGlobal}, per chart. */
+  int countFreeModelByChart(String chartHash, Instant since);
+
+  /** Records that a model produced a completion for this reading (counted by the caps above). */
+  void markModelCalled(UUID id);
 
   /** Transaction-scoped advisory lock on the chart hash. */
   void lockChart(String chartHash);

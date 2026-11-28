@@ -46,12 +46,16 @@ public record QaReading(
 
   /** A model refusal or an extractive answer: the credit goes back once it is stored. */
   public boolean refundedAfterOutcome() {
-    return status == QaStatus.REFUSED || extractive();
+    return status == QaStatus.REFUSED || (status == QaStatus.ANSWERED && extractive());
   }
 
-  /** Answered from the knowledge base, without a model. */
+  /**
+   * The delivered answer came from the knowledge base (or the chart facts), without a model. Stays
+   * true when a failed refund later moves the status ({@code REFUND_PENDING}, {@code REFUNDED},
+   * {@code FAILED}): what the user was shown does not change with the refund.
+   */
   public boolean extractive() {
-    return status == QaStatus.ANSWERED && answerSource == AnswerSource.EXTRACTIVE;
+    return answerSource != null && answerSource != AnswerSource.LLM;
   }
 
   public QaReading withAnswerSource(AnswerSource source) {

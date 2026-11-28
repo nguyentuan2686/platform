@@ -41,7 +41,8 @@ final class QaSseWriter {
   record Delta(String text) {}
 
   /**
-   * {@code source} is {@code llm} or {@code extractive}; {@code note} is null for a model answer.
+   * {@code source} is {@code llm}, {@code extractive} or {@code facts}; {@code note} is null for a
+   * model answer.
    */
   @JsonInclude(JsonInclude.Include.ALWAYS)
   record Done(

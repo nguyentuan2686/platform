@@ -181,20 +181,44 @@ class JdbcQaRepositoryIT {
   }
 
   @Test
-  void an_extractive_free_answer_is_not_a_free_chat_but_counts_toward_the_global_cap() {
+  void kb_and_facts_answers_are_no_free_chat_and_count_for_the_cap_only_after_a_model_call() {
     Instant since = NOW.minusSeconds(60);
-    for (AnswerSource source : List.of(AnswerSource.LLM, AnswerSource.EXTRACTIVE)) {
+    UUID declinedThenKb = null;
+    for (AnswerSource source :
+        List.of(AnswerSource.LLM, AnswerSource.EXTRACTIVE, AnswerSource.FACTS)) {
       UUID id = UUID.randomUUID();
       repo.insert(
           QaReading.create(
               id, subject, QaKind.FREE, QaTopic.TaiLoc, "vi", "c", QaStatus.PENDING, null, NOW),
           new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
+      if (source != AnswerSource.FACTS) {
+        repo.markModelCalled(id); // the llm answer, and a model decline shown as extractive
+      }
       repo.markAnswered(id, NOW, source);
+      if (source == AnswerSource.EXTRACTIVE) {
+        declinedThenKb = id;
+      }
     }
 
+    assertThat(answerSource(declinedThenKb)).isEqualTo("extractive");
     assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(1);
     assertThat(repo.countFreeByChart("c", since)).isEqualTo(1);
     assertThat(repo.countFreeGlobal(since)).isEqualTo(2);
+    assertThat(repo.countFreeModelBySubject(subject.id(), since)).isEqualTo(2);
+    assertThat(repo.countFreeModelByChart("c", since)).isEqualTo(2);
+    assertThat(repo.countFreeModelByChart("other", since)).isZero();
+  }
+
+  @Test
+  void a_failed_facts_refund_goes_pending_like_an_extractive_one() {
+    UUID facts = insert(QaStatus.PENDING);
+    repo.markCharged(facts, "CREDIT");
+    repo.markAnswered(facts, NOW, AnswerSource.FACTS);
+
+    assertThat(repo.unrefundedRefusals(NOW.plusSeconds(1), 10)).containsExactly(facts);
+    assertThat(repo.markRefundPending(facts, "refund_unavailable")).isTrue();
+    assertThat(status(facts)).isEqualTo(QaStatus.REFUND_PENDING);
+    assertThat(repo.find(facts).orElseThrow().answerSource()).isEqualTo(AnswerSource.FACTS);
   }
 
   @Test
@@ -274,18 +298,21 @@ class JdbcQaRepositoryIT {
   }
 
   @Test
-  void no_refusal_uses_a_free_chat_but_model_refusals_count_toward_the_global_cap() {
+  void no_refusal_uses_a_free_chat_but_model_calls_count_toward_the_global_cap() {
     Instant since = NOW.minusSeconds(60);
-    insertFree("c", QaStatus.ANSWERED);
+    repo.markModelCalled(insertFree("c", QaStatus.ANSWERED));
     insertFree("c", QaStatus.PENDING);
-    insertFree("c", QaStatus.REFUSED); // declined by the model: has a chart hash
+    repo.markModelCalled(insertFree("c", QaStatus.REFUSED)); // declined by the model
     insertFree("", QaStatus.REFUSED); // guard or scope refusal: never reached the model
-    insertFree("c", QaStatus.FAILED);
+    insertFree("c", QaStatus.FAILED); // no provider answered: nothing spent
+    repo.markModelCalled(insertFree("c", QaStatus.FAILED)); // every reply filtered out
 
     assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(2);
     assertThat(repo.countFreeByChart("c", since)).isEqualTo(2);
     assertThat(repo.countFreeGlobal(since)).isEqualTo(4);
+    assertThat(repo.countFreeModelBySubject(subject.id(), since)).isEqualTo(4);
     assertThat(repo.countFreeBySubject(subject.id(), NOW.plusSeconds(1))).isZero();
+    assertThat(repo.countFreeGlobal(NOW.plusSeconds(1))).isZero();
   }
 
   @Test

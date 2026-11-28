@@ -44,7 +44,7 @@ public sealed interface Prepared {
       List<String> usedKeys,
       String cacheKey,
       Extractive extractive,
-      QuestionScope.Scope scope)
+      QuestionScope.Decision scope)
       implements Prepared {
 
     /** Without an extractive fallback. */
@@ -69,7 +69,7 @@ public sealed interface Prepared {
           usedKeys,
           cacheKey,
           null,
-          QuestionScope.Scope.IN_SCOPE);
+          new QuestionScope.Decision(QuestionScope.Scope.IN_SCOPE, true));
     }
 
     public boolean followUp() {

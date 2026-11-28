@@ -40,11 +40,6 @@ public final class QuestionIntent {
       return intents.stream().anyMatch(Intent::timing);
     }
 
-    /** A life event was named (chuyển việc, cưới, sinh con, mua nhà...), not only an area. */
-    public boolean hasEvent() {
-      return intents.stream().anyMatch(i -> tier(i) == 0);
-    }
-
     /** Palaces of every matched intent, in match order, distinct. */
     public List<String> palaces() {
       Set<String> out = new LinkedHashSet<>();

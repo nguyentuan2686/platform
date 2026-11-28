@@ -315,6 +315,7 @@ final class QaFakes {
     final List<StoredMessage> messages = new ArrayList<>();
     final Map<String, String> providers = new HashMap<>();
     final List<String> locks = new ArrayList<>();
+    final java.util.Set<UUID> modelCalled = new java.util.HashSet<>();
 
     QaReading reading(UUID id) {
       return readings.get(id);
@@ -619,20 +620,37 @@ final class QaFakes {
               .count();
     }
 
+    /** As COUNTED_FREE_MODEL: pending, or a model produced a completion, whatever was shown. */
+    private boolean countedModel(QaReading r, Instant since) {
+      return r.kind() == QaKind.FREE
+          && (r.status() == QaStatus.PENDING || modelCalled.contains(r.id()))
+          && !r.createdAt().isBefore(since);
+    }
+
     @Override
     public int countFreeGlobal(Instant since) {
+      return (int) readings.values().stream().filter(r -> countedModel(r, since)).count();
+    }
+
+    @Override
+    public int countFreeModelBySubject(UUID subjectId, Instant since) {
       return (int)
           readings.values().stream()
-              .filter(
-                  r ->
-                      countedFree(r, since)
-                          // as COUNTED_FREE_GLOBAL: every chat that reached a provider
-                          || (r.kind() == QaKind.FREE
-                              && (r.status() == QaStatus.FAILED
-                                  || (r.status() == QaStatus.REFUSED && !r.chartHash().isEmpty())
-                                  || r.extractive())
-                              && !r.createdAt().isBefore(since)))
+              .filter(r -> r.subjectId().equals(subjectId) && countedModel(r, since))
               .count();
+    }
+
+    @Override
+    public int countFreeModelByChart(String chartHash, Instant since) {
+      return (int)
+          readings.values().stream()
+              .filter(r -> r.chartHash().equals(chartHash) && countedModel(r, since))
+              .count();
+    }
+
+    @Override
+    public synchronized void markModelCalled(UUID id) {
+      modelCalled.add(id);
     }
 
     @Override

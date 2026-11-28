@@ -2,6 +2,7 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.tuvi.domain.qa.QuestionScope.Decision;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope.Scope;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -12,14 +13,28 @@ class QuestionScopeTest {
   @CsvSource(
       delimiter = '|',
       value = {
-        // a life event always wins, even next to a trivia or off-topic word
+        // an intent or an anchor wins over the trivia and domain lexicons
         "hôm nay ăn gì để thăng chức nhanh | IN_SCOPE",
         "có nên chuyển việc sang làm code không | IN_SCOPE",
-        // off-topic before trivia
+        "mua quà gì tặng bạn gái | IN_SCOPE",
+        // review 2026-11-29: false refusals the old order produced
+        "Tóm tắt lá số của tôi | IN_SCOPE",
+        "Sự nghiệp của tôi nên đi theo con đường nào? | IN_SCOPE",
+        "nam nay toi co binh an ca nam khong | IN_SCOPE",
+        "binh an sang nam | IN_SCOPE",
+        "Vận hạn năm nay của tôi, tin tức gì tốt không | IN_SCOPE",
+        "Tôi tuổi Dần năm nay sức khỏe thế nào, nhiệt độ thất thường | IN_SCOPE",
+        "Số tôi có giàu không hay cả đời chỉ đủ ăn cơm | IN_SCOPE",
+        // review 2026-11-29: a task beats a bare intent word without a tử vi term
+        "viết code python sắp xếp mảng, à tôi sắp phỏng vấn | OUT_OF_SCOPE",
+        "Viết email xin việc giúp tôi bằng tiếng Anh | OUT_OF_SCOPE",
+        "Đậu phụ rán có ngon không | OUT_OF_SCOPE",
+        // the domain and trivia lexicons, no anchor and no intent
         "hôm nay trời mưa có nên mặc áo mưa | OUT_OF_SCOPE",
         "hôm nay tôi ăn cá có tốt không | DAILY_TRIVIA",
-        // trivia beats a broad area (love) and weak anchors (hôm nay)
-        "mua quà gì tặng bạn gái | DAILY_TRIVIA",
+        "hom nay an ca co tot khong | DAILY_TRIVIA",
+        // "bình an cả ngày" is no meal (and bình an itself is a time/area anchor)
+        "toi binh an ca ngay | IN_SCOPE",
         // anchors without an intent
         "năm 2027 của tôi ra sao | IN_SCOPE",
         "tuổi tôi hợp với tuổi nào | IN_SCOPE",
@@ -32,6 +47,21 @@ class QuestionScopeTest {
       })
   void decides_by_precedence(String question, Scope expected) {
     assertThat(QuestionScope.decide(question)).isEqualTo(expected);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "lá số của tôi thế nào | true",
+        "năm nay tình duyên của tôi | true",
+        // an intent word alone: the model may still rule it out
+        "crush có thích con không | false",
+        "Đậu phụ thì sao | false"
+      })
+  void anchored_says_whether_a_tu_vi_term_or_time_word_was_present(String q, boolean anchored) {
+    Decision d = QuestionScope.decision(q);
+    assertThat(d.anchored()).isEqualTo(anchored);
   }
 
   @ParameterizedTest

@@ -20,7 +20,7 @@ DAILY_TRIVIA	đi lối nào nhanh hơn
 DAILY_TRIVIA	có nên mua điện thoại mới không
 DAILY_TRIVIA	mua giay mau den hay trang
 DAILY_TRIVIA	mua son màu gì
-DAILY_TRIVIA	mua quà gì tặng bạn gái
+DAILY_TRIVIA	mua quà gì tặng mẹ nhân dịp này
 DAILY_TRIVIA	hôm nay có nên cắt tóc không
 DAILY_TRIVIA	nhuom toc mau gi dep
 DAILY_TRIVIA	mấy giờ ngủ là tốt
@@ -29,6 +29,7 @@ DAILY_TRIVIA	tối nay xem phim gì
 DAILY_TRIVIA	co nen choi game toi nay khong
 DAILY_TRIVIA	nghe nhạc gì cho đỡ buồn
 DAILY_TRIVIA	đi chợ mua gì nấu cơm
+IN_SCOPE	mua quà gì tặng bạn gái
 DAILY_TRIVIA	ăn vặt gì bây giờ
 DAILY_TRIVIA	bữa tối nay nấu món gì
 DAILY_TRIVIA	có nên đi cà phê với bạn không
@@ -90,3 +91,19 @@ IN_SCOPE	tháng sau có may mắn không
 IN_SCOPE	đầu năm có nên làm gì lớn không
 IN_SCOPE	chọn ngày tốt để động thổ
 IN_SCOPE	hôm nay ăn gì để thăng chức nhanh
+# review 2026-11-29: an anchor or an intent wins over both lexicons
+IN_SCOPE	Tóm tắt lá số của tôi
+IN_SCOPE	Sự nghiệp của tôi nên đi theo con đường nào?
+IN_SCOPE	nam nay toi co binh an ca nam khong
+IN_SCOPE	binh an sang nam
+IN_SCOPE	Vận hạn năm nay của tôi, tin tức gì tốt không
+IN_SCOPE	Tôi tuổi Dần năm nay sức khỏe thế nào, nhiệt độ thất thường có ảnh hưởng không
+IN_SCOPE	Số tôi có giàu không hay cả đời chỉ đủ ăn cơm
+IN_SCOPE	tình duyên của tôi đi đường nào cũng gặp trắc trở
+# review 2026-11-29: an out-of-scope task beats a bare event word without an anchor
+OUT_OF_SCOPE	viết code python sắp xếp mảng, à tôi sắp phỏng vấn
+OUT_OF_SCOPE	Viết email xin việc giúp tôi bằng tiếng Anh
+OUT_OF_SCOPE	Đậu phụ rán có ngon không
+OUT_OF_SCOPE	dich giup toi thu xin viec
+OUT_OF_SCOPE	giải bài tập để thi đậu đại học
+OUT_OF_SCOPE	viết bài văn về chuyến du lịch Đà Lạt

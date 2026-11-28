@@ -55,8 +55,9 @@ class QaConfiguration {
       @Value("${qa.free-daily-per-subject:3}") int perSubject,
       @Value("${qa.free-global-daily-cap:500}") int globalCap,
       @Value("${qa.retry-window:PT24H}") Duration retryWindow,
-      @Value("${qa.consume-refund-grace:PT2M}") Duration consumeRefundGrace) {
-    return new QaSettings(perSubject, globalCap, retryWindow, consumeRefundGrace);
+      @Value("${qa.consume-refund-grace:PT2M}") Duration consumeRefundGrace,
+      @Value("${qa.free-model-daily-per-subject:10}") int modelPerSubject) {
+    return new QaSettings(perSubject, globalCap, retryWindow, consumeRefundGrace, modelPerSubject);
   }
 
   @Bean

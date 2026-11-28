@@ -88,6 +88,22 @@ describe("QaAsk: an answer compiled from the knowledge base", () => {
     expect(screen.getByRole("button", { name: /Hỏi miễn phí/ }).textContent).toContain("còn 2 câu");
   });
 
+  it("shows the no-material note for an answer from the chart facts alone", async () => {
+    const NO_MATERIAL = "Tư liệu về cung này ta chưa có, đây là những gì lá số cho thấy.";
+    fetchMock.mockImplementation(async () =>
+      streamOf([
+        META,
+        sentence("Cung Phu Thê của con có Thái Âm. "),
+        ev("done", { reading_id: "x", seq: 0, disclaimer: "Lời ta chỉ để tham khảo.", source: "facts", note: NO_MATERIAL }),
+      ]),
+    );
+    view({ freeLeft: 2 });
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(NO_MATERIAL)).toBeTruthy());
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("shows no note for a model answer", async () => {
     view();
     fill();
