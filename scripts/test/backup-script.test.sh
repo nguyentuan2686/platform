@@ -146,9 +146,9 @@ upload_uses_stamp_prefix_and_prunes() {
   prepare_upload
   env BACKUP_REQUIRED=1 "${S3_ENV[@]}" bash -c "$(declare -f runner); tmp='$tmp'; ALL_DBS='$ALL_DBS'; rc=0; runner '$backup' upload; echo \$rc >'$tmp/rc'"
   [ "$(cat "$tmp/rc")" -eq 0 ] || fail "${FUNCNAME[0]}" "expected exit 0: $(cat "$tmp/out")"
-  sed -n 1p "$tmp/log/rclone.log" | grep -q -- "^copy $tmp/backup :s3,provider=Other,endpoint=\"http://minio.example:9000\",region=us-east-1,env_auth=false:pg-backups/pg/20260102T030405Z" \
+  grep -q -- "^copy $tmp/backup :s3,provider=Other,endpoint=\"http://minio.example:9000\",region=us-east-1,env_auth=false:pg-backups/pg/20260102T030405Z" <<<"$(sed -n 1p "$tmp/log/rclone.log")" \
     || fail "${FUNCNAME[0]}" "copy argv wrong: $(cat "$tmp/log/rclone.log")"
-  sed -n 2p "$tmp/log/rclone.log" | grep -q -- '^delete --min-age 14d :s3,.*:pg-backups/pg$' \
+  grep -q -- '^delete --min-age 14d :s3,.*:pg-backups/pg$' <<<"$(sed -n 2p "$tmp/log/rclone.log")" \
     || fail "${FUNCNAME[0]}" "prune argv wrong: $(cat "$tmp/log/rclone.log")"
   grep -q '^backup: uploaded 5 dumps to pg/20260102T030405Z$' "$tmp/out" || fail "${FUNCNAME[0]}" "summary missing: $(cat "$tmp/out")"
   ! grep -q -e test-ak-id -e test-sk-secret "$tmp/log/rclone.log" || fail "${FUNCNAME[0]}" "credentials on rclone argv"

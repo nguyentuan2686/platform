@@ -23,5 +23,5 @@ The CLAUDE.md rule exists but is not checked mechanically. A lint in `ops-script
 caught both incidents.
 
 ## Escalation
-check: proposed as a follow-up (an ops-scripts lint for early-closing readers on a pipe). Rule already in
+check: `scripts/check-pipe-early-close.sh` in CI job `ops-scripts` (2026-11-29). Rule also in
 CLAUDE.md (Testing).

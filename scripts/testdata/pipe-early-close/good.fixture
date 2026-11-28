@@ -1,0 +1,16 @@
+# cmd | head -n1 in a comment
+  # cmd | grep -q indented comment
+grep -q needle <<<"$x"
+cmd || head -n1 f
+cmd | grep -v a
+cmd | grep -c a
+cmd | grep --format x
+cmd | grep -E 'a|b' | sort
+cmd | tail -n1
+cmd | sed 's/q/x/'
+cmd | sed -n 's/^channel = //p'
+cmd | awk '{ print $2 }'
+cmd | awk '{ exited = 1 }'
+cmd | headers
+cmd | head -n1 # pipe-ok: the producer is printf of a one-line value
+x="${y%%$'\n'*}"

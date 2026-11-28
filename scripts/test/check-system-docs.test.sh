@@ -67,7 +67,7 @@ ci_runs_it_on_prs_and_gates_on_it() {
   grep -q 'bash scripts/check-system-docs.sh' <<<"$(yq -r '.jobs["system-docs"].steps[].run // ""' "$ci")" \
     || fail "${FUNCNAME[0]}" "system-docs job does not run the script"
   [ "$(yq -r '.jobs["system-docs"].if' "$ci")" = "github.event_name == 'pull_request'" ] || fail "${FUNCNAME[0]}" "if: $(yq -r '.jobs["system-docs"].if' "$ci")"
-  yq -r '.jobs["ci-gate"].needs[]' "$ci" | grep -qx system-docs || fail "${FUNCNAME[0]}" "ci-gate does not need system-docs"
+  grep -qx system-docs <<<"$(yq -r '.jobs["ci-gate"].needs[]' "$ci")" || fail "${FUNCNAME[0]}" "ci-gate does not need system-docs"
   echo "ok ${FUNCNAME[0]}"
 }
 

@@ -39,7 +39,7 @@ ci_passes_it_to_the_web_build() {
   [ "$(yq -r '.jobs.changes.outputs.web_origin' "$ci")" = '${{ steps.origin.outputs.web_origin }}' ] || fail "${FUNCNAME[0]}" "no web_origin output"
   [ "$(yq -r '.jobs.web.with["build-args"]' "$ci")" = 'WEB_ORIGIN=${{ needs.changes.outputs.web_origin }}' ] \
     || fail "${FUNCNAME[0]}" "web build-args: $(yq -r '.jobs.web.with["build-args"]' "$ci")"
-  yq -r '.jobs.changes.steps[] | select(.id == "filter") | .with.filters' "$ci" | yq -r '.web[]' | grep -qx 'deploy/k8s/overlays/prod/domain/\*\*' \
+  grep -qx 'deploy/k8s/overlays/prod/domain/\*\*' <<<"$(yq -r '.jobs.changes.steps[] | select(.id == "filter") | .with.filters' "$ci" | yq -r '.web[]')" \
     || fail "${FUNCNAME[0]}" "web paths filter misses deploy/k8s/overlays/prod/domain/**"
   local nf="$root/.github/workflows/_node-service.yml"
   [ "$(yq -r '.on.workflow_call.inputs["build-args"].type' "$nf")" = string ] || fail "${FUNCNAME[0]}" "_node-service has no build-args input"

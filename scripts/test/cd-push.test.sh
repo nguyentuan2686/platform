@@ -80,7 +80,7 @@ push_commits_only_the_kustomization() {
   [ "$files" = "$kpath" ] || fail "${FUNCNAME[0]}" "commit touches: $files"
   subject="$(git -C "$tmp/runner" log -1 --format=%s origin/main)"
   [ "$subject" = "deploy: order-svc,web to sha-${C:0:7} [skip ci]" ] || fail "${FUNCNAME[0]}" "subject: $subject"
-  git -C "$tmp/runner" log -1 --format=%b origin/main | grep -qx "BUMP order-svc main -> sha-${C:0:7}" \
+  grep -qx "BUMP order-svc main -> sha-${C:0:7}" <<<"$(git -C "$tmp/runner" log -1 --format=%b origin/main)" \
     || fail "${FUNCNAME[0]}" "body: $(git -C "$tmp/runner" log -1 --format=%b origin/main)"
   author="$(git -C "$tmp/runner" log -1 --format='%an <%ae>' origin/main)"
   [ "$author" = "cd-bot[bot] <4242+cd-bot[bot]@users.noreply.github.com>" ] || fail "${FUNCNAME[0]}" "author: $author"
