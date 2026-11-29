@@ -870,6 +870,30 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /me/display-name:
+    put:
+      operationId: setDisplayName
+      summary: Set the account's own name (Họ tên); blank clears it.
+      description: >-
+        Trimmed, inner spaces collapsed, at most 60 characters, no control characters. A later
+        Google/Facebook login never overwrites it (a provider name only fills an empty one).
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: {type: [string, 'null'], maxLength: 200}
+      responses:
+        '204':
+          description: Saved.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /sessions/current:
     delete:
       operationId: logout
@@ -1003,6 +1027,7 @@ components:
         guest_id: {type: string, format: uuid}
         account_id: {type: string, format: uuid}
         email_masked: {type: string, example: 't***@e***.com'}
+        display_name: {type: string, maxLength: 60, description: "The account's own name (provider name or typed), to prefill Họ tên."}
       oneOf:
         - required: [guest_id]
           properties: {kind: {const: guest}}

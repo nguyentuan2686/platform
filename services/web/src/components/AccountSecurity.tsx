@@ -5,6 +5,7 @@ import {
   addCredentialAction,
   changeEmailAction,
   changePasswordAction,
+  displayNameAction,
   regenerateCodeAction,
   type SecurityState,
 } from "@/app/vi/tai-khoan/actions";
@@ -122,5 +123,38 @@ export function EmailForm({ label }: { label: string }) {
         </button>
       </form>
     </details>
+  );
+}
+
+/** "Họ tên" of the account (from Google/Facebook or typed); blank clears it. */
+export function DisplayNameForm({ current }: { current: string }) {
+  const [state, action, pending] = useActionState<SecurityState, FormData>(displayNameAction, null);
+  const msg = state?.errors?.display_name;
+  return (
+    <form action={action} className="slip" noValidate>
+      <Outcome state={state} />
+      <div className="field">
+        <label htmlFor="dn-name">Họ tên</label>
+        <input
+          id="dn-name"
+          name="display_name"
+          defaultValue={current}
+          autoComplete="off"
+          maxLength={60}
+          className="in"
+          aria-invalid={msg ? true : undefined}
+          aria-describedby={msg ? "err-dn-name" : undefined}
+        />
+        {msg && (
+          <p id="err-dn-name" className="field-error" role="alert">
+            {msg}
+          </p>
+        )}
+        <p className="fine">Chỉ dùng để điền sẵn ô Họ tên khi lập lá số. Để trống để xóa.</p>
+      </div>
+      <button type="submit" className="btn btn-ghost" disabled={pending}>
+        Lưu họ tên
+      </button>
+    </form>
   );
 }

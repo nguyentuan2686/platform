@@ -1,5 +1,6 @@
 package dev.platform.identity.application;
 
+import dev.platform.identity.domain.DisplayName;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.Subject;
@@ -34,5 +35,15 @@ public class SessionUseCase {
 
   public Optional<Email> accountEmail(UUID accountId) {
     return accounts.findEmail(accountId);
+  }
+
+  /** The account's display name (from a provider or typed), if any. */
+  public Optional<String> accountDisplayName(UUID accountId) {
+    return accounts.findDisplayName(accountId);
+  }
+
+  /** Sets (or, when blank, clears) the display name the user typed. */
+  public void updateDisplayName(UUID accountId, String typed) {
+    accounts.setDisplayName(accountId, DisplayName.typed(typed).orElse(null));
   }
 }

@@ -187,7 +187,8 @@ class ContractTest {
             "PUT /me/email",
             "POST /me/identities/{provider}/authorization",
             "POST /me/identities/{provider}/callback",
-            "DELETE /me/identities/{provider}");
+            "DELETE /me/identities/{provider}",
+            "PUT /me/display-name");
     assertThat(served).containsAll(declared);
   }
 
@@ -278,6 +279,38 @@ class ContractTest {
 
     assertThat(ContractSupport.componentSchema("Me").validate(guest)).isEmpty();
     assertThat(ContractSupport.componentSchema("Me").validate(acct)).isEmpty();
+  }
+
+  @Test
+  void display_name_is_on_me_and_editable_by_the_account_only() throws Exception {
+    UUID account = UUID.randomUUID();
+    when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.accountDisplayName(account)).thenReturn(Optional.of("Nguyễn An"));
+
+    JsonNode me = body(mvc.perform(get("/me").header("Authorization", "Bearer a")), 200);
+    var put =
+        mvc.perform(
+                put("/me/display-name")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"display_name\":\"Trần B\"}")
+                    .header("Authorization", "Bearer a"))
+            .andReturn()
+            .getResponse();
+    JsonNode guest =
+        body(
+            mvc.perform(
+                put("/me/display-name")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"display_name\":\"x\"}")
+                    .header("Authorization", "Bearer g")),
+            403);
+
+    assertThat(ContractSupport.componentSchema("Me").validate(me)).isEmpty();
+    assertThat(me.get("display_name").asString()).isEqualTo("Nguyễn An");
+    assertThat(put.getStatus()).isEqualTo(204);
+    org.mockito.Mockito.verify(sessions).updateDisplayName(account, "Trần B");
+    assertThat(ContractSupport.componentSchema("Problem").validate(guest)).isEmpty();
   }
 
   @Test

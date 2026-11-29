@@ -143,12 +143,13 @@ describe("getViewer", () => {
   it("maps an account with entitlements; isAdmin only for listed ids", async () => {
     jar.values.set("tv_sid", "at");
     process.env.ADMIN_ACCOUNT_IDS = "other-id";
-    identity.me.mockResolvedValue({ kind: "account", account_id: "acc-1", email_masked: "t***@e***.com" });
+    identity.me.mockResolvedValue({ kind: "account", account_id: "acc-1", email_masked: "t***@e***.com", display_name: "Nguyễn An" });
     identity.entitlements.mockResolvedValue(ENT);
     expect(await getViewer()).toEqual({
       kind: "account",
       accountId: "acc-1",
       emailMasked: "t***@e***.com",
+      displayName: "Nguyễn An",
       token: "at",
       entitlements: ENT,
       isAdmin: false,

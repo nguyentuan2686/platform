@@ -1,5 +1,5 @@
 import { unlinkAction } from "@/app/vi/tai-khoan/actions";
-import { AddCredentialForm, ChangePasswordForm, EmailForm, RegenerateCodeForm } from "@/components/AccountSecurity";
+import { AddCredentialForm, ChangePasswordForm, DisplayNameForm, EmailForm, RegenerateCodeForm } from "@/components/AccountSecurity";
 import type { LoginMethods, LoginProvider } from "@/lib/identity";
 
 const NAMES: Record<LoginProvider, string> = { google: "Google", facebook: "Facebook" };
@@ -23,11 +23,13 @@ export function LoginMethodsSection(props: {
   providers: Record<LoginProvider, boolean>;
   emailEnabled: boolean;
   notice?: string;
+  displayName: string;
 }) {
   const { methods, providers, emailEnabled } = props;
   const notice = props.notice ? NOTICE[props.notice] : undefined;
   return (
     <section className="auth-methods" aria-labelledby="auth-methods-h">
+      <DisplayNameForm current={props.displayName} />
       <h2 id="auth-methods-h">Cách đăng nhập</h2>
       {notice && (
         <p role="status" className="auth-note">

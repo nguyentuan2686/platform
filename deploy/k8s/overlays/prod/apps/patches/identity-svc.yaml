@@ -22,3 +22,6 @@ spec:
             # public, the secret is OIDC_GOOGLE_CLIENT_SECRET in identity-svc-secrets. The redirect host is APP_DOMAIN.
             - {name: OIDC_GOOGLE_CLIENT_ID, value: "596942653689-3llc9m21iqd1o66q73f82pk6984bf5mp.apps.googleusercontent.com"}
             - {name: OIDC_REDIRECT_URIS, value: "https://app.example.invalid/vi/dang-nhap/google"}
+            # Facebook login (docs/runbooks/login.md): off until OIDC_FACEBOOK_APP_ID is set here and FACEBOOK_APP_SECRET is
+            # sealed in identity-svc-auth-secrets; the redirect host is APP_DOMAIN.
+            - {name: OIDC_FACEBOOK_REDIRECT_URIS, value: "https://app.example.invalid/vi/dang-nhap/facebook"}

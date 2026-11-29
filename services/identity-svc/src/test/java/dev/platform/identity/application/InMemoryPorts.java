@@ -74,6 +74,25 @@ final class InMemoryPorts {
     }
 
     @Override
+    public Optional<String> findDisplayName(UUID accountId) {
+      return Optional.ofNullable(displayNames.get(accountId));
+    }
+
+    @Override
+    public void setDisplayName(UUID accountId, String displayName) {
+      if (displayName == null) {
+        displayNames.remove(accountId);
+      } else {
+        displayNames.put(accountId, displayName);
+      }
+    }
+
+    @Override
+    public void setDisplayNameIfAbsent(UUID accountId, String displayName) {
+      displayNames.putIfAbsent(accountId, displayName);
+    }
+
+    @Override
     public Optional<UUID> findByEmail(Email email) {
       return Optional.ofNullable(byEmail.get(email.value()));
     }

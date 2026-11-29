@@ -73,6 +73,30 @@ public class JdbcAccountRepository implements AccountRepositoryPort {
   }
 
   @Override
+  public Optional<String> findDisplayName(UUID accountId) {
+    return jdbc.sql("select display_name from account where id = :id and display_name is not null")
+        .param("id", accountId)
+        .query(String.class)
+        .optional();
+  }
+
+  @Override
+  public void setDisplayName(UUID accountId, String displayName) {
+    jdbc.sql("update account set display_name = :name where id = :id")
+        .param("name", displayName, java.sql.Types.VARCHAR)
+        .param("id", accountId)
+        .update();
+  }
+
+  @Override
+  public void setDisplayNameIfAbsent(UUID accountId, String displayName) {
+    jdbc.sql("update account set display_name = :name where id = :id and display_name is null")
+        .param("name", displayName, java.sql.Types.VARCHAR)
+        .param("id", accountId)
+        .update();
+  }
+
+  @Override
   public Optional<UUID> findByEmail(Email email) {
     return jdbc.sql("select id from account where email = :email")
         .param("email", email.value())

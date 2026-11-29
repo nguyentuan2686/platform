@@ -194,6 +194,26 @@ class ProviderLinkUseCaseTest {
   }
 
   @Test
+  void a_google_name_fills_an_empty_display_name_but_never_replaces_one() {
+    google.claims =
+        new IdTokenClaims("g-2", new Email("named@example.com"), true, null, "  Nguyễn   An ");
+    String state = googleNonce(gg.start(REDIRECT, Optional.empty()).state());
+    google.claims =
+        new IdTokenClaims(
+            "g-2", new Email("named@example.com"), true, google.claims.nonce(), "  Nguyễn   An ");
+    UUID id = gg.callback("code", state, Optional.empty()).session().subject().id();
+    assertThat(accounts.displayNames).containsEntry(id, "Nguyễn An");
+
+    accounts.setDisplayName(id, "Tên tự đặt");
+    String again = gg.start(REDIRECT, Optional.empty()).state();
+    google.claims =
+        new IdTokenClaims(
+            "g-2", new Email("named@example.com"), true, logins.saved.get(again).nonce(), "Other");
+    gg.callback("code", again, Optional.empty());
+    assertThat(accounts.displayNames).containsEntry(id, "Tên tự đặt");
+  }
+
+  @Test
   void a_long_facebook_name_is_cut_to_60_characters() {
     facebook.claims = new IdTokenClaims("3003", null, false, null, "ữ".repeat(80));
 

@@ -6,7 +6,7 @@ import type { Calendar, Gender } from "@/lib/types";
 export type GuestSession = { session_token: string; guest_id: string; expires_at: string };
 export type Me =
   | { kind: "guest"; guest_id: string }
-  | { kind: "account"; account_id: string; email_masked?: string };
+  | { kind: "account"; account_id: string; email_masked?: string; display_name?: string };
 export type ProfileBirth = { birth: string; zone: string; gender: Gender };
 export type ProfileRequest = { label: string; birth: ProfileBirth; calendar: Calendar };
 export type Profile = { id: string; label: string; birth: ProfileBirth; calendar: Calendar; locked: boolean };
@@ -260,4 +260,9 @@ export function deleteShare(bearer: string): Promise<void> {
 export async function resolveShare(shareId: string): Promise<SharedProfile | null> {
   if (!SHARE_ID.test(shareId)) return null;
   return orNull(callJson<SharedProfile>("identity", `/shares/${shareId}`));
+}
+
+/** The account's own name (Họ tên); blank clears it. A provider login never overwrites it. */
+export function setDisplayName(bearer: string, displayName: string): Promise<void> {
+  return callJson<void>("identity", "/me/display-name", { method: "PUT", bearer, body: { display_name: displayName } });
 }

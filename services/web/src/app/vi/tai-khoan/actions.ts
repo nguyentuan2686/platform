@@ -169,3 +169,17 @@ export async function verifyEmailAction(fd: FormData): Promise<void> {
   }
   redirect(`/vi/tai-khoan/xac-minh-email?ket-qua=${result}`);
 }
+
+/** "Họ tên": the account's own name, the only thing that may prefill the name field of the birth form. */
+export async function displayNameAction(_prev: SecurityState, fd: FormData): Promise<SecurityState> {
+  const token = await accountToken();
+  const name = str(fd, "display_name").trim().replace(/\s+/g, " ");
+  if ([...name].length > 60) return { errors: { display_name: "Họ tên tối đa 60 ký tự." } };
+  try {
+    await identity.setDisplayName(token, name);
+  } catch (e) {
+    if (e instanceof UpstreamValidation) return { errors: { display_name: "Họ tên chưa đúng." } };
+    return authFormError(e, "account-display-name");
+  }
+  return { done: name ? "Đã lưu họ tên." : "Đã xóa họ tên." };
+}

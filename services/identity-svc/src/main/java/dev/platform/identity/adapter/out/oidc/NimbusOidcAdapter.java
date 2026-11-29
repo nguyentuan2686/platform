@@ -74,7 +74,7 @@ public class NimbusOidcAdapter implements OidcPort {
     query.put("response_type", "code");
     query.put("client_id", clientId);
     query.put("redirect_uri", redirectUri.toString());
-    query.put("scope", "openid email");
+    query.put("scope", "openid email profile"); // profile: only `name`, to prefill Họ tên
     query.put("state", state);
     query.put("nonce", nonce);
     query.put("code_challenge", codeChallenge);
@@ -150,7 +150,8 @@ public class NimbusOidcAdapter implements OidcPort {
           claims.getSubject(),
           new Email(address),
           Boolean.TRUE.equals(verified) || "true".equals(verified),
-          nonce instanceof String n ? n : null);
+          nonce instanceof String n ? n : null,
+          claims.getClaim("name") instanceof String name && name.length() <= 200 ? name : null);
     } catch (IllegalArgumentException e) {
       throw new UnauthenticatedException();
     }

@@ -40,6 +40,14 @@ public interface AccountRepositoryPort {
 
   List<LinkedIdentity> identities(UUID accountId);
 
+  Optional<String> findDisplayName(UUID accountId);
+
+  /** Sets the display name (null clears it). */
+  void setDisplayName(UUID accountId, String displayName);
+
+  /** Sets the display name only when the account has none (a provider never overwrites an edit). */
+  void setDisplayNameIfAbsent(UUID accountId, String displayName);
+
   record Upserted(UUID id, boolean created) {}
 
   record LinkedIdentity(LoginProvider provider, Instant linkedAt) {}

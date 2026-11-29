@@ -124,6 +124,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         providers={{ google: c.googleLogin, facebook: c.facebookLogin }}
         emailEnabled={c.emailLogin}
         notice={noticeOf(sp)}
+        displayName={viewer.displayName}
       />
       <form action={logoutAction} className="logout">
         <button type="submit" className="btn btn-ghost">

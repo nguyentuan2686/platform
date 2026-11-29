@@ -1,6 +1,7 @@
 package dev.platform.identity.application;
 
 import dev.platform.identity.application.LoginMethodConflictException.Reason;
+import dev.platform.identity.domain.DisplayName;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.Pkce;
 import dev.platform.identity.domain.Subject;
@@ -227,6 +228,11 @@ public class OidcLoginUseCase {
     if (created) {
       grants.signupBonus(accountId);
     }
+    // Only the provider's display name is kept (to prefill Họ tên), and never over the user's own.
+    String name = displayName(claims);
+    if (name != null) {
+      accounts.setDisplayNameIfAbsent(accountId, name);
+    }
     Optional<UUID> guest = guestId.or(() -> Optional.ofNullable(login.guestId()));
     guest.ifPresent(
         g -> {
@@ -244,15 +250,7 @@ public class OidcLoginUseCase {
   }
 
   private static String displayName(IdTokenClaims claims) {
-    String name = claims.displayName();
-    if (name == null || name.isBlank()) {
-      return null;
-    }
-    return name.strip()
-        .codePoints()
-        .limit(60)
-        .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
-        .toString();
+    return DisplayName.fromProvider(claims.displayName()).orElse(null);
   }
 
   private void requireEnabled() {

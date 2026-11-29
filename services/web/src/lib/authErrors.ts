@@ -11,7 +11,8 @@ export type AuthField =
   | "new_password2"
   | "current_password"
   | "recovery_code"
-  | "login";
+  | "login"
+  | "display_name";
 
 /** What a password form shows: field messages and/or one alert. Never the typed secret. */
 export type AuthFormResult = { errors?: Partial<Record<AuthField, string>>; alert?: string };

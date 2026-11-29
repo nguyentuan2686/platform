@@ -49,7 +49,7 @@ answers enumerate usernames (decision 2, generic errors). One table also serves 
 - `Username`: 3–30 chars of `[a-z0-9._-]`, normalized by `strip().toLowerCase(Locale.ROOT)`, must start and end with a
   letter or digit, no `..`. Case-insensitive (`TuanNA` = `tuanna`).
 - `PasswordPolicy`: 10–128 chars (the cap bounds hashing cost), not all one character, not equal to or containing the
-  username, not in the common-password list (`common-passwords.txt` on the classpath, ~300 lower-cased entries of ≥ 10
+  username, not in the common-password list (`common-passwords.txt` on the classpath, ~150 lower-cased entries of ≥ 10
   chars incl. Vietnamese ones like `anhyeuem123`, compared lower-cased). Errors name the field and a fixed rule, never the
   value.
 - `RecoveryCode`: 20 Crockford base32 chars from 100 random bits, shown as `XXXXX-XXXXX-XXXXX-XXXXX`; input is normalized
@@ -86,8 +86,8 @@ All take the optional guest bearer (merge, as today) and `X-Client-Ip`; sign-up,
 - Account session required (`/me/...`):
   - `GET /me/login-methods` → `{username?, has_password, email_masked?, pending_email_masked?, identities:[{provider,
     linked_at}], has_recovery_code}`.
-  - `POST /me/password {current_password, new_password}` → 204, revokes the other sessions. 401 on a wrong current
-    password (throttled like login on the account's username).
+  - `POST /me/password {current_password, new_password}` → 204, revokes the other sessions. 400 (field
+    `current_password`) on a wrong current password, throttled like login on the account's username.
   - `POST /me/credential {username, password}` → 201: a Google/Facebook account adds a username/password (409 if it has
     one or the name is taken), returns `{recovery_code}`.
   - `POST /me/recovery-code {current_password}` → 200 `{recovery_code}` (regenerate; the old one dies).
@@ -136,7 +136,8 @@ says `not_sent`; the flag is the same `EMAIL_LOGIN`.
   `provider='facebook'` (10 min, single use, bound to the browser by the web's `tv_oidc` cookie as for Google). No PKCE
   (Facebook's web flow does not need it: the code is exchanged server-side with the app secret).
 - Callback: `GET {graph}/oauth/access_token?client_id&redirect_uri&client_secret&code` → `access_token`; then
-  `GET {graph}/me?fields=id,name,picture,email&access_token=…&appsecret_proof=HMAC-SHA256(token, secret)`. Tokens are
+  `GET {graph}/me?fields=id,name,email&access_token=…&appsecret_proof=HMAC-SHA256(token, secret)` (no `picture`: it is
+  not stored). Tokens are
   never stored or logged. `id` is the subject.
 - Sign-in: `account_identity('facebook', id)` → that account. Otherwise a new account: `display_name = name`; the Facebook
   email is stored as `account.email` only if no account holds it. **An existing account with that email is never linked
@@ -181,13 +182,48 @@ in anyway). Facebook gets no such path.
   parallel redesign changes the layout.
 - Env: `FACEBOOK_LOGIN` (0/1), `EMAIL_LOGIN` (0/1; compose and e2e 1, prod 0), `TURNSTILE_SITE_KEY`.
 
+## 6b. Prefill of the birth form and Họ tên (added 2026-11-29, owner request)
+### What Tuấn saw: a filled-in birth form right after Google login
+Traced on 2026-11-29; there are three sources, none of them in identity-svc's login itself:
+1. **The guest's own chart, merged on login.** Every login path (magic link, Google, Facebook, password) calls
+   `AccountMergePort.mergeGuest` (`ProfileUseCase.moveGuestProfile`): the chart a guest saved in this browser moves to
+   the account when the account has none, and only for a login bound to this browser (`tv_login`). That is the user's
+   own data, but the page did not say so.
+2. **The redesigned web form** (branch `claude/nostalgic-galileo-b3c4eb`, the localhost:3001 preview, not on main):
+   `vi/page.tsx` passes the viewer's saved profile to `<BirthForm saved>`, so (1) shows up filled in with no notice; and
+   `lib/subject.ts` keeps the last typed draft, **Họ tên included**, in `localStorage` and refills it on every visit when
+   there is no saved profile. The second part breaks rule 1 below: on a shared browser it fills one person's form with
+   another's birth data.
+3. **Browser autofill**: the Họ tên input has `autoComplete="name"`, so the browser fills it from its own address
+   book.
+Main's `BirthForm` neither prefills nor has a Họ tên field (it only re-shows what was just submitted after a failed
+submit). `sessionStorage` is used nowhere.
+
+### Rules (owner)
+1. Birth data is prefilled **only** from the viewer's own saved chart profile (`GET /me/profile`, guest or account),
+   never from browser storage or a provider. When it is, the form says so above the fields: "Đây là lá số con đã lưu"
+   with **Dùng lá số này**, **Sửa** and **Lập lá số mới (để trống)**; the last clears every field.
+2. Họ tên, when empty, is prefilled from `account.display_name` only (shown on `GET /me` as `display_name`). It comes
+   from Google (`profile` scope, claim `name`) or Facebook (`name`) at login, only into an empty `display_name`; the
+   user edits it on Tài khoản (`PUT /me/display-name`, 60 chars, blank clears) and a later provider login never
+   overwrites the edit. Nothing else is taken from a provider for the form. Password sign-ups start with none.
+3. The same holds for guest, password, Google and Facebook sessions: (1) and (2) depend only on the saved profile and
+   `display_name`, never on how the user logged in.
+
+### Who changes what
+- This PR: identity-svc (`profile` scope, `display_name` on login, `GET /me` `display_name`, `PUT /me/display-name`,
+  tests), web `Viewer.displayName` and the Họ tên form on Tài khoản.
+- The birth form itself (rule 1's banner and buttons, dropping the `localStorage` refill of birth data and the name,
+  `autoComplete="off"` on Họ tên, prefilling it from `viewer.displayName`) lives in the redesign branch, which owns
+  `BirthForm`; it follows these rules there (coordinated through the parent session).
+
 ## 7. Errors, logs, metrics
 - RFC 9457 through `IdentityExceptionHandler`; new `reason`s: `username_taken`, `login_throttled` (+ `retry_after_s`),
   `challenge_failed`, `email_in_use`, `identity_in_use`, `provider_already_linked`, `last_login_method`,
   `credential_exists`. Never the username, email, password, code or token in a response, log or exception message.
 - Logs: `password login failed` (no username), `account created method=password|facebook`, `turnstile disabled` /
   `facebook login disabled` WARN at startup.
-- Counter `identity.login` with `method` (password|google|facebook|magic_link) and `result` (ok|failed|throttled).
+- Counter `identity.login` with `method` (password|recovery_code|facebook) and `result` (ok|failed|throttled).
 
 ## 8. Deploy and secrets
 - New optional secret row `identity-svc-auth-secrets	apps	optional	TURNSTILE_SECRET?,FACEBOOK_APP_SECRET?`, consumed with
