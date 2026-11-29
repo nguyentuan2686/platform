@@ -1,7 +1,8 @@
 /**
- * The person a chart is for, as typed into the birth form. The draft (with the display-only name)
- * lives in this browser's localStorage only: it is never posted, logged or put in a URL. The name
- * input has no `name` attribute, so the server action never receives it.
+ * The person a chart is for, as submitted with the birth form. It is kept in this browser's
+ * localStorage only for the "Người xem" card of that chart (never to refill the form), and never
+ * posted, logged or put in a URL.
+ * The name input has no `name` attribute, so the server action never receives it.
  */
 import { resolveBirthDate, type InputCalendar } from "@/lib/birthForm";
 import { formatDmy } from "@/lib/dateInput";
@@ -60,7 +61,7 @@ export function saveSubject(d: SubjectDraft, storage: Storage | undefined = brow
   try {
     storage?.setItem(SUBJECT_KEY, JSON.stringify({ ...d, name: d.name.slice(0, NAME_MAX) }));
   } catch {
-    // catch-ok: storage full or blocked; only the refill convenience is lost
+    // catch-ok: storage full or blocked; only the name on the "Người xem" card is lost
   }
 }
 

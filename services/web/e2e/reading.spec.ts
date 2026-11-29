@@ -56,7 +56,7 @@ test("Hôm nay has its own page with 4 areas", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Chia sẻ vận hôm nay" })).toBeVisible();
 });
 
-test("the name stays in the browser; form and Người xem keep what was typed", async ({ page }) => {
+test("the name stays in the browser; the form refills only from the saved chart, under a banner", async ({ page }) => {
   const posted: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "POST") posted.push(`${r.url()} ${r.postData() ?? ""}`);
@@ -71,10 +71,15 @@ test("the name stays in the browser; form and Người xem keep what was typed",
   await expect(subject).toContainText("Kỷ Tỵ");
   expect(page.url()).not.toContain("Nguy");
   expect(posted.join("\n")).not.toContain("Nguy");
+  // Back on the form: the saved chart fills it, with a banner saying so; the name is not refilled.
   await page.goto("/vi");
-  await expect(page.getByLabel("Họ tên")).toHaveValue("Nguyễn Văn An");
+  await expect(page.getByRole("note")).toContainText("Đây là lá số con đã lưu");
+  await expect(page.getByLabel("Họ tên")).toHaveValue("");
   await expect(page.getByLabel("Ngày", { exact: true })).toHaveValue("15");
   await expect(page.getByLabel("Năm", { exact: true })).toHaveValue("1990");
+  await page.getByRole("button", { name: "Lập lá số mới (để trống)" }).click();
+  await expect(page.getByLabel("Ngày", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("note")).toHaveCount(0);
 });
 
 test("every page links to Hỏi thầy", async ({ page }) => {

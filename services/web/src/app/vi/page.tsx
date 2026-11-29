@@ -18,7 +18,7 @@ export const metadata: Metadata = pageMeta({
     "Xem tử vi online miễn phí: nhập ngày giờ sinh để lập lá số tử vi 12 cung theo âm lịch Việt và đọc luận giải theo kinh sách cổ cùng Lão Thiên Cơ.",
 });
 
-/** The viewer's saved chart, if any. Identity trouble hides the link and the refill (logged); a bug rethrows. */
+/** The viewer's saved chart, if any. It is the only source the birth form may fill from (with a banner). Identity trouble hides it (logged); a bug rethrows. */
 async function savedProfile(): Promise<Profile | null> {
   try {
     const viewer = await getViewer();
@@ -61,6 +61,7 @@ export default async function ViHome() {
           </p>
         </section>
         <div className="home-form">
+          {/* viewerName: pass the account display name once GET /me returns display_name (auth PR). */}
           <BirthForm saved={profile ? profile.birth : null} />
         </div>
         <aside className="home-side">

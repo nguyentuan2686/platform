@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useState, type FormEvent } from "react";
+import { useActionState, useId, useState, type FormEvent } from "react";
 import { submitBirth, type FormState } from "@/app/vi/actions";
 import { resolveBirthDate } from "@/lib/birthForm";
 import { formatDmy, parseDmy } from "@/lib/dateInput";
 import { SegmentedInput } from "@/components/SegmentedInput";
 import { ZONES } from "@/lib/labels";
 import { solarToLunar, yearCanChi } from "@/lib/lunar";
-import { clearSubject, draftFromProfile, draftMatches, loadSubject, saveSubject, type BirthLike, type SubjectDraft } from "@/lib/subject";
+import { clearSubject, draftFromProfile, saveSubject, type BirthLike, type SubjectDraft } from "@/lib/subject";
 
 const VN = "Asia/Ho_Chi_Minh";
 const EMPTY: SubjectDraft = { name: "", cal: "solar", date: "", leap: false, time: "", gender: "", zone: VN };
@@ -71,17 +71,29 @@ export function otherCalendar(d: Pick<SubjectDraft, "cal" | "date" | "leap">): s
  * The birth form: name (display only, never sent), calendar, dd/MM/yyyy date with a typing mask,
  * time, gender, consent. The birthplace stays Việt Nam unless "sinh ở nước ngoài" is ticked: it
  * changes the hour only for births abroad (chart-svc takes the zone's local standard time).
- * What was typed is kept in this browser (lib/subject) and refills the form on the next visit.
+ * Birth fields are filled only from the viewer's own saved chart (`saved`), and then a banner says so
+ * and offers to start empty; nothing typed earlier is refilled from the browser. Họ tên starts from
+ * the account's display name when there is one. What is submitted is kept in this browser
+ * (lib/subject) only for the "Người xem" card of that chart.
  */
-export function BirthForm({ initialState = null, saved = null }: { initialState?: FormState; saved?: BirthLike | null }) {
+export function BirthForm({
+  initialState = null,
+  saved = null,
+  viewerName = "",
+}: {
+  initialState?: FormState;
+  saved?: BirthLike | null;
+  viewerName?: string;
+}) {
   const [state, action, pending] = useActionState(submitBirth, initialState);
   const errors = state?.errors ?? {};
   const v = state?.values;
   const uid = useId();
+  const blank: SubjectDraft = { ...EMPTY, name: viewerName.slice(0, 80) };
   const [draft, setDraft] = useState<SubjectDraft>(() =>
     v
       ? {
-          ...EMPTY,
+          ...blank,
           cal: v.cal === "lunar" ? "lunar" : "solar",
           date: v.date,
           leap: v.leap === "1",
@@ -90,24 +102,19 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           zone: v.zone || VN,
         }
       : saved
-        ? draftFromProfile(saved)
-        : EMPTY,
+        ? { ...draftFromProfile(saved), name: blank.name }
+        : blank,
   );
   const [abroad, setAbroad] = useState(draft.zone !== VN);
   const [dateTouched, setDateTouched] = useState(false);
-
-  // After hydration: the browser's saved draft (with the name) wins when it is this profile, or there is none.
-  useEffect(() => {
-    const stored = loadSubject();
-    if (!stored) return;
-    if (v) {
-      setDraft((d) => ({ ...d, name: stored.name }));
-      return;
-    }
-    if (saved && !draftMatches(stored, saved)) return;
-    setDraft(stored);
-    setAbroad(stored.zone !== VN);
-  }, [saved, v]);
+  // The saved chart is in the form: say so, until the visitor picks what to do with it.
+  const [fromSaved, setFromSaved] = useState(!v && saved !== null);
+  const startEmpty = () => {
+    setDraft({ ...EMPTY });
+    setAbroad(false);
+    setDateTouched(false);
+    setFromSaved(false);
+  };
 
   const set = <K extends keyof SubjectDraft>(k: K, value: SubjectDraft[K]) => setDraft((d) => ({ ...d, [k]: value }));
   const err = (k: keyof typeof errors) => ({
@@ -144,7 +151,26 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
   const serverErrors = Object.keys(errors).length > 0;
 
   return (
-    <form action={action} onSubmit={check} className="slip birth-form" noValidate>
+    <form action={action} onSubmit={check} className="slip birth-form" noValidate autoComplete="off">
+      {fromSaved && saved && (
+        <div className="saved-banner" role="note">
+          <p>
+            <strong>Đây là lá số con đã lưu</strong> ({draftFromProfile(saved).date}, {draftFromProfile(saved).time},{" "}
+            {saved.gender === "male" ? "Nam" : "Nữ"}).
+          </p>
+          <div className="saved-actions">
+            <Link href="/vi/la-so" className="btn btn-sm">
+              Dùng lá số này
+            </Link>
+            <button type="button" className="tag" onClick={() => setFromSaved(false)}>
+              Sửa
+            </button>
+            <button type="button" className="tag" onClick={startEmpty}>
+              Lập lá số mới (để trống)
+            </button>
+          </div>
+        </div>
+      )}
       <p className="req-note">
         <Req /> là thông tin bắt buộc
       </p>
@@ -158,7 +184,7 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           value={draft.name}
           onChange={(e) => set("name", e.target.value.slice(0, 80))}
           className="in"
-          autoComplete="name"
+          autoComplete="off"
           placeholder="Không bắt buộc"
         />
       </div>
@@ -343,8 +369,7 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           className="link-button forget"
           onClick={() => {
             clearSubject();
-            setDraft(EMPTY);
-            setAbroad(false);
+            startEmpty();
             setWhy([]);
           }}
         >

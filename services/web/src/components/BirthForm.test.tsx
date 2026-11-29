@@ -124,29 +124,71 @@ describe("BirthForm", () => {
     expect((screen.getByLabelText("Nơi sinh") as HTMLSelectElement).value).toBe("Asia/Tokyo");
   });
 
-  it("fills from the saved profile, and from this browser's draft (with the name) when it is the same person", () => {
-    const saved = { birth: "1990-01-15T08:30", gender: "female" as const, zone: "Asia/Ho_Chi_Minh" };
-    render(<BirthForm saved={saved} />);
-    expect(hidden("date").value).toBe("15/01/1990");
-    cleanup();
+  it("never refills birth data or the name from this browser: without a saved chart the form starts empty", () => {
     window.localStorage.setItem(
       SUBJECT_KEY,
       JSON.stringify({ name: "Lan", cal: "lunar", date: "19/12/1989", leap: false, time: "08:30", gender: "female", zone: "Asia/Ho_Chi_Minh" }),
     );
-    render(<BirthForm saved={saved} />);
-    expect(input(/^Họ tên/).value).toBe("Lan");
-    expect(hidden("date").value).toBe("19/12/1989");
-    expect(input(/^Âm lịch$/).checked).toBe(true);
+    render(<BirthForm />);
+    expect(input(/^Họ tên/).value).toBe("");
+    expect(hidden("date").value).toBe("");
+    expect(hidden("time").value).toBe("");
+    expect(input(/^Nữ$/).checked).toBe(false);
+    expect(screen.queryByText("Đây là lá số con đã lưu")).toBeNull();
   });
 
-  it("ignores a stored draft of another person when a profile is saved", () => {
+  const saved = { birth: "1990-01-15T08:30", gender: "female" as const, zone: "Asia/Ho_Chi_Minh" };
+
+  it("fills from the viewer's own saved chart only with a banner saying so, and its three choices", () => {
     window.localStorage.setItem(
       SUBJECT_KEY,
       JSON.stringify({ name: "Khác", cal: "solar", date: "01/01/2000", leap: false, time: "10:00", gender: "male", zone: "Asia/Ho_Chi_Minh" }),
     );
-    render(<BirthForm saved={{ birth: "1990-01-15T08:30", gender: "female", zone: "Asia/Ho_Chi_Minh" }} />);
+    render(<BirthForm saved={saved} />);
+    const banner = screen.getByRole("note");
+    expect(banner.textContent).toContain("Đây là lá số con đã lưu");
+    expect(banner.textContent).toContain("15/01/1990");
+    expect(within(banner).getByRole("link", { name: "Dùng lá số này" }).getAttribute("href")).toBe("/vi/la-so");
+    expect(within(banner).getByRole("button", { name: "Sửa" })).toBeTruthy();
+    expect(within(banner).getByRole("button", { name: "Lập lá số mới (để trống)" })).toBeTruthy();
+    expect(hidden("date").value).toBe("15/01/1990"); // the saved chart, not the browser's draft
     expect(input(/^Họ tên/).value).toBe("");
+  });
+
+  it("Sửa keeps the saved values to edit and drops the banner", () => {
+    render(<BirthForm saved={saved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
+    expect(screen.queryByText("Đây là lá số con đã lưu")).toBeNull();
     expect(hidden("date").value).toBe("15/01/1990");
+    expect(input(/^Nữ$/).checked).toBe(true);
+  });
+
+  it("Lập lá số mới clears every field", () => {
+    render(<BirthForm saved={saved} viewerName="Tuấn" />);
+    fireEvent.click(screen.getByRole("button", { name: "Lập lá số mới (để trống)" }));
+    expect(screen.queryByText("Đây là lá số con đã lưu")).toBeNull();
+    expect(input(/^Họ tên/).value).toBe("");
+    expect(segs("Ngày", "Tháng", "Năm")).toEqual(["", "", ""]);
+    expect(segs("Giờ", "Phút")).toEqual(["", ""]);
+    expect(input(/^Nam$/).checked).toBe(false);
+    expect(input(/^Nữ$/).checked).toBe(false);
+    expect(input(/^Dương lịch$/).checked).toBe(true);
+  });
+
+  it("starts Họ tên from the account's display name, and shows no banner after a failed submit", () => {
+    render(<BirthForm viewerName="Tuấn" />);
+    expect(input(/^Họ tên/).value).toBe("Tuấn");
+    cleanup();
+    const state: FormState = { errors: { time: "Giờ sai." }, values: { date: "15/01/1990", time: "", gender: "female", zone: "", cal: "solar", leap: "" } };
+    render(<BirthForm initialState={state} saved={saved} />);
+    expect(screen.queryByText("Đây là lá số con đã lưu")).toBeNull();
+  });
+
+  it("asks the browser not to autofill the name or the birth fields", () => {
+    render(<BirthForm />);
+    expect(input(/^Họ tên/).getAttribute("autocomplete")).toBe("off");
+    for (const l of ["Ngày", "Tháng", "Năm", "Giờ", "Phút"]) expect(input(l).getAttribute("autocomplete")).toBe("off");
+    expect(input(/^Họ tên/).closest("form")!.getAttribute("autocomplete")).toBe("off");
   });
 
   it("saves the draft on a complete submit and forgets it on request", () => {

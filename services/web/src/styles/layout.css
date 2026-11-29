@@ -386,3 +386,9 @@ main > .breadcrumbs + h1 { margin-top: 10px; }
 .reading-mode button[aria-pressed="true"] { color: #fff8ec; background: var(--accent); }
 .reading-mode button:focus-visible { outline: 2px solid var(--metal); outline-offset: 2px; }
 .reading-mode button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- v8: saved-chart banner above the birth form ---------- */
+.saved-banner { margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--metal) 50%, transparent); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 13.5px; }
+.saved-banner p { margin: 0 0 8px; }
+.saved-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.saved-actions .btn-sm { padding: 6px 12px; font-size: 13px; }
