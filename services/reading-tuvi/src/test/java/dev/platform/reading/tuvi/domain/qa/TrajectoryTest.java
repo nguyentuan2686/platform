@@ -126,6 +126,21 @@ class TrajectoryTest {
   }
 
   @Test
+  void a_whole_life_sentence_never_gives_a_fact_of_one_stage_only() {
+    Reason early = new Reason("decade_on_topic", 1, "đại hạn 5–14 tuổi đi vào đúng cung Mệnh", "");
+    Trajectory t =
+        new Trajectory(
+            QaTopic.VanNam,
+            List.of(
+                point(Stage.TIEN_VAN, 5, 34, 1, early),
+                point(Stage.TRUNG_VAN, 35, 54, 0),
+                point(Stage.HAU_VAN, 55, 84, 0)));
+
+    assertThat(TrajectoryTemplate.sentence(t, CLAUSE))
+        .contains("Vận chung của con cả đời đều ở mức bình: đều đặn.");
+  }
+
+  @Test
   void a_missing_outcome_clause_means_no_sentence() {
     Trajectory t = Trajectory.of(LifeStageVerdict.of(chart, QaTopic.TaiLoc));
 

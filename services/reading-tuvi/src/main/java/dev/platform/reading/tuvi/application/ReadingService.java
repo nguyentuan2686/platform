@@ -40,9 +40,10 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
    * not served. 2: consecutive {@code missing} lines collapse into one. 3: no greeting or closing
    * section; topic palaces open with their life-stage conclusions. 4: the generic palace
    * introduction stays first, before those conclusions. 5: one life conclusion per topic palace
-   * (trend, stages merged by level), no sentence twice in a reading.
+   * (trend, stages merged by level), no sentence twice in a reading. 6: a whole-life sentence
+   * gives only a fact every stage holds.
    */
-  public static final int RENDER_VERSION = 5;
+  public static final int RENDER_VERSION = 6;
 
   private static final Logger LOG = LoggerFactory.getLogger(ReadingService.class);
 

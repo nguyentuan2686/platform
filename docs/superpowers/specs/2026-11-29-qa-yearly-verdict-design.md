@@ -84,4 +84,4 @@ The three stage lines read the same text three times. They are replaced by one s
 - **Q&A years:**
   - The KẾT LUẬN line carries "(điểm n/10; lý do: …)" and drops the `none` reason. Rule 9 says never cite the score and never repeat a sentence (prompt v7), and the filter treats a cited "n/10" as a leak.
   - Extractive: each year opens with its outcome and at most one "vì <fact>". A year with the same outcome as the year before says "vẫn <level> như năm <year>" and drops a reason already given.
-- **Render:** RENDER_VERSION 5.
+- **Render:** RENDER_VERSION 6 (a whole-life sentence gives only a fact every stage holds).

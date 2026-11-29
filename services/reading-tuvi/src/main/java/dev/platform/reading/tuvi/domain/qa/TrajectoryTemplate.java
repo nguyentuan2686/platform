@@ -60,7 +60,8 @@ public final class TrajectoryTemplate {
         return Optional.empty();
       }
       sb.append("cả đời đều ở mức ").append(level.wordVi()).append(": ").append(c.get());
-      t.sharedFact().or(() -> t.facts().stream().findFirst()).ifPresent(r -> because(sb, r));
+      // a whole-life sentence gives only a fact every stage holds (a one-stage fact would mislead)
+      t.sharedFact().ifPresent(r -> because(sb, r));
       return Optional.of(sb.append('.').toString());
     }
     List<Integer> groupScores =
