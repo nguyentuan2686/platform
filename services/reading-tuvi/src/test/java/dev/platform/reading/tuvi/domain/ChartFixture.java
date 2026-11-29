@@ -14,7 +14,12 @@ public final class ChartFixture {
   private ChartFixture() {}
 
   public static Chart load() {
-    try (InputStream in = ChartFixture.class.getResourceAsStream("/chart-fixture.json")) {
+    return load("/chart-fixture.json");
+  }
+
+  /** A chart-svc chart response stored as a test resource. */
+  public static Chart load(String resource) {
+    try (InputStream in = ChartFixture.class.getResourceAsStream(resource)) {
       JsonNode root = JsonMapper.builder().build().readTree(in);
       List<Palace> palaces = new ArrayList<>();
       for (JsonNode p : root.get("palaces")) {
@@ -28,7 +33,8 @@ public final class ChartFixture {
                 stars(p.get("major")),
                 stars(p.get("minor")),
                 p.get("tuan").asBoolean(),
-                p.get("triet").asBoolean()));
+                p.get("triet").asBoolean(),
+                adjective(p.get("adjective"))));
       }
       return new Chart(
           root.get("cuc").get("nameVi").asString(),
@@ -42,12 +48,50 @@ public final class ChartFixture {
     }
   }
 
+  /** A chart-svc yearly layer stored as a test resource ({@code stars} optional). */
+  public static FlowLayer yearly(String resource) {
+    try (InputStream in = ChartFixture.class.getResourceAsStream(resource)) {
+      JsonNode n = JsonMapper.builder().build().readTree(in);
+      List<Mutagen> mutagens = new ArrayList<>();
+      for (JsonNode m : n.get("mutagens")) {
+        mutagens.add(new Mutagen(m.get("star").asString(), m.get("mutagen").asString()));
+      }
+      List<FlowLayer.FlowStar> stars = new ArrayList<>();
+      if (n.has("stars")) {
+        for (JsonNode s : n.get("stars")) {
+          stars.add(
+              new FlowLayer.FlowStar(s.get("star").asString(), s.get("palaceKey").asString()));
+        }
+      }
+      return new FlowLayer(
+          n.get("palaceKey").asString(),
+          n.get("branch").asString(),
+          n.get("stem").asString(),
+          mutagens,
+          stars);
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   public static FlowLayer layer(String palaceKey, Mutagen... mutagens) {
     return new FlowLayer(palaceKey, "Zi", "Jia", List.of(mutagens));
   }
 
   private static Palace.Decade decade(JsonNode n) {
     return new Palace.Decade(n.get("from").asInt(), n.get("to").asInt());
+  }
+
+  /** Adjective stars carry a key and a name only; absent in older charts. */
+  private static List<StarPlacement> adjective(JsonNode arr) {
+    List<StarPlacement> out = new ArrayList<>();
+    if (arr == null || !arr.isArray()) {
+      return out;
+    }
+    for (JsonNode s : arr) {
+      out.add(new StarPlacement(s.get("key").asString(), s.get("nameVi").asString(), null, null));
+    }
+    return out;
   }
 
   private static List<StarPlacement> stars(JsonNode arr) {
