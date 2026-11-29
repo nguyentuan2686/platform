@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { InkText } from "@/components/InkText";
 import { levelLabel } from "@/lib/labels";
 import type { TodayReading } from "@/lib/types";
 
@@ -36,13 +35,9 @@ export default function TodayPanel({ today, share }: { today: TodayReading; shar
             {solarDay(today.date)} · {today.lunar} âm lịch · ngày {today.dayCanChi}
           </span>
         </h2>
-        <div className="bubble today-bubble">
-          <p>
-            <InkText text={today.opening} />
-          </p>
-          <p>
-            <InkText text={today.closing} step={1} />
-          </p>
+        <div className="bubble today-bubble reveal">
+          <p>{today.opening}</p>
+          <p>{today.closing}</p>
         </div>
         {share}
       </div>

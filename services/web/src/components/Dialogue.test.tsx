@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Dialogue from "@/components/Dialogue";
-import { BLOCK_FADE_MS, BLOCK_STEP_MS, SHOW_ALL_OVER } from "@/components/useBlocks";
 import fixture from "@/test/reading-fixture.json";
 import type { BasicReading, Section } from "@/lib/types";
 
@@ -15,57 +14,69 @@ const sections: Section[] = base.sections.map((s) =>
       : s,
 );
 const line = (id: string, i: number) => sections.find((s) => s.id === id)!.lines[i];
+const linesOf = (id: string) => sections.find((s) => s.id === id)?.lines ?? [];
 
-function mockMotion(reduce: boolean) {
-  window.matchMedia = vi.fn((q: string) => ({
-    matches: reduce && q.includes("prefers-reduced-motion"),
-    media: q,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
-}
-const text = (c: HTMLElement) => (c.querySelector("#tong-quan")?.textContent ?? "").replace(/\s+/g, " ");
-const blocks = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>("#tong-quan .reveal"));
+const bubble = (c: HTMLElement) => c.querySelector<HTMLElement>("#tong-quan")!;
+const text = (c: HTMLElement) => (bubble(c).textContent ?? "").replace(/\s+/g, " ");
 const seal = () => screen.queryByRole("img", { name: "Ấn son" });
-const showAll = () => screen.queryByRole("button", { name: "Hiện hết" });
-const chip = (name: RegExp | string) => screen.getByRole("button", { name });
+const btn = (name: RegExp | string) => screen.getByRole("button", { name });
+const chips = () => screen.queryAllByRole("button").filter((b) => b.classList.contains("topic-chip"));
 
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+afterEach(cleanup);
 
-describe("Dialogue with reduced motion", () => {
-  beforeEach(() => mockMotion(true));
-
-  it("opens on Tổng quan · Mệnh: greeting, Mệnh's own lines, Thân, Cục and closing, with seal and disclaimer", () => {
+describe("Dialogue", () => {
+  it("opens on Tổng quan: Mệnh's own lines, Thân and Cục, without the chat greeting or closing; seal and disclaimer", () => {
     const { container } = render(<Dialogue sections={sections} />);
-    expect(chip("Tổng quan · Mệnh").getAttribute("aria-pressed")).toBe("true");
+    expect(btn("Tổng quan").getAttribute("aria-pressed")).toBe("true");
     const t = text(container);
-    for (const id of ["greeting", "than", "cuc", "closing"]) for (const l of sections.find((s) => s.id === id)!.lines) expect(t).toContain(l);
+    for (const id of ["than", "cuc"]) for (const l of linesOf(id)) expect(t).toContain(l);
     expect(t).toContain(line("menh", 1));
     expect(t).not.toContain(line("menh", 0)); // generic meaning: in the glossary
-    expect(t).not.toContain("Thái Dương chiếu Phu Thê"); // other topics are not on the page
+    for (const id of ["greeting", "closing"]) for (const l of linesOf(id)) expect(t).not.toContain(l);
+    expect(t).not.toContain("Thái Dương chiếu Phu Thê"); // palaces are under Chi tiết
+    expect(chips()).toHaveLength(0); // no palace chips in the overview
     expect(seal()).not.toBeNull();
     expect(container.querySelector("#disclaimer")?.textContent).toContain("tham khảo");
   });
 
-  it("shows only the picked topic, titled in plain words, without its generic meaning", () => {
+  it("Chi tiết từng cung lists the 11 palaces as chips (no Tổng quan among them) and shows one palace", () => {
     const { container } = render(<Dialogue sections={sections} />);
-    fireEvent.click(chip("Tình duyên"));
-    expect(chip("Tình duyên").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(btn("Chi tiết từng cung"));
+    expect(btn("Chi tiết từng cung").getAttribute("aria-pressed")).toBe("true");
+    expect(chips()).toHaveLength(11);
+    expect(chips().map((c) => c.textContent)).not.toContain("Tổng quan · Mệnh");
+    expect(chips().map((c) => c.textContent)).toContain("Công việc");
+    expect(chips().filter((c) => c.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+    fireEvent.click(btn("Tình duyên"));
     const t = text(container);
     expect(t).toContain("Tình duyên, hôn nhân (cung Phu Thê)");
     expect(t).toContain("Gặp Hóa Kỵ nên dễ hiểu lầm nhỏ.");
     expect(t).not.toContain(line("PhuThe", 0));
-    expect(t).not.toContain(line("greeting", 0));
+    expect(t).not.toContain(line("than", 0));
   });
 
-  it("lists Tổng quan and the 11 other palaces as compact chips", () => {
-    render(<Dialogue sections={sections} />);
-    const chips = screen.getAllByRole("button").filter((b) => b.classList.contains("topic-chip"));
-    expect(chips).toHaveLength(12);
-    expect(chips.map((c) => c.textContent)).toContain("Công việc");
+  it("returns to the last palace read when Chi tiết is picked again", () => {
+    const { container } = render(<Dialogue sections={sections} />);
+    fireEvent.click(btn("Chi tiết từng cung"));
+    fireEvent.click(btn("Công việc"));
+    fireEvent.click(btn("Tổng quan"));
+    fireEvent.click(btn("Chi tiết từng cung"));
+    expect(text(container)).toContain("Con làm việc bền bỉ.");
+  });
+
+  it("shows a whole topic at once, fading in the bubble only the first time it is opened", () => {
+    const { container } = render(<Dialogue sections={sections} />);
+    expect(text(container)).toContain(linesOf("cuc")[0]); // everything at once, no stepwise reveal
+    expect(bubble(container).classList.contains("reveal")).toBe(true);
+    fireEvent.click(btn("Chi tiết từng cung"));
+    fireEvent.click(btn("Tình duyên"));
+    expect(bubble(container).classList.contains("reveal")).toBe(true); // first time: fades in
+    fireEvent.click(btn("Tổng quan"));
+    expect(bubble(container).classList.contains("reveal")).toBe(false); // seen: instant
+    fireEvent.click(btn("Chi tiết từng cung"));
+    fireEvent.click(btn("Tình duyên"));
+    expect(bubble(container).classList.contains("reveal")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Hiện hết" })).toBeNull();
   });
 
   it("a board cell picks its palace instead of jumping down the page, and is marked on the board", () => {
@@ -84,61 +95,11 @@ describe("Dialogue with reduced motion", () => {
       cell.dispatchEvent(ev);
     });
     expect(ev.defaultPrevented).toBe(true);
+    expect(btn("Chi tiết từng cung").getAttribute("aria-pressed")).toBe("true");
     expect(text(container)).toContain("Con làm việc bền bỉ.");
     expect(cell.getAttribute("aria-current")).toBe("true");
     fireEvent.click(screen.getByRole("link", { name: "Mệnh" }));
-    expect(chip("Tổng quan · Mệnh").getAttribute("aria-pressed")).toBe("true");
+    expect(btn("Tổng quan").getAttribute("aria-pressed")).toBe("true");
     expect(cell.getAttribute("aria-current")).toBeNull();
-  });
-});
-
-describe("Dialogue animating", () => {
-  beforeEach(() => {
-    mockMotion(false);
-    vi.useFakeTimers();
-  });
-  const advance = (ms: number) =>
-    act(() => {
-      vi.advanceTimersByTime(ms);
-    });
-
-  const overviewBlocks = ["greeting", "than", "cuc", "closing"].reduce((n, id) => n + sections.find((s) => s.id === id)!.lines.length, 0) + sections.find((s) => s.id === "menh")!.lines.length - 1;
-
-  it("shows a whole paragraph at once, one more every BLOCK_STEP_MS, so the bubble grows instead of standing empty", () => {
-    const { container } = render(<Dialogue sections={sections} />);
-    expect(blocks(container)).toHaveLength(1);
-    expect(blocks(container)[0].textContent).toContain(line("greeting", 0)); // the whole first paragraph, no word-by-word
-    expect(blocks(container)[0].classList.contains("reveal")).toBe(true);
-    expect(seal()).toBeNull();
-    advance(BLOCK_STEP_MS - 1);
-    expect(blocks(container)).toHaveLength(1);
-    advance(1);
-    expect(blocks(container)).toHaveLength(2);
-    for (let i = 0; i < overviewBlocks; i++) advance(BLOCK_STEP_MS);
-    expect(blocks(container)).toHaveLength(overviewBlocks);
-    expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
-  });
-
-  it("paces blocks with a short fade and pause: 150-200 ms fade, 250-400 ms pause", () => {
-    expect(BLOCK_FADE_MS).toBeGreaterThanOrEqual(150);
-    expect(BLOCK_FADE_MS).toBeLessThanOrEqual(200);
-    expect(BLOCK_STEP_MS - BLOCK_FADE_MS).toBeGreaterThanOrEqual(250);
-    expect(BLOCK_STEP_MS - BLOCK_FADE_MS).toBeLessThanOrEqual(400);
-  });
-
-  it("offers Hiện hết only for a topic of more than 5 blocks; it reveals the topic and the seal at once", () => {
-    expect(overviewBlocks).toBeGreaterThan(SHOW_ALL_OVER);
-    const { container } = render(<Dialogue sections={sections} />);
-    fireEvent.click(showAll()!);
-    expect(blocks(container)).toHaveLength(overviewBlocks);
-    expect(seal()).not.toBeNull();
-    fireEvent.click(chip("Tình duyên")); // 2 blocks of its own: starts over, no Hiện hết
-    expect(seal()).toBeNull();
-    expect(blocks(container)).toHaveLength(1);
-    expect(showAll()).toBeNull();
-    advance(BLOCK_STEP_MS);
-    expect(text(container)).toContain("Gặp Hóa Kỵ nên dễ hiểu lầm nhỏ.");
-    expect(seal()).not.toBeNull();
   });
 });

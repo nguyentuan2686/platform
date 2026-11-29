@@ -1,28 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Seal } from "@/components/Seal";
 import { Sage } from "@/components/Sage";
-import { SHOW_ALL_OVER, useBlocks } from "@/components/useBlocks";
 import { PALACE_LABELS, splitReading, type ReadingPart } from "@/lib/palaces";
 import type { Section } from "@/lib/types";
 
 const OVERVIEW = "menh";
-
-/** One block of speech: a paragraph, the section's title riding on its first paragraph. */
-type Block = { key: string; partId: string; title?: string; text: string };
-
-/** The parts of the selected topic as reveal blocks. */
-function toBlocks(parts: ReadingPart[]): Block[] {
-  return parts.flatMap((s) =>
-    (s.lines.length > 0 ? s.lines : ["Ta chưa có lời riêng cho cung này."]).map((text, i) => ({
-      key: `${s.id}-${i}`,
-      partId: s.id,
-      title: i === 0 ? s.title : undefined,
-      text,
-    })),
-  );
-}
+/** The opener and closer of reading-tuvi's basic reading: chat flourish, not part of the chart view. */
+const FLOURISH = new Set(["greeting", "closing"]);
 
 /** The domId a board link points at ("#menh", "#cung-PhuThe") → the topic key. */
 function keyOfHash(hash: string, palaceKeys: Set<string>): string | null {
@@ -32,37 +18,27 @@ function keyOfHash(hash: string, palaceKeys: Set<string>): string | null {
   return palaceKeys.has(k) ? k : null;
 }
 
-/** One topic, a paragraph at a time from the start each time a topic is picked (keyed by the parent). */
-function TopicText({ parts, disclaimer }: { parts: ReadingPart[]; disclaimer?: Section }) {
-  const blocks = useMemo(() => toBlocks(parts), [parts]);
-  const { shown, all, showAll } = useBlocks(blocks.length);
-  const done = shown >= blocks.length;
-  const visible = blocks.slice(0, shown);
+/**
+ * One topic's words, all at once in one bubble. The bubble fades in the first time the topic is
+ * opened (`fresh`, captured at mount: the parent keys this by topic); a topic seen before shows
+ * instantly. Reduced motion never animates (CSS).
+ */
+function TopicText({ parts, disclaimer, fresh }: { parts: ReadingPart[]; disclaimer?: Section; fresh: boolean }) {
+  const [animate] = useState(fresh);
   return (
     <>
-      <div className="bubble overview" id="tong-quan" aria-live="polite">
-        {!done && !all && blocks.length > SHOW_ALL_OVER && (
-          <button type="button" className="tag show-all" onClick={showAll}>
-            Hiện hết
-          </button>
-        )}
-        {parts.map((part) => {
-          const mine = visible.filter((b) => b.partId === part.id);
-          if (mine.length === 0) return null;
-          return (
-            <section key={part.id} id={part.domId} className="say">
-              {mine.map((b) => (
-                <div key={b.key} className="reveal">
-                  {b.title && <h3 className="say-title">{b.title}</h3>}
-                  <p>{b.text}</p>
-                </div>
-              ))}
-            </section>
-          );
-        })}
-        {done && <Seal />}
+      <div className={`bubble overview${animate ? " reveal" : ""}`} id="tong-quan" aria-live="polite">
+        {parts.map((part) => (
+          <section key={part.id} id={part.domId} className="say">
+            {part.title && <h3 className="say-title">{part.title}</h3>}
+            {(part.lines.length > 0 ? part.lines : ["Ta chưa có lời riêng cho cung này."]).map((l, i) => (
+              <p key={i}>{l}</p>
+            ))}
+          </section>
+        ))}
+        <Seal />
       </div>
-      {done && disclaimer && (
+      {disclaimer && (
         <section id="disclaimer" className="disclaimer">
           {disclaimer.lines.map((l, i) => (
             <p key={i}>{l}</p>
@@ -74,20 +50,28 @@ function TopicText({ parts, disclaimer }: { parts: ReadingPart[]; disclaimer?: S
 }
 
 /**
- * Lão Thiên Cơ's basic reading, one topic at a time. The board (or the compact topic list) picks a
- * topic; the panel shows only that topic's words, a paragraph at a time (only blocks reached so far are on
- * the page, so the bubble grows instead of standing empty). The default is Mệnh with the overview
- * (greeting, Thân, Cục). A palace's generic meaning is in the shared glossary, not here.
+ * Lão Thiên Cơ's basic reading. "Tổng quan" (Mệnh, Thân, Cục) and "Chi tiết" (one palace at a time,
+ * picked from the chips or the board) are two separate views. A palace's generic meaning is in
+ * the shared glossary, not here; the chat greeting and closing are left out of the chart view.
  */
 export default function Dialogue({ sections }: { sections: Section[] }) {
   const split = useMemo(() => splitReading(sections), [sections]);
   const palaceKeys = useMemo(() => new Set(split.palaces.map((p) => p.key)), [split]);
   const [selected, setSelected] = useState<string>(OVERVIEW);
+  const [lastPalace, setLastPalace] = useState<string | undefined>(split.palaces[0]?.key);
+  const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  const pick = useCallback((k: string) => {
+    setSelected(k);
+    if (k !== OVERVIEW) setLastPalace(k);
+  }, []);
+  useEffect(() => {
+    setSeen((s) => (s.has(selected) ? s : new Set(s).add(selected)));
+  }, [selected]);
+
   const parts: ReadingPart[] = useMemo(() => {
     const overview: ReadingPart[] = [
-      ...split.overview,
-      ...split.extra.map((s) => ({ id: s.id, domId: s.id, title: s.title, lines: s.lines })),
-      ...(split.closing ? [{ id: "closing", domId: "closing", lines: split.closing.lines }] : []),
+      ...split.overview.filter((p) => !FLOURISH.has(p.id)),
+      ...split.extra.filter((s) => !FLOURISH.has(s.id)).map((s) => ({ id: s.id, domId: s.id, title: s.title, lines: s.lines })),
     ];
     if (selected === OVERVIEW) return overview;
     const p = split.palaces.find((x) => x.key === selected);
@@ -103,16 +87,16 @@ export default function Dialogue({ sections }: { sections: Section[] }) {
       const k = keyOfHash(a.getAttribute("href") ?? "", palaceKeys);
       if (!k) return;
       e.preventDefault();
-      setSelected(k);
+      pick(k);
       if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches) {
         panel.current?.scrollIntoView?.({ block: "start" });
       }
     };
     document.addEventListener("click", onClick);
     const initial = keyOfHash(window.location.hash, palaceKeys);
-    if (initial) setSelected(initial);
+    if (initial) pick(initial);
     return () => document.removeEventListener("click", onClick);
-  }, [palaceKeys]);
+  }, [palaceKeys, pick]);
 
   useEffect(() => {
     const cells = document.querySelectorAll<HTMLAnchorElement>('.board a[href^="#"]');
@@ -123,10 +107,8 @@ export default function Dialogue({ sections }: { sections: Section[] }) {
     });
   }, [selected, palaceKeys]);
 
-  const topics = [
-    { key: OVERVIEW, label: "Tổng quan · Mệnh" },
-    ...split.palaces.map((p) => ({ key: p.key, label: PALACE_LABELS[p.key]?.plain.split(",")[0] ?? p.title ?? p.key })),
-  ];
+  const detail = selected !== OVERVIEW;
+  const chips = split.palaces.map((p) => ({ key: p.key, label: PALACE_LABELS[p.key]?.plain.split(",")[0] ?? p.title ?? p.key }));
 
   return (
     <div className="reading" ref={panel}>
@@ -134,19 +116,30 @@ export default function Dialogue({ sections }: { sections: Section[] }) {
         <Sage mood="read" className="reading-sage" />
         <div className="reading-head-text">
           <h2 className="h-display">Lời Lão Thiên Cơ</h2>
-          <p className="fine">Bấm một cung trên lá số, hoặc chọn một mục dưới đây.</p>
+          <p className="fine">Xem tổng quan, hoặc bấm một cung trên lá số để đọc chi tiết.</p>
         </div>
       </div>
 
-      <nav className="topic-picker" aria-label="Chọn mục để đọc">
-        {topics.map((t) => (
-          <button key={t.key} type="button" className="topic-chip" aria-pressed={selected === t.key} onClick={() => setSelected(t.key)}>
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <div className="reading-mode" role="group" aria-label="Phần đọc">
+        <button type="button" aria-pressed={!detail} onClick={() => pick(OVERVIEW)}>
+          Tổng quan
+        </button>
+        <button type="button" aria-pressed={detail} disabled={!lastPalace} onClick={() => lastPalace && pick(lastPalace)}>
+          Chi tiết từng cung
+        </button>
+      </div>
 
-      <TopicText key={selected} parts={parts} disclaimer={split.disclaimer} />
+      {detail && (
+        <nav className="topic-picker" aria-label="Chọn cung để đọc">
+          {chips.map((t) => (
+            <button key={t.key} type="button" className="topic-chip" aria-pressed={selected === t.key} onClick={() => pick(t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <TopicText key={selected} parts={parts} disclaimer={split.disclaimer} fresh={!seen.has(selected)} />
     </div>
   );
 }

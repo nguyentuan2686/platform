@@ -39,10 +39,14 @@ test("submit without consent -> consent error, no session", async ({ page, conte
   expect((await context.cookies()).some((c) => c.name === "tv_sid")).toBe(false);
 });
 
-test("dialogue reaches the seal after Hiện hết", async ({ page }) => {
+test("the reading shows at once with its seal; Tổng quan and Chi tiết are separate, without the chat greeting", async ({ page }) => {
   await submit(page);
-  await page.getByRole("button", { name: "Hiện hết" }).click();
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hiện hết" })).toHaveCount(0);
+  await expect(page.locator("#tong-quan")).not.toContainText("Con đến rồi");
+  await expect(page.locator(".topic-chip")).toHaveCount(0);
+  await page.getByRole("button", { name: "Chi tiết từng cung" }).click();
+  await expect(page.locator(".topic-chip")).toHaveCount(11);
 });
 
 test("Hôm nay has its own page with 4 areas", async ({ page }) => {

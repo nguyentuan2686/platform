@@ -26,7 +26,7 @@ async function ask(page: Page, kind: Kind, question = QUESTION, topic = /Sự ng
 async function finishAnswer(page: Page) {
   await expect(page.getByText(AI)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible();
-  await expect(page.locator(".ink-stream .reveal")).toHaveCount(3); // the stub's three sentences
+  await expect(page.locator(".ink-stream .ink-sentence")).toHaveCount(3); // the stub's three sentences
 }
 
 async function noHorizontalScroll(page: Page) {
@@ -41,7 +41,7 @@ async function noHorizontalScroll(page: Page) {
   expect(scroll, `wider than the viewport: ${wide.join(", ")}`).toBeLessThanOrEqual(client);
 }
 
-test("a guest asks a free question: the answer appears a sentence at a time, then the seal", async ({ page }) => {
+test("a guest asks a free question: the answer streams in like a chat message, then the seal", async ({ page }) => {
   const hosts: string[] = [];
   page.on("request", (r) => hosts.push(new URL(r.url()).host));
   await castChart(page);
@@ -52,8 +52,8 @@ test("a guest asks a free question: the answer appears a sentence at a time, the
   await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 3 câu hôm nay)" })).toBeVisible();
 
   await ask(page, "free");
-  // A whole sentence at a time: the first is on the page while the rest is still coming; a short answer has no 'Hiện hết'.
-  await expect(page.locator(".ink-stream .reveal").first()).toContainText("Cung Quan Lộc của con có Tử Vi", { timeout: 10_000 });
+  // Like a chat message: sentences show as soon as they are written; there is no 'Hiện hết'.
+  await expect(page.locator(".ink-stream .ink-sentence").first()).toContainText("Cung Quan Lộc của con có Tử Vi", { timeout: 10_000 });
   await expect(page.getByText(AI)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Hiện hết" })).toHaveCount(0);
   await finishAnswer(page);
@@ -82,7 +82,7 @@ test("reduced motion shows the whole answer at once", async ({ page }) => {
   await page.goto("/vi/hoi");
   await ask(page, "free");
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".ink-stream .reveal")).toHaveCount(3); // the stub's three sentences
+  await expect(page.locator(".ink-stream .ink-sentence")).toHaveCount(3); // the stub's three sentences
   await expect(page.getByRole("button", { name: "Hiện hết" })).toHaveCount(0);
 });
 

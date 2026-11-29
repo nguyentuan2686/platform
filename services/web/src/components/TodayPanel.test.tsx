@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render } from "@testing-library/react";
 import TodayPanel from "@/components/TodayPanel";
-import { BLOCK_STEP_MS } from "@/components/useBlocks";
 import type { TodayReading } from "@/lib/types";
 
 const today: TodayReading = {
@@ -35,7 +34,6 @@ describe("TodayPanel", () => {
   });
 
   it("renders the heading, opening and closing lines", () => {
-    window.matchMedia = ((q: string) => ({ matches: q.includes("reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     const { container } = render(<TodayPanel today={today} />);
     expect(container.querySelector("h2")?.textContent).toContain("Hôm nay");
     expect(container.textContent).toContain("15/10");
@@ -43,20 +41,11 @@ describe("TodayPanel", () => {
     expect(container.textContent).toContain(today.closing);
   });
 
-  it("shows the opening whole at once and the closing one block later", () => {
-    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
-    vi.useFakeTimers();
-    try {
-      const { container } = render(<TodayPanel today={today} />);
-      expect(container.textContent).toContain(today.opening);
-      expect(container.textContent).not.toContain(today.closing);
-      act(() => {
-        vi.advanceTimersByTime(BLOCK_STEP_MS);
-      });
-      expect(container.textContent).toContain(today.closing);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("shows the opening and closing at once, in one bubble that fades in", () => {
+    const { container } = render(<TodayPanel today={today} />);
+    expect(container.textContent).toContain(today.opening);
+    expect(container.textContent).toContain(today.closing);
+    expect(container.querySelector(".today-bubble")?.classList.contains("reveal")).toBe(true);
   });
 });
 

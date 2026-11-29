@@ -2,18 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { Seal } from "@/components/Seal";
-import { SHOW_ALL_OVER, useBlocks } from "@/components/useBlocks";
 
 /**
- * The streamed answer: each sentence appears whole with a short fade, one after another at the
- * block pace (sentences still being written join the queue). Reduced motion shows everything at
- * once; "Hiện hết" is offered only for long answers. The seal is stamped when the stream is done
- * and every sentence is visible.
+ * The streamed answer, like a chat message: the bubble fades in once, and each sentence shows as
+ * soon as the model has written it (a soft fade, no typing and no timer between sentences). Reduced
+ * motion shows it without any fade. The seal is stamped when the stream is done.
  */
 export function InkStream({ sentences, done }: { sentences: string[]; done: boolean }) {
-  const { shown, all, showAll } = useBlocks(sentences.length);
-  const caughtUp = shown >= sentences.length;
-
   // Follow the newest sentence, until the reader scrolls away.
   const current = useRef<HTMLSpanElement | null>(null);
   const follow = useRef(true);
@@ -29,28 +24,23 @@ export function InkStream({ sentences, done }: { sentences: string[]; done: bool
     };
   }, []);
   useEffect(() => {
-    if (all || !follow.current) return;
+    if (done || !follow.current) return;
     current.current?.scrollIntoView?.({ block: "nearest" });
-  }, [shown, all]);
+  }, [sentences.length, done]);
 
   return (
     <div className="ink-stream">
-      <div className="bubble">
+      <div className="bubble reveal">
         <p>
-          {sentences.slice(0, shown).map((s, i) => (
-            <span key={i} className="reveal" ref={i === shown - 1 ? current : undefined}>
+          {sentences.map((s, i) => (
+            <span key={i} className="ink-sentence" ref={i === sentences.length - 1 ? current : undefined}>
               {i > 0 && " "}
               {s.trim()}
             </span>
           ))}
         </p>
-        {done && caughtUp && <Seal />}
+        {done && <Seal />}
       </div>
-      {!all && !caughtUp && sentences.length > SHOW_ALL_OVER && (
-        <button type="button" className="btn show-all" onClick={showAll}>
-          Hiện hết
-        </button>
-      )}
     </div>
   );
 }
