@@ -174,6 +174,47 @@ class KnowledgeQualityTest {
   }
 
   /**
+   * Yearly verdict texts (spec qa-yearly-verdict): one outcome line per topic × level and one line
+   * per reason code, shown verbatim, so they pass the content rules; drafts until the owner's OK.
+   */
+  @Test
+  void verdict_frames_cover_every_topic_level_and_reason_and_pass_the_content_rules()
+      throws IOException {
+    List<JsonNode> verdict =
+        read(KNOWLEDGE.resolve("frames.vi.jsonl")).stream()
+            .filter(r -> r.get("key").stringValue().startsWith("tuvi:frame=verdict_"))
+            .toList();
+    java.util.Set<String> keys =
+        verdict.stream()
+            .map(r -> r.get("key").stringValue().substring("tuvi:frame=".length()))
+            .collect(java.util.stream.Collectors.toSet());
+    for (var topic : dev.platform.reading.tuvi.domain.qa.QaTopic.values()) {
+      for (var level : dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level.values()) {
+        assertThat(keys)
+            .contains(
+                "verdict_" + topic.name().toLowerCase(java.util.Locale.ROOT) + "_" + level.wire());
+      }
+    }
+    for (String code : dev.platform.reading.tuvi.domain.qa.YearlyVerdict.REASON_CODES) {
+      assertThat(keys).contains("verdict_reason_" + code);
+    }
+    for (JsonNode r : verdict) {
+      assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
+      assertThat(r.get("status").stringValue()).as(r.get("key").stringValue()).isEqualTo("draft");
+    }
+    assertThat(QualityRules.checkAll(verdict)).allMatch(v -> v.startsWith("rule=source_ref "));
+    // the outcome line must say its level in plain words (the filter checks for it)
+    for (JsonNode r : verdict) {
+      String key = r.get("key").stringValue();
+      for (var level : dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level.values()) {
+        if (key.endsWith("_" + level.wire()) && !key.contains("_reason_")) {
+          assertThat(r.get("content").stringValue()).as(key).contains(level.wordVi());
+        }
+      }
+    }
+  }
+
+  /**
    * Number-check readings (spec §6): every {@code so:} catalog key has exactly one approved record
    * in {@code number.vi.jsonl}, cited as {@code original:number}, passing the content rules, with
    * no bettable digit pair like {@code 12-34} and no advice to change a bank or plate number.

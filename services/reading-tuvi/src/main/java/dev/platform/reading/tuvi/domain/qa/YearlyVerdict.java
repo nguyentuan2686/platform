@@ -33,6 +33,26 @@ public final class YearlyVerdict {
 
   private static final int LOVE_STARS_CAP = 2;
 
+  /** Every {@link Reason#code()}; each has a frame {@code verdict_reason_<code>}. */
+  public static final List<String> REASON_CODES =
+      List.of(
+          "loc_on_topic",
+          "quyen_on_topic",
+          "khoa_on_topic",
+          "ky_on_topic",
+          "loc_on_tam_phuong",
+          "ky_on_tam_phuong",
+          "loc_on_luu_menh",
+          "ky_on_luu_menh",
+          "year_on_topic",
+          "decade_loc",
+          "decade_ky",
+          "tuan_on_topic",
+          "triet_on_topic",
+          "love_star",
+          "lonely_star",
+          "none");
+
   /** Chart-svc branch ids in order; the opposite palace is +6, the trines +4 and +8. */
   private static final List<String> BRANCHES =
       List.of("Zi", "Chou", "Yin", "Mao", "Chen", "Si", "Wu", "Wei", "Shen", "You", "Xu", "Hai");

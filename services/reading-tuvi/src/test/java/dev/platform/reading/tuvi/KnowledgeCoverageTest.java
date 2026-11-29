@@ -62,6 +62,7 @@ class KnowledgeCoverageTest {
       }
     }
     allowed.addAll(keysIn(KNOWLEDGE.resolve("frames.vi.jsonl")));
+    KeyCatalog.verdictStars().forEach(k -> allowed.add(k.value()));
 
     Set<String> present = new HashSet<>();
     Set<String> approved = new HashSet<>();
