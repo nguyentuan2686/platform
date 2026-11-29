@@ -1,6 +1,6 @@
 /* 2026-11 redesign: wide two-column pages, birth form, reading by topic. Loaded after theme.css. */
 .site-header { max-width: 1180px; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
+.header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; } /* lets the viewer name (viewer.css) ellipsize on narrow phones instead of overflowing */
 .ask-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; font-size: 13.5px; font-family: var(--plain); color: #fff8ec; background: var(--accent); border-radius: 999px; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
 .ask-link-glyph { font-family: var(--glyph); font-size: 16px; line-height: 1; }
 .ask-link:hover { background: #bf2a20; }
