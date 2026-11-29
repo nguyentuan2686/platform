@@ -327,7 +327,7 @@ sequenceDiagram
   end
   W-->>B: Set-Cookie __Host-tv_sid (tài khoản)
   </pre></div>
-  <div class="note bad"><b>Đang chặn trên prod:</b> <code>MAIL_HOST</code> vẫn là <code>smtp.example.invalid</code> và chưa có SMTP relay, nên bước gửi thư trả 503. Cần relay SMTP (cổng 587 STARTTLS) và bản ghi SPF/DKIM cho <code>xemtuvingay.com</code>. Google login cũng chưa bật (<code>GOOGLE_LOGIN=0</code>).</div>
+  <div class="note bad"><b>Đang chặn trên prod:</b> <code>MAIL_HOST</code> vẫn là <code>smtp.example.invalid</code> và chưa có SMTP relay, nên bước gửi thư trả 503. Cần relay SMTP (cổng 587 STARTTLS) và bản ghi SPF/DKIM cho <code>xemtuvingay.com</code>. Đăng nhập Google đã bật (2026-11-29), nên người dùng vẫn đăng nhập được khi chưa có thư.</div>
 
   <h3 id="hoi-thay">2.3 Hỏi thầy (Q&amp;A có LLM)</h3>
   <p>Hai loại: <b>FREE</b> (3 câu/ngày/người, trần chung 500/ngày, chỉ dùng provider miễn phí) và <b>PAID</b> (trừ 1 lượt, kèm 2 câu hỏi nối tiếp cùng chủ đề). Chủ đề: tình duyên, sự nghiệp, tài lộc, sức khỏe, gia đạo, vận năm.</p>
@@ -602,6 +602,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-11-29">2026-11-29</time><div>Bật đăng nhập Google trên prod: identity-svc có <code>OIDC_GOOGLE_CLIENT_ID</code> (client <code>dang-nhap-web</code>) và <code>OIDC_REDIRECT_URIS=https://&lt;APP_DOMAIN&gt;/vi/dang-nhap/google</code> (thay theo domain), web <code>GOOGLE_LOGIN=1</code>.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Seal <code>OIDC_GOOGLE_CLIENT_SECRET</code> thật trong <code>identity-svc-secrets</code> (OAuth client Web <code>dang-nhap-web</code>, redirect <code>https://xemtuvingay.com/vi/dang-nhap/google</code>). Đăng nhập Google bật ở PR sau, khi Secret đã giải mã trên cluster.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Hỏi thầy: khi không model nào trả lời được, câu hỏi đầu được trả lời trích từ kho tư liệu kèm ghi chú (FREE không tính lượt, PAID hoàn lượt); phân loại phạm vi <code>QuestionScope</code> trước khi gọi LLM (chuyện vặt hằng ngày được chỉ sang Vận hôm nay, câu ngoài tử vi bị từ chối kèm câu hỏi mẫu, câu mơ hồ để model quyết); mọi lời từ chối không còn tính câu miễn phí; ý định câu hỏi (<code>QuestionIntent</code>, cả không dấu và teen-code) chọn thêm cung; giới hạn ẩn số câu FREE đã gọi model (<code>QA_FREE_MODEL_DAILY_PER_SUBJECT</code>) và trần chung chỉ đếm câu đã gọi model. Migration V7 <code>qa_reading.answer_source</code> (<code>llm</code>/<code>extractive</code>/<code>facts</code>) và <code>model_called</code>; SSE <code>done</code> thêm <code>source</code>, <code>note</code>, lý do từ chối mới <code>daily_trivia</code>; <code>GET /tuvi/qa/readings/{id}</code> thêm <code>answer_source</code>; metric <code>qa_answer_source_total{source}</code>, <code>qa_intent_total{intent}</code>, <code>qa_scope_total{scope}</code>, <code>qa_no_material_total{topic}</code>.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Seal <code>gdrive-secrets</code> (OAuth Desktop client của anh, refresh token scope <code>drive.file</code>, id thư mục Drive): báo cáo Excel 23:00 bắt đầu tải lên Google Drive.</div></li>

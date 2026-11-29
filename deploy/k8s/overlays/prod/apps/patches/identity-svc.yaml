@@ -18,3 +18,7 @@ spec:
             - {name: MAIL_STARTTLS, value: "true"}
             - {name: MAIL_FROM, value: "no-reply@app.example.invalid"}
             - {name: MAIL_DAILY_CAP, value: "200"} # global magic-link mails per rolling 24 h (429 above; alert mail-cap-reached)
+            # Google login (docs/runbooks/web.md §2): the owner's Web OAuth client "dang-nhap-web"; the client id is
+            # public, the secret is OIDC_GOOGLE_CLIENT_SECRET in identity-svc-secrets. The redirect host is APP_DOMAIN.
+            - {name: OIDC_GOOGLE_CLIENT_ID, value: "596942653689-3llc9m21iqd1o66q73f82pk6984bf5mp.apps.googleusercontent.com"}
+            - {name: OIDC_REDIRECT_URIS, value: "https://app.example.invalid/vi/dang-nhap/google"}
