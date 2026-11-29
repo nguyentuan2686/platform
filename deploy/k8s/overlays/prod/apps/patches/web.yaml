@@ -12,3 +12,4 @@ spec:
             # (scripts/web-origin.sh), so a domain change republishes web and CD bumps it.
             - {name: WEB_ORIGIN, value: "https://app.example.invalid"}
             - {name: DEPLOY_ENV, value: prod}
+            - {name: GOOGLE_LOGIN, value: "1"} # Google OAuth client exists (identity-svc OIDC_GOOGLE_*)
