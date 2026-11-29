@@ -137,7 +137,7 @@ html { scroll-padding-top: 12px; }
 .w { display: inline-block; opacity: 0; filter: blur(3px); color: var(--accent); transform: scale(1.08); transition: opacity 0.5s ease-out, filter 0.7s ease-out, color 0.9s ease-out, transform 0.5s ease-out; }
 .w[data-on="true"] { opacity: 1; filter: none; color: inherit; transform: none; }
 .seal-stamp { position: absolute; right: -6px; bottom: -10px; display: grid; place-items: center; width: 34px; height: 34px; background: var(--accent); color: #ffe9c8; font-family: var(--glyph); font-size: 21px; border-radius: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); transform: rotate(-6deg); }
-.show-all { position: sticky; bottom: 12px; width: auto; margin: 12px 0 0 auto; padding: 9px 16px; font-size: 13.5px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+.show-all { position: sticky; bottom: calc(64px + 12px + env(safe-area-inset-bottom, 0px)); /* clear the fixed .tabbar (body padding below) */ width: auto; margin: 12px 0 0 auto; padding: 9px 16px; font-size: 13.5px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
 .disclaimer { margin-top: 22px; }
 .disclaimer p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 @keyframes stamp { 0% { opacity: 0; transform: scale(2.3) rotate(-14deg); } 75% { opacity: 1; transform: scale(0.9) rotate(-5deg); } 100% { opacity: 1; transform: scale(1) rotate(-6deg); } }
@@ -333,6 +333,12 @@ a.balance-chip { text-decoration: none; }
 .home-year { margin: 18px 0 0; text-align: center; }
 .home-knowledge { margin: 18px 0 0; text-align: center; font-size: 13.5px; }
 .home-knowledge a { color: var(--metal-soft); }
+.home-faq { margin: 32px auto 0; max-width: 640px; }
+.home-faq h2 { font-size: 18px; margin: 0 0 10px; text-align: center; }
+.home-faq details { border-top: 1px solid color-mix(in srgb, var(--metal-soft) 35%, transparent); padding: 10px 2px; }
+.home-faq details:last-of-type { border-bottom: 1px solid color-mix(in srgb, var(--metal-soft) 35%, transparent); }
+.home-faq summary { cursor: pointer; font-weight: 600; }
+.home-faq details p { margin: 8px 0 0; font-size: 14.5px; line-height: 1.6; }
 
 /* Breadcrumbs on the public knowledge pages (SEO: mirrors the BreadcrumbList JSON-LD). */
 .breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
