@@ -410,7 +410,7 @@ describe("QaAsk: what the server must re-read", () => {
     fill({ question: "hôm nay tôi ăn cá có tốt không" });
     fireEvent.click(freeBtn());
     await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
-    expect(screen.getByRole("link", { name: "Xem Vận hôm nay" }).getAttribute("href")).toBe("/vi/la-so#hom-nay");
+    expect(screen.getByRole("link", { name: "Xem Vận hôm nay" }).getAttribute("href")).toBe("/vi/hom-nay");
     expect(refresh).not.toHaveBeenCalled();
     expect(freeBtn().textContent).toContain("còn 2 câu");
   });

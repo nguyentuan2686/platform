@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { Guide } from "@/components/Guide";
 import { QaAsk } from "@/components/QaAsk";
 import { Sage } from "@/components/Sage";
+import { SubjectCard } from "@/components/SubjectCard";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, type Entitlements } from "@/lib/identity";
+import { getProfile, type Entitlements, type Profile } from "@/lib/identity";
+import { hourLabel } from "@/lib/labels";
 import { freeQuota } from "@/lib/qa";
 import { AI_CONSENT_COOKIE } from "@/lib/qaRoute";
 import { getViewer } from "@/lib/session";
+import { getChart } from "@/lib/upstream";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Hỏi thầy", robots: { index: false, follow: false } };
@@ -32,6 +36,16 @@ function NeedChart() {
   );
 }
 
+/** The hour label for "Người xem"; chart trouble hides the card (logged), never the ask form. */
+async function hourOf(profile: Profile): Promise<string | null> {
+  try {
+    return hourLabel((await getChart({ ...profile.birth, calendar: profile.calendar })).hourBranch);
+  } catch (e) {
+    degradeOrThrow(e, "ask-subject");
+    return null;
+  }
+}
+
 export default async function AskPage() {
   const viewer = await getViewer();
   if (viewer.kind === "anon") return <NeedChart />;
@@ -44,20 +58,29 @@ export default async function AskPage() {
   } catch (e) {
     degradeOrThrow(e, "free-quota"); // quota trouble: free asks are offered as used up (logged); a bug rethrows
   }
+  const hour = await hourOf(profile);
   const needsConsent = (await cookies()).get(AI_CONSENT_COOKIE)?.value !== "1";
   return (
-    <main className="ask-page">
-      <Sage mood="read" className="ask-sage" />
-      <h1 className="h-display">Con muốn hỏi về điều gì?</h1>
+    <main className="wide ask-page">
+      <div className="page-head">
+        <h1 className="h-display">Con muốn hỏi về điều gì?</h1>
+        <p className="page-actions">
+          <Link href="/vi/la-so" className="tag">
+            Xem lá số
+          </Link>
+          <Link href="/vi/lich-su" className="tag">
+            Bài đã hỏi
+          </Link>
+        </p>
+      </div>
       <QaAsk
         canPay={viewer.kind === "account" && canPayFor(viewer.entitlements)}
         freeLeft={freeLeft}
         needsConsent={needsConsent}
         isGuest={viewer.kind === "guest"}
+        context={hour ? <SubjectCard birth={profile.birth} hour={hour} editable={false} compact /> : null}
       />
-      <p className="qa-history">
-        <Link href="/vi/lich-su">Bài đã hỏi</Link>
-      </p>
+      <Guide page="ask" />
     </main>
   );
 }

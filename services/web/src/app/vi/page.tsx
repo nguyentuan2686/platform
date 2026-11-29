@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BirthForm } from "@/components/BirthForm";
+import { Guide } from "@/components/Guide";
 import { HomeFaq } from "@/components/HomeFaq";
 import { JsonLd } from "@/components/JsonLd";
 import { Sage } from "@/components/Sage";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile } from "@/lib/identity";
+import { getProfile, type Profile } from "@/lib/identity";
 import { cfg } from "@/lib/config";
 import { pageMeta, siteLd } from "@/lib/seo";
 import { getViewer } from "@/lib/session";
@@ -18,20 +19,21 @@ export const metadata: Metadata = pageMeta({
     "Xem tử vi online miễn phí: nhập ngày giờ sinh để lập lá số tử vi 12 cung theo âm lịch Việt và đọc luận giải theo kinh sách cổ cùng Lão Thiên Cơ.",
 });
 
-/** True when the viewer already saved a chart. Identity trouble hides the link (logged); a bug rethrows. */
-async function hasProfile(): Promise<boolean> {
+/** The viewer's saved chart, if any. Identity trouble hides the link and the refill (logged); a bug rethrows. */
+async function savedProfile(): Promise<Profile | null> {
   try {
     const viewer = await getViewer();
-    if (viewer.kind === "anon") return false;
-    return (await getProfile(viewer.token)) !== null;
+    if (viewer.kind === "anon") return null;
+    return await getProfile(viewer.token);
   } catch (e) {
     degradeOrThrow(e, "saved-chart-link");
-    return false;
+    return null;
   }
 }
 
 export default async function ViHome() {
-  const saved = await hasProfile();
+  const profile = await savedProfile();
+  const saved = profile !== null;
   return (
     <main className="home">
       {siteLd(cfg().webOrigin).map((d, i) => (
@@ -54,7 +56,8 @@ export default async function ViHome() {
           </Link>
         </p>
       )}
-      <BirthForm />
+      <BirthForm saved={profile ? profile.birth : null} />
+      <Guide page="home" />
       <p className="home-year">
         <Link href="/vi/tu-vi-2027" className="btn btn-ghost">
           Tử vi 2027 cho 12 con giáp

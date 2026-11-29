@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { Sage } from "@/components/Sage";
 import { FollowUpBox } from "@/components/FollowUpBox";
 import { QaLive, QaResult } from "@/components/QaResult";
 import { TopicGrid } from "@/components/TopicGrid";
@@ -27,11 +28,13 @@ export function QaAsk({
   freeLeft,
   needsConsent,
   isGuest,
+  context,
 }: {
   canPay: boolean;
   freeLeft: number;
   needsConsent: boolean;
   isGuest: boolean;
+  context?: ReactNode;
 }) {
   const [topic, setTopic] = useState<Topic | "">("");
   const [question, setQuestion] = useState("");
@@ -41,6 +44,7 @@ export function QaAsk({
   const { view, start, reset } = useQaStream();
   const reading = useRef<{ key: string; id: string } | null>(null);
   const router = useRouter();
+  const answerRef = useRef<HTMLDivElement | null>(null);
   const uid = useId();
   const qId = `${uid}-q`;
   const locked = view.phase === "streaming" || SETTLED.has(view.phase);
@@ -59,6 +63,10 @@ export function QaAsk({
     if (reading.current?.key !== key) reading.current = { key, id: newUuid() };
     const id = reading.current.id;
     setAsked({ question: q, kind, id });
+    // Phones stack the answer under the form: bring it into view.
+    if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches) {
+      requestAnimationFrame(() => answerRef.current?.scrollIntoView?.({ block: "start" }));
+    }
     const res = await start("/api/qa/readings", {
       reading_id: id,
       kind,
@@ -90,7 +98,9 @@ export function QaAsk({
 
   const freeDisabled = freeLeft <= 0;
   return (
-    <div className="qa-ask">
+    <div className="qa-ask qa-split">
+      <div className="qa-left">
+      {context}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -98,13 +108,15 @@ export function QaAsk({
         noValidate
       >
         <fieldset className="qa-fields" disabled={locked}>
+          <div data-guide="topic">
           <TopicGrid value={topic} onChange={setTopic} describedBy={errors.topic ? `${uid}-et` : undefined} />
+          </div>
           {errors.topic && (
             <p id={`${uid}-et`} className="field-error" role="alert">
               {errors.topic}
             </p>
           )}
-          <div className="field">
+          <div className="field" data-guide="question">
             <label htmlFor={qId}>Câu hỏi của con</label>
             <textarea
               id={qId}
@@ -174,6 +186,14 @@ export function QaAsk({
           </Link>
         </p>
       )}
+      </div>
+      <div className="qa-right" ref={answerRef}>
+      {!asked && (
+        <div className="qa-placeholder">
+          <Sage mood="greet" className="qa-placeholder-sage" />
+          <p>Con chọn chủ đề, viết câu hỏi bên cạnh rồi bấm hỏi. Lời ta sẽ hiện ở đây.</p>
+        </div>
+      )}
 
       <QaLive view={view} />
       {asked && <QaResult view={view} question={asked.question} readingId={asked.id} />}
@@ -185,6 +205,7 @@ export function QaAsk({
           Hỏi câu khác
         </button>
       )}
+      </div>
     </div>
   );
 }

@@ -32,13 +32,13 @@ describe("InkStream", () => {
     expect(screen.queryByRole("button", { name: "Hiện hết" })).toBeNull();
   });
 
-  it("inks words in at 60 ms each", async () => {
+  it("inks words in at 25 ms each (2-3x the old 60 ms)", async () => {
     motion(false);
     const { container } = render(<InkStream sentences={["Một hai ba bốn năm."]} done={false} />);
     expect(on(container)).toBe(0);
-    await act(() => vi.advanceTimersByTimeAsync(60));
+    await act(() => vi.advanceTimersByTimeAsync(25));
     expect(on(container)).toBe(1);
-    await act(() => vi.advanceTimersByTimeAsync(120));
+    await act(() => vi.advanceTimersByTimeAsync(50));
     expect(on(container)).toBe(3);
   });
 
@@ -49,7 +49,7 @@ describe("InkStream", () => {
     expect(on(container)).toBe(2);
     rerender(<InkStream sentences={["Một hai. ", "Ba bốn."]} done={false} />);
     expect(on(container)).toBe(2);
-    await act(() => vi.advanceTimersByTimeAsync(120));
+    await act(() => vi.advanceTimersByTimeAsync(50));
     expect(on(container)).toBe(4);
   });
 

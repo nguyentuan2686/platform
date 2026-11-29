@@ -34,10 +34,20 @@ describe("TodayPanel", () => {
   });
 
   it("renders the heading, opening and closing lines", () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes("reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     const { container } = render(<TodayPanel today={today} />);
     expect(container.querySelector("h2")?.textContent).toContain("Hôm nay");
     expect(container.textContent).toContain("15/10");
     expect(container.textContent).toContain(today.opening);
     expect(container.textContent).toContain(today.closing);
+  });
+});
+
+describe("todayShareText", () => {
+  it("shares the date and the four levels, nothing about the birth", async () => {
+    const { todayShareText } = await import("@/components/TodayPanel");
+    expect(todayShareText(today)).toBe(
+      "Vận hôm nay 25/11/2026 (15/10 âm lịch) theo Lão Thiên Cơ: Công việc thuận, Đi lại thuận, Tiền bạc bình, Sức khỏe lưu ý.",
+    );
   });
 });

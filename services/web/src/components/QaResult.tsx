@@ -106,7 +106,7 @@ export function QaResult({ view, question, readingId }: { view: QaView; question
           <p>{view.text}</p>
           {view.reason === "daily_trivia" && (
             <p>
-              <Link href="/vi/la-so#hom-nay" className="tag">
+              <Link href="/vi/hom-nay" className="tag">
                 Xem Vận hôm nay
               </Link>
             </p>

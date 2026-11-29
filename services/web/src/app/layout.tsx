@@ -6,6 +6,7 @@ import { TabBar } from "@/components/TabBar";
 import { cfg } from "@/lib/config";
 import "@/styles/fonts.css";
 import "@/styles/theme.css";
+import "@/styles/layout.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(cfg().webOrigin),

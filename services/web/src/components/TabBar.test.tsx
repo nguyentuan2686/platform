@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 const pathname = vi.hoisted(() => ({ value: "/vi/la-so" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.value }));
 
 import { TabBar } from "./TabBar";
 
-afterEach(() => {
-  cleanup();
-  window.location.hash = "";
-});
+afterEach(cleanup);
 beforeEach(() => {
   pathname.value = "/vi/la-so";
 });
@@ -21,7 +18,7 @@ describe("TabBar", () => {
     const links = screen.getAllByRole("link");
     expect(nav).toBeTruthy();
     expect(links.map((l) => l.textContent)).toEqual(["今Hôm nay", "命Lá số", "問Hỏi thầy", "我Tài khoản"]);
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/vi/la-so#hom-nay", "/vi/la-so", "/vi/hoi", "/vi/tai-khoan"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/vi/hom-nay", "/vi/la-so", "/vi/hoi", "/vi/tai-khoan"]);
   });
 
   it("marks Tài khoản current on /vi/tai-khoan", () => {
@@ -37,20 +34,11 @@ describe("TabBar", () => {
     expect(screen.getByRole("link", { name: /Hôm nay/ }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("marks Hôm nay current on the #hom-nay anchor", () => {
-    window.location.hash = "#hom-nay";
+  it("marks Hôm nay current on /vi/hom-nay", () => {
+    pathname.value = "/vi/hom-nay";
     render(<TabBar />);
     expect(screen.getByRole("link", { name: /Hôm nay/ }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: /Lá số/ }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("follows hash changes between the two tabs", () => {
-    render(<TabBar />);
-    act(() => {
-      window.location.hash = "#hom-nay";
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
-    expect(screen.getByRole("link", { name: /Hôm nay/ }).getAttribute("aria-current")).toBe("page");
   });
 
   it("marks nothing on other pages", () => {

@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 const CHART_PATH = "/vi/la-so";
 
 async function submit(page: Page) {
-  await page.goto("/vi");
-  await page.getByLabel("Ngày sinh (dương lịch)").fill("1990-01-15");
+  if (new URL(page.url()).pathname !== "/vi") await page.goto("/vi");
+  await page.getByLabel("Ngày sinh", { exact: true }).fill("15/01/1990");
   await page.getByLabel("Giờ sinh", { exact: true }).fill("08:30");
   await page.getByLabel("Nam", { exact: true }).check();
   await page.getByRole("checkbox", { name: /Ta được lưu ngày giờ sinh của con/ }).check();
@@ -31,7 +31,7 @@ test("submit with consent -> URL is exactly /vi/la-so, board has 12 palaces", as
 
 test("submit without consent -> consent error, no session", async ({ page, context }) => {
   await page.goto("/vi");
-  await page.getByLabel("Ngày sinh (dương lịch)").fill("1990-01-15");
+  await page.getByLabel("Ngày sinh", { exact: true }).fill("15/01/1990");
   await page.getByLabel("Giờ sinh", { exact: true }).fill("08:30");
   await page.getByLabel("Nam", { exact: true }).check();
   await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();
@@ -45,9 +45,38 @@ test("dialogue reaches the seal after Hiện hết", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible();
 });
 
-test("today shows 4 areas under #hom-nay", async ({ page }) => {
+test("Hôm nay has its own page with 4 areas", async ({ page }) => {
   await submit(page);
-  await expect(page.locator("#hom-nay .today-areas li")).toHaveCount(4);
+  await page.goto("/vi/hom-nay");
+  await expect(page.locator(".today-areas li")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Chia sẻ vận hôm nay" })).toBeVisible();
+});
+
+test("the name stays in the browser; form and Người xem keep what was typed", async ({ page }) => {
+  const posted: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST") posted.push(`${r.url()} ${r.postData() ?? ""}`);
+  });
+  await page.goto("/vi");
+  await page.getByLabel("Họ tên").fill("Nguyễn Văn An");
+  await submit(page);
+  const subject = page.locator(".subject");
+  await expect(subject).toContainText("Nguyễn Văn An");
+  await expect(subject).toContainText("15/01/1990");
+  await expect(subject).toContainText("19/12/1989");
+  await expect(subject).toContainText("Kỷ Tỵ");
+  expect(page.url()).not.toContain("Nguy");
+  expect(posted.join("\n")).not.toContain("Nguy");
+  await page.goto("/vi");
+  await expect(page.getByLabel("Họ tên")).toHaveValue("Nguyễn Văn An");
+  await expect(page.getByLabel("Ngày sinh", { exact: true })).toHaveValue("15/01/1990");
+});
+
+test("every page links to Hỏi thầy", async ({ page }) => {
+  for (const path of ["/vi", "/vi/kien-thuc", "/vi/tu-vi-2027"]) {
+    await page.goto(path);
+    await expect(page.locator("header").getByRole("link", { name: /Hỏi thầy/ })).toBeVisible();
+  }
 });
 
 test("the saved chart survives a reload and is linked from /vi", async ({ page }) => {

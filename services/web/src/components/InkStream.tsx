@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InkLine } from "@/components/InkLine";
 import { Seal } from "@/components/Seal";
 
-const TICK_MS = 60; // ~60 ms per word, as the F1.5a dialogue
+const TICK_MS = 25; // ~25 ms per word, as the chart reading (Dialogue)
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
