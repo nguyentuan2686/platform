@@ -8,8 +8,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // The magic-link, reset and verification pages carry a one-time token in their URL: never sent as a Referer.
-        source: "/vi/dang-nhap/:page(xac-nhan|dat-lai-mat-khau)",
+        // The reset and verification pages carry a one-time token in their URL: never sent as a Referer.
+        source: "/vi/dang-nhap/dat-lai-mat-khau",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
       {

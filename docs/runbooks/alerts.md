@@ -46,12 +46,12 @@ Severity critical. The otel-collector exported no log record for 15m (held 5m), 
 - Durability: filelog keeps per-file checkpoints and the export queue in `/var/lib/otelcol` on the host, so a collector restart neither loses nor duplicates lines. Lines of a pod deleted while the collector was down are lost (kubelet removes its files). Loki keeps 30 days; CronJob `log-export` copies each day to S3 (`logs/<day>.jsonl.gz`, 90 days) once `ops-secrets` is sealed.
 
 ## mail-cap-reached
-Severity warning. identity-svc refused magic-link mail at the global daily cap (`MAIL_DAILY_CAP`, default 200 over all addresses per rolling 24h): logins by email answer 429 until older links age out. Counter `identity_magic_link_daily_cap_reached_total`.
+Severity warning. identity-svc refused mail (verification and password-reset links; the metric keeps its old magic-link name) at the global daily cap (`MAIL_DAILY_CAP`, default 200 over all addresses per rolling 24h): those requests answer 429 until older links age out. Counter `identity_magic_link_daily_cap_reached_total`.
 - First queries: `sum by (job) (increase(identity_magic_link_daily_cap_reached_total[1h]))`; Loki `{service_name="identity-svc"} |= "daily mail cap reached"`; the Traefik 429s on `/vi/dang-nhap` (edge limit per client IP).
 - Likely causes: a bot spraying addresses (keep the cap; consider Cloudflare Turnstile, go-live.md §1), or real growth (raise `MAIL_DAILY_CAP` in `deploy/k8s/overlays/prod/apps/patches/identity-svc.yaml`, within the SMTP provider's daily quota).
 
 ## mail-client-cap-hits
-Severity warning. identity-svc dropped more than 10 magic-link requests in an hour at the per-client cap (`MagicLinkPolicy.CLIENT_DAILY_MAX`, 20 per client IP per rolling 24h, keyed on an HMAC of the IPv4 address or IPv6 /64 that web sends as `X-Client-Ip`). The caller still got 202, so the user only sees that no mail arrives. Counter `identity_magic_link_client_cap_reached_total` (no client label).
+Severity warning. identity-svc dropped more than 10 mail requests (verification, password reset) in an hour at the per-client cap (`MagicLinkPolicy.CLIENT_DAILY_MAX`, 20 per client IP per rolling 24h, keyed on an HMAC of the IPv4 address or IPv6 /64 that web sends as `X-Client-Ip`). The caller still got 202, so the user only sees that no mail arrives. Counter `identity_magic_link_client_cap_reached_total` (no client label).
 - First queries: `sum by (job) (increase(identity_magic_link_client_cap_reached_total[1h]))`; the Traefik 429s on `/vi/dang-nhap` and on Server Action POSTs.
 - Likely causes: one bot spraying addresses (the cap is doing its job; Turnstile on the login form stops it earlier), or many real users behind one carrier NAT or office IP (raise `CLIENT_DAILY_MAX` in a PR, or point them to Google login).
 

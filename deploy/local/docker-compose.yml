@@ -285,7 +285,7 @@ services:
       GOOGLE_LOGIN: "0"
       FACEBOOK_LOGIN: "0"
       # Mailpit catches every mail locally, so the email forms (magic link, "quên mật khẩu") are offered.
-      EMAIL_LOGIN: "1"
+      EMAIL_RESET: "1"
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       QA_STREAM_TIMEOUT_MS: ${QA_STREAM_TIMEOUT_MS:-95000}
       # Admin page ("chưa khớp"): only for the account ids listed here; the token stays server-side.

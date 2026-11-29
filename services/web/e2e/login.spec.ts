@@ -1,53 +1,34 @@
 import { expect, test } from "@playwright/test";
-import {
-  castChart,
-  IDENTITY,
-  lastMagicToken,
-  login,
-  READING,
-  requestLink,
-  stub,
-  stubCalls,
-  TEST_EMAIL_MASKED,
-} from "./helpers";
+import { castChart, IDENTITY, logIn, login, READING, signUp, stub, stubCalls, TEST_PASSWORD, TEST_USER } from "./helpers";
 
-const VERIFY = "POST /auth/magic-links/verify";
-const EXPIRED = "Link đã hết hạn hoặc đã dùng. Con xin link mới nhé.";
+const MERGE = "POST /internal/qa/merge";
 
 test.beforeEach(async () => {
   await stub("/__reset");
 });
 
-test("guest -> magic link -> account page with merged history; link is single use; logout", async ({ page }) => {
-  // 1. A guest casts a chart, then asks for a link.
+test("the login page offers username/password and providers only: no email login anywhere", async ({ page, request }) => {
+  await page.goto("/vi/dang-nhap");
+  await expect(page.getByLabel("Tên đăng nhập")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /email/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /link đăng nhập/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tiếp tục với Google" })).toHaveCount(0); // GOOGLE_LOGIN off here
+  expect((await request.get("/vi/dang-nhap/xac-nhan?token=x", { maxRedirects: 0 })).status()).toBe(404);
+  // The only email on sign-up is the optional one for password reset (EMAIL_RESET=1 here).
+  await page.goto("/vi/dang-nhap?tab=dang-ky");
+  await expect(page.getByLabel("Email (không bắt buộc, để lấy lại mật khẩu)")).toBeVisible();
+});
+
+test("guest -> password sign-up -> account page with the merged chart and history; logout", async ({ page }) => {
+  // 1. A guest casts a chart, then signs up: the chart and Q&A follow into the new account.
   await castChart(page);
-  await requestLink(page, "/vi/tai-khoan");
-  await expect(page.getByRole("button", { name: "Tiếp tục với Google" })).toHaveCount(0);
-
-  // 2. Opening the link only renders a button: nothing redeemed on GET, no Referer, token leaves the URL.
-  const token = await lastMagicToken();
-  const res = await page.goto(`/vi/dang-nhap/xac-nhan?token=${token}`);
-  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
-  await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
-  expect(await stubCalls(IDENTITY)).not.toContain(VERIFY);
-  await expect.poll(() => new URL(page.url()).search).toBe("");
-
-  // 3. The POST logs in, merges the guest's Q&A and lands on tv_next.
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await page.waitForURL((u) => u.pathname === "/vi/tai-khoan");
-  await expect(page.getByText(TEST_EMAIL_MASKED)).toBeVisible();
+  await signUp(page, "/vi/tai-khoan");
+  await expect(page.getByText(TEST_USER).first()).toBeVisible();
   await expect(page.locator(".balance-chip")).toHaveText("Còn 1 lượt");
   await expect(page.getByText("Lá số của tôi")).toBeVisible(); // the guest's chart followed
-  expect(await stubCalls(IDENTITY)).toContain(VERIFY);
-  expect((await stubCalls(READING)).filter((c) => c === "POST /internal/qa/merge")).toHaveLength(1);
+  expect((await stubCalls(READING)).filter((c) => c === MERGE)).toHaveLength(1);
 
-  // 4. The same link again: expired.
-  await page.goto(`/vi/dang-nhap/xac-nhan?token=${token}`);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page.getByText(EXPIRED)).toBeVisible();
-
-  // 5. Logout revokes the session and clears the cookie.
-  await page.goto("/vi/tai-khoan");
+  // 2. Logout revokes the session and clears the cookie.
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await page.waitForURL((u) => u.pathname === "/vi");
   await expect(page.getByRole("link", { name: "Đăng nhập" }).first()).toBeVisible();
@@ -55,70 +36,35 @@ test("guest -> magic link -> account page with merged history; link is single us
   expect(await stubCalls(IDENTITY)).toContain("DELETE /sessions/current");
 });
 
-test("login without a guest session does not merge; next cannot leave the site", async ({ page, context }) => {
-  await requestLink(page, "//evil.example");
-  const next = (await context.cookies()).find((c) => c.name === "tv_next");
-  expect(decodeURIComponent(next?.value ?? "")).toBe("/vi/la-so");
-  expect(next?.httpOnly).toBe(true);
-  await context.clearCookies(); // the link opened in another browser
-  await page.goto(`/vi/dang-nhap/xac-nhan?token=${await lastMagicToken()}`);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page.getByText(/Con đang đăng nhập vào tài khoản a\*\*\*@e\*\*\*\.com/)).toBeVisible();
-  await page.getByRole("button", { name: "Vào tài khoản này" }).click();
-  await page.waitForURL((u) => u.pathname === "/vi" || u.pathname === "/vi/la-so");
-  await expect(page.locator(".balance-chip")).toHaveText("Còn 1 lượt");
-  expect(await stubCalls(READING)).not.toContain("POST /internal/qa/merge");
+test("a guest logging into an existing account brings its questions along; next cannot leave the site", async ({
+  page,
+  browser,
+}) => {
+  const other = await browser.newContext();
+  await signUp(await other.newPage(), undefined, "da.co");
+  await other.close();
+
+  await castChart(page);
+  await logIn(page, "da.co", "/vi/tai-khoan");
+  await expect(page.getByText("Lá số của tôi")).toBeVisible(); // the account had none: the guest's chart moved
+  expect((await stubCalls(READING)).filter((c) => c === MERGE)).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi");
+  await page.goto("/vi/dang-nhap?next=//evil.example");
+  await page.getByLabel("Tên đăng nhập").fill("da.co");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/la-so"); // the unsafe next falls back
 });
 
-test.describe("a link this browser did not ask for (someone else's)", () => {
-  const OTHER = "other.person@example.org";
-  const OTHER_MASKED = "o***@e***.org";
-
-  async function foreignLink(browser: import("@playwright/test").Browser): Promise<string> {
-    const other = await browser.newContext();
-    await requestLink(await other.newPage(), undefined, OTHER);
-    await other.close();
-    return lastMagicToken();
-  }
-
-  test("guest confirms → interstitial names the account, nothing merged; cancel keeps the guest's chart", async ({
-    page,
-    browser,
-  }) => {
-    await castChart(page);
-    const token = await foreignLink(browser);
-    await page.goto(`/vi/dang-nhap/xac-nhan?token=${token}`);
-    await page.getByRole("button", { name: "Đăng nhập" }).click();
-    await expect(page.getByText(`Con đang đăng nhập vào tài khoản ${OTHER_MASKED}.`, { exact: false })).toBeVisible();
-    await expect(page.getByText("Lá số và câu hỏi đang có trên máy này sẽ không được chuyển.", { exact: false })).toBeVisible();
-    expect(await stubCalls(READING)).not.toContain("POST /internal/qa/merge");
-
-    await page.getByRole("button", { name: "Không, hủy" }).click();
-    await page.waitForURL((u) => u.pathname === "/vi");
-    expect(await stubCalls(IDENTITY)).toContain("DELETE /sessions/current"); // the opened session is revoked
-    await page.goto("/vi/la-so");
-    await expect(page.locator(".board a.cell")).toHaveCount(12); // still the guest, chart intact
-    await expect(page.locator(".balance-chip")).toHaveText("Đăng nhập");
-  });
-
-  test("accepting logs into that account without carrying the guest's chart or questions", async ({ page, browser }) => {
-    await castChart(page);
-    const token = await foreignLink(browser);
-    await page.goto(`/vi/dang-nhap/xac-nhan?token=${token}`);
-    await page.getByRole("button", { name: "Đăng nhập" }).click();
-    await page.getByRole("button", { name: "Vào tài khoản này" }).click();
-    await page.waitForURL((u) => u.pathname === "/vi" || u.pathname === "/vi/la-so");
-    expect(await stubCalls(READING)).not.toContain("POST /internal/qa/merge");
-    await page.goto("/vi/tai-khoan");
-    await expect(page.getByText(OTHER_MASKED)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Lập lá số" })).toBeVisible(); // the chart did not move
-  });
-});
-
-test("an invalid email shows the field error", async ({ page }) => {
-  await page.goto("/vi/dang-nhap");
-  await page.getByLabel("Email").fill("not-an-email");
-  await page.getByRole("button", { name: "Gửi link đăng nhập" }).click();
+test("an invalid optional email on sign-up shows the field error", async ({ page }) => {
+  await page.goto("/vi/dang-nhap?tab=dang-ky");
+  await page.getByLabel("Tên đăng nhập").fill("sai.email");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByLabel("Nhập lại mật khẩu").fill(TEST_PASSWORD);
+  await page.getByLabel("Email (không bắt buộc, để lấy lại mật khẩu)").fill("not-an-email");
+  await page.getByRole("button", { name: "Tạo tài khoản" }).click();
   await expect(page.getByText("Email chưa đúng.")).toBeVisible();
 });
 

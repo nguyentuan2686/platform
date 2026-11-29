@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LoginForm } from "@/components/LoginForm";
 import { PasswordLoginForm, SignupForm } from "@/components/PasswordForms";
 import { ProviderButtons } from "@/components/ProviderButtons";
 import { cfg } from "@/lib/config";
@@ -66,17 +65,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         </Link>
       </nav>
       {signup ? (
-        <SignupForm next={next} siteKey={c.turnstileSiteKey} withEmail={c.emailLogin} />
+        <SignupForm next={next} siteKey={c.turnstileSiteKey} withEmail={c.emailReset} />
       ) : (
         <PasswordLoginForm next={next} siteKey={c.turnstileSiteKey} />
       )}
       <ProviderButtons next={next} google={c.googleLogin} facebook={c.facebookLogin} />
-      {!signup && c.emailLogin && (
-        <section className="auth-email" aria-label="Đăng nhập bằng email">
-          <p className="auth-or">hoặc nhận link đăng nhập qua email</p>
-          <LoginForm next={next} />
-        </section>
-      )}
     </main>
   );
 }

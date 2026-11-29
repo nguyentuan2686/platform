@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       <h2>Dữ liệu chúng tôi thu thập</h2>
       <ul>
         <li>Ngày giờ sinh, giới tính và nơi sinh bạn nhập để lập lá số (chỉ khi bạn đồng ý lưu).</li>
-        <li>Địa chỉ email khi bạn đăng nhập bằng email hoặc Google, hoặc khi bạn tự thêm email để lấy lại mật khẩu. Email chỉ được hiển thị ở dạng che bớt.</li>
+        <li>Địa chỉ email khi bạn đăng nhập bằng Google hoặc Facebook, hoặc khi bạn tự thêm email để lấy lại mật khẩu (email chỉ dùng để đặt lại mật khẩu, không dùng để đăng nhập). Email chỉ được hiển thị ở dạng che bớt.</li>
         <li>
           Tên đăng nhập và mật khẩu khi bạn đăng ký bằng tên đăng nhập. Mật khẩu và mã khôi phục chỉ được lưu ở dạng
           băm một chiều (Argon2id, SHA-256), không ai đọc lại được.

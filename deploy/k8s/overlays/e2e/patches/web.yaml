@@ -10,7 +10,7 @@ spec:
           env:
             - {name: WEB_ORIGIN, value: "http://localhost:3001"}
             - {name: COOKIE_SECURE, value: "0"}
-            - {name: EMAIL_LOGIN, value: "1"} # Mailpit receives every mail here
+            - {name: EMAIL_RESET, value: "1"} # Mailpit receives every mail here
             - {name: TURNSTILE_SITE_KEY, value: "1x00000000000000000000AA"} # Cloudflare test key (always passes)
             - {name: DEV_PAYMENT_SIMULATOR, value: "1"}
             - {name: DEPLOY_ENV, value: e2e}

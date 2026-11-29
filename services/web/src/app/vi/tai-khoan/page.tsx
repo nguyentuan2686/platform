@@ -122,7 +122,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
       <LoginMethodsSection
         methods={methods}
         providers={{ google: c.googleLogin, facebook: c.facebookLogin }}
-        emailEnabled={c.emailLogin}
+        emailEnabled={c.emailReset}
         notice={noticeOf(sp)}
         displayName={viewer.displayName}
       />

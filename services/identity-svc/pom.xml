@@ -69,7 +69,6 @@
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
-      <version>${bouncycastle.version}</version>
     </dependency>
     <!-- Activates the platform-starter consumer metrics (optional there; the agent provides the SDK). -->
     <dependency>

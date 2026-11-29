@@ -25,7 +25,8 @@ export type LedgerEntry = {
   created_at: string;
 };
 export type LoginSession = { session_token: string; account_id: string; expires_at: string; created: boolean };
-export type MagicLinkAccepted = { status: "sent_if_allowed" };
+/** identity answers 202 whatever the login (never reveals whether it exists or has an email). */
+export type MailAccepted = { status: "sent_if_allowed" };
 export type GoogleAuthorization = { authorization_url: string; state: string };
 export type ShareLink = { share_id: string; created_at: string };
 /** Full decrypted birth: server-only; a public page may show only gender, giờ and năm can chi. */
@@ -66,23 +67,6 @@ export function entitlements(bearer: string): Promise<Entitlements> {
 }
 export function ledger(bearer: string): Promise<LedgerEntry[]> {
   return callJson<LedgerEntry[]>("identity", "/me/ledger", { bearer });
-}
-
-/** `clientIp` (lib/clientIp) keys identity-svc's per-client mail cap; sent only when known. */
-export function requestMagicLink(email: string, guestBearer?: string, clientIp?: string): Promise<MagicLinkAccepted> {
-  return callJson<MagicLinkAccepted>("identity", "/auth/magic-links", {
-    method: "POST",
-    bearer: guestBearer,
-    body: { email, lang: "vi" },
-    headers: clientIp ? { "x-client-ip": clientIp } : undefined,
-  });
-}
-export function verifyMagicLink(token: string, guestBearer?: string): Promise<LoginSession> {
-  return callJson<LoginSession>("identity", "/auth/magic-links/verify", {
-    method: "POST",
-    bearer: guestBearer,
-    body: { token },
-  });
 }
 
 export function googleAuthorization(redirectUri: string, guestBearer?: string): Promise<GoogleAuthorization> {
@@ -170,8 +154,8 @@ export function passwordRecover(
     headers: ipHeader(clientIp),
   });
 }
-export function requestPasswordReset(login: string, turnstileToken?: string, clientIp?: string): Promise<MagicLinkAccepted> {
-  return callJson<MagicLinkAccepted>("identity", "/auth/password/reset-requests", {
+export function requestPasswordReset(login: string, turnstileToken?: string, clientIp?: string): Promise<MailAccepted> {
+  return callJson<MailAccepted>("identity", "/auth/password/reset-requests", {
     method: "POST",
     body: { login, turnstile_token: turnstileToken, lang: "vi" },
     headers: ipHeader(clientIp),

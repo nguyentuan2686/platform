@@ -48,14 +48,14 @@ then `scripts/seal-secrets.sh --cert deploy/k8s/overlays/prod/sealed/sealing-cer
 5. Switch the app to **Live** (App Mode). In Development mode only app roles can log in.
 6. Business verification is not needed for these two permissions.
 
-## 3. Email (Resend, for magic links, reset and verification mails)
+## 3. Email (Resend, for password-reset and email-verification mails; never a login)
 1. Resend → add domain `xemtuvingay.com`, add the SPF/DKIM records it shows in Cloudflare DNS, wait for "Verified".
 2. API key with "Sending access" → seal it as `MAIL_PASSWORD` in `identity-svc-secrets` with `MAIL_USERNAME=resend`
    (reseal the whole row: every key of `identity-svc-secrets` must be present).
 3. In `patches/identity-svc.yaml`: `MAIL_HOST: smtp.resend.com`, `MAIL_PORT: "587"` (STARTTLS stays required).
-4. After a test mail arrives: web `EMAIL_LOGIN: "1"` in `patches/web.yaml` shows the magic-link form, "Quên mật khẩu"
-   by email and the email fields. Until then a sign-up with an email answers `email_verification: not_sent`, which
-   is fine: every sign-up gets a recovery code.
+4. After a test mail arrives: web `EMAIL_RESET: "1"` in `patches/web.yaml` shows the optional email fields and "Quên mật khẩu"
+   by email (the reset link). Until then neither shows and every account recovers with its recovery code.
+   Login itself is never by email: magic-link login was removed from the web (identity-svc still has the endpoints).
 
 ## 4. Operations
 - A user is locked out after many wrong passwords: the lock ends by itself (30 s doubling, at most 1 h). To clear it

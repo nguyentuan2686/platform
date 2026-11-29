@@ -85,7 +85,7 @@ describe("callJson", () => {
     stubFetch(async () =>
       json(400, { errors: [{ field: "email", message: "bad" }, { field: "email", message: "x" }] }, "application/problem+json"),
     );
-    const err = await callJson<never>("identity", "/auth/magic-links", { method: "POST", body: {} }).catch((e) => e);
+    const err = await callJson<never>("identity", "/auth/password/login", { method: "POST", body: {} }).catch((e) => e);
     expect(err).toBeInstanceOf(UpstreamValidation);
     expect(err.fields).toEqual({ email: "bad" });
   });

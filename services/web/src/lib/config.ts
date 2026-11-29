@@ -16,8 +16,8 @@ export type Config = Readonly<{
   cookieSecure: boolean;
   googleLogin: boolean;
   facebookLogin: boolean;
-  /** EMAIL_LOGIN=1: an SMTP relay works, so magic links, "quên mật khẩu" mails and email fields are offered. */
-  emailLogin: boolean;
+  /** EMAIL_RESET=1: an SMTP relay works, so the optional email fields and the "quên mật khẩu" reset mail are offered. Email is never a way to log in. */
+  emailReset: boolean;
   /** Cloudflare Turnstile site key (public); empty = no widget (identity-svc then skips the check). */
   turnstileSiteKey: string;
   deployEnv: string;
@@ -58,7 +58,7 @@ export function cfg(): Config {
     cookieSecure: env("COOKIE_SECURE", "0") === "1",
     googleLogin: env("GOOGLE_LOGIN", "0") === "1",
     facebookLogin: env("FACEBOOK_LOGIN", "0") === "1",
-    emailLogin: env("EMAIL_LOGIN", "0") === "1",
+    emailReset: env("EMAIL_RESET", "0") === "1",
     turnstileSiteKey: env("TURNSTILE_SITE_KEY"),
     deployEnv,
     simulatorEnabled: env("DEV_PAYMENT_SIMULATOR", "0") === "1" && deployEnv !== "prod",

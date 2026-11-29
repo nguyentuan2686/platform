@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stub } from "./helpers";
+import { IDENTITY, stub } from "./helpers";
 
 const PW = "một-câu-dễ-nhớ-dài";
 
@@ -29,6 +29,8 @@ test("sign up -> recovery code shown once -> account lists the username; log out
 
   await page.goto("/vi/tai-khoan");
   await page.getByRole("button", { name: "Đăng xuất" }).click();
+  // Logout lands on /vi; going on before it does races the POST and the still-logged-in login page redirects away.
+  await page.waitForURL((u) => u.pathname === "/vi");
   await page.goto("/vi/dang-nhap?next=/vi/tai-khoan");
   await page.getByLabel("Tên đăng nhập").fill("an.test");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("sai-mat-khau-roi");
@@ -53,6 +55,8 @@ async function signUp(page: Page, username: string) {
 async function logOutAndLogIn(page: Page, username: string, password: string) {
   await page.goto("/vi/tai-khoan");
   await page.getByRole("button", { name: "Đăng xuất" }).click();
+  // Logout lands on /vi; going on before it does races the POST and the still-logged-in login page redirects away.
+  await page.waitForURL((u) => u.pathname === "/vi");
   await page.goto("/vi/dang-nhap?next=/vi/tai-khoan");
   await page.getByLabel("Tên đăng nhập").fill(username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
@@ -110,11 +114,13 @@ test("Quên mật khẩu: the recovery code sets a new password, logs in and is 
   await page.getByRole("button", { name: "Tôi đã lưu mã" }).click();
   await page.waitForURL((u) => u.pathname === "/vi/tai-khoan");
   await page.getByRole("button", { name: "Đăng xuất" }).click();
+  // Logout lands on /vi; going on before it does races the POST and the still-logged-in login page redirects away.
+  await page.waitForURL((u) => u.pathname === "/vi");
 
   await page.goto("/vi/dang-nhap");
   await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
   await page.waitForURL((u) => u.pathname === "/vi/dang-nhap/khoi-phuc");
-  await page.getByLabel("Tên đăng nhập").fill("quen.mk");
+  await page.getByLabel("Tên đăng nhập", { exact: true }).fill("quen.mk");
   await page.getByLabel("Mã khôi phục").fill("WRONG-WRONG-WRONG-WRONG");
   await page.getByLabel("Mật khẩu mới", { exact: true }).fill(NEW);
   await page.getByLabel("Nhập lại mật khẩu mới").fill(NEW);
@@ -132,6 +138,42 @@ test("Quên mật khẩu: the recovery code sets a new password, logs in and is 
 
   await logOutAndLogIn(page, "quen.mk", NEW);
   await page.waitForURL((u) => u.pathname === "/vi/tai-khoan");
+});
+
+test("Quên mật khẩu with an email: the reset link sets a new password and logs in (the only email flow)", async ({ page }) => {
+  const NEW = "đặt-lại-qua-thư-rồi";
+  await page.goto("/vi/dang-nhap?tab=dang-ky&next=/vi/tai-khoan");
+  await page.getByLabel("Tên đăng nhập").fill("co.email");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(PW);
+  await page.getByLabel("Nhập lại mật khẩu").fill(PW);
+  await page.getByLabel("Email (không bắt buộc, để lấy lại mật khẩu)").fill("co.email@example.com");
+  await page.getByRole("button", { name: "Tạo tài khoản" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/dang-nhap/ma-khoi-phuc");
+  await page.getByRole("button", { name: "Tôi đã lưu mã" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/tai-khoan");
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi");
+
+  await page.goto("/vi/dang-nhap/khoi-phuc");
+  await page.getByLabel("Tên đăng nhập hoặc email").fill("co.email@example.com");
+  await page.getByRole("button", { name: "Gửi link đặt lại mật khẩu" }).click();
+  await expect(page.getByText(/ta đã gửi link đặt lại mật khẩu/)).toBeVisible();
+  const { token } = (await (await fetch(`${IDENTITY}/__last-reset-token`)).json()) as { token: string | null };
+  expect(token).toBeTruthy();
+
+  const res = await page.goto(`/vi/dang-nhap/dat-lai-mat-khau?token=${token}`);
+  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill(NEW);
+  await page.getByLabel("Nhập lại mật khẩu mới").fill(NEW);
+  await page.getByRole("button", { name: "Đặt mật khẩu mới" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/tai-khoan");
+
+  // The link is single use.
+  await page.goto(`/vi/dang-nhap/dat-lai-mat-khau?token=${token}`);
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill(NEW);
+  await page.getByLabel("Nhập lại mật khẩu mới").fill(NEW);
+  await page.getByRole("button", { name: "Đặt mật khẩu mới" }).click();
+  await expect(page.getByText("Link đặt lại mật khẩu đã hết hạn hoặc đã dùng.", { exact: false })).toBeVisible();
 });
 
 test("a taken username is explained on the field; no Facebook button while FACEBOOK_LOGIN is off", async ({ page }) => {

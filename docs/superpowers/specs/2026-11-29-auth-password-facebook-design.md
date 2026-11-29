@@ -10,7 +10,9 @@ the session model, and lets a logged-in user link Google/Facebook as more ways i
 
 ## Non-goals
 - No change to sessions (opaque bearer, SHA-256 stored, 30-day account session), to the guest merge or to entitlements.
-- Magic-link login stays in identity-svc but the web offers it only with `EMAIL_LOGIN=1` (decision 6).
+- **No login by email (owner correction, 2026-11-29).** The only ways in are username + password and Google/Facebook SSO.
+  The web has no magic-link form, page (`/vi/dang-nhap/xac-nhan` is gone) or route; the optional email serves only the
+  password reset link. The magic-link endpoints remain in identity-svc, unreachable from the web, and go in a follow-up.
 - No email login by password (login is by username), no 2FA, no account deletion flow (the data-deletion page explains
   the manual path).
 
@@ -125,7 +127,7 @@ Vietnamese, same no-PII logging). Links: `/{lang}/tai-khoan/xac-minh-email?token
 `/{lang}/dang-nhap/dat-lai-mat-khau?token=…` (30 min). Tokens are `SessionToken`s (32 random bytes), single use,
 redeemed by POST from the page (a GET does nothing), `Referrer-Policy: no-referrer` on both pages.
 Until SMTP exists the web hides "Quên mật khẩu" and the email field shows "(chưa gửi được thư xác minh)" when the API
-says `not_sent`; the flag is the same `EMAIL_LOGIN`.
+says `not_sent`; the flag is `EMAIL_RESET` (mail works: optional email fields and the reset link).
 
 ## 4. Facebook login
 - Config: `OIDC_FACEBOOK_APP_ID` (public, env), `FACEBOOK_APP_SECRET` (optional secret), `OIDC_FACEBOOK_REDIRECT_URIS`
@@ -171,8 +173,8 @@ in anyway). Facebook gets no such path.
 ## 6. Web (`services/web`)
 - `/vi/dang-nhap`: tabs **Đăng nhập | Đăng ký** (links `?tab=dang-ky`, server-rendered, no client router state), the
   Turnstile widget when configured, "Quên mật khẩu?" → `/vi/dang-nhap/khoi-phuc` (recovery code; plus the reset-mail form
-  when `EMAIL_LOGIN=1`), then "Tiếp tục với Google" / "Tiếp tục với Facebook" when enabled, then the magic-link form only
-  when `EMAIL_LOGIN=1`. Sign-up shows the recovery code once (`/vi/dang-nhap/ma-khoi-phuc`, read from a 10-min httpOnly
+  when `EMAIL_RESET=1`, shown first: an account with a verified email gets the link, else the code), then "Tiếp tục với
+  Google" / "Tiếp tục với Facebook" when enabled. No email login. Sign-up shows the recovery code once (`/vi/dang-nhap/ma-khoi-phuc`, read from a 10-min httpOnly
   cookie, cleared on view) before redirecting to `next`.
 - `/vi/tai-khoan`: "Cách đăng nhập" lists username, email (masked, pending), Google/Facebook with "Liên kết"/"Gỡ liên kết",
   "Đổi mật khẩu" (or "Tạo tên đăng nhập và mật khẩu"), "Tạo mã khôi phục mới". New pages: `/vi/tai-khoan/xac-minh-email`,
@@ -180,12 +182,12 @@ in anyway). Facebook gets no such path.
 - Server actions only; the password goes browser → web (same origin, POST) → identity-svc; never logged, never in a URL.
   Existing CSS classes (`slip`, `field`, `in`, `btn`, `tag`, `list-item`); the page structure stays simple because a
   parallel redesign changes the layout.
-- Env: `FACEBOOK_LOGIN` (0/1), `EMAIL_LOGIN` (0/1; compose and e2e 1, prod 0), `TURNSTILE_SITE_KEY`.
+- Env: `FACEBOOK_LOGIN` (0/1), `EMAIL_RESET` (0/1; compose and e2e 1, prod 0 until SMTP), `TURNSTILE_SITE_KEY`.
 
 ## 6b. Prefill of the birth form and Họ tên (added 2026-11-29, owner request)
 ### What Tuấn saw: a filled-in birth form right after Google login
 Traced on 2026-11-29; there are three sources, none of them in identity-svc's login itself:
-1. **The guest's own chart, merged on login.** Every login path (magic link, Google, Facebook, password) calls
+1. **The guest's own chart, merged on login.** Every login path (password, recovery code, reset link, Google, Facebook) calls
    `AccountMergePort.mergeGuest` (`ProfileUseCase.moveGuestProfile`): the chart a guest saved in this browser moves to
    the account when the account has none, and only for a login bound to this browser (`tv_login`). That is the user's
    own data, but the page did not say so.
@@ -236,7 +238,7 @@ submit). `sessionStorage` is used nowhere.
   consumer in a later one). `deploy/k8s/overlays/e2e/secrets/identity-svc-auth-secrets.env` holds the Turnstile test
   secret and an empty Facebook secret and is in the kind secretGenerator, so the e2e exercises Turnstile.
 - Base env: `OIDC_FACEBOOK_APP_ID=""`, `OIDC_FACEBOOK_REDIRECT_URIS=""`; prod patch sets the redirect via the APP_DOMAIN
-  replacement; web `FACEBOOK_LOGIN=0`, `EMAIL_LOGIN=0`, `TURNSTILE_SITE_KEY=""` in prod until the owner's steps.
+  replacement; web `FACEBOOK_LOGIN=0`, `EMAIL_RESET=0`, `TURNSTILE_SITE_KEY=""` in prod until the owner's steps.
 - `docs/system/index.html` (flows + Lịch sử), `docs/runbooks/login.md` (Meta app, Turnstile, Resend, enabling order),
   `docs/runbooks/web.md` env table.
 

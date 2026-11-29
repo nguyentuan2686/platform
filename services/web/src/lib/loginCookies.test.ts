@@ -23,11 +23,9 @@ import {
   peekLoginBinding,
   rememberNext,
   setOidcState,
-  setPendingLogin,
   takeLoginBinding,
   takeNext,
   takeOidcState,
-  takePendingLogin,
   clearShownRecoveryCode,
   readShownRecoveryCode,
   setShownRecoveryCode,
@@ -146,24 +144,6 @@ describe("login binding (tv_login)", () => {
     expect(await takeLoginBinding("guest-token")).toBe(false);
     jar.values.set("tv_login", `${"a".repeat(43)}.short`);
     expect(await takeLoginBinding("guest-token")).toBe(false);
-  });
-});
-
-describe("pending login (tv_pending)", () => {
-  it("holds the session for 10 minutes, HttpOnly, and is taken once", async () => {
-    await setPendingLogin("acc-session", "2099-01-01T00:00:00.000Z");
-    expect(jar.sets[0].name).toBe("tv_pending");
-    expect(jar.sets[0].opts).toEqual({ httpOnly: true, sameSite: "lax", path: "/", secure: false, maxAge: 600 });
-    expect(await takePendingLogin()).toEqual({ token: "acc-session", expiresAt: "2099-01-01T00:00:00.000Z" });
-    expect(await takePendingLogin()).toBeNull();
-  });
-
-  it("is __Host- prefixed in prod and ignores a malformed value", async () => {
-    process.env.COOKIE_SECURE = "1";
-    await setPendingLogin("acc-session", "2099-01-01T00:00:00.000Z");
-    expect(jar.sets[0].name).toBe("__Host-tv_pending");
-    jar.values.set("__Host-tv_pending", "garbage");
-    expect(await takePendingLogin()).toBeNull();
   });
 });
 
