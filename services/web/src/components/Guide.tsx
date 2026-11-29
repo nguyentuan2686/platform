@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { InkText } from "@/components/InkText";
 import { Sage } from "@/components/Sage";
 import { GUIDE_FIELDS, GUIDE_LINES, pickLine, type GuideContext, type GuideField, type GuidePage } from "@/content/guideLines";
 
@@ -89,7 +88,9 @@ export function Guide({ page }: { page: GuidePage }) {
       {open && (
         <div className="guide-bubble">
           <p aria-live="polite">
-            <InkText key={line.n} text={line.text} />
+            <span key={line.n} className="reveal">
+              {line.text}
+            </span>
           </p>
           <button type="button" className="guide-close" aria-label="Thu gọn lời Lão Thiên Cơ" onClick={() => toggle(true)}>
             ×

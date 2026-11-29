@@ -26,6 +26,13 @@ describe("Guide", () => {
     expect(GUIDE_LINES["greet.home"]).toContain(bubble());
   });
 
+  it("shows the whole line at once (a short fade, no typing), with motion on too", () => {
+    motion(false);
+    render(<Guide page="home" />);
+    expect(GUIDE_LINES["greet.home"]).toContain(bubble());
+    expect(document.querySelector(".guide-bubble .reveal")).not.toBeNull();
+  });
+
   it("explains the field the visitor focuses, and keeps the line while the same field is used", () => {
     motion(true);
     render(

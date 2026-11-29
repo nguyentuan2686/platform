@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Dialogue from "@/components/Dialogue";
+import { BLOCK_FADE_MS, BLOCK_STEP_MS, SHOW_ALL_OVER } from "@/components/useBlocks";
 import fixture from "@/test/reading-fixture.json";
 import type { BasicReading, Section } from "@/lib/types";
 
@@ -24,7 +25,7 @@ function mockMotion(reduce: boolean) {
   })) as unknown as typeof window.matchMedia;
 }
 const text = (c: HTMLElement) => (c.querySelector("#tong-quan")?.textContent ?? "").replace(/\s+/g, " ");
-const words = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>("#tong-quan .w"));
+const blocks = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>("#tong-quan .reveal"));
 const seal = () => screen.queryByRole("img", { name: "Ấn son" });
 const showAll = () => screen.queryByRole("button", { name: "Hiện hết" });
 const chip = (name: RegExp | string) => screen.getByRole("button", { name });
@@ -101,34 +102,43 @@ describe("Dialogue animating", () => {
       vi.advanceTimersByTime(ms);
     });
 
-  it("only puts lines on the page once reached, so the bubble grows instead of standing empty", () => {
+  const overviewBlocks = ["greeting", "than", "cuc", "closing"].reduce((n, id) => n + sections.find((s) => s.id === id)!.lines.length, 0) + sections.find((s) => s.id === "menh")!.lines.length - 1;
+
+  it("shows a whole paragraph at once, one more every BLOCK_STEP_MS, so the bubble grows instead of standing empty", () => {
     const { container } = render(<Dialogue sections={sections} />);
-    const lines = () => container.querySelectorAll("#tong-quan p, #tong-quan h3").length;
-    const first = lines();
-    expect(first).toBeLessThanOrEqual(1);
+    expect(blocks(container)).toHaveLength(1);
+    expect(blocks(container)[0].textContent).toContain(line("greeting", 0)); // the whole first paragraph, no word-by-word
+    expect(blocks(container)[0].classList.contains("reveal")).toBe(true);
     expect(seal()).toBeNull();
-    expect(showAll()).not.toBeNull();
-    advance(1000);
-    expect(lines()).toBeGreaterThan(first);
-    advance(10 * 60 * 1000);
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
+    advance(BLOCK_STEP_MS - 1);
+    expect(blocks(container)).toHaveLength(1);
+    advance(1);
+    expect(blocks(container)).toHaveLength(2);
+    for (let i = 0; i < overviewBlocks; i++) advance(BLOCK_STEP_MS);
+    expect(blocks(container)).toHaveLength(overviewBlocks);
     expect(seal()).not.toBeNull();
+    expect(showAll()).toBeNull();
   });
 
-  it("types at ~25 ms a word: the first 20 words are in within 800 ms", () => {
-    const { container } = render(<Dialogue sections={sections} />);
-    advance(800);
-    expect(words(container).filter((w) => w.dataset.on === "true").length).toBeGreaterThanOrEqual(20);
+  it("paces blocks with a short fade and pause: 150-200 ms fade, 250-400 ms pause", () => {
+    expect(BLOCK_FADE_MS).toBeGreaterThanOrEqual(150);
+    expect(BLOCK_FADE_MS).toBeLessThanOrEqual(200);
+    expect(BLOCK_STEP_MS - BLOCK_FADE_MS).toBeGreaterThanOrEqual(250);
+    expect(BLOCK_STEP_MS - BLOCK_FADE_MS).toBeLessThanOrEqual(400);
   });
 
-  it("Hiện hết reveals the topic and the seal immediately; a new topic inks in from the start", () => {
+  it("offers Hiện hết only for a topic of more than 5 blocks; it reveals the topic and the seal at once", () => {
+    expect(overviewBlocks).toBeGreaterThan(SHOW_ALL_OVER);
     const { container } = render(<Dialogue sections={sections} />);
-    advance(100);
     fireEvent.click(showAll()!);
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
+    expect(blocks(container)).toHaveLength(overviewBlocks);
     expect(seal()).not.toBeNull();
-    fireEvent.click(chip("Tình duyên"));
+    fireEvent.click(chip("Tình duyên")); // 2 blocks of its own: starts over, no Hiện hết
     expect(seal()).toBeNull();
-    expect(showAll()).not.toBeNull();
+    expect(blocks(container)).toHaveLength(1);
+    expect(showAll()).toBeNull();
+    advance(BLOCK_STEP_MS);
+    expect(text(container)).toContain("Gặp Hóa Kỵ nên dễ hiểu lầm nhỏ.");
+    expect(seal()).not.toBeNull();
   });
 });

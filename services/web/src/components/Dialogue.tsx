@@ -1,44 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { InkLine } from "@/components/InkLine";
 import { Seal } from "@/components/Seal";
 import { Sage } from "@/components/Sage";
+import { SHOW_ALL_OVER, useBlocks } from "@/components/useBlocks";
 import { PALACE_LABELS, splitReading, type ReadingPart } from "@/lib/palaces";
 import type { Section } from "@/lib/types";
 
-export const TICK_MS = 25; // ~25 ms per word (was 60): 2-3x faster
-const GAP_TICKS = 6; // pause between lines
 const OVERVIEW = "menh";
 
-type Item = { key: string; kind: "title" | "line"; words: string[]; start: number };
-type Block = { id: string; domId: string; items: Item[] };
+/** One block of speech: a paragraph, the section's title riding on its first paragraph. */
+type Block = { key: string; partId: string; title?: string; text: string };
 
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
-}
-
-/** The parts of the selected topic as timed word items. */
-function timeline(parts: ReadingPart[]) {
-  const blocks: Block[] = [];
-  const flat: Item[] = [];
-  let cursor = 0;
-  for (const s of parts) {
-    const items: Item[] = [];
-    const add = (key: string, kind: Item["kind"], text: string) => {
-      const words = text.split(/\s+/).filter(Boolean);
-      const item = { key, kind, words, start: cursor };
-      cursor += words.length + GAP_TICKS;
-      items.push(item);
-      flat.push(item);
-    };
-    if (s.title) add(`${s.id}-t`, "title", s.title);
-    (s.lines.length > 0 ? s.lines : ["Ta chưa có lời riêng cho cung này."]).forEach((l, i) => add(`${s.id}-${i}`, "line", l));
-    blocks.push({ id: s.id, domId: s.domId, items });
-  }
-  return { blocks, flat, total: cursor };
+/** The parts of the selected topic as reveal blocks. */
+function toBlocks(parts: ReadingPart[]): Block[] {
+  return parts.flatMap((s) =>
+    (s.lines.length > 0 ? s.lines : ["Ta chưa có lời riêng cho cung này."]).map((text, i) => ({
+      key: `${s.id}-${i}`,
+      partId: s.id,
+      title: i === 0 ? s.title : undefined,
+      text,
+    })),
+  );
 }
 
 /** The domId a board link points at ("#menh", "#cung-PhuThe") → the topic key. */
@@ -49,43 +32,31 @@ function keyOfHash(hash: string, palaceKeys: Set<string>): string | null {
   return palaceKeys.has(k) ? k : null;
 }
 
-/** One topic's words, inked in from the start each time a topic is picked (keyed by the parent). */
+/** One topic, a paragraph at a time from the start each time a topic is picked (keyed by the parent). */
 function TopicText({ parts, disclaimer }: { parts: ReadingPart[]; disclaimer?: Section }) {
-  const { blocks, total } = useMemo(() => timeline(parts), [parts]);
-  const [tick, setTick] = useState(0);
-  const done = tick >= total;
-  useEffect(() => {
-    if (prefersReducedMotion()) setTick(total);
-  }, [total]);
-  useEffect(() => {
-    if (done) return;
-    const id = setInterval(() => setTick((t) => t + 1), TICK_MS);
-    return () => clearInterval(id);
-  }, [done]);
-  const count = (it: Item) => Math.max(0, Math.min(it.words.length, tick - it.start));
+  const blocks = useMemo(() => toBlocks(parts), [parts]);
+  const { shown, all, showAll } = useBlocks(blocks.length);
+  const done = shown >= blocks.length;
+  const visible = blocks.slice(0, shown);
   return (
     <>
       <div className="bubble overview" id="tong-quan" aria-live="polite">
-        {!done && (
-          <button type="button" className="tag show-all" onClick={() => setTick(total)}>
+        {!done && !all && blocks.length > SHOW_ALL_OVER && (
+          <button type="button" className="tag show-all" onClick={showAll}>
             Hiện hết
           </button>
         )}
-        {blocks.map((b) => {
-          const shown = b.items.filter((it) => it.start <= tick);
+        {parts.map((part) => {
+          const mine = visible.filter((b) => b.partId === part.id);
+          if (mine.length === 0) return null;
           return (
-            <section key={b.id} id={b.domId} className="say">
-              {shown.map((it) =>
-                it.kind === "title" ? (
-                  <h3 key={it.key} className="say-title">
-                    <InkLine words={it.words} count={count(it)} />
-                  </h3>
-                ) : (
-                  <p key={it.key}>
-                    <InkLine words={it.words} count={count(it)} />
-                  </p>
-                ),
-              )}
+            <section key={part.id} id={part.domId} className="say">
+              {mine.map((b) => (
+                <div key={b.key} className="reveal">
+                  {b.title && <h3 className="say-title">{b.title}</h3>}
+                  <p>{b.text}</p>
+                </div>
+              ))}
             </section>
           );
         })}
@@ -104,8 +75,8 @@ function TopicText({ parts, disclaimer }: { parts: ReadingPart[]; disclaimer?: S
 
 /**
  * Lão Thiên Cơ's basic reading, one topic at a time. The board (or the compact topic list) picks a
- * topic; the panel shows only that topic's words, inked in (only lines reached so far are on the
- * page, so the bubble grows instead of standing empty). The default is Mệnh with the overview
+ * topic; the panel shows only that topic's words, a paragraph at a time (only blocks reached so far are on
+ * the page, so the bubble grows instead of standing empty). The default is Mệnh with the overview
  * (greeting, Thân, Cục). A palace's generic meaning is in the shared glossary, not here.
  */
 export default function Dialogue({ sections }: { sections: Section[] }) {

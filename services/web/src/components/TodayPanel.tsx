@@ -41,7 +41,7 @@ export default function TodayPanel({ today, share }: { today: TodayReading; shar
             <InkText text={today.opening} />
           </p>
           <p>
-            <InkText text={today.closing} delayTicks={today.opening.split(/\s+/).length + 6} />
+            <InkText text={today.closing} step={1} />
           </p>
         </div>
         {share}

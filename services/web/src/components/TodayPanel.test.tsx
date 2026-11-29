@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, render } from "@testing-library/react";
 import TodayPanel from "@/components/TodayPanel";
+import { BLOCK_STEP_MS } from "@/components/useBlocks";
 import type { TodayReading } from "@/lib/types";
 
 const today: TodayReading = {
@@ -40,6 +41,22 @@ describe("TodayPanel", () => {
     expect(container.textContent).toContain("15/10");
     expect(container.textContent).toContain(today.opening);
     expect(container.textContent).toContain(today.closing);
+  });
+
+  it("shows the opening whole at once and the closing one block later", () => {
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<TodayPanel today={today} />);
+      expect(container.textContent).toContain(today.opening);
+      expect(container.textContent).not.toContain(today.closing);
+      act(() => {
+        vi.advanceTimersByTime(BLOCK_STEP_MS);
+      });
+      expect(container.textContent).toContain(today.closing);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

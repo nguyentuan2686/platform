@@ -367,3 +367,14 @@ main { padding-left: 24px; padding-right: 24px; padding-bottom: 40px; }
 /* Hôm nay: the share button sits in the left panel */
 .today-words .share-today { margin: 14px 0 0; }
 .today-words .share-today .share-status:empty { display: none; }
+
+/* ---------- v6: clear air between the menu and every page ---------- */
+.site-header { padding-top: 16px; padding-bottom: 16px; border-bottom: 0; position: relative; }
+.site-header::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--metal) 40%, transparent) 15%, color-mix(in srgb, var(--metal) 40%, transparent) 85%, transparent); }
+main { padding-top: 32px; }
+@media (min-width: 900px) {
+  main { padding-top: 40px; }
+}
+/* The first thing on a page starts right at that gap (no extra margins stacking on top). */
+main > :first-child, main > .breadcrumbs ol, /* breadcrumbs always open the page (a JSON-LD script may come first) */ main > section:first-child > h1, main > .home-split > .tv-hero > h1, main > .page-head:first-child { margin-top: 0; }
+main > .breadcrumbs + h1 { margin-top: 10px; }
