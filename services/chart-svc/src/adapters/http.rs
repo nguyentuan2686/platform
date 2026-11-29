@@ -550,7 +550,10 @@ struct FlowStarDto {
 }
 
 /// The key of the natal palace on `branch`; none is an internal error, never an empty key.
-fn palace_on(chart: &Chart, branch: crate::domain::calendar::Branch) -> Result<&'static str, ApiError> {
+fn palace_on(
+    chart: &Chart,
+    branch: crate::domain::calendar::Branch,
+) -> Result<&'static str, ApiError> {
     chart
         .palaces
         .iter()
@@ -740,7 +743,10 @@ mod tests {
             luu: None,
         };
         let plain = serde_json::to_value(LayerDto::new(&layer, &chart).unwrap()).unwrap();
-        assert!(plain.get("stars").is_none(), "no stars field without lưu stars");
+        assert!(
+            plain.get("stars").is_none(),
+            "no stars field without lưu stars"
+        );
 
         layer.luu = Some(crate::domain::flow_stars::luu_stars(p.branch));
         let json = serde_json::to_value(LayerDto::new(&layer, &chart).unwrap()).unwrap();
