@@ -106,15 +106,20 @@ class KnowledgeFilesTest {
 
   @Test
   void every_frame_id_is_present_exactly_once() throws Exception {
+    // the yearly-verdict frames (verdict_*) are drafts with their own gate in KnowledgeQualityTest
+    List<String> lines =
+        Files.readAllLines(KNOWLEDGE.resolve("frames.vi.jsonl")).stream()
+            .filter(l -> !l.contains("\"tuvi:frame=verdict_"))
+            .toList();
     List<String> keys = new ArrayList<>();
-    for (String line : Files.readAllLines(KNOWLEDGE.resolve("frames.vi.jsonl"))) {
+    for (String line : lines) {
       keys.add(JsonMapper.shared().readTree(line).get("key").stringValue());
     }
     assertThat(keys)
         .containsExactlyInAnyOrderElementsOf(
             FRAME_IDS.stream().map(i -> "tuvi:frame=" + i).toList());
     assertThat(keys).hasSize(35);
-    for (String line : Files.readAllLines(KNOWLEDGE.resolve("frames.vi.jsonl"))) {
+    for (String line : lines) {
       assertThat(JsonMapper.shared().readTree(line).get("status").stringValue())
           .as(line)
           .isEqualTo("approved");

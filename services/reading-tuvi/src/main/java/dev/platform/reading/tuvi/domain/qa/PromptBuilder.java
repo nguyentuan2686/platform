@@ -143,7 +143,7 @@ public final class PromptBuilder {
       while (m.find()) {
         out.put(Integer.parseInt(m.group(1)), m.group(2).strip());
       }
-      return java.util.Map.copyOf(out);
+      return java.util.Collections.unmodifiableMap(out); // in year order
     }
     return java.util.Map.of();
   }
