@@ -11,41 +11,41 @@ public final class NapAm {
   private static final List<String> CHI =
       List.of("Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi");
 
-  private record Entry(String name, Element element) {}
+  private record Entry(String name, String key, String image, Element element) {}
 
   /** One entry per pair of years, starting at Giáp Tý / Ất Sửu. */
   private static final List<Entry> TABLE =
       List.of(
-          new Entry("Hải Trung Kim", Element.KIM),
-          new Entry("Lư Trung Hỏa", Element.HOA),
-          new Entry("Đại Lâm Mộc", Element.MOC),
-          new Entry("Lộ Bàng Thổ", Element.THO),
-          new Entry("Kiếm Phong Kim", Element.KIM),
-          new Entry("Sơn Đầu Hỏa", Element.HOA),
-          new Entry("Giản Hạ Thủy", Element.THUY),
-          new Entry("Thành Đầu Thổ", Element.THO),
-          new Entry("Bạch Lạp Kim", Element.KIM),
-          new Entry("Dương Liễu Mộc", Element.MOC),
-          new Entry("Tuyền Trung Thủy", Element.THUY),
-          new Entry("Ốc Thượng Thổ", Element.THO),
-          new Entry("Tích Lịch Hỏa", Element.HOA),
-          new Entry("Tùng Bách Mộc", Element.MOC),
-          new Entry("Trường Lưu Thủy", Element.THUY),
-          new Entry("Sa Trung Kim", Element.KIM),
-          new Entry("Sơn Hạ Hỏa", Element.HOA),
-          new Entry("Bình Địa Mộc", Element.MOC),
-          new Entry("Bích Thượng Thổ", Element.THO),
-          new Entry("Kim Bạch Kim", Element.KIM),
-          new Entry("Phú Đăng Hỏa", Element.HOA),
-          new Entry("Thiên Hà Thủy", Element.THUY),
-          new Entry("Đại Trạch Thổ", Element.THO),
-          new Entry("Thoa Xuyến Kim", Element.KIM),
-          new Entry("Tang Đố Mộc", Element.MOC),
-          new Entry("Đại Khê Thủy", Element.THUY),
-          new Entry("Sa Trung Thổ", Element.THO),
-          new Entry("Thiên Thượng Hỏa", Element.HOA),
-          new Entry("Thạch Lựu Mộc", Element.MOC),
-          new Entry("Đại Hải Thủy", Element.THUY));
+          new Entry("Hải Trung Kim", "HaiTrungKim", "vàng dưới đáy biển", Element.KIM),
+          new Entry("Lư Trung Hỏa", "LuTrungHoa", "lửa trong lò", Element.HOA),
+          new Entry("Đại Lâm Mộc", "DaiLamMoc", "cây giữa rừng lớn", Element.MOC),
+          new Entry("Lộ Bàng Thổ", "LoBangTho", "đất ven đường", Element.THO),
+          new Entry("Kiếm Phong Kim", "KiemPhongKim", "vàng ở mũi kiếm", Element.KIM),
+          new Entry("Sơn Đầu Hỏa", "SonDauHoa", "lửa trên đỉnh núi", Element.HOA),
+          new Entry("Giản Hạ Thủy", "GianHaThuy", "nước dưới khe", Element.THUY),
+          new Entry("Thành Đầu Thổ", "ThanhDauTho", "đất trên tường thành", Element.THO),
+          new Entry("Bạch Lạp Kim", "BachLapKim", "vàng trong sáp nến", Element.KIM),
+          new Entry("Dương Liễu Mộc", "DuongLieuMoc", "cành dương liễu", Element.MOC),
+          new Entry("Tuyền Trung Thủy", "TuyenTrungThuy", "nước giữa mạch suối", Element.THUY),
+          new Entry("Ốc Thượng Thổ", "OcThuongTho", "đất trên mái nhà", Element.THO),
+          new Entry("Tích Lịch Hỏa", "TichLichHoa", "lửa sấm sét", Element.HOA),
+          new Entry("Tùng Bách Mộc", "TungBachMoc", "cây tùng cây bách", Element.MOC),
+          new Entry("Trường Lưu Thủy", "TruongLuuThuy", "dòng nước chảy dài", Element.THUY),
+          new Entry("Sa Trung Kim", "SaTrungKim", "vàng lẫn trong cát", Element.KIM),
+          new Entry("Sơn Hạ Hỏa", "SonHaHoa", "lửa dưới chân núi", Element.HOA),
+          new Entry("Bình Địa Mộc", "BinhDiaMoc", "cây giữa đồng bằng", Element.MOC),
+          new Entry("Bích Thượng Thổ", "BichThuongTho", "đất trên vách nhà", Element.THO),
+          new Entry("Kim Bạch Kim", "KimBachKim", "vàng dát mỏng", Element.KIM),
+          new Entry("Phú Đăng Hỏa", "PhuDangHoa", "lửa ngọn đèn", Element.HOA),
+          new Entry("Thiên Hà Thủy", "ThienHaThuy", "nước mưa từ trời", Element.THUY),
+          new Entry("Đại Trạch Thổ", "DaiTrachTho", "đất quanh đầm lớn", Element.THO),
+          new Entry("Thoa Xuyến Kim", "ThoaXuyenKim", "vàng làm trâm, vòng", Element.KIM),
+          new Entry("Tang Đố Mộc", "TangDoMoc", "cây dâu nuôi tằm", Element.MOC),
+          new Entry("Đại Khê Thủy", "DaiKheThuy", "nước khe lớn", Element.THUY),
+          new Entry("Sa Trung Thổ", "SaTrungTho", "đất pha cát", Element.THO),
+          new Entry("Thiên Thượng Hỏa", "ThienThuongHoa", "lửa trên trời", Element.HOA),
+          new Entry("Thạch Lựu Mộc", "ThachLuuMoc", "cây lựu mọc trên đá", Element.MOC),
+          new Entry("Đại Hải Thủy", "DaiHaiThuy", "nước biển cả", Element.THUY));
 
   private NapAm() {}
 
@@ -57,6 +57,16 @@ public final class NapAm {
 
   public static String name(int lunarYear) {
     return entry(lunarYear).name();
+  }
+
+  /** ASCII key of the nạp âm, e.g. {@code SonDauHoa} (knowledge key {@code tuvi:napam=<key>}). */
+  public static String key(int lunarYear) {
+    return entry(lunarYear).key();
+  }
+
+  /** Short image of the nạp âm, e.g. {@code lửa trên đỉnh núi}. */
+  public static String image(int lunarYear) {
+    return entry(lunarYear).image();
   }
 
   public static Element element(int lunarYear) {
