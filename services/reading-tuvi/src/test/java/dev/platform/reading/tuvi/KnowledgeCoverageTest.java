@@ -74,6 +74,7 @@ class KnowledgeCoverageTest {
     Set<String> number = new HashSet<>();
     KeyCatalog.number().forEach(k -> number.add(k.value()));
     allowed.addAll(number);
+    KeyCatalog.napam().forEach(k -> allowed.add(k.value()));
 
     List<String> report = new ArrayList<>();
     for (String palace : KeyCatalog.P2_PALACES) {
@@ -92,6 +93,10 @@ class KnowledgeCoverageTest {
     if (P1_GATE) {
       assertThat(covered).as("P1 coverage").isEqualTo(p1.size());
     }
+    Set<String> napam = new HashSet<>();
+    KeyCatalog.napam().forEach(k -> napam.add(k.value()));
+    napam.removeAll(approved);
+    assertThat(napam).as("nạp âm keys without an approved record").isEmpty();
     Set<String> missingNumber = new HashSet<>(number);
     missingNumber.removeAll(approved);
     assertThat(missingNumber).as("number-check keys without an approved record").isEmpty();

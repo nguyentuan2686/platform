@@ -45,6 +45,11 @@ public record KnowledgeKey(String value) {
     return new KnowledgeKey("tuvi:palace=" + palace + ":mark=" + mark);
   }
 
+  /** Mệnh nạp âm reading, e.g. {@code tuvi:napam=SonDauHoa} ({@code NapAm.key}). */
+  public static KnowledgeKey napam(String key) {
+    return new KnowledgeKey("tuvi:napam=" + key);
+  }
+
   public static KnowledgeKey palace(String palace) {
     return new KnowledgeKey("tuvi:palace=" + palace);
   }

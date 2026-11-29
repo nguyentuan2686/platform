@@ -57,6 +57,9 @@ final class QualityRules {
   /** Number-check readings (spec §6) are original copy, not doctrine from the source book. */
   private static final String NUMBER_SOURCE = "original:number";
 
+  /** Nạp âm readings are original copy: the source book has only the nạp âm table. */
+  private static final String NAPAM_SOURCE = "original:napam";
+
   private static final Schema SCHEMA = loadSchema();
 
   private QualityRules() {}
@@ -113,7 +116,9 @@ final class QualityRules {
     boolean sourceOk =
         key.startsWith("so:")
             ? NUMBER_SOURCE.equals(str(r, "source_ref"))
-            : refs(str(r, "source_ref")) != null;
+            : key.startsWith("tuvi:napam=")
+                ? NAPAM_SOURCE.equals(str(r, "source_ref"))
+                : refs(str(r, "source_ref")) != null;
     if (!sourceOk) {
       out.add(v("source_ref", key));
     }

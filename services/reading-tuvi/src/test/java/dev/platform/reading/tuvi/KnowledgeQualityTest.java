@@ -263,6 +263,81 @@ class KnowledgeQualityTest {
   }
 
   /**
+   * Mệnh nạp âm readings (spec reading-traits §5): one approved record per catalog key, original
+   * copy cited as {@code original:napam}, passing every content rule.
+   */
+  @Test
+  void napam_readings_cover_the_catalog_and_pass_the_content_rules() throws IOException {
+    List<JsonNode> records = read(KNOWLEDGE.resolve("doctrine").resolve("napam.vi.jsonl"));
+    Set<String> catalog = new java.util.HashSet<>();
+    dev.platform.reading.tuvi.domain.KeyCatalog.napam().forEach(k -> catalog.add(k.value()));
+    assertThat(catalog).hasSize(30);
+    assertThat(records)
+        .extracting(r -> r.get("key").stringValue())
+        .containsExactlyInAnyOrderElementsOf(catalog);
+    for (JsonNode r : records) {
+      assertThat(r.get("status").stringValue()).isEqualTo("approved");
+      assertThat(r.get("source_ref").stringValue()).isEqualTo("original:napam");
+      assertThat(r.get("topic").stringValue()).isEqualTo("tinh-cach");
+    }
+    assertThat(QualityRules.checkAll(records)).isEmpty();
+  }
+
+  /**
+   * Trait frames (spec reading-traits §5): a phrase per tag, an advice per weakness and the four
+   * templates, approved. Phrases are fragments that fill a template, so they carry no voice and no
+   * final stop, but they obey the banned-word and no-Hán rules.
+   */
+  @Test
+  void trait_frames_cover_every_tag_and_pass_the_content_rules() throws IOException {
+    List<JsonNode> frames =
+        read(KNOWLEDGE.resolve("frames.vi.jsonl")).stream()
+            .filter(r -> r.get("key").stringValue().startsWith("tuvi:frame=trait_"))
+            .toList();
+    List<String> fragments = new java.util.ArrayList<>();
+    for (var t : dev.platform.reading.tuvi.domain.trait.TraitTag.values()) {
+      fragments.add("tuvi:frame=trait_" + t.key());
+      if (!t.strength()) {
+        fragments.add("tuvi:frame=trait_advice_" + t.key());
+      }
+    }
+    List<String> templates =
+        List.of(
+            "tuvi:frame=trait_summary",
+            "tuvi:frame=trait_summary_one",
+            "tuvi:frame=trait_summary_nowk",
+            "tuvi:frame=trait_because");
+    List<String> expected = new java.util.ArrayList<>(fragments);
+    expected.addAll(templates);
+    assertThat(frames)
+        .extracting(r -> r.get("key").stringValue())
+        .containsExactlyInAnyOrderElementsOf(expected);
+    for (JsonNode r : frames) {
+      String key = r.get("key").stringValue();
+      String content = r.get("content").stringValue();
+      assertThat(r.get("status").stringValue()).as(key).isEqualTo("approved");
+      assertThat(r.get("source_ref").stringValue()).as(key).isEqualTo("original:frame");
+      String lower = content.toLowerCase(java.util.Locale.ROOT);
+      assertThat(dev.platform.reading.tuvi.domain.SafetyLexicon.BANNED)
+          .as("banned word in %s", key)
+          .noneMatch(lower::contains);
+      assertThat(content.codePoints().noneMatch(dev.platform.reading.tuvi.domain.SafetyLexicon::isCjk))
+          .as("Hán in %s", key)
+          .isTrue();
+      if (fragments.contains(key)) {
+        assertThat(content).as(key).hasSizeLessThanOrEqualTo(60).doesNotEndWith(".");
+        assertThat(content).as(key).doesNotEndWith("!").doesNotEndWith("?").doesNotEndWith("…");
+      }
+    }
+    assertThat(
+            frames.stream()
+                .filter(r -> templates.contains(r.get("key").stringValue()))
+                .map(r -> r.get("content").stringValue()))
+        .allMatch(c -> c.contains("{"))
+        .allMatch(c -> c.endsWith("."));
+  }
+
+  /**
    * Number-check readings (spec §6): every {@code so:} catalog key has exactly one approved record
    * in {@code number.vi.jsonl}, cited as {@code original:number}, passing the content rules, with
    * no bettable digit pair like {@code 12-34} and no advice to change a bank or plate number.
