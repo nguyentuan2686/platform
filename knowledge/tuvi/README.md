@@ -18,3 +18,17 @@ Unpublishing: never delete a record from the JSONL files. Deleting a line leaves
 
 Star keys: adjective stars and ring stars share some keys (`PhiLiem`, `HoaCai`, `HamTri`,
 `ThienDuc`), so doctrine under `tuvi:star=<Key>` applies to both placements.
+
+## Computed rules and where they come from
+
+reading-tuvi computes some conclusions in code instead of reading them from a record (spec
+`docs/superpowers/specs/2026-11-29-qa-yearly-verdict-design.md`). The KB only words them:
+`tuvi:frame=verdict_*` and `tuvi:frame=lifestage_*`. All rules below were approved by the owner on
+2026-11-29.
+
+- Yearly verdict and life stages: the point table of spec §2 and §9 (Tứ Hóa, lưu niên, đại hạn, Tuần,
+  Triệt, love stars).
+- Tuần/Triệt by life stage: Triệt counts only in tiền vận, Tuần only from trung vận. Source: oral
+  tradition (khẩu truyền) "Triệt đáo tiền vận, Tuần đáo hậu vận". It is not found in 紫微斗數全書.
+- Main stars by life stage (`MainStarStages`, spec §13): each row cites the approved
+  `tuvi:star=<S>:palace=<P>[:brightness=<B>]` record whose wording states the timing.

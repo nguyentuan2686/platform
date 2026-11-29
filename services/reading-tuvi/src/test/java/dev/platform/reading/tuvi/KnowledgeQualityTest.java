@@ -175,7 +175,8 @@ class KnowledgeQualityTest {
 
   /**
    * Yearly verdict texts (spec qa-yearly-verdict): one outcome line per topic × level and one line
-   * per reason code, shown verbatim, so they pass the content rules; drafts until the owner's OK.
+   * per reason code, shown verbatim, so they pass the content rules; approved by the owner
+   * 2026-11-29.
    */
   @Test
   void verdict_frames_cover_every_topic_level_and_reason_and_pass_the_content_rules()
@@ -200,7 +201,9 @@ class KnowledgeQualityTest {
     }
     for (JsonNode r : verdict) {
       assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
-      assertThat(r.get("status").stringValue()).as(r.get("key").stringValue()).isEqualTo("draft");
+      assertThat(r.get("status").stringValue())
+          .as(r.get("key").stringValue())
+          .isEqualTo("approved");
     }
     assertThat(QualityRules.checkAll(verdict)).allMatch(v -> v.startsWith("rule=source_ref "));
     // an outcome line (generic or for a situation) says its level in plain words (the filter
@@ -228,7 +231,7 @@ class KnowledgeQualityTest {
 
   /**
    * Life-stage outcome lines (tiền, trung, hậu vận of a topic palace): one per topic × level,
-   * drafts until the owner's OK, passing the content rules.
+   * approved by the owner 2026-11-29, passing the content rules.
    */
   @Test
   void lifestage_frames_cover_every_topic_and_level_and_pass_the_content_rules()
@@ -252,7 +255,9 @@ class KnowledgeQualityTest {
         .containsExactlyInAnyOrderElementsOf(expected);
     for (JsonNode r : stage) {
       assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
-      assertThat(r.get("status").stringValue()).as(r.get("key").stringValue()).isEqualTo("draft");
+      assertThat(r.get("status").stringValue())
+          .as(r.get("key").stringValue())
+          .isEqualTo("approved");
     }
     assertThat(QualityRules.checkAll(stage)).allMatch(v -> v.startsWith("rule=source_ref "));
   }

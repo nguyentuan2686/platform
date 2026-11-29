@@ -106,7 +106,7 @@ class KnowledgeFilesTest {
 
   @Test
   void every_frame_id_is_present_exactly_once() throws Exception {
-    // verdict_* and lifestage_* frames are drafts with their own gate in KnowledgeQualityTest
+    // verdict_* and lifestage_* frames have their own gate in KnowledgeQualityTest
     List<String> lines =
         Files.readAllLines(KNOWLEDGE.resolve("frames.vi.jsonl")).stream()
             .filter(

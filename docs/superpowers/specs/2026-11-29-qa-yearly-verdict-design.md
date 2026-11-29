@@ -58,7 +58,7 @@ The owner found the readings vague, with no clear conclusion. Each topic palace 
 - **Stages:** each đại hạn goes to tiền vận when its midpoint is before 31, trung vận before 51, hậu vận otherwise. Đại hạn starting after age 82 are left out. The stage line shows its ages (e.g. "Tiền vận (khoảng 6–35 tuổi)").
 - **Every stage (natal facts):** Hóa Lộc in P +2, in the rest of TP +1; Quyền/Khoa in P +1; Kỵ in P −2, in the rest of TP −1. For tình duyên: Hồng Loan/Thiên Hỷ/Đào Hoa in TP +1 each (at most +2), and Cô Thần/Quả Tú in P −1.
 - **Each đại hạn of the stage:** on P itself +1; on a TP palace with natal Hóa Lộc +1, with Hóa Kỵ −1.
-- **Tuần/Triệt (proposed, needs the owner's OK):** Triệt on P −1 in tiền vận only, Tuần on P −1 in trung and hậu vận only, per the saying "Triệt đáo tiền vận, Tuần đáo hậu vận". The yearly table counts both in every year.
+- **Tuần/Triệt (approved 2026-11-29, oral tradition):** Triệt on P −1 in tiền vận only, Tuần on P −1 in trung and hậu vận only, per the saying "Triệt đáo tiền vận, Tuần đáo hậu vận". The yearly table counts both in every year.
 - **Levels and reasons:** the levels are the yearly ones. A stage gets at most two reasons, strongest first; on equal weight the stage's own đại hạn facts come first. With no fact the stage says so plainly (reason `none`, level bình).
 - **Wording:** frame `tuvi:frame=lifestage_<topic>_<level>` (30 drafts), shown as "<Stage> (khoảng a–b tuổi) – <level word>: <outcome>. Lý do: <fact>; <fact>." A stage whose frame is not served (drafts outside the preview) is left out, never worded by code alone. The stage lines follow the palace's generic introduction (`tuvi:palace=<P>`, still the first line: the web moves it into its glossary of the twelve palaces, so the palace view opens with the conclusion).
 
@@ -85,3 +85,14 @@ The three stage lines read the same text three times. They are replaced by one s
   - The KẾT LUẬN line carries "(điểm n/10; lý do: …)" and drops the `none` reason. Rule 9 says never cite the score and never repeat a sentence (prompt v7), and the filter treats a cited "n/10" as a leak.
   - Extractive: each year opens with its outcome and at most one "vì <fact>". A year with the same outcome as the year before says "vẫn <level> như năm <year>" and drops a reason already given.
 - **Render:** RENDER_VERSION 6 (a whole-life sentence gives only a fact every stage holds).
+
+## 13. Main stars by life stage; everything approved (owner 2026-11-29)
+Tuấn approved everything ("Duyệt cả"):
+- **Main-star stage table:** the 19-row table plus the weak row (Thiên Cơ đắc ở Mệnh, hậu +1) is `MainStarStages`.
+  - Each row cites an approved `tuvi:star=<S>:palace=<P>[:brightness=<B>]` record whose wording states the timing (e.g. Thiên Đồng miếu ở Tài Bạch "bắt đầu từ ít mà càng về sau càng sung túc": tiền −1, hậu +2).
+  - Only the main stars of the topic's own palace count.
+  - A row with a brightness applies to that brightness. A row without one applies only when the chart gives no brightness: every listed star-palace pair has a record for all five brightnesses, so the reading shows the generic record only then.
+  - Main stars together move a stage by at most ±2. The reason code is `main_star_stage`, and its fact reads "<sao> <độ sáng> ở cung <P> (<the record's timing claim>)".
+- **Drafts:** every drafted line (`verdict_*`, `lifestage_*` frames, 5 `star-minor` records) is now `approved`.
+- **Tuần/Triệt by stage (§9):** approved and recorded as oral tradition in `knowledge/tuvi/README.md`.
+- **Render:** RENDER_VERSION 7.

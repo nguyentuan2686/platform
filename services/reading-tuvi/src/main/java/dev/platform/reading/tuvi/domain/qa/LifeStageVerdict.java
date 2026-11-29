@@ -20,8 +20,10 @@ import java.util.Set;
  * +2, in the rest of TP +1; Hóa Quyền or Khoa in P +1; Hóa Kỵ in P −2, in the rest of TP −1; for
  * tình duyên Hồng Loan, Thiên Hỷ, Đào Hoa in TP +1 each (at most +2) and Cô Thần, Quả Tú in P −1.
  * Triệt on P −1 in tiền vận only, Tuần on P −1 in trung and hậu vận only (the saying "Triệt đáo
- * tiền vận, Tuần đáo hậu vận"; proposed, awaiting the owner's OK). Each đại hạn of the stage: on P
- * itself +1; on a TP palace with natal Hóa Lộc +1, with Hóa Kỵ −1. Levels as for the year.
+ * tiền vận, Tuần đáo hậu vận", oral tradition, approved by the owner 2026-11-29). Each đại hạn of
+ * the stage: on P itself +1; on a TP palace with natal Hóa Lộc +1, with Hóa Kỵ −1. The main stars
+ * of P move each stage by the approved {@link MainStarStages} table, at most ±{@value
+ * MainStarStages#CAP} together. Levels as for the year.
  */
 public final class LifeStageVerdict {
 
@@ -49,6 +51,7 @@ public final class LifeStageVerdict {
           "triet_on_topic",
           "love_star",
           "lonely_star",
+          "main_star_stage",
           "none");
 
   private LifeStageVerdict() {}
@@ -138,8 +141,15 @@ public final class LifeStageVerdict {
             new Reason(
                 "tuan_on_topic", -1, "cung " + p.nameVi() + " gặp Tuần, nặng từ trung vận", ""));
       }
+      List<Reason> stars = mainStars(p, stage);
+      int starPoints = stars.stream().mapToInt(Reason::points).sum();
+      all.addAll(stars);
       all.addAll(base);
-      int score = all.stream().mapToInt(Reason::points).sum();
+      // main stars together move a stage by at most the cap
+      int score =
+          all.stream().mapToInt(Reason::points).sum()
+              - starPoints
+              + Math.max(-MainStarStages.CAP, Math.min(MainStarStages.CAP, starPoints));
       List<Reason> facts =
           all.stream()
               .filter(r -> r.points() != 0)
@@ -168,6 +178,24 @@ public final class LifeStageVerdict {
               score,
               reasons,
               facts));
+    }
+    return out;
+  }
+
+  /** The main stars of {@code p} that the approved table moves in {@code stage}. */
+  private static List<Reason> mainStars(Palace p, Stage stage) {
+    List<Reason> out = new ArrayList<>();
+    for (StarPlacement s : p.major()) {
+      MainStarStages.row(s, p.key())
+          .filter(row -> row.points(stage) != 0)
+          .ifPresent(
+              row ->
+                  out.add(
+                      new Reason(
+                          "main_star_stage",
+                          row.points(stage),
+                          MainStarStages.fact(s, p.nameVi(), row),
+                          s.key())));
     }
     return out;
   }
