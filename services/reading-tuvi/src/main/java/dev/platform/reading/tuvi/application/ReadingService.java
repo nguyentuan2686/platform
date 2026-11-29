@@ -344,6 +344,11 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
    */
   private List<String> traitFacts(TraitSummary.Summary s) {
     List<String> facts = new ArrayList<>();
+    s.lead()
+        .ifPresent(
+            l -> facts.add("nét chính của mệnh nạp âm, phải giữ: " + phrase("trait_" + l.key())));
+    s.contrast()
+        .ifPresent(o -> facts.add("bề ngoài (theo sao ở Mệnh): " + phrase("trait_" + o.key())));
     for (TraitTag t : s.strengths()) {
       facts.add("điểm mạnh: " + phrase("trait_" + t.key()));
     }
@@ -363,6 +368,8 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   private List<String> mustSay(TraitSummary.Summary s) {
     List<TraitTag> tags = new ArrayList<>(s.strengths());
     s.weakness().ifPresent(tags::add);
+    s.lead().filter(l -> !tags.contains(l)).ifPresent(tags::add);
+    s.contrast().ifPresent(tags::add);
     return tags.stream().map(t -> phrase("trait_" + t.key()).split(",")[0].strip()).toList();
   }
 
@@ -372,28 +379,51 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
 
   /**
    * The summary sentence and its "vì" line, worded by the approved trait frames (the template
-   * fallback of the scores-to-LLM convention). Empty when the summary has no fitting template or a
-   * needed frame is not served: a trait is never worded by code alone.
+   * fallback of the scores-to-LLM convention). The nạp âm's leading trait is always said: as a
+   * strength, as "dễ …" first, or in a "bề ngoài … nhưng trong lòng …" contrast with an opposite
+   * star trait. Empty when no template fits or a needed frame is not served: a trait is never
+   * worded by code alone.
    */
   List<String> traitLines(TraitSummary.Summary s) {
+    Optional<TraitTag> lead = s.lead();
+    boolean weakLead = lead.isPresent() && !lead.get().strength();
     List<TraitTag> st = s.strengths();
+    Map<String, TraitTag> slots = new HashMap<>();
+    TraitTag adviceFor;
     String template;
-    if (st.size() == 2 && s.weakness().isPresent()) {
+    if (s.contrast().isPresent()) {
+      TraitTag outer = s.contrast().get();
+      TraitTag inner = lead.orElseThrow();
+      slots.put("o", outer);
+      slots.put("i", inner);
+      template = outer.strength() ? "trait_contrast_sw" : "trait_contrast_ws";
+      template += st.isEmpty() ? "_only" : "";
+      adviceFor = outer.strength() ? inner : outer;
+    } else if (weakLead) {
+      slots.put("lead", lead.get());
+      s.weakness().ifPresent(w -> slots.put("w", w));
+      if (st.isEmpty()) {
+        template = s.weakness().isPresent() ? "trait_lead_w_only_w" : "trait_lead_w_only";
+      } else {
+        template = s.weakness().isPresent() ? "trait_lead_w" : "trait_lead_w_nowk";
+      }
+      adviceFor = lead.get();
+    } else if (!st.isEmpty() && s.weakness().isPresent()) {
+      slots.put("w", s.weakness().get());
       template = "trait_summary";
-    } else if (st.size() == 1 && s.weakness().isPresent()) {
-      template = "trait_summary_one";
-    } else if (st.size() == 2) {
+      adviceFor = s.weakness().get();
+    } else if (!st.isEmpty() && (st.size() == 2 || lead.isPresent())) {
       template = "trait_summary_nowk";
+      adviceFor = null;
     } else {
       return List.of();
     }
-    Map<String, String> vars = new HashMap<>();
     List<String> needed = new ArrayList<>(List.of(template, "trait_because"));
-    for (int i = 0; i < st.size(); i++) {
-      needed.add("trait_" + st.get(i).key());
+    st.forEach(t -> needed.add("trait_" + t.key()));
+    slots.values().forEach(t -> needed.add("trait_" + t.key()));
+    if (adviceFor != null) {
+      needed.add("trait_advice_" + adviceFor.key());
     }
-    s.weakness()
-        .ifPresent(w -> needed.addAll(List.of("trait_" + w.key(), "trait_advice_" + w.key())));
     Map<String, String> text = new HashMap<>();
     for (String id : needed) {
       Optional<String> t = find(KnowledgeKey.frame(id));
@@ -402,15 +432,14 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
       }
       text.put(id, t.get());
     }
-    for (int i = 0; i < st.size(); i++) {
-      vars.put("s" + (i + 1), text.get("trait_" + st.get(i).key()));
+    Map<String, String> vars = new HashMap<>();
+    // two strengths are joined as "a, lại b", the connective the approved templates were read with
+    vars.put(
+        "s", String.join(", lại ", st.stream().map(t -> text.get("trait_" + t.key())).toList()));
+    slots.forEach((name, tag) -> vars.put(name, text.get("trait_" + tag.key())));
+    if (adviceFor != null) {
+      vars.put("advice", text.get("trait_advice_" + adviceFor.key()));
     }
-    s.weakness()
-        .ifPresent(
-            w -> {
-              vars.put("w", text.get("trait_" + w.key()));
-              vars.put("advice", text.get("trait_advice_" + w.key()));
-            });
     vars.put(
         "reasons",
         TraitSummary.joinVi(s.reasons().stream().map(TraitSummary.Reason::factVi).toList()));

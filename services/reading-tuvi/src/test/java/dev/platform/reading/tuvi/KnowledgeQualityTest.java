@@ -304,8 +304,15 @@ class KnowledgeQualityTest {
     List<String> templates =
         List.of(
             "tuvi:frame=trait_summary",
-            "tuvi:frame=trait_summary_one",
             "tuvi:frame=trait_summary_nowk",
+            "tuvi:frame=trait_lead_w",
+            "tuvi:frame=trait_lead_w_nowk",
+            "tuvi:frame=trait_lead_w_only",
+            "tuvi:frame=trait_lead_w_only_w",
+            "tuvi:frame=trait_contrast_sw",
+            "tuvi:frame=trait_contrast_sw_only",
+            "tuvi:frame=trait_contrast_ws",
+            "tuvi:frame=trait_contrast_ws_only",
             "tuvi:frame=trait_because");
     List<String> expected = new java.util.ArrayList<>(fragments);
     expected.addAll(templates);

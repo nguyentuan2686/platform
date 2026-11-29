@@ -98,38 +98,50 @@ class TraitSummaryTest {
         base.lunarBirthYear());
   }
 
+  static Chart withYear(Chart base, int lunarYear) {
+    return new Chart(
+        base.cucNameVi(), base.thanPalace(), base.tuan(), base.triet(), base.palaces(), lunarYear);
+  }
+
   @Test
-  void chart_1_empty_menh_borrows_thien_di() {
+  void chart_1_empty_menh_borrows_thien_di_and_keeps_the_napam_lead() {
     Summary s = summary(chart(1));
-    assertThat(s.strengths()).containsExactly(NGAY_THANG, SAU_SAC);
+    assertThat(s.lead()).contains(HOA_NHA);
+    assertThat(s.contrast()).isEmpty();
+    assertThat(s.strengths()).containsExactly(HOA_NHA, NGAY_THANG);
     assertThat(s.weakness()).contains(TU_AI);
     assertThat(facts(s))
         .containsExactly(
             "Mệnh không chính tinh, mượn Thái Dương, Cự Môn ở Thiên Di",
-            "Thân cư Thiên Di có Thái Dương, Cự Môn");
-    assertThat(s.reasons().get(0).source()).isEqualTo(Source.BORROWED);
+            "Thân cư Thiên Di có Thái Dương, Cự Môn",
+            "mệnh Lộ Bàng Thổ (đất ven đường)");
   }
 
   @Test
   void chart_2_thien_tuong_ham() {
     Summary s = summary(chart(2));
-    assertThat(s.strengths()).containsExactly(BEN_BI, NE_NEP);
+    assertThat(s.lead()).contains(DIEM_TINH);
+    assertThat(s.strengths()).containsExactly(DIEM_TINH, BEN_BI);
     assertThat(s.weakness()).contains(CA_NE);
     assertThat(facts(s))
         .containsExactly(
             "Thiên Tướng hãm ở Mệnh",
             "mệnh Hải Trung Kim (vàng dưới đáy biển)",
             "Thân cư Phúc Đức có Tử Vi, Thất Sát");
-    assertThat(s.reasons().get(0).points()).isEqualTo(6);
   }
 
   @Test
   void chart_3_pha_quan_ham_and_equal_opposites_drop_both() {
     Summary s = summary(chart(3));
-    assertThat(s.strengths()).containsExactly(CO_UY, QUYET_DOAN);
+    assertThat(s.lead()).contains(NE_NEP);
+    assertThat(s.strengths()).containsExactly(NE_NEP, CO_UY);
     assertThat(s.weakness()).contains(LIEU_LINH);
     assertThat(s.strengths()).doesNotContain(LINH_HOAT);
-    assertThat(facts(s)).first().isEqualTo("Phá Quân hãm ở Mệnh");
+    assertThat(facts(s))
+        .containsExactly(
+            "Phá Quân hãm ở Mệnh",
+            "mệnh Thành Đầu Thổ (đất trên tường thành)",
+            "Thân cư Phu Thê có Tử Vi");
   }
 
   @Test
@@ -140,7 +152,58 @@ class TraitSummaryTest {
   }
 
   @Test
-  void two_stars_one_ham_one_mieu_cap_reasons_at_three() {
+  void a_weakness_lead_comes_with_two_strengths_and_another_weakness() {
+    // 1994 Sơn Đầu Hỏa (lead nóng tính) with Thiên Tướng đắc at Mệnh: the owner's example
+    Chart c =
+        withMenh(
+            withYear(chart(2), 1994),
+            List.of(star("ThienTuong", "Thiên Tướng", "Dac", null)),
+            List.of(),
+            false,
+            false,
+            "PhucDuc");
+    Summary s = summary(c);
+    assertThat(s.lead()).contains(NONG_TINH);
+    assertThat(s.contrast()).isEmpty();
+    assertThat(s.strengths()).containsExactly(NE_NEP, NHAN_HAU);
+    assertThat(s.weakness()).contains(CA_NE);
+    assertThat(facts(s)).contains("mệnh Sơn Đầu Hỏa (lửa trên đỉnh núi)");
+  }
+
+  @Test
+  void a_star_trait_opposite_to_the_lead_becomes_a_contrast_not_a_cancel() {
+    // Thiên Phủ đắc gives điềm tĩnh 3 while the nạp âm's lead is nóng tính
+    Chart c =
+        withMenh(
+            withYear(chart(2), 1994),
+            List.of(star("ThienPhu", "Thiên Phủ", "Dac", null)),
+            List.of(),
+            false,
+            false,
+            "PhucDuc");
+    Summary s = summary(c);
+    assertThat(s.lead()).contains(NONG_TINH);
+    assertThat(s.contrast()).contains(DIEM_TINH);
+    assertThat(s.strengths()).containsExactly(CHU_DAO);
+    assertThat(s.weakness()).isEmpty();
+    assertThat(facts(s))
+        .contains("Thiên Phủ đắc địa ở Mệnh", "mệnh Sơn Đầu Hỏa (lửa trên đỉnh núi)");
+  }
+
+  @Test
+  void the_napam_is_always_among_the_reasons() {
+    List<TraitSummary.Contribution> in =
+        List.of(
+            new TraitSummary.Contribution(QUYET_DOAN, Source.MENH_STAR, "sao A", 5),
+            new TraitSummary.Contribution(NHAN_HAU, Source.TUHOA, "hóa B", 4),
+            new TraitSummary.Contribution(CA_NE, Source.BORROWED, "mượn C", 3),
+            new TraitSummary.Contribution(DIEM_TINH, Source.NAPAM, "nạp âm D", 2));
+    Summary s = TraitSummary.choose(in, Optional.of(DIEM_TINH)).orElseThrow();
+    assertThat(facts(s)).hasSize(3).contains("nạp âm D", "sao A");
+  }
+
+  @Test
+  void two_stars_with_an_opposite_to_the_lead_contrast_and_cap_reasons_at_three() {
     Chart c =
         withMenh(
             chart(2),
@@ -152,10 +215,12 @@ class TraitSummaryTest {
             false,
             "PhucDuc");
     Summary s = summary(c);
+    // nóng tính of Thất Sát (3, plus 1 from Thân) meets the Hải Trung Kim lead điềm tĩnh
+    assertThat(s.contrast()).contains(NONG_TINH);
+    assertThat(s.strengths()).containsExactly(BEN_BI);
     assertThat(s.reasons()).hasSizeLessThanOrEqualTo(3);
-    assertThat(facts(s)).contains("Thất Sát miếu ở Mệnh");
-    assertThat(s.strengths()).containsExactly(BEN_BI, QUYET_DOAN);
-    assertThat(s.weakness()).contains(CA_NE);
+    assertThat(facts(s))
+        .contains("Thất Sát miếu ở Mệnh", "mệnh Hải Trung Kim (vàng dưới đáy biển)");
   }
 
   @Test
@@ -164,7 +229,7 @@ class TraitSummaryTest {
         withMajor(
             withMenh(chart(2), List.of(), List.of(), false, false, "Menh"), "ThienDi", List.of());
     Summary s = summary(c);
-    // Hải Trung Kim: diem_tinh 2, ben_bi 2, khep_kin 2; borrowed linh_hoat 2
+    // Hải Trung Kim: diem_tinh 2 (lead), ben_bi 2, khep_kin 2; borrowed linh_hoat 2
     assertThat(s.strengths()).containsExactly(DIEM_TINH, BEN_BI);
     assertThat(s.weakness()).contains(KHEP_KIN);
     assertThat(facts(s)).containsExactly("mệnh Hải Trung Kim (vàng dưới đáy biển)");
@@ -181,9 +246,10 @@ class TraitSummaryTest {
             false,
             "Menh");
     Summary s = summary(c);
-    // nhan_hau and ne_nep 2 + 1 = 3 now beat ben_bi 2
-    assertThat(s.strengths()).containsExactly(NE_NEP, NHAN_HAU);
-    assertThat(facts(s)).containsExactly("Thiên Tướng hãm ở Mệnh");
+    // nhan_hau and ne_nep 2 + 1 = 3 beat ben_bi 2 for the slot beside the lead
+    assertThat(s.strengths()).containsExactly(DIEM_TINH, NE_NEP);
+    assertThat(facts(s))
+        .containsExactly("Thiên Tướng hãm ở Mệnh", "mệnh Hải Trung Kim (vàng dưới đáy biển)");
   }
 
   @Test
@@ -210,7 +276,7 @@ class TraitSummaryTest {
         .isEqualTo(3);
     // thay_doi 3 cancels ben_bi 2 down to 1; khep_kin (nạp âm) beats chin_muon (mark) on a tie
     Summary s = summary(c);
-    assertThat(s.strengths()).containsExactly(NHANH_TRI, SAU_SAC);
+    assertThat(s.strengths()).containsExactly(DIEM_TINH, NHANH_TRI);
     assertThat(s.weakness()).contains(KHEP_KIN);
   }
 
@@ -224,18 +290,10 @@ class TraitSummaryTest {
             false,
             false,
             "PhucDuc");
-    Summary s = summary(c);
     // ca_ne 3 vs hay_lo 3: the Mệnh star wins the tie over the mutagen
-    assertThat(s.weakness()).contains(CA_NE);
-    Chart ky =
-        withMenh(
-            chart(2),
-            List.of(),
-            List.of(star("VanXuong", "Văn Xương", null, "Ky")),
-            false,
-            false,
-            "PhucDuc");
-    assertThat(facts(summary(ky))).contains("Mệnh có Hóa Kỵ");
+    assertThat(summary(c).weakness()).contains(CA_NE);
+    assertThat(TraitSummary.contributions(c))
+        .contains(new TraitSummary.Contribution(HAY_LO, Source.TUHOA, "Mệnh có Hóa Kỵ", 3));
   }
 
   @Test
@@ -247,18 +305,19 @@ class TraitSummaryTest {
   }
 
   @Test
-  void no_summary_when_nothing_qualifies() {
-    assertThat(TraitSummary.choose(List.of())).isEqualTo(Optional.empty());
-    // one strength and no weakness still summarizes (the renderer decides the template)
+  void without_a_lead_nothing_below_the_threshold_qualifies() {
+    assertThat(TraitSummary.choose(List.of(), Optional.empty())).isEqualTo(Optional.empty());
     Summary one =
-        TraitSummary.choose(List.of(new TraitSummary.Contribution(BEN_BI, Source.NAPAM, "f", 2)))
+        TraitSummary.choose(
+                List.of(new TraitSummary.Contribution(BEN_BI, Source.NAPAM, "f", 2)),
+                Optional.empty())
             .orElseThrow();
     assertThat(one.strengths()).containsExactly(BEN_BI);
     assertThat(one.weakness()).isEmpty();
-    // below the threshold of 2 nothing qualifies
     assertThat(
             TraitSummary.choose(
-                List.of(new TraitSummary.Contribution(BEN_BI, Source.THAN, "f", 1))))
+                List.of(new TraitSummary.Contribution(BEN_BI, Source.THAN, "f", 1)),
+                Optional.empty()))
         .isEmpty();
   }
 }

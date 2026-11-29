@@ -69,6 +69,17 @@ class TraitTableTest {
   }
 
   @Test
+  void every_napam_lead_is_one_of_its_own_tags() {
+    for (String k : napAmKeys()) {
+      TraitTable.Traits t = TraitTable.napAm(k);
+      TraitTag lead = TraitTable.napAmLead(k);
+      assertThat(lead).as(k).isIn(t.strengths().get(0), t.strengths().get(1), t.weakness());
+    }
+    assertThat(TraitTable.napAmLead("SonDauHoa")).isEqualTo(TraitTag.NONG_TINH);
+    assertThat(TraitTable.napAmLead("HaiTrungKim")).isEqualTo(TraitTag.DIEM_TINH);
+  }
+
+  @Test
   void brightness_rule() {
     assertThat(TraitTable.brightnessDelta("Mieu", true)).isEqualTo(1);
     assertThat(TraitTable.brightnessDelta("Vuong", false)).isZero();

@@ -95,6 +95,43 @@ public final class TraitTable {
           Map.entry("ThachLuuMoc", t(BEN_BI, QUYET_DOAN, CO_CHAP)),
           Map.entry("DaiHaiThuy", t(KHOAN_DUNG, LINH_HOAT, LIEU_LINH)));
 
+  /**
+   * The leading trait of each nạp âm: the first trait its own reading line names (owner decision
+   * 2026-11-29: the summary always keeps it, so it never contradicts the nạp âm line).
+   */
+  private static final Map<String, TraitTag> NAPAM_LEADS =
+      Map.ofEntries(
+          Map.entry("HaiTrungKim", DIEM_TINH),
+          Map.entry("LuTrungHoa", NHIET_TINH),
+          Map.entry("DaiLamMoc", KHOAN_DUNG),
+          Map.entry("LoBangTho", HOA_NHA),
+          Map.entry("KiemPhongKim", QUYET_DOAN),
+          Map.entry("SonDauHoa", NONG_TINH),
+          Map.entry("GianHaThuy", BEN_BI),
+          Map.entry("ThanhDauTho", NE_NEP),
+          Map.entry("BachLapKim", TAI_HOA),
+          Map.entry("DuongLieuMoc", LINH_HOAT),
+          Map.entry("TuyenTrungThuy", SAU_SAC),
+          Map.entry("OcThuongTho", CHU_DAO),
+          Map.entry("TichLichHoa", QUYET_DOAN),
+          Map.entry("TungBachMoc", BEN_BI),
+          Map.entry("TruongLuuThuy", BEN_BI),
+          Map.entry("SaTrungKim", BEN_BI),
+          Map.entry("SonHaHoa", HOA_NHA),
+          Map.entry("BinhDiaMoc", HOA_NHA),
+          Map.entry("BichThuongTho", NE_NEP),
+          Map.entry("KimBachKim", TAI_HOA),
+          Map.entry("PhuDangHoa", CHU_DAO),
+          Map.entry("ThienHaThuy", KHOAN_DUNG),
+          Map.entry("DaiTrachTho", DIEM_TINH),
+          Map.entry("ThoaXuyenKim", TAI_HOA),
+          Map.entry("TangDoMoc", BEN_BI),
+          Map.entry("DaiKheThuy", NHIET_TINH),
+          Map.entry("SaTrungTho", LINH_HOAT),
+          Map.entry("ThienThuongHoa", NHIET_TINH),
+          Map.entry("ThachLuuMoc", QUYET_DOAN),
+          Map.entry("DaiHaiThuy", KHOAN_DUNG));
+
   private TraitTable() {}
 
   private static Traits t(TraitTag s1, TraitTag s2, TraitTag w) {
@@ -109,6 +146,15 @@ public final class TraitTable {
   /** Traits of a nạp âm ({@code NapAm.key}, e.g. {@code SonDauHoa}). */
   public static Traits napAm(String napAmKey) {
     return lookup(NAPAMS, napAmKey, "nap am");
+  }
+
+  /** The nạp âm's leading trait, one of its three tags. */
+  public static TraitTag napAmLead(String napAmKey) {
+    TraitTag lead = NAPAM_LEADS.get(napAmKey);
+    if (lead == null) {
+      throw new IllegalArgumentException("no traits for nap am " + napAmKey);
+    }
+    return lead;
   }
 
   /** Brightness adjustment of one star tag: Miếu/Vượng S +1, Bình S −1, Hãm S −1 and W +1. */

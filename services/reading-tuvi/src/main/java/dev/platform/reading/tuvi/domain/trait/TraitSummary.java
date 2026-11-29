@@ -40,9 +40,17 @@ public final class TraitSummary {
   /** A chart fact behind the chosen tags, with the points it gave them. */
   public record Reason(Source source, int points, String factVi) {}
 
-  /** One or two strengths and/or a weakness, with 1–3 reasons. */
+  /**
+   * The traits to say and their 1–3 reasons. {@code lead} is the nạp âm's leading trait (always
+   * said); a strength lead is also {@code strengths.get(0)}. {@code contrast} is a star trait
+   * opposite to the lead, said as "bề ngoài … nhưng trong lòng …".
+   */
   public record Summary(
-      List<TraitTag> strengths, Optional<TraitTag> weakness, List<Reason> reasons) {
+      List<TraitTag> strengths,
+      Optional<TraitTag> weakness,
+      Optional<TraitTag> lead,
+      Optional<TraitTag> contrast,
+      List<Reason> reasons) {
 
     public Summary {
       strengths = List.copyOf(strengths);
@@ -59,7 +67,8 @@ public final class TraitSummary {
   private TraitSummary() {}
 
   public static Optional<Summary> of(Chart chart) {
-    return choose(contributions(chart));
+    return choose(
+        contributions(chart), Optional.of(TraitTable.napAmLead(NapAm.key(chart.lunarBirthYear()))));
   }
 
   /** Every fact's points per tag, before opposing tags cancel. */
@@ -163,17 +172,40 @@ public final class TraitSummary {
     out.add(new Contribution(t.weakness(), source, fact, base + weaknessDelta));
   }
 
-  /** Cancels opposing tags, then keeps the top strengths and weakness and their reasons. */
-  static Optional<Summary> choose(List<Contribution> contributions) {
+  /**
+   * Keeps the nạp âm's {@code lead} trait whatever its score (owner decision 2026-11-29). A star
+   * trait opposite to it with at least {@link #MIN_SCORE} points becomes the {@code contrast} ("bề
+   * ngoài … nhưng trong lòng …") instead of cancelling it; other opposing tags cancel. Then:
+   *
+   * <ul>
+   *   <li>a contrast: at most one more strength, no weakness (the pair already holds one);
+   *   <li>a strength lead: the lead plus the top strength, and the top weakness;
+   *   <li>a weakness lead: the top two strengths and the top other weakness;
+   *   <li>no lead: the top two strengths and the top weakness.
+   * </ul>
+   */
+  static Optional<Summary> choose(List<Contribution> contributions, Optional<TraitTag> lead) {
     Map<TraitTag, Integer> score = new EnumMap<>(TraitTag.class);
     Map<TraitTag, Source> best = new EnumMap<>(TraitTag.class);
     for (Contribution c : contributions) {
       score.merge(c.tag(), c.points(), Integer::sum);
       best.merge(c.tag(), c.source(), (a, b) -> a.ordinal() <= b.ordinal() ? a : b);
     }
+    Optional<TraitTag> opposite = lead.flatMap(TraitTag::opposite);
+    Optional<TraitTag> contrast =
+        opposite.filter(
+            o ->
+                contributions.stream()
+                        .filter(c -> c.tag() == o && c.source() != Source.NAPAM)
+                        .mapToInt(Contribution::points)
+                        .sum()
+                    >= MIN_SCORE);
     Map<TraitTag, Integer> net = new EnumMap<>(TraitTag.class);
     score.forEach(
         (tag, s) -> {
+          if (lead.equals(Optional.of(tag)) || opposite.equals(Optional.of(tag))) {
+            return; // the lead and its opposite are placed apart, never cancelled
+          }
           int other = tag.opposite().map(o -> Math.max(0, score.getOrDefault(o, 0))).orElse(0);
           if (s > 0 && s > other) {
             net.put(tag, s - other);
@@ -185,17 +217,33 @@ public final class TraitSummary {
             .thenComparingInt(Enum::ordinal);
     List<TraitTag> qualified =
         net.keySet().stream().filter(t -> net.get(t) >= MIN_SCORE).sorted(rank).toList();
-    List<TraitTag> strengths =
-        qualified.stream().filter(TraitTag::strength).limit(MAX_STRENGTHS).toList();
-    Optional<TraitTag> weakness = qualified.stream().filter(t -> !t.strength()).findFirst();
-    if (strengths.isEmpty() && weakness.isEmpty()) {
+    List<TraitTag> otherStrengths = qualified.stream().filter(TraitTag::strength).toList();
+    Optional<TraitTag> topWeakness = qualified.stream().filter(t -> !t.strength()).findFirst();
+    List<TraitTag> strengths = new ArrayList<>();
+    Optional<TraitTag> weakness;
+    if (contrast.isPresent()) {
+      otherStrengths.stream().limit(1).forEach(strengths::add);
+      weakness = Optional.empty();
+    } else if (lead.isPresent() && lead.get().strength()) {
+      strengths.add(lead.get());
+      otherStrengths.stream().limit(MAX_STRENGTHS - 1).forEach(strengths::add);
+      weakness = topWeakness;
+    } else {
+      otherStrengths.stream().limit(MAX_STRENGTHS).forEach(strengths::add);
+      weakness = topWeakness;
+    }
+    if (lead.isEmpty() && strengths.isEmpty() && weakness.isEmpty()) {
       return Optional.empty();
     }
     List<TraitTag> chosen = new ArrayList<>(strengths);
     weakness.ifPresent(chosen::add);
-    return Optional.of(new Summary(strengths, weakness, reasons(contributions, chosen)));
+    lead.ifPresent(chosen::add);
+    contrast.ifPresent(chosen::add);
+    return Optional.of(
+        new Summary(strengths, weakness, lead, contrast, reasons(contributions, chosen)));
   }
 
+  /** The facts behind the chosen tags, strongest first, at most 3, the nạp âm always among them. */
   private static List<Reason> reasons(List<Contribution> contributions, List<TraitTag> chosen) {
     Map<String, Reason> byFact = new LinkedHashMap<>();
     for (Contribution c : contributions) {
@@ -206,12 +254,18 @@ public final class TraitSummary {
             (a, b) -> new Reason(a.source(), a.points() + b.points(), a.factVi()));
       }
     }
-    return byFact.values().stream()
-        .sorted(
-            Comparator.comparingInt((Reason r) -> -r.points())
-                .thenComparingInt(r -> r.source().ordinal()))
-        .limit(MAX_REASONS)
-        .toList();
+    List<Reason> ranked =
+        byFact.values().stream()
+            .sorted(
+                Comparator.comparingInt((Reason r) -> -r.points())
+                    .thenComparingInt(r -> r.source().ordinal()))
+            .toList();
+    List<Reason> out = new ArrayList<>(ranked.stream().limit(MAX_REASONS).toList());
+    Optional<Reason> napAm = ranked.stream().filter(r -> r.source() == Source.NAPAM).findFirst();
+    if (napAm.isPresent() && !out.contains(napAm.get())) {
+      out.set(out.size() - 1, napAm.get());
+    }
+    return out;
   }
 
   /** "a", "a và b", "a, b và c". */
