@@ -318,3 +318,52 @@ main .page-head { margin-top: 0; }
 .yearly .zodiac-grid a { flex: 1; justify-content: flex-start; gap: 4px; min-height: 84px; }
 .yearly .zodiac-grid strong { line-height: 1.2; }
 .yearly .zodiac-grid span { line-height: 1.35; }
+
+/* ---------- v5: airier pages, compact fields, one-topic reading ---------- */
+main { padding-left: 24px; padding-right: 24px; padding-bottom: 40px; }
+@media (min-width: 900px) {
+  main.wide { padding-left: 40px; padding-right: 40px; }
+  .site-header { padding-left: 40px; padding-right: 40px; }
+  main { padding-top: 26px; }
+}
+
+/* compact birth form */
+.birth-form { padding: 16px 18px 14px; }
+.birth-form .field { margin: 0 0 12px; gap: 4px; }
+.birth-form .field label, .birth-form .field legend, .birth-form .field-label { font-size: 12px; }
+.birth-form .in { padding: 7px 10px; font-size: 14px; }
+.birth-form .seg label { padding: 6px 0; font-size: 13px; }
+.birth-form .seg-input input { padding: 6px 2px; font-size: 14px; }
+.birth-form .hint { font-size: 11.5px; }
+.birth-form .field .gender-opt label { padding: 6px 10px; gap: 6px; font-size: 13.5px; }
+.birth-form .g-icon { width: 18px; height: 18px; }
+.birth-form .btn { padding: 11px 16px; font-size: 14.5px; }
+.birth-form .consent label { font-size: 12px; }
+.form-row { display: grid; gap: 0 14px; }
+.form-row > .field { min-width: 0; }
+@media (min-width: 520px) {
+  .name-row { grid-template-columns: minmax(0, 1fr) 190px; }
+  .date-row { grid-template-columns: 172px minmax(0, 1fr) 116px; }
+}
+
+/* home: smaller FAQ, more air */
+.home-side .home-faq { padding: 16px 18px; }
+.home-side .home-faq h2 { font-size: 16px; margin-bottom: 8px; }
+.home-side .home-faq summary { font-size: 13px; font-weight: 500; }
+.home-side .home-faq details { padding: 7px 2px; }
+.home-side .home-faq details p { font-size: 12.5px; line-height: 1.55; }
+@media (min-width: 900px) {
+  .home-split { gap: 18px 40px; }
+}
+
+/* lá số: one topic at a time */
+.topic-picker { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.topic-chip { padding: 5px 11px; font: inherit; font-family: var(--plain); font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--bg2) 70%, transparent); border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent); border-radius: 999px; cursor: pointer; }
+.topic-chip:hover { color: var(--paper); border-color: var(--metal); }
+.topic-chip[aria-pressed="true"] { color: #fff8ec; background: var(--accent); border-color: var(--accent); }
+.topic-of { margin: 0 0 2px; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-soft); }
+.board a.cell[aria-current="true"] { border-color: var(--metal-soft); box-shadow: inset 0 0 0 2px var(--metal); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* Hôm nay: the share button sits in the left panel */
+.today-words .share-today { margin: 14px 0 0; }
+.today-words .share-today .share-status:empty { display: none; }

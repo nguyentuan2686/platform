@@ -11,6 +11,8 @@ import { hourLabel } from "@/lib/labels";
 import { freeQuota } from "@/lib/qa";
 import { AI_CONSENT_COOKIE } from "@/lib/qaRoute";
 import { getViewer } from "@/lib/session";
+import { TOPICS } from "@/lib/topics";
+import { ASK_PRESETS } from "@/lib/year2027";
 import { getChart } from "@/lib/upstream";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +48,13 @@ async function hourOf(profile: Profile): Promise<string | null> {
   }
 }
 
-export default async function AskPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function AskPage({ searchParams }: { searchParams: SearchParams }) {
+  const q = (await searchParams) ?? {};
+  const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+  const presetTopic = TOPICS.find((t) => t.code === one(q["chu-de"]))?.code;
+  const presetQuestion = ASK_PRESETS[one(q.hoi)];
   const viewer = await getViewer();
   if (viewer.kind === "anon") return <NeedChart />;
   const profile = await getProfile(viewer.token);
@@ -78,6 +86,8 @@ export default async function AskPage() {
         freeLeft={freeLeft}
         needsConsent={needsConsent}
         isGuest={viewer.kind === "guest"}
+        initialTopic={presetTopic}
+        initialQuestion={presetQuestion}
         context={hour ? <SubjectCard birth={profile.birth} hour={hour} editable={false} compact /> : null}
       />
       <Guide page="ask" />

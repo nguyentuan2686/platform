@@ -70,3 +70,20 @@ describe("Guide", () => {
     expect(screen.getByRole("button", { name: "Nghe Lão Thiên Cơ nói" })).toBeTruthy();
   });
 });
+
+describe("Guide on desktop", () => {
+  it("folds away after a longer while so it never stays over the page", () => {
+    motion(true, false);
+    vi.useFakeTimers();
+    render(<Guide page="today" />);
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(bubble()).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(bubble()).toBeNull();
+    vi.useRealTimers();
+  });
+});

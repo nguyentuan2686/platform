@@ -29,15 +29,19 @@ export function QaAsk({
   needsConsent,
   isGuest,
   context,
+  initialTopic,
+  initialQuestion,
 }: {
   canPay: boolean;
   freeLeft: number;
   needsConsent: boolean;
   isGuest: boolean;
   context?: ReactNode;
+  initialTopic?: Topic;
+  initialQuestion?: string;
 }) {
-  const [topic, setTopic] = useState<Topic | "">("");
-  const [question, setQuestion] = useState("");
+  const [topic, setTopic] = useState<Topic | "">(initialTopic ?? "");
+  const [question, setQuestion] = useState(initialQuestion ?? "");
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [asked, setAsked] = useState<{ question: string; kind: QaKind; id: string } | null>(null);

@@ -39,9 +39,8 @@ export default async function TodayPage() {
         </p>
       </div>
       <SubjectCard birth={profile.birth} hour={hourLabel(chart.hourBranch)} editable={!profile.locked} compact />
-      <TodayPanel today={today} />
+      <TodayPanel today={today} share={<ShareToday text={todayShareText(today)} url={`${cfg().webOrigin}/vi`} />} />
       <Guide page="today" />
-      <ShareToday text={todayShareText(today)} url={`${cfg().webOrigin}/vi`} />
     </main>
   );
 }

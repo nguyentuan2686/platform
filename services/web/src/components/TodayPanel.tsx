@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { InkText } from "@/components/InkText";
 import { levelLabel } from "@/lib/labels";
 import type { TodayReading } from "@/lib/types";
@@ -24,7 +25,7 @@ export function todayShareText(t: TodayReading): string {
 }
 
 /** Today's outlook: the sage's words on one side, the four areas as cards on the other (stacked on phones). */
-export default function TodayPanel({ today }: { today: TodayReading }) {
+export default function TodayPanel({ today, share }: { today: TodayReading; share?: ReactNode }) {
   const areas = [...today.areas].sort((a, b) => rank(a.area) - rank(b.area));
   return (
     <section className="today" aria-labelledby="today-title">
@@ -43,6 +44,7 @@ export default function TodayPanel({ today }: { today: TodayReading }) {
             <InkText text={today.closing} delayTicks={today.opening.split(/\s+/).length + 6} />
           </p>
         </div>
+        {share}
       </div>
       <ul className="today-areas">
         {areas.map((a) => (

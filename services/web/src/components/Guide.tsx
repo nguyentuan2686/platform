@@ -9,6 +9,7 @@ const COLLAPSE_KEY = "ltc.guide.collapsed";
 const MOBILE = "(max-width: 699px)";
 /** On a phone the bubble folds back to the avatar a while after a line, so it never sits over the form. */
 const MOBILE_HIDE_MS = 7000;
+const DESKTOP_HIDE_MS = 12000;
 
 function readCollapsed(): boolean {
   try {
@@ -67,12 +68,12 @@ export function Guide({ page }: { page: GuidePage }) {
     };
   }, [say]);
 
-  // Phones: fold the bubble away after a while (it comes back with the next field).
+  // Fold the bubble away after a while so it never sits over the page (it comes back with the next field).
   const [folded, setFolded] = useState(false);
   useEffect(() => {
     setFolded(false);
-    if (!line || !isMobile()) return;
-    const id = setTimeout(() => setFolded(true), MOBILE_HIDE_MS);
+    if (!line) return;
+    const id = setTimeout(() => setFolded(true), isMobile() ? MOBILE_HIDE_MS : DESKTOP_HIDE_MS);
     return () => clearTimeout(id);
   }, [line]);
 

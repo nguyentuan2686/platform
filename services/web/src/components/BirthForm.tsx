@@ -149,7 +149,7 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
         <Req /> là thông tin bắt buộc
       </p>
 
-      <div className="row2-desk">
+      <div className="form-row name-row">
       <div className="field" data-guide="name">
         <label htmlFor={`${uid}-name`}>Họ tên</label>
         {/* No `name` attribute: the name never leaves this browser. */}
@@ -162,7 +162,34 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           placeholder="Không bắt buộc"
         />
       </div>
+      <fieldset className="field" data-guide="gender" aria-describedby={errors.gender ? "err-gender" : undefined}>
+        <legend>
+          Giới tính <Req />
+        </legend>
+        <div className="gender-pick">
+          {(["male", "female"] as const).map((g) => (
+            <span key={g} className="gender-opt">
+              <input
+                id={`gender-${g}`}
+                type="radio"
+                name="gender"
+                value={g}
+                checked={draft.gender === g}
+                onChange={() => set("gender", g)}
+                required
+              />
+              <label htmlFor={`gender-${g}`}>
+                {g === "male" ? <MaleIcon /> : <FemaleIcon />}
+                <span>{g === "male" ? "Nam" : "Nữ"}</span>
+              </label>
+            </span>
+          ))}
+        </div>
+        <FieldError id="err-gender" message={errors.gender} />
+      </fieldset>
+      </div>
 
+      <div className="form-row date-row">
       <fieldset className="field" data-guide="cal">
         <legend>
           Ngày sinh theo <Req />
@@ -183,9 +210,6 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           ))}
         </div>
       </fieldset>
-      </div>
-
-      <div className="row2">
         <div className="field" data-guide="date" role="group" aria-labelledby={`${uid}-date-l`}>
           <span id={`${uid}-date-l`} className="field-label">
             Ngày sinh <Req />
@@ -247,32 +271,6 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           )}
         </div>
       </div>
-
-      <fieldset className="field" data-guide="gender" aria-describedby={errors.gender ? "err-gender" : undefined}>
-        <legend>
-          Giới tính <Req />
-        </legend>
-        <div className="gender-pick">
-          {(["male", "female"] as const).map((g) => (
-            <span key={g} className="gender-opt">
-              <input
-                id={`gender-${g}`}
-                type="radio"
-                name="gender"
-                value={g}
-                checked={draft.gender === g}
-                onChange={() => set("gender", g)}
-                required
-              />
-              <label htmlFor={`gender-${g}`}>
-                {g === "male" ? <MaleIcon /> : <FemaleIcon />}
-                <span>{g === "male" ? "Nam" : "Nữ"}</span>
-              </label>
-            </span>
-          ))}
-        </div>
-        <FieldError id="err-gender" message={errors.gender} />
-      </fieldset>
 
       <div className="field abroad" data-guide="abroad">
         <label className="check">

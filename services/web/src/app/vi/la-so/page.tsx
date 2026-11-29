@@ -70,10 +70,10 @@ export default async function ChartPage() {
         <div className="split-left">
           <SubjectCard birth={profile.birth} hour={hourLabel(chart.hourBranch)} editable={!profile.locked} />
           <Board chart={chart} />
-          {reading && <PalaceGlossary sections={reading.sections} />}
           {reading && (
             <SharePanel share={share} summary={summaryLine(reading)} url={share ? shareUrl(share.share_id) : ""} />
           )}
+          {reading && <PalaceGlossary sections={reading.sections} />}
           {!hasPass && (
             <p className="house-ad">
               <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>

@@ -13,7 +13,7 @@ const sections: Section[] = base.sections.map((s) =>
       ? { ...s, lines: [...s.lines, "Con làm việc bền bỉ."] }
       : s,
 );
-const generic = (id: string) => sections.find((s) => s.id === id)!.lines[0];
+const line = (id: string, i: number) => sections.find((s) => s.id === id)!.lines[i];
 
 function mockMotion(reduce: boolean) {
   window.matchMedia = vi.fn((q: string) => ({
@@ -23,10 +23,11 @@ function mockMotion(reduce: boolean) {
     removeEventListener: vi.fn(),
   })) as unknown as typeof window.matchMedia;
 }
-const overviewWords = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>("#tong-quan .w"));
+const text = (c: HTMLElement) => (c.querySelector("#tong-quan")?.textContent ?? "").replace(/\s+/g, " ");
+const words = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>("#tong-quan .w"));
 const seal = () => screen.queryByRole("img", { name: "Ấn son" });
 const showAll = () => screen.queryByRole("button", { name: "Hiện hết" });
-const topic = (name: RegExp) => screen.getByRole("button", { name });
+const chip = (name: RegExp | string) => screen.getByRole("button", { name });
 
 afterEach(() => {
   cleanup();
@@ -36,63 +37,57 @@ afterEach(() => {
 describe("Dialogue with reduced motion", () => {
   beforeEach(() => mockMotion(true));
 
-  it("shows the whole overview at once, plus the seal and the disclaimer", () => {
+  it("opens on Tổng quan · Mệnh: greeting, Mệnh's own lines, Thân, Cục and closing, with seal and disclaimer", () => {
     const { container } = render(<Dialogue sections={sections} />);
-    const text = (container.querySelector("#tong-quan")!.textContent ?? "").replace(/\s+/g, " ");
-    for (const id of ["greeting", "than", "cuc"]) for (const l of sections.find((s) => s.id === id)!.lines) expect(text).toContain(l);
-    expect(text).toContain(sections.find((s) => s.id === "menh")!.lines[1]);
-    expect(overviewWords(container).every((w) => w.dataset.on === "true")).toBe(true);
+    expect(chip("Tổng quan · Mệnh").getAttribute("aria-pressed")).toBe("true");
+    const t = text(container);
+    for (const id of ["greeting", "than", "cuc", "closing"]) for (const l of sections.find((s) => s.id === id)!.lines) expect(t).toContain(l);
+    expect(t).toContain(line("menh", 1));
+    expect(t).not.toContain(line("menh", 0)); // generic meaning: in the glossary
+    expect(t).not.toContain("Thái Dương chiếu Phu Thê"); // other topics are not on the page
     expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
     expect(container.querySelector("#disclaimer")?.textContent).toContain("tham khảo");
   });
 
-  it("gives sections the ids the board links to", () => {
+  it("shows only the picked topic, titled in plain words, without its generic meaning", () => {
     const { container } = render(<Dialogue sections={sections} />);
-    for (const id of ["menh", "than", "cuc", "cung-PhuMau", "cung-QuanLoc", "cung-ThienDi", "cung-HuynhDe"]) {
-      expect(container.querySelector(`section#${id}`), id).not.toBeNull();
-    }
-    expect(container.querySelector("#cung-Menh")).toBeNull();
+    fireEvent.click(chip("Tình duyên"));
+    expect(chip("Tình duyên").getAttribute("aria-pressed")).toBe("true");
+    const t = text(container);
+    expect(t).toContain("Tình duyên, hôn nhân (cung Phu Thê)");
+    expect(t).toContain("Gặp Hóa Kỵ nên dễ hiểu lầm nhỏ.");
+    expect(t).not.toContain(line("PhuThe", 0));
+    expect(t).not.toContain(line("greeting", 0));
   });
 
-  it("titles palaces in plain words with the technical name, and leaves the generic meaning out", () => {
-    const { container } = render(<Dialogue sections={sections} />);
-    expect(topic(/Tình duyên, hôn nhân\s*\(cung Phu Thê\)/)).toBeTruthy();
-    expect(topic(/Công việc, sự nghiệp\s*\(cung Quan Lộc\)/)).toBeTruthy();
-    expect(container.querySelector("#menh h3")?.textContent).toContain("Bản thân, tính cách (cung Mệnh)");
-    const all = container.textContent ?? "";
-    expect(all).not.toContain(generic("PhuThe"));
-    expect(all).not.toContain(generic("menh"));
-  });
-
-  it("collapses each palace to a preview and opens it with Xem thêm", () => {
-    const { container } = render(<Dialogue sections={sections} />);
-    const phuThe = container.querySelector("#cung-PhuThe")!;
-    const head = topic(/Tình duyên/);
-    expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(phuThe.textContent).toContain("Thái Dương chiếu Phu Thê");
-    expect(phuThe.textContent).not.toContain("Gặp Hóa Kỵ");
-    fireEvent.click(phuThe.querySelector(".more")!);
-    expect(head.getAttribute("aria-expanded")).toBe("true");
-    expect(phuThe.textContent).toContain("Gặp Hóa Kỵ");
-    fireEvent.click(head);
-    expect(head.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("opens and closes every topic at once", () => {
+  it("lists Tổng quan and the 11 other palaces as compact chips", () => {
     render(<Dialogue sections={sections} />);
-    fireEvent.click(screen.getByRole("button", { name: "Mở tất cả" }));
-    expect(topic(/Tình duyên/).getAttribute("aria-expanded")).toBe("true");
-    expect(topic(/Công việc/).getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Thu gọn tất cả" }));
-    expect(topic(/Công việc/).getAttribute("aria-expanded")).toBe("false");
+    const chips = screen.getAllByRole("button").filter((b) => b.classList.contains("topic-chip"));
+    expect(chips).toHaveLength(12);
+    expect(chips.map((c) => c.textContent)).toContain("Công việc");
   });
 
-  it("puts the disclaimer after the seal", () => {
-    const { container } = render(<Dialogue sections={sections} />);
-    const s = container.querySelector(".seal-stamp")!;
-    const d = container.querySelector("#disclaimer")!;
-    expect(s.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("a board cell picks its palace instead of jumping down the page, and is marked on the board", () => {
+    const { container } = render(
+      <div>
+        <nav className="board">
+          <a href="#cung-QuanLoc">Quan Lộc</a>
+          <a href="#menh">Mệnh</a>
+        </nav>
+        <Dialogue sections={sections} />
+      </div>,
+    );
+    const cell = screen.getByRole("link", { name: "Quan Lộc" });
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    act(() => {
+      cell.dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(true);
+    expect(text(container)).toContain("Con làm việc bền bỉ.");
+    expect(cell.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("link", { name: "Mệnh" }));
+    expect(chip("Tổng quan · Mệnh").getAttribute("aria-pressed")).toBe("true");
+    expect(cell.getAttribute("aria-current")).toBeNull();
   });
 });
 
@@ -100,7 +95,6 @@ describe("Dialogue animating", () => {
   beforeEach(() => {
     mockMotion(false);
     vi.useFakeTimers();
-    Element.prototype.scrollIntoView = vi.fn();
   });
   const advance = (ms: number) =>
     act(() => {
@@ -113,55 +107,28 @@ describe("Dialogue animating", () => {
     const first = lines();
     expect(first).toBeLessThanOrEqual(1);
     expect(seal()).toBeNull();
-    expect(container.querySelector("#disclaimer")).toBeNull();
     expect(showAll()).not.toBeNull();
     advance(1000);
     expect(lines()).toBeGreaterThan(first);
     advance(10 * 60 * 1000);
-    expect(overviewWords(container).every((w) => w.dataset.on === "true")).toBe(true);
+    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
     expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
   });
 
   it("types at ~25 ms a word: the first 20 words are in within 800 ms", () => {
     const { container } = render(<Dialogue sections={sections} />);
     advance(800);
-    expect(overviewWords(container).filter((w) => w.dataset.on === "true").length).toBeGreaterThanOrEqual(20);
+    expect(words(container).filter((w) => w.dataset.on === "true").length).toBeGreaterThanOrEqual(20);
   });
 
-  it("Hiện hết reveals the whole overview and the seal immediately", () => {
+  it("Hiện hết reveals the topic and the seal immediately; a new topic inks in from the start", () => {
     const { container } = render(<Dialogue sections={sections} />);
     advance(100);
     fireEvent.click(showAll()!);
-    expect(overviewWords(container).every((w) => w.dataset.on === "true")).toBe(true);
+    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
     expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
-  });
-
-  it("follows the line being revealed until the reader scrolls", () => {
-    render(<Dialogue sections={sections} />);
-    advance(1500);
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-    (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mockClear();
-    act(() => {
-      window.dispatchEvent(new Event("wheel"));
-    });
-    advance(20000);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalledWith({ block: "nearest" });
-  });
-
-  it("opens the palace a board link points at", () => {
-    render(
-      <div>
-        <nav className="board">
-          <a href="#cung-QuanLoc">Quan Lộc</a>
-        </nav>
-        <Dialogue sections={sections} />
-      </div>,
-    );
-    advance(100);
-    fireEvent.click(screen.getByRole("link", { name: "Quan Lộc" }));
-    expect(topic(/Công việc/).getAttribute("aria-expanded")).toBe("true");
-    expect(showAll()).toBeNull();
+    fireEvent.click(chip("Tình duyên"));
+    expect(seal()).toBeNull();
+    expect(showAll()).not.toBeNull();
   });
 });

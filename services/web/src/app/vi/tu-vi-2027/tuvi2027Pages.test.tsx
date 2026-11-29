@@ -12,7 +12,7 @@ describe("/vi/tu-vi-2027", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Tử vi 2027 Đinh Mùi cho 12 con giáp");
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs.filter((h) => h?.startsWith("/vi/tu-vi-2027/tuoi-"))).toHaveLength(12);
-    expect(screen.getByRole("link", { name: /Lập lá số miễn phí/ }).getAttribute("href")).toBe("/vi");
+    expect(screen.getByRole("link", { name: /Lập lá số miễn phí/ }).getAttribute("href")).toBe("/vi/nam-2027");
   });
 });
 
@@ -29,7 +29,21 @@ describe("/vi/tu-vi-2027/[slug]", () => {
     }
     expect(document.body.textContent).toContain("Năm tuổi");
     expect(document.body.textContent).toContain("1991, 2003, 2015");
-    expect(screen.getByRole("link", { name: /Lập lá số miễn phí/ }).getAttribute("href")).toBe("/vi");
+    expect(screen.getByRole("link", { name: /Lập lá số miễn phí/ }).getAttribute("href")).toBe("/vi/nam-2027");
     expect(screen.getAllByRole("link", { name: /^Tuổi / })).toHaveLength(11);
+  });
+});
+
+describe("Year2027Cta", () => {
+  it("says 'Xem năm 2027 của riêng con' when this browser has a saved subject", async () => {
+    const { render: r, screen: s, cleanup: c } = await import("@testing-library/react");
+    const { Year2027Cta } = await import("@/components/Year2027Cta");
+    const { SUBJECT_KEY } = await import("@/lib/subject");
+    window.localStorage.setItem(SUBJECT_KEY, JSON.stringify({ name: "", cal: "solar", date: "15/08/1994", leap: false, time: "08:30", gender: "female", zone: "Asia/Ho_Chi_Minh" }));
+    r(<Year2027Cta year={2027} newLabel="Lập lá số" />);
+    const link = await s.findByRole("link", { name: "Xem năm 2027 của riêng con" });
+    expect(link.getAttribute("href")).toBe("/vi/nam-2027");
+    window.localStorage.clear();
+    c();
   });
 });
