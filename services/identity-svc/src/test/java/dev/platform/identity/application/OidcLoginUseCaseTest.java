@@ -43,7 +43,8 @@ class OidcLoginUseCaseTest {
             clock,
             new SecureRandom(),
             Set.of(REDIRECT),
-            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+            new InMemoryPorts.Credentials());
     oidc.claims = claims("sub-1", "user@example.com", true, null);
   }
 

@@ -39,6 +39,7 @@ export default defineConfig({
         DEPLOY_ENV: "local",
         SEPAY_WEBHOOK_AUTH: "apikey",
         SEPAY_WEBHOOK_SECRET: SEPAY_SECRET,
+        EMAIL_LOGIN: "1",
       },
       reuseExistingServer: false,
     },

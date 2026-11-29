@@ -61,6 +61,16 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-mail</artifactId>
     </dependency>
+    <!-- Argon2id password hashing (Argon2PasswordEncoder needs Bouncy Castle). Only the crypto module: no Spring Security filters. -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+      <version>${bouncycastle.version}</version>
+    </dependency>
     <!-- Activates the platform-starter consumer metrics (optional there; the agent provides the SDK). -->
     <dependency>
       <groupId>io.opentelemetry</groupId>

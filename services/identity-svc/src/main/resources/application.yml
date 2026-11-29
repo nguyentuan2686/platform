@@ -58,3 +58,19 @@ identity:
       client-secret: ${OIDC_GOOGLE_CLIENT_SECRET:}
       # Comma-separated exact redirect URIs the web app may use.
       redirect-uris: ${OIDC_REDIRECT_URIS:}
+    facebook:
+      # Empty app id or secret = Facebook login disabled (503, one WARN at startup). The app id is public.
+      app-id: ${OIDC_FACEBOOK_APP_ID:}
+      app-secret: ${FACEBOOK_APP_SECRET:}
+      dialog-url: ${OIDC_FACEBOOK_DIALOG_URL:https://www.facebook.com/v21.0/dialog/oauth}
+      graph-url: ${OIDC_FACEBOOK_GRAPH_URL:https://graph.facebook.com/v21.0}
+      # Comma-separated exact redirect URIs the web app may use (https://<APP_DOMAIN>/vi/dang-nhap/facebook).
+      redirect-uris: ${OIDC_FACEBOOK_REDIRECT_URIS:}
+  turnstile:
+    # Cloudflare Turnstile secret; empty = the bot check is skipped (one WARN at startup).
+    secret: ${TURNSTILE_SECRET:}
+    verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+  password:
+    # Concurrent Argon2id hashes (19 MiB each) and how long a request waits for a slot before 503.
+    hash-permits: ${PASSWORD_HASH_PERMITS:4}
+    hash-wait: ${PASSWORD_HASH_WAIT:5s}

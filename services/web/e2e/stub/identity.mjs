@@ -25,6 +25,7 @@ export function reset() {
   shares.clear();
   accounts.clear();
   links.clear();
+  credentials.clear();
   lastMagicToken = null;
 }
 
@@ -128,6 +129,58 @@ function verify(req, res, body, send) {
   });
 }
 
+/** username -> { password, account_id } (password accounts; same signup bonus as a magic-link account). */
+const credentials = new Map();
+const RECOVERY = "ABCDE-FGHJK-MNPQR-STVWX";
+
+function newAccount(key) {
+  const account = {
+    account_id: randomUUID(),
+    credits: 1,
+    pass: null,
+    ledger: [{ delta: 1, source: "CREDIT", reason: "signup_bonus", topic: null, created_at: new Date().toISOString() }],
+  };
+  accounts.set(key, account);
+  return account;
+}
+
+/** Sign-up (409 username_taken, 400 on rule breaks) or login (401 for any mismatch), like identity-svc. */
+function passwordAuth(signup, req, res, body, send) {
+  const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  let cred = credentials.get(username);
+  if (signup) {
+    if (!/^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/.test(username)) {
+      send(res, 400, problem(400, { errors: [{ field: "username", message: "invalid" }] }), "application/problem+json");
+      return;
+    }
+    if (password.length < 10) {
+      send(res, 400, problem(400, { errors: [{ field: "password", message: "invalid" }] }), "application/problem+json");
+      return;
+    }
+    if (cred) {
+      send(res, 409, problem(409, { reason: "username_taken" }), "application/problem+json");
+      return;
+    }
+    cred = { password, account_id: newAccount(`user:${username}`).account_id };
+    credentials.set(username, cred);
+  } else if (!cred || cred.password !== password) {
+    send(res, 401, problem(401), "application/problem+json");
+    return;
+  }
+  const guestToken = bearer(req);
+  if (sessions.get(guestToken ?? "")?.kind === "guest") sessions.delete(guestToken);
+  const token = newToken();
+  sessions.set(token, { kind: "account", account_id: cred.account_id, username });
+  send(res, signup ? 201 : 200, {
+    session_token: token,
+    account_id: cred.account_id,
+    expires_at: new Date(Date.now() + ACCOUNT_TTL_MS).toISOString(),
+    created: signup,
+    ...(signup ? { recovery_code: RECOVERY, email_verification: "none" } : {}),
+  });
+}
+
 export function handle(req, res, body, send) {
   const route = `${req.method} ${(req.url ?? "").split("?")[0]}`;
   if (route === "GET /__last-magic-token") {
@@ -169,6 +222,10 @@ export function handle(req, res, body, send) {
   }
   if (route === "POST /auth/magic-links/verify") {
     verify(req, res, body, send);
+    return true;
+  }
+  if (route === "POST /auth/password/signup" || route === "POST /auth/password/login") {
+    passwordAuth(route.endsWith("signup"), req, res, body, send);
     return true;
   }
   if (route.startsWith("GET /auth/google/") || route === "POST /auth/google/callback") {
@@ -243,6 +300,21 @@ export function handle(req, res, body, send) {
       }
       const acc = [...accounts.values()].find((a) => a.account_id === who.account_id);
       send(res, 200, { credits: acc?.credits ?? 0, pass: acc?.pass ?? null, features: [] });
+      return true;
+    }
+    case "GET /me/login-methods": {
+      if (who.kind !== "account") {
+        send(res, 403, problem(403), "application/problem+json");
+        return true;
+      }
+      const username = who.username;
+      send(res, 200, {
+        ...(username ? { username } : {}),
+        has_password: Boolean(username),
+        ...(who.email_masked ? { email_masked: who.email_masked } : {}),
+        identities: [],
+        has_recovery_code: Boolean(username),
+      });
       return true;
     }
     case "GET /me/ledger": {

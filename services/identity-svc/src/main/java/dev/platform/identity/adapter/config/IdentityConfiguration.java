@@ -1,24 +1,35 @@
 package dev.platform.identity.adapter.config;
 
 import dev.platform.identity.adapter.out.crypto.AesGcmBirthCipherAdapter;
+import dev.platform.identity.adapter.out.crypto.Argon2PasswordHasher;
 import dev.platform.identity.adapter.out.crypto.HmacClientKeyer;
 import dev.platform.identity.adapter.out.mail.SmtpMailerAdapter;
 import dev.platform.identity.adapter.out.oidc.DisabledOidcAdapter;
+import dev.platform.identity.adapter.out.oidc.FacebookOauthAdapter;
 import dev.platform.identity.adapter.out.oidc.NimbusOidcAdapter;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcAccountTokenRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcCredentialRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcLedgerRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcMagicLinkRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcOidcLoginRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcProfileRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcSessionRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcShareRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcThrottleRepository;
+import dev.platform.identity.adapter.out.turnstile.TurnstileAdapter;
 import dev.platform.identity.application.AccountMergePort;
 import dev.platform.identity.application.AccountNotFoundException;
+import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
+import dev.platform.identity.application.AccountTokenRepositoryPort;
+import dev.platform.identity.application.AuthThrottles;
 import dev.platform.identity.application.BirthCipherPort;
+import dev.platform.identity.application.CredentialRepositoryPort;
 import dev.platform.identity.application.EntitlementGrantPort;
 import dev.platform.identity.application.EntitlementUseCase;
 import dev.platform.identity.application.GuestUseCase;
+import dev.platform.identity.application.HumanCheckPort;
 import dev.platform.identity.application.LedgerPort;
 import dev.platform.identity.application.MagicLinkRepositoryPort;
 import dev.platform.identity.application.MagicLinkUseCase;
@@ -26,6 +37,8 @@ import dev.platform.identity.application.MailerPort;
 import dev.platform.identity.application.OidcLoginRepositoryPort;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.OidcPort;
+import dev.platform.identity.application.PasswordAuthUseCase;
+import dev.platform.identity.application.PasswordHasherPort;
 import dev.platform.identity.application.PaymentGrantUseCase;
 import dev.platform.identity.application.ProcessedEventPort;
 import dev.platform.identity.application.ProfileRepositoryPort;
@@ -34,7 +47,12 @@ import dev.platform.identity.application.SessionRepositoryPort;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareRepositoryPort;
 import dev.platform.identity.application.ShareUseCase;
+import dev.platform.identity.domain.LoginProvider;
+import dev.platform.identity.domain.PasswordPolicy;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,6 +60,8 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.kafka.common.TopicPartition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -57,6 +77,8 @@ import org.springframework.util.backoff.ExponentialBackOff;
 /** Wires the framework-free application services to their adapters. */
 @Configuration(proxyBeanMethods = false)
 class IdentityConfiguration {
+
+  private static final Logger log = LoggerFactory.getLogger(IdentityConfiguration.class);
 
   @Bean
   Clock clock() {
@@ -171,38 +193,216 @@ class IdentityConfiguration {
   }
 
   /** Google when a client id is configured; otherwise a port that answers "not configured". */
-  @Bean
-  OidcPort oidcPort(
-      @Value("${identity.oidc.google.issuer}") String issuer,
-      @Value("${identity.oidc.google.client-id}") String clientId,
-      @Value("${identity.oidc.google.client-secret}") String clientSecret,
-      Clock clock) {
+  static OidcPort googlePort(String issuer, String clientId, String clientSecret, Clock clock) {
     if (clientId.isBlank()) {
-      return new DisabledOidcAdapter();
+      return new DisabledOidcAdapter(LoginProvider.GOOGLE);
     }
     return new NimbusOidcAdapter(URI.create(issuer), clientId, clientSecret, clock);
   }
 
+  /** Facebook needs the app id and the secret; either missing = disabled, with one WARN. */
+  static OidcPort facebookPort(String appId, String appSecret, String dialog, String graph) {
+    if (appId.isBlank() || appSecret.isBlank()) {
+      log.warn("facebook login disabled: OIDC_FACEBOOK_APP_ID or FACEBOOK_APP_SECRET is not set");
+      return new DisabledOidcAdapter(LoginProvider.FACEBOOK);
+    }
+    return new FacebookOauthAdapter(appId, appSecret, URI.create(dialog), URI.create(graph));
+  }
+
+  static Set<URI> redirects(String commaSeparated) {
+    return Arrays.stream(commaSeparated.split(","))
+        .map(String::strip)
+        .filter(s -> !s.isEmpty())
+        .map(URI::create)
+        .collect(Collectors.toUnmodifiableSet());
+  }
+
   @Bean
-  OidcLoginUseCase oidcLoginUseCase(
+  OidcLoginUseCase googleLogin(
       AccountRepositoryPort accounts,
       SessionRepositoryPort sessions,
       OidcLoginRepositoryPort logins,
-      OidcPort oidc,
       AccountMergePort merges,
       EntitlementGrantPort grants,
       Clock clock,
       SecureRandom random,
       TransactionOperations tx,
+      CredentialRepositoryPort credentials,
+      @Value("${identity.oidc.google.issuer}") String issuer,
+      @Value("${identity.oidc.google.client-id}") String clientId,
+      @Value("${identity.oidc.google.client-secret}") String clientSecret,
       @Value("${identity.oidc.google.redirect-uris}") String redirectUris) {
-    Set<URI> allowed =
-        Arrays.stream(redirectUris.split(","))
-            .map(String::strip)
-            .filter(s -> !s.isEmpty())
-            .map(URI::create)
-            .collect(Collectors.toUnmodifiableSet());
     return new OidcLoginUseCase(
-        accounts, sessions, logins, oidc, merges, grants, clock, random, allowed, tx);
+        accounts,
+        sessions,
+        logins,
+        googlePort(issuer, clientId, clientSecret, clock),
+        merges,
+        grants,
+        clock,
+        random,
+        redirects(redirectUris),
+        tx,
+        credentials);
+  }
+
+  @Bean
+  OidcLoginUseCase facebookLogin(
+      AccountRepositoryPort accounts,
+      SessionRepositoryPort sessions,
+      OidcLoginRepositoryPort logins,
+      AccountMergePort merges,
+      EntitlementGrantPort grants,
+      Clock clock,
+      SecureRandom random,
+      TransactionOperations tx,
+      CredentialRepositoryPort credentials,
+      @Value("${identity.oidc.facebook.app-id}") String appId,
+      @Value("${identity.oidc.facebook.app-secret}") String appSecret,
+      @Value("${identity.oidc.facebook.dialog-url}") String dialog,
+      @Value("${identity.oidc.facebook.graph-url}") String graph,
+      @Value("${identity.oidc.facebook.redirect-uris}") String redirectUris) {
+    return new OidcLoginUseCase(
+        accounts,
+        sessions,
+        logins,
+        facebookPort(appId, appSecret, dialog, graph),
+        merges,
+        grants,
+        clock,
+        random,
+        redirects(redirectUris),
+        tx,
+        credentials);
+  }
+
+  @Bean
+  CredentialRepositoryPort credentialRepository(JdbcClient jdbc) {
+    return new JdbcCredentialRepository(jdbc);
+  }
+
+  @Bean
+  AccountTokenRepositoryPort accountTokenRepository(JdbcClient jdbc) {
+    return new JdbcAccountTokenRepository(jdbc);
+  }
+
+  @Bean
+  PasswordHasherPort passwordHasher(
+      @Value("${identity.password.hash-permits:4}") int permits,
+      @Value("${identity.password.hash-wait:5s}") Duration wait) {
+    return new Argon2PasswordHasher(permits, wait);
+  }
+
+  /** The common-password list ships in the jar (one lower-cased password per line). */
+  @Bean
+  PasswordPolicy passwordPolicy() throws IOException {
+    try (InputStream in =
+        IdentityConfiguration.class.getResourceAsStream("/common-passwords.txt")) {
+      if (in == null) {
+        throw new IllegalStateException("common-passwords.txt is missing from the classpath");
+      }
+      Set<String> list =
+          new String(in.readAllBytes(), StandardCharsets.UTF_8)
+              .lines()
+              .filter(l -> !l.isBlank() && !l.startsWith("#"))
+              .collect(Collectors.toUnmodifiableSet());
+      return new PasswordPolicy(list);
+    }
+  }
+
+  /** Turnstile when a secret is configured; otherwise every check passes, with one WARN. */
+  @Bean
+  HumanCheckPort humanCheck(
+      @Value("${identity.turnstile.secret:}") String secret,
+      @Value("${identity.turnstile.verify-url}") String verifyUrl) {
+    HumanCheckPort check = new TurnstileAdapter(secret, URI.create(verifyUrl));
+    if (!check.enabled()) {
+      log.warn("turnstile disabled: TURNSTILE_SECRET is not set, sign-up and login skip the check");
+    }
+    return check;
+  }
+
+  @Bean
+  AuthThrottles authThrottles(
+      JdbcClient jdbc,
+      Clock clock,
+      TransactionOperations tx,
+      @Value("${identity.profile.enc-key:}") String encKey) {
+    return new AuthThrottles(
+        new JdbcThrottleRepository(jdbc),
+        new HmacClientKeyer(encKey, HmacClientKeyer.THROTTLE_LABEL),
+        clock,
+        tx);
+  }
+
+  @Bean
+  AccountRecoveryUseCase accountRecoveryUseCase(
+      AccountRepositoryPort accounts,
+      CredentialRepositoryPort credentials,
+      AccountTokenRepositoryPort tokens,
+      MagicLinkRepositoryPort magicLinks,
+      SessionRepositoryPort sessions,
+      MailerPort mailer,
+      PasswordHasherPort hasher,
+      PasswordPolicy policy,
+      HumanCheckPort humanCheck,
+      AuthThrottles throttles,
+      AccountMergePort merges,
+      Clock clock,
+      SecureRandom random,
+      TransactionOperations tx,
+      @Value("${identity.web-base-url}") String webBaseUrl,
+      @Value("${identity.mail.daily-cap}") int dailyCap,
+      @Value("${identity.profile.enc-key:}") String encKey) {
+    return new AccountRecoveryUseCase(
+        accounts,
+        credentials,
+        tokens,
+        magicLinks,
+        sessions,
+        mailer,
+        hasher,
+        policy,
+        humanCheck,
+        throttles,
+        merges,
+        new HmacClientKeyer(encKey),
+        clock,
+        random,
+        URI.create(webBaseUrl),
+        dailyCap,
+        tx);
+  }
+
+  @Bean
+  PasswordAuthUseCase passwordAuthUseCase(
+      AccountRepositoryPort accounts,
+      CredentialRepositoryPort credentials,
+      SessionRepositoryPort sessions,
+      PasswordHasherPort hasher,
+      PasswordPolicy policy,
+      HumanCheckPort humanCheck,
+      AuthThrottles throttles,
+      AccountMergePort merges,
+      EntitlementGrantPort grants,
+      AccountRecoveryUseCase recovery,
+      Clock clock,
+      SecureRandom random,
+      TransactionOperations tx) {
+    return new PasswordAuthUseCase(
+        accounts,
+        credentials,
+        sessions,
+        hasher,
+        policy,
+        humanCheck,
+        throttles,
+        merges,
+        grants,
+        recovery,
+        clock,
+        random,
+        tx);
   }
 
   @Bean

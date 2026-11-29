@@ -28,6 +28,9 @@ import {
   takeNext,
   takeOidcState,
   takePendingLogin,
+  clearShownRecoveryCode,
+  readShownRecoveryCode,
+  setShownRecoveryCode,
 } from "@/lib/loginCookies";
 
 beforeEach(() => {
@@ -161,5 +164,37 @@ describe("pending login (tv_pending)", () => {
     expect(jar.sets[0].name).toBe("__Host-tv_pending");
     jar.values.set("__Host-tv_pending", "garbage");
     expect(await takePendingLogin()).toBeNull();
+  });
+});
+
+describe("tv_rc (the recovery code shown once)", () => {
+  it("is stored for 10 minutes on the code page only, and only in the code's shape", async () => {
+    await setShownRecoveryCode("ABCDE-FGHJK-MNPQR-STVWX");
+    expect(jar.sets[0]).toEqual({
+      name: "tv_rc",
+      value: "ABCDE-FGHJK-MNPQR-STVWX",
+      opts: { httpOnly: true, sameSite: "lax", path: "/vi/dang-nhap/ma-khoi-phuc", secure: false, maxAge: 600 },
+    });
+    await setShownRecoveryCode("<script>");
+    expect(jar.sets).toHaveLength(1);
+  });
+
+  it("is read without clearing, then cleared by the acknowledgement", async () => {
+    expect(await readShownRecoveryCode()).toBeUndefined();
+    jar.values.set("tv_rc", "ABCDE-FGHJK-MNPQR-STVWX");
+    expect(await readShownRecoveryCode()).toBe("ABCDE-FGHJK-MNPQR-STVWX");
+    expect(jar.values.has("tv_rc")).toBe(true);
+    await clearShownRecoveryCode();
+    expect(jar.values.has("tv_rc")).toBe(false);
+    expect(jar.deletes[0]).toMatchObject({ name: "tv_rc", path: "/vi/dang-nhap/ma-khoi-phuc" });
+    jar.values.set("tv_rc", "garbage");
+    expect(await readShownRecoveryCode()).toBeUndefined();
+  });
+
+  it("scopes the OIDC state cookie to another provider's callback when asked", async () => {
+    await setOidcState("st-fb", "/vi/dang-nhap/facebook");
+    expect(jar.sets[0].opts.path).toBe("/vi/dang-nhap/facebook");
+    expect(await takeOidcState("/vi/dang-nhap/facebook")).toBe("st-fb");
+    expect(jar.deletes[0]).toMatchObject({ path: "/vi/dang-nhap/facebook" });
   });
 });

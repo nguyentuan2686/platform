@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
   title: identity-svc
-  version: 0.3.0
+  version: 0.4.0
   description: >-
-    Identity service (guests, accounts, sessions, magic link, Google OIDC). Sessions are opaque
+    Identity service (guests, accounts, sessions, magic link, username/password, Google OIDC,
+    Facebook login). Sessions are opaque
     bearer tokens (`Authorization: Bearer <session_token>`); only their SHA-256 is stored. Every
     path except /health/** requires the X-Internal-Token header when INTERNAL_API_TOKEN is set.
     The /internal/credits/* operations are for other services (same token).
@@ -191,6 +192,388 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /auth/facebook/authorization:
+    get:
+      operationId: facebookAuthorization
+      summary: Start Facebook login (OAuth 2.0 authorization code).
+      description: >-
+        Stores the state (valid 10 minutes, single use) and returns the Facebook dialog URL. Same
+        shape and guest handling as Google.
+      security:
+        - internalToken: []
+        - internalToken: []
+          guestBearer: []
+      parameters:
+        - name: redirect_uri
+          in: query
+          required: true
+          description: Must exactly match one of the configured OIDC_FACEBOOK_REDIRECT_URIS.
+          schema: {type: string}
+      responses:
+        '200':
+          description: Where to redirect the browser.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GoogleAuthorization'}
+        '400':
+          description: Missing or not allowed redirect URI.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: Facebook login is not configured or Facebook is unreachable.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/facebook/callback:
+    post:
+      operationId: facebookCallback
+      summary: Complete Facebook login and open a 30-day account session.
+      description: >-
+        Finds the account by Facebook user id, else creates one (signup bonus). An existing
+        account with the same email is never entered or linked: the new account keeps the email
+        only when no account holds it.
+      security:
+        - internalToken: []
+        - internalToken: []
+          guestBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GoogleCallbackRequest'}
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginSession'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '503':
+          description: Facebook login is not configured or Facebook is unreachable.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/password/signup:
+    post:
+      operationId: passwordSignup
+      summary: Create an account with a username and password.
+      description: >-
+        Always returns a one-time recovery code (shown once, only its hash is stored). An email,
+        when given, stays pending until its verification link is opened; a mail that cannot be
+        sent is reported as `email_verification: not_sent` and does not fail the sign-up.
+      security:
+        - internalToken: []
+        - internalToken: []
+          guestBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/ClientIp'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordSignupRequest'}
+      responses:
+        '201':
+          description: Account created and logged in.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordSignup'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /auth/password/login:
+    post:
+      operationId: passwordLogin
+      summary: Log in with a username and password.
+      description: >-
+        401 is the same for an unknown username and a wrong password; 429 (`login_throttled`) is
+        the same for known and unknown usernames.
+      security:
+        - internalToken: []
+        - internalToken: []
+          guestBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/ClientIp'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordLoginRequest'}
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginSession'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /auth/password/recover:
+    post:
+      operationId: passwordRecover
+      summary: Set a new password with the recovery code; the code is replaced by a new one.
+      description: Every session of the account is revoked; a new one is returned.
+      security:
+        - internalToken: []
+        - internalToken: []
+          guestBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/ClientIp'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordRecoverRequest'}
+      responses:
+        '200':
+          description: Password set, logged in, new recovery code.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordRecovered'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /auth/password/reset-requests:
+    post:
+      operationId: passwordResetRequest
+      summary: Mail a reset link to the verified email of a password account.
+      description: >-
+        Always 202 with the same body, whether the username or email exists, has a verified
+        email, is rate limited or the mail failed. 429 only for the global daily mail cap.
+      parameters:
+        - {$ref: '#/components/parameters/ClientIp'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordResetMailRequest'}
+      responses:
+        '202':
+          description: Sent if allowed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MagicLinkAccepted'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /auth/password/resets:
+    post:
+      operationId: passwordReset
+      summary: Set a new password from a reset link (single use, 30 minutes).
+      description: Every session of the account is revoked; a new one is returned.
+      security:
+        - internalToken: []
+        - internalToken: []
+          guestBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordResetRequest'}
+      responses:
+        '200':
+          description: Password set, logged in.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginSession'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /auth/email-verifications/verify:
+    post:
+      operationId: verifyEmail
+      summary: Redeem an email verification link (single use, 24 hours).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VerifyRequest'}
+      responses:
+        '204':
+          description: The email is now the account's.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /me/login-methods:
+    get:
+      operationId: loginMethods
+      summary: The ways into the logged-in account.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      responses:
+        '200':
+          description: Login methods.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginMethods'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /me/password:
+    post:
+      operationId: changePassword
+      summary: Change the password; every other session of the account is revoked.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePasswordRequest'}
+      responses:
+        '204':
+          description: Changed.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/Throttled'}
+  /me/credential:
+    post:
+      operationId: addCredential
+      summary: Add a username and password to an account that logs in with Google or Facebook.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CredentialRequest'}
+      responses:
+        '201':
+          description: Added; the first recovery code.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecoveryCode'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /me/recovery-code:
+    post:
+      operationId: regenerateRecoveryCode
+      summary: Replace the recovery code (the old one stops working).
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CurrentPasswordRequest'}
+      responses:
+        '200':
+          description: The new code, shown once.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecoveryCode'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/Throttled'}
+  /me/email:
+    put:
+      operationId: changeEmail
+      summary: Set the email of a password account; it becomes usable once verified.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/ClientIp'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailRequest'}
+      responses:
+        '202':
+          description: Pending; whether the verification mail went out.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailVerificationOutcome'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /me/identities/{provider}/authorization:
+    post:
+      operationId: startIdentityLink
+      summary: Start linking Google or Facebook to the logged-in account.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/Provider'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uri]
+              properties:
+                redirect_uri: {type: string, maxLength: 2048}
+      responses:
+        '200':
+          description: Where to redirect the browser.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GoogleAuthorization'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /me/identities/{provider}/callback:
+    post:
+      operationId: completeIdentityLink
+      summary: Complete a link; only with the session of the account that started it.
+      description: >-
+        409 `identity_in_use` when the identity belongs to another account (it is never moved),
+        `provider_already_linked` when this account already has one of that provider.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/Provider'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GoogleCallbackRequest'}
+      responses:
+        '204':
+          description: Linked.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Busy'}
+  /me/identities/{provider}:
+    delete:
+      operationId: unlinkIdentity
+      summary: Remove a provider; refused (409 `last_login_method`) when it is the last way in.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/Provider'}
+      responses:
+        '204':
+          description: Removed (or was not linked).
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /me:
     get:
       operationId: me
@@ -515,6 +898,59 @@ components:
       type: http
       scheme: bearer
       description: Optional guest session whose data is merged on login.
+  parameters:
+    ClientIp:
+      name: X-Client-Ip
+      in: header
+      required: false
+      description: The end user's IP as web saw it; keys the throttles, never stored as such.
+      schema: {type: string, maxLength: 64}
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema: {type: string, enum: [google, facebook]}
+  responses:
+    Invalid:
+      description: >-
+        Validation failed (`errors[].field`), or the bot check failed (`reason: challenge_failed`).
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unauthenticated:
+      description: No valid session, or wrong credentials (never says which part was wrong).
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: A guest session where an account is required.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: Unknown provider.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: >-
+        `reason`: username_taken, credential_exists, no_credential, email_in_use, identity_in_use,
+        provider_already_linked or last_login_method.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Throttled:
+      description: >-
+        `reason: login_throttled` with `retry_after_s` (and a Retry-After header), or
+        `mail_daily_cap`.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Busy:
+      description: Password hashing, the bot check or the provider is busy or unreachable.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
   schemas:
     GuestSession:
       type: object
@@ -672,6 +1108,116 @@ components:
       required: [ok]
       properties:
         ok: {type: boolean}
+    PasswordSignupRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 3, maxLength: 30, pattern: '^[A-Za-z0-9._-]+$'}
+        password: {type: string, minLength: 10, maxLength: 128}
+        email: {type: string, maxLength: 254}
+        turnstile_token: {type: string, maxLength: 2048}
+        lang: {type: string, pattern: '^[a-z]{2}$', default: vi}
+    PasswordSignup:
+      type: object
+      required: [session_token, account_id, expires_at, created, recovery_code, email_verification]
+      properties:
+        session_token: {type: string, minLength: 43, maxLength: 43}
+        account_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+        created: {type: boolean}
+        recovery_code: {$ref: '#/components/schemas/RecoveryCodeValue'}
+        email_verification: {type: string, enum: [none, sent, not_sent]}
+    PasswordLoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, maxLength: 64}
+        password: {type: string, maxLength: 256}
+        turnstile_token: {type: string, maxLength: 2048}
+    PasswordRecoverRequest:
+      type: object
+      required: [username, recovery_code, new_password]
+      properties:
+        username: {type: string, maxLength: 64}
+        recovery_code: {type: string, maxLength: 64}
+        new_password: {type: string, minLength: 10, maxLength: 128}
+        turnstile_token: {type: string, maxLength: 2048}
+    PasswordRecovered:
+      type: object
+      required: [session_token, account_id, expires_at, created, recovery_code]
+      properties:
+        session_token: {type: string, minLength: 43, maxLength: 43}
+        account_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+        created: {type: boolean}
+        recovery_code: {$ref: '#/components/schemas/RecoveryCodeValue'}
+    PasswordResetMailRequest:
+      type: object
+      required: [login]
+      properties:
+        login: {type: string, maxLength: 254, description: Username or email.}
+        turnstile_token: {type: string, maxLength: 2048}
+        lang: {type: string, pattern: '^[a-z]{2}$', default: vi}
+    PasswordResetRequest:
+      type: object
+      required: [token, new_password]
+      properties:
+        token: {type: string, maxLength: 128}
+        new_password: {type: string, minLength: 10, maxLength: 128}
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: {type: string, maxLength: 256}
+        new_password: {type: string, minLength: 10, maxLength: 128}
+    CredentialRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 3, maxLength: 30}
+        password: {type: string, minLength: 10, maxLength: 128}
+    CurrentPasswordRequest:
+      type: object
+      required: [current_password]
+      properties:
+        current_password: {type: string, maxLength: 256}
+    EmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string, maxLength: 254}
+        lang: {type: string, pattern: '^[a-z]{2}$', default: vi}
+    EmailVerificationOutcome:
+      type: object
+      required: [email_verification]
+      properties:
+        email_verification: {type: string, enum: [none, sent, not_sent]}
+    RecoveryCodeValue:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){3}$'
+      description: Shown once; input is case-insensitive and ignores dashes and spaces.
+    RecoveryCode:
+      type: object
+      required: [recovery_code]
+      properties:
+        recovery_code: {$ref: '#/components/schemas/RecoveryCodeValue'}
+    LoginMethods:
+      type: object
+      required: [has_password, identities, has_recovery_code]
+      properties:
+        username: {type: string}
+        has_password: {type: boolean}
+        email_masked: {type: string, example: 't***@e***.com'}
+        pending_email_masked: {type: string}
+        has_recovery_code: {type: boolean}
+        identities:
+          type: array
+          items:
+            type: object
+            required: [provider, linked_at]
+            properties:
+              provider: {type: string, enum: [google, facebook]}
+              linked_at: {type: string, format: date-time}
     Problem:
       type: object
       required: [type, title, status, trace_id]

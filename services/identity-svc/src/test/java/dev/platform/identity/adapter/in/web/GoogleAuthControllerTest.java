@@ -42,7 +42,10 @@ class GoogleAuthControllerTest {
   static final URI REDIRECT = URI.create("http://localhost:3001/vi/dang-nhap/google");
 
   @Autowired MockMvc mvc;
-  @MockitoBean OidcLoginUseCase oidc;
+
+  @MockitoBean(name = "googleLogin")
+  OidcLoginUseCase oidc;
+
   @MockitoBean SessionUseCase sessions;
 
   private ResultActions callback(String body) throws Exception {

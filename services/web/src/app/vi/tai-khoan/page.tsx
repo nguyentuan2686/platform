@@ -3,7 +3,10 @@ import Link from "next/link";
 import { DeleteChart } from "@/components/DeleteChart";
 import { ProfileCard, type ChartSummary } from "@/components/ProfileCard";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, type Profile } from "@/lib/identity";
+import { getProfile, loginMethods, type LoginMethods, type Profile } from "@/lib/identity";
+import { LoginMethodsSection } from "@/components/LoginMethodsSection";
+import { cfg } from "@/lib/config";
+import "@/styles/auth.css";
 import { hourLabel } from "@/lib/labels";
 import { getViewer } from "@/lib/session";
 import { getChart } from "@/lib/upstream";
@@ -23,6 +26,33 @@ async function summary(p: Profile): Promise<ChartSummary> {
   }
 }
 
+/** The login methods; identity trouble hides the section only (logged by http.ts). */
+async function methodsOf(token: string): Promise<LoginMethods | null> {
+  try {
+    return await loginMethods(token);
+  } catch (e) {
+    degradeOrThrow(e, "account-login-methods");
+    return null;
+  }
+}
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+
+/** The one-line notice key from the query a link, unlink or reset left. */
+function noticeOf(sp: Awaited<Search>): string | undefined {
+  const linked = one(sp["lien-ket"]);
+  if (linked === "google" || linked === "facebook") return linked;
+  const loi = one(sp.loi);
+  if (loi === "lien-ket") {
+    const why = one(sp["ly-do"]);
+    return why === "da-dung" || why === "da-co" ? `lien-ket-${why}` : "lien-ket";
+  }
+  if (loi === "cach-cuoi") return loi;
+  if (one(sp["mat-khau"]) === "moi") return "mat-khau-moi";
+  return undefined;
+}
+
 function LoginInvite() {
   return (
     <main className="login">
@@ -38,17 +68,20 @@ function LoginInvite() {
   );
 }
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Search }) {
   const viewer = await getViewer();
   if (viewer.kind !== "account") return <LoginInvite />;
   const profile = await getProfile(viewer.token);
   const chart = profile ? await summary(profile) : null;
+  const methods = await methodsOf(viewer.token);
+  const sp = await searchParams;
+  const c = cfg();
   const { credits } = viewer.entitlements;
 
   return (
     <main className="account">
       <h1 className="h-display">Tài khoản</h1>
-      <p className="account-email">{viewer.emailMasked}</p>
+      <p className="account-email">{viewer.emailMasked || methods?.username}</p>
       {profile ? (
         <>
           <ProfileCard profile={profile} chart={chart} />
@@ -86,6 +119,12 @@ export default async function AccountPage() {
           Giao dịch
         </Link>
       </nav>
+      <LoginMethodsSection
+        methods={methods}
+        providers={{ google: c.googleLogin, facebook: c.facebookLogin }}
+        emailEnabled={c.emailLogin}
+        notice={noticeOf(sp)}
+      />
       <form action={logoutAction} className="logout">
         <button type="submit" className="btn btn-ghost">
           Đăng xuất

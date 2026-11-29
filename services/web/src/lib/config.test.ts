@@ -12,6 +12,9 @@ const KEYS = [
   "WEB_ORIGIN",
   "COOKIE_SECURE",
   "GOOGLE_LOGIN",
+  "FACEBOOK_LOGIN",
+  "EMAIL_LOGIN",
+  "TURNSTILE_SITE_KEY",
   "DEV_PAYMENT_SIMULATOR",
   "DEPLOY_ENV",
   "SEPAY_WEBHOOK_AUTH",
@@ -38,6 +41,9 @@ describe("cfg", () => {
     expect(c.webOrigin).toBe("http://localhost:3001");
     expect(c.cookieSecure).toBe(false);
     expect(c.googleLogin).toBe(false);
+    expect(c.facebookLogin).toBe(false);
+    expect(c.emailLogin).toBe(false);
+    expect(c.turnstileSiteKey).toBe("");
     expect(c.simulatorEnabled).toBe(false);
     expect(c.deployEnv).toBe("local");
     expect(c.sepayWebhookAuth).toBe("apikey");
@@ -53,6 +59,9 @@ describe("cfg", () => {
     process.env.ADMIN_ACCOUNT_IDS = " a-1 , b-2,,";
     process.env.COOKIE_SECURE = "1";
     process.env.GOOGLE_LOGIN = "1";
+    process.env.FACEBOOK_LOGIN = "1";
+    process.env.EMAIL_LOGIN = "1";
+    process.env.TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
     process.env.QA_STREAM_TIMEOUT_MS = "1234";
     process.env.WEB_ORIGIN = "https://tuvi.example/";
     const c = cfg();
@@ -61,6 +70,9 @@ describe("cfg", () => {
     expect([...c.adminIds]).toEqual(["a-1", "b-2"]);
     expect(c.cookieSecure).toBe(true);
     expect(c.googleLogin).toBe(true);
+    expect(c.facebookLogin).toBe(true);
+    expect(c.emailLogin).toBe(true);
+    expect(c.turnstileSiteKey).toBe("1x00000000000000000000AA");
     expect(c.qaStreamTimeoutMs).toBe(1234);
     expect(c.webOrigin).toBe("https://tuvi.example");
   });

@@ -100,6 +100,147 @@ export function googleCallback(code: string, state: string, guestBearer?: string
   });
 }
 
+export function facebookAuthorization(redirectUri: string, guestBearer?: string): Promise<GoogleAuthorization> {
+  return callJson<GoogleAuthorization>(
+    "identity",
+    `/auth/facebook/authorization?redirect_uri=${encodeURIComponent(redirectUri)}`,
+    { bearer: guestBearer },
+  );
+}
+export function facebookCallback(code: string, state: string, guestBearer?: string): Promise<LoginSession> {
+  return callJson<LoginSession>("identity", "/auth/facebook/callback", {
+    method: "POST",
+    bearer: guestBearer,
+    body: { code, state },
+  });
+}
+
+// ---- Username/password, recovery, login methods. Bodies hold secrets: never logged (http.ts logs status only). ----
+
+export type LoginProvider = "google" | "facebook";
+export type PasswordSignup = LoginSession & {
+  recovery_code: string;
+  email_verification: "none" | "sent" | "not_sent";
+};
+export type PasswordRecovered = LoginSession & { recovery_code: string };
+export type LoginMethods = {
+  username?: string;
+  has_password: boolean;
+  email_masked?: string;
+  pending_email_masked?: string;
+  identities: { provider: LoginProvider; linked_at: string }[];
+  has_recovery_code: boolean;
+};
+
+const ipHeader = (clientIp?: string) => (clientIp ? { "x-client-ip": clientIp } : undefined);
+
+export function passwordSignup(
+  req: { username: string; password: string; email?: string; turnstile_token?: string },
+  guestBearer?: string,
+  clientIp?: string,
+): Promise<PasswordSignup> {
+  return callJson<PasswordSignup>("identity", "/auth/password/signup", {
+    method: "POST",
+    bearer: guestBearer,
+    body: { ...req, lang: "vi" },
+    headers: ipHeader(clientIp),
+  });
+}
+export function passwordLogin(
+  req: { username: string; password: string; turnstile_token?: string },
+  guestBearer?: string,
+  clientIp?: string,
+): Promise<LoginSession> {
+  return callJson<LoginSession>("identity", "/auth/password/login", {
+    method: "POST",
+    bearer: guestBearer,
+    body: req,
+    headers: ipHeader(clientIp),
+  });
+}
+export function passwordRecover(
+  req: { username: string; recovery_code: string; new_password: string; turnstile_token?: string },
+  guestBearer?: string,
+  clientIp?: string,
+): Promise<PasswordRecovered> {
+  return callJson<PasswordRecovered>("identity", "/auth/password/recover", {
+    method: "POST",
+    bearer: guestBearer,
+    body: req,
+    headers: ipHeader(clientIp),
+  });
+}
+export function requestPasswordReset(login: string, turnstileToken?: string, clientIp?: string): Promise<MagicLinkAccepted> {
+  return callJson<MagicLinkAccepted>("identity", "/auth/password/reset-requests", {
+    method: "POST",
+    body: { login, turnstile_token: turnstileToken, lang: "vi" },
+    headers: ipHeader(clientIp),
+  });
+}
+export function resetPassword(token: string, newPassword: string, guestBearer?: string): Promise<LoginSession> {
+  return callJson<LoginSession>("identity", "/auth/password/resets", {
+    method: "POST",
+    bearer: guestBearer,
+    body: { token, new_password: newPassword },
+  });
+}
+export function verifyEmail(token: string): Promise<void> {
+  return callJson<void>("identity", "/auth/email-verifications/verify", { method: "POST", body: { token } });
+}
+export function loginMethods(bearer: string): Promise<LoginMethods> {
+  return callJson<LoginMethods>("identity", "/me/login-methods", { bearer });
+}
+export function changePassword(bearer: string, currentPassword: string, newPassword: string): Promise<void> {
+  return callJson<void>("identity", "/me/password", {
+    method: "POST",
+    bearer,
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+export function addCredential(bearer: string, username: string, password: string): Promise<{ recovery_code: string }> {
+  return callJson<{ recovery_code: string }>("identity", "/me/credential", {
+    method: "POST",
+    bearer,
+    body: { username, password },
+  });
+}
+export function regenerateRecoveryCode(bearer: string, currentPassword: string): Promise<{ recovery_code: string }> {
+  return callJson<{ recovery_code: string }>("identity", "/me/recovery-code", {
+    method: "POST",
+    bearer,
+    body: { current_password: currentPassword },
+  });
+}
+export function changeEmail(
+  bearer: string,
+  email: string,
+  clientIp?: string,
+): Promise<{ email_verification: "none" | "sent" | "not_sent" }> {
+  return callJson<{ email_verification: "none" | "sent" | "not_sent" }>("identity", "/me/email", {
+    method: "PUT",
+    bearer,
+    body: { email, lang: "vi" },
+    headers: ipHeader(clientIp),
+  });
+}
+export function startIdentityLink(provider: LoginProvider, bearer: string, redirectUri: string): Promise<GoogleAuthorization> {
+  return callJson<GoogleAuthorization>("identity", `/me/identities/${provider}/authorization`, {
+    method: "POST",
+    bearer,
+    body: { redirect_uri: redirectUri },
+  });
+}
+export function completeIdentityLink(provider: LoginProvider, bearer: string, code: string, state: string): Promise<void> {
+  return callJson<void>("identity", `/me/identities/${provider}/callback`, {
+    method: "POST",
+    bearer,
+    body: { code, state },
+  });
+}
+export function unlinkIdentity(provider: LoginProvider, bearer: string): Promise<void> {
+  return callJson<void>("identity", `/me/identities/${provider}`, { method: "DELETE", bearer });
+}
+
 export function logout(bearer: string): Promise<void> {
   return callJson<void>("identity", "/sessions/current", { method: "DELETE", bearer });
 }

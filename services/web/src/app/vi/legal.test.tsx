@@ -3,13 +3,14 @@ import { cleanup, render } from "@testing-library/react";
 import Privacy, { metadata as privacyMeta } from "@/app/vi/chinh-sach-rieng-tu/page";
 import Terms, { metadata as termsMeta } from "@/app/vi/dieu-khoan/page";
 import Refund, { metadata as refundMeta } from "@/app/vi/hoan-tien/page";
+import DataDeletion, { metadata as deletionMeta } from "@/app/vi/xoa-du-lieu/page";
 
 afterEach(cleanup);
 const textOf = (el: React.ReactElement) => render(el).container.textContent ?? "";
 
 describe("legal pages", () => {
   it("are indexable", () => {
-    for (const m of [privacyMeta, termsMeta, refundMeta]) {
+    for (const m of [privacyMeta, termsMeta, refundMeta, deletionMeta]) {
       expect(m.robots).toMatchObject({ index: true });
       expect(m.title).toBeTruthy();
       expect(String(m.title)).not.toMatch(/ [-·] /); // the layout template adds the suffix once
@@ -29,5 +30,21 @@ describe("legal pages", () => {
   it("refund covers failed readings, unused packs, passes and how to ask", () => {
     const t = textOf(<Refund />);
     for (const s of ["24 giờ", "chưa dùng", "Thẻ tháng", "thủ công", "Giao dịch"]) expect(t).toContain(s);
+  });
+});
+
+describe("data deletion (Meta requires it for Facebook Login)", () => {
+  it("explains deleting the chart, history, links and the account, and removing the Facebook app", () => {
+    const t = textOf(<DataDeletion />);
+    for (const s of ["Xóa lá số", "lịch sử", "Gỡ liên kết", "Xóa cả tài khoản", "Ứng dụng và trang web", "30 ngày"]) {
+      expect(t).toContain(s);
+    }
+  });
+
+  it("is linked from the privacy page, which names the password and Facebook data", () => {
+    const { container } = render(<Privacy />);
+    expect(container.querySelector('a[href="/vi/xoa-du-lieu"]')).not.toBeNull();
+    expect(container.textContent).toContain("Argon2id");
+    expect(container.textContent).toContain("Facebook");
   });
 });

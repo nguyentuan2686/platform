@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cfg } from "@/lib/config";
 import { pageMeta } from "@/lib/seo";
 
@@ -13,12 +14,20 @@ export default function PrivacyPage() {
   return (
     <main className="legal">
       <h1>Chính sách riêng tư</h1>
-      <p className="updated">Cập nhật ngày 25/11/2026</p>
+      <p className="updated">Cập nhật ngày 29/11/2026</p>
 
       <h2>Dữ liệu chúng tôi thu thập</h2>
       <ul>
         <li>Ngày giờ sinh, giới tính và nơi sinh bạn nhập để lập lá số (chỉ khi bạn đồng ý lưu).</li>
-        <li>Địa chỉ email khi bạn đăng nhập bằng email hoặc Google. Email chỉ được hiển thị ở dạng che bớt.</li>
+        <li>Địa chỉ email khi bạn đăng nhập bằng email hoặc Google, hoặc khi bạn tự thêm email để lấy lại mật khẩu. Email chỉ được hiển thị ở dạng che bớt.</li>
+        <li>
+          Tên đăng nhập và mật khẩu khi bạn đăng ký bằng tên đăng nhập. Mật khẩu và mã khôi phục chỉ được lưu ở dạng
+          băm một chiều (Argon2id, SHA-256), không ai đọc lại được.
+        </li>
+        <li>
+          Khi bạn đăng nhập bằng Facebook: mã người dùng của ứng dụng, tên hiển thị và email nếu bạn cho phép. Không lưu
+          ảnh, bạn bè hay mã truy cập.
+        </li>
         <li>Câu hỏi bạn gửi cho Lão Thiên Cơ và câu trả lời.</li>
         <li>Đơn hàng và lượt hỏi đã mua, đã dùng.</li>
       </ul>
@@ -49,6 +58,10 @@ export default function PrivacyPage() {
         <li>Xem lại lá số và lịch sử câu hỏi bất cứ lúc nào.</li>
         <li>Xóa lá số đã lưu và xóa toàn bộ lịch sử câu hỏi ngay trên trang Tài khoản.</li>
         <li>Thu hồi đường dẫn chia sẻ lá số; đường dẫn cũ sẽ không mở được nữa.</li>
+        <li>
+          Gỡ liên kết Facebook hoặc Google, hoặc xóa toàn bộ tài khoản: xem{" "}
+          <Link href="/vi/xoa-du-lieu">hướng dẫn xóa dữ liệu</Link>.
+        </li>
         <li>Rút lại sự đồng ý gửi câu hỏi tới nhà cung cấp AI bằng cách không hỏi tiếp và xóa lịch sử.</li>
       </ul>
       <p>

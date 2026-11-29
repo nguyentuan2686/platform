@@ -15,6 +15,11 @@ export type Config = Readonly<{
   webOrigin: string;
   cookieSecure: boolean;
   googleLogin: boolean;
+  facebookLogin: boolean;
+  /** EMAIL_LOGIN=1: an SMTP relay works, so magic links, "quên mật khẩu" mails and email fields are offered. */
+  emailLogin: boolean;
+  /** Cloudflare Turnstile site key (public); empty = no widget (identity-svc then skips the check). */
+  turnstileSiteKey: string;
   deployEnv: string;
   /** DEV_PAYMENT_SIMULATOR=1, never in prod. */
   simulatorEnabled: boolean;
@@ -52,6 +57,9 @@ export function cfg(): Config {
     webOrigin: env("WEB_ORIGIN", "http://localhost:3001").replace(/\/+$/, ""),
     cookieSecure: env("COOKIE_SECURE", "0") === "1",
     googleLogin: env("GOOGLE_LOGIN", "0") === "1",
+    facebookLogin: env("FACEBOOK_LOGIN", "0") === "1",
+    emailLogin: env("EMAIL_LOGIN", "0") === "1",
+    turnstileSiteKey: env("TURNSTILE_SITE_KEY"),
     deployEnv,
     simulatorEnabled: env("DEV_PAYMENT_SIMULATOR", "0") === "1" && deployEnv !== "prod",
     sepayWebhookAuth: env("SEPAY_WEBHOOK_AUTH", "apikey") === "hmac-sha256" ? "hmac-sha256" : "apikey",

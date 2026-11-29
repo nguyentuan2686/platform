@@ -206,6 +206,11 @@ services:
       OIDC_GOOGLE_CLIENT_ID: ${OIDC_GOOGLE_CLIENT_ID:-}
       OIDC_GOOGLE_CLIENT_SECRET: ${OIDC_GOOGLE_CLIENT_SECRET:-}
       OIDC_REDIRECT_URIS: ${OIDC_REDIRECT_URIS:-}
+      # Facebook login and the Turnstile bot check stay off locally (empty app id / secret: skipped with a WARN).
+      OIDC_FACEBOOK_APP_ID: ${OIDC_FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      OIDC_FACEBOOK_REDIRECT_URIS: ${OIDC_FACEBOOK_REDIRECT_URIS:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     ports:
@@ -278,6 +283,10 @@ services:
       COOKIE_SECURE: "0"
       # Google button stays hidden locally (identity-svc has no client id either).
       GOOGLE_LOGIN: "0"
+      FACEBOOK_LOGIN: "0"
+      # Mailpit catches every mail locally, so the email forms (magic link, "quên mật khẩu") are offered.
+      EMAIL_LOGIN: "1"
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       QA_STREAM_TIMEOUT_MS: ${QA_STREAM_TIMEOUT_MS:-95000}
       # Admin page ("chưa khớp"): only for the account ids listed here; the token stays server-side.
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-local-test-admin-token}

@@ -9,11 +9,26 @@ export class UpstreamError extends Error {
     this.name = "UpstreamError";
   }
 }
+/**
+ * Upstream answered 429 (a login throttle or a mail cap). An UpstreamError, so callers that only
+ * know "unavailable" keep working; `retryAfterS` is the problem's retry_after_s when present.
+ */
+export class UpstreamThrottled extends UpstreamError {
+  constructor(
+    readonly reason?: string,
+    readonly retryAfterS?: number,
+  ) {
+    super("unavailable");
+    this.name = "UpstreamThrottled";
+  }
+}
 /** Upstream answered 400; `fields` maps the upstream field name to its first message; `upstream` names the service (for logs). */
 export class UpstreamValidation extends Error {
   constructor(
     readonly fields: Record<string, string>,
     readonly upstream?: string,
+    /** The problem's `reason` (e.g. challenge_failed), if any. */
+    readonly reason?: string,
   ) {
     super("validation");
     this.name = "UpstreamValidation";
@@ -77,17 +92,34 @@ export function logUpstream(svc: Svc, status: string): void {
   log("error", "upstream failed", { upstream: SVC_NAME[svc], status });
 }
 
+const REASON = /^[a-z0-9_]{1,64}$/;
+
 /** Maps a non-2xx upstream response to the matching error (consumes the body). */
 export async function errorFor(svc: Svc, res: Response): Promise<Error> {
   if (res.status === 400) {
     const fields: Record<string, string> = {};
+    let reason: string | undefined;
     try {
-      const p = (await res.json()) as { errors?: { field: string; message: string }[] };
+      const p = (await res.json()) as { errors?: { field: string; message: string }[]; reason?: unknown };
       for (const er of p.errors ?? []) fields[er.field] ??= er.message;
+      if (typeof p.reason === "string" && REASON.test(p.reason)) reason = p.reason;
     } catch {
       /* catch-ok: unreadable 400 body, so no field detail */
     }
-    return new UpstreamValidation(fields, SVC_NAME[svc]);
+    return new UpstreamValidation(fields, SVC_NAME[svc], reason);
+  }
+  if (res.status === 429) {
+    let reason: string | undefined;
+    let retryAfterS: number | undefined;
+    try {
+      const p = (await res.json()) as { reason?: unknown; retry_after_s?: unknown };
+      if (typeof p.reason === "string" && REASON.test(p.reason)) reason = p.reason;
+      if (typeof p.retry_after_s === "number" && Number.isFinite(p.retry_after_s)) retryAfterS = p.retry_after_s;
+    } catch {
+      /* catch-ok: no JSON body, so no reason code */
+    }
+    logUpstream(svc, "429");
+    return new UpstreamThrottled(reason, retryAfterS);
   }
   if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 409) {
     let reason: string | undefined;

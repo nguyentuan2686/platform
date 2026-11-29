@@ -25,15 +25,16 @@ export async function takeNext(): Promise<string> {
   return safeNext(v);
 }
 
-export async function setOidcState(state: string): Promise<void> {
-  (await cookies()).set(OIDC_COOKIE, state, { ...base(OIDC_CALLBACK_PATH), maxAge: OIDC_MAX_AGE_S });
+/** `path` is the provider callback the state cookie is scoped to (Google by default). */
+export async function setOidcState(state: string, path: string = OIDC_CALLBACK_PATH): Promise<void> {
+  (await cookies()).set(OIDC_COOKIE, state, { ...base(path), maxAge: OIDC_MAX_AGE_S });
 }
 
 /** The OIDC state stored at start, if any; single use (the cookie is cleared). */
-export async function takeOidcState(): Promise<string | undefined> {
+export async function takeOidcState(path: string = OIDC_CALLBACK_PATH): Promise<string | undefined> {
   const jar = await cookies();
   const v = jar.get(OIDC_COOKIE)?.value;
-  if (v !== undefined) jar.delete({ name: OIDC_COOKIE, ...base(OIDC_CALLBACK_PATH) });
+  if (v !== undefined) jar.delete({ name: OIDC_COOKIE, ...base(path) });
   return v || undefined;
 }
 
@@ -106,4 +107,28 @@ export async function takePendingLogin(): Promise<PendingLogin | null> {
   const m = /^([A-Za-z0-9_-]{1,128})\.(\d{1,15})$/.exec(v);
   if (!m) return null;
   return { token: m[1], expiresAt: new Date(Number(m[2])).toISOString() };
+}
+
+// ---- The recovery code, shown once after sign-up, recovery or regeneration ----
+
+/** Scoped to the page that shows it; 10 minutes; cleared by "Tôi đã lưu". */
+export const RECOVERY_CODE_PATH = "/vi/dang-nhap/ma-khoi-phuc";
+const RC_COOKIE = "tv_rc";
+const RC_MAX_AGE_S = 10 * 60;
+const RC_SHAPE = /^[0-9A-Z]{5}(-[0-9A-Z]{5}){3}$/;
+
+export async function setShownRecoveryCode(code: string): Promise<void> {
+  if (!RC_SHAPE.test(code)) return;
+  (await cookies()).set(RC_COOKIE, code, { ...base(RECOVERY_CODE_PATH), maxAge: RC_MAX_AGE_S });
+}
+
+/** The code to show, if any (read in a server component: not cleared here). */
+export async function readShownRecoveryCode(): Promise<string | undefined> {
+  const v = (await cookies()).get(RC_COOKIE)?.value;
+  return v && RC_SHAPE.test(v) ? v : undefined;
+}
+
+export async function clearShownRecoveryCode(): Promise<void> {
+  const jar = await cookies();
+  if (jar.get(RC_COOKIE) !== undefined) jar.delete({ name: RC_COOKIE, ...base(RECOVERY_CODE_PATH) });
 }

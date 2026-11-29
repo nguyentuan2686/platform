@@ -34,6 +34,9 @@ spec:
             # Google login stays off until a client id is configured.
             - {name: OIDC_GOOGLE_CLIENT_ID, value: ""}
             - {name: OIDC_REDIRECT_URIS, value: ""}
+            # Facebook login stays off until the Meta app id (public) and FACEBOOK_APP_SECRET exist (docs/runbooks/login.md).
+            - {name: OIDC_FACEBOOK_APP_ID, value: ""}
+            - {name: OIDC_FACEBOOK_REDIRECT_URIS, value: ""}
             - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector.observability.svc.cluster.local:4318"}
             - {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
             - {name: OTEL_SERVICE_NAME, value: identity-svc}
@@ -41,6 +44,8 @@ spec:
             - {name: OTEL_LOGS_EXPORTER, value: none} # logs reach Loki via the collector's filelog, not OTLP
           envFrom:
             - secretRef: {name: identity-svc-secrets}
+            # TURNSTILE_SECRET, FACEBOOK_APP_SECRET; optional: missing = bot check skipped / Facebook off, with a WARN.
+            - secretRef: {name: identity-svc-auth-secrets, optional: true}
           resources:
             requests: {cpu: 100m, memory: 512Mi}
             limits: {memory: 512Mi}

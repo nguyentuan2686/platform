@@ -37,6 +37,9 @@ spec:
             - {name: WEB_ORIGIN, value: "https://app.example.invalid"}
             - {name: COOKIE_SECURE, value: "1"}
             - {name: GOOGLE_LOGIN, value: "0"}
+            - {name: FACEBOOK_LOGIN, value: "0"} # "Tiếp tục với Facebook" once identity-svc has the Meta app (docs/runbooks/login.md)
+            - {name: EMAIL_LOGIN, value: "0"} # 1 = an SMTP relay works: magic link, reset mail and email fields are offered
+            - {name: TURNSTILE_SITE_KEY, value: ""} # public Cloudflare site key; set together with identity-svc TURNSTILE_SECRET
             - {name: QA_STREAM_TIMEOUT_MS, value: "95000"}
             - {name: ADMIN_ACCOUNT_IDS, value: ""}
             - {name: DEV_PAYMENT_SIMULATOR, value: "0"}

@@ -3,7 +3,8 @@
 import { useActionState } from "react";
 import { requestLogin, type LoginState } from "@/app/vi/dang-nhap/actions";
 
-export function LoginForm({ next, google }: { next: string; google: boolean }) {
+/** The email magic-link form (offered only while an SMTP relay works: EMAIL_LOGIN=1). */
+export function LoginForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(requestLogin, null);
   const sent = state !== null && "sent" in state;
   const emailError = state !== null && "errors" in state ? state.errors.email : undefined;
@@ -38,16 +39,8 @@ export function LoginForm({ next, google }: { next: string; google: boolean }) {
         <button type="submit" className="btn" disabled={pending}>
           Gửi link đăng nhập
         </button>
+        <p className="fine">Không cần mật khẩu. Link có hiệu lực 15 phút.</p>
       </form>
-      {google && (
-        <form method="post" action="/api/auth/google" className="google-form">
-          <input type="hidden" name="next" value={next} />
-          <button type="submit" className="btn btn-ghost">
-            Tiếp tục với Google
-          </button>
-        </form>
-      )}
-      <p className="fine">Không dùng mật khẩu. Link có hiệu lực 15 phút.</p>
     </>
   );
 }

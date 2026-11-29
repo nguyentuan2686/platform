@@ -46,6 +46,7 @@ secretGenerator:
   - {name: notify-svc-secrets, namespace: apps, envs: [secrets/notify-svc-secrets.env]}
   - {name: reading-tuvi-secrets, namespace: apps, envs: [secrets/reading-tuvi-secrets.env]}
   - {name: identity-svc-secrets, namespace: apps, envs: [secrets/identity-svc-secrets.env]}
+  - {name: identity-svc-auth-secrets, namespace: apps, envs: [secrets/identity-svc-auth-secrets.env]} # optional in prod
   - {name: payment-svc-secrets, namespace: apps, envs: [secrets/payment-svc-secrets.env]}
   - {name: web-secrets, namespace: apps, envs: [secrets/web-secrets.env]}
   - {name: postgres-secrets, namespace: data, envs: [secrets/postgres-secrets.env]}

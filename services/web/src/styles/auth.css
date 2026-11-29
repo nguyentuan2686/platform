@@ -1,0 +1,16 @@
+/* Login, sign-up, recovery and account login methods. Kept apart from theme.css (layout is being redesigned). */
+.auth-tabs { display: flex; gap: 8px; margin: 18px 0 0; }
+.auth-tab { flex: 1; text-align: center; padding: 10px 0; border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent); color: var(--muted); text-decoration: none; font-size: 15px; }
+.auth-tab[aria-current="page"] { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--paper); border-color: var(--accent); }
+.auth-tabs + .slip { margin-top: 12px; }
+.auth-or { margin: 18px 0 8px; text-align: center; color: var(--muted); font-size: 13px; }
+.auth-providers .google-form + .google-form { margin-top: 8px; }
+.auth-turnstile { margin: 0 0 12px; min-height: 65px; }
+.slip .fine a, .auth-methods a { color: var(--metal-soft); }
+.recovery-code { margin: 14px 0; padding: 14px; text-align: center; font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 0.08em; color: var(--paper); border: 1px dashed var(--metal); border-radius: var(--radius-sm); user-select: all; }
+.auth-methods { margin: 22px 0 0; }
+.auth-methods h2 { font-size: 18px; margin: 0 0 8px; color: var(--paper); }
+.auth-methods .list-item form { margin: 0; }
+.auth-methods details { margin: 10px 0 0; }
+.auth-methods summary { cursor: pointer; color: var(--metal-soft); font-size: 14px; }
+.auth-note { margin: 10px 0 0; color: var(--paper); font-size: 14px; }

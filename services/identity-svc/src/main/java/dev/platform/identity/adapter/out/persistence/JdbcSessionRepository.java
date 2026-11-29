@@ -76,6 +76,18 @@ public class JdbcSessionRepository implements SessionRepositoryPort {
   }
 
   @Override
+  public void revokeAccountSessions(UUID accountId, byte[] keepSha256, Instant now) {
+    jdbc.sql(
+            "update session set revoked_at = :now where account_id = :account"
+                + " and revoked_at is null and (cast(:keep as bytea) is null"
+                + " or token_sha256 <> cast(:keep as bytea))")
+        .param("account", accountId)
+        .param("keep", keepSha256, java.sql.Types.BINARY)
+        .param("now", Timestamps.toDb(now))
+        .update();
+  }
+
+  @Override
   public void revokeGuestSessions(UUID guestId, Instant now) {
     jdbc.sql("update session set revoked_at = :now where guest_id = :guest and revoked_at is null")
         .param("guest", guestId)
