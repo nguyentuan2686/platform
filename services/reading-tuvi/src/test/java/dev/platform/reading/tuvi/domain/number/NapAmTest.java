@@ -42,6 +42,27 @@ class NapAmTest {
   }
 
   @Test
+  void key_and_image_follow_the_60_year_table() {
+    assertThat(NapAm.key(1994)).isEqualTo("SonDauHoa");
+    assertThat(NapAm.image(1994)).isEqualTo("lửa trên đỉnh núi");
+    assertThat(NapAm.key(1985)).isEqualTo("HaiTrungKim");
+    assertThat(NapAm.key(1990)).isEqualTo("LoBangTho");
+    assertThat(NapAm.key(1999)).isEqualTo("ThanhDauTho");
+    assertThat(NapAm.key(1983)).isEqualTo("DaiHaiThuy");
+  }
+
+  @Test
+  void thirty_distinct_ascii_keys_with_an_image_each() {
+    Set<String> keys = new HashSet<>();
+    for (int y = 1984; y < 2044; y++) {
+      assertThat(NapAm.key(y)).matches("[A-Za-z]+");
+      assertThat(NapAm.image(y)).isNotBlank();
+      keys.add(NapAm.key(y));
+    }
+    assertThat(keys).hasSize(30);
+  }
+
+  @Test
   void element_cycles() {
     assertThat(Element.KIM.generates()).isEqualTo(Element.THUY);
     assertThat(Element.THUY.generates()).isEqualTo(Element.MOC);

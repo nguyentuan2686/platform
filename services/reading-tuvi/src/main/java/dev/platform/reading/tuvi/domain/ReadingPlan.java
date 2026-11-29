@@ -1,7 +1,9 @@
 package dev.platform.reading.tuvi.domain;
 
+import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
+import dev.platform.reading.tuvi.domain.trait.TraitSummary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,17 +46,29 @@ public final class ReadingPlan {
   /**
    * {@code titleFrame} is empty for sections without a title; {@code vars} fill its placeholders.
    * {@code stages} are the computed life-stage conclusions a topic palace opens with (empty for
-   * other sections).
+   * other sections). {@code traits} (the scored personality summary) and {@code napAm} (the Mệnh
+   * nạp âm reading) are set on {@code menh} only.
    */
   public record Section(
       String id,
       Optional<String> titleFrame,
       Map<String, String> vars,
       List<LifeStageVerdict.StageVerdict> stages,
-      List<Line> lines) {
+      List<Line> lines,
+      Optional<TraitSummary.Summary> traits,
+      Optional<KnowledgeKey> napAm) {
 
     public Section {
       stages = List.copyOf(stages);
+    }
+
+    public Section(
+        String id,
+        Optional<String> titleFrame,
+        Map<String, String> vars,
+        List<LifeStageVerdict.StageVerdict> stages,
+        List<Line> lines) {
+      this(id, titleFrame, vars, stages, lines, Optional.empty(), Optional.empty());
     }
   }
 
@@ -94,12 +108,17 @@ public final class ReadingPlan {
 
   private static Section palaceSection(String id, String title, Chart chart, Palace p) {
     QaTopic topic = STAGE_TOPICS.get(p.key());
+    boolean menh = p.key().equals("Menh");
     return new Section(
         id,
         Optional.of(title),
         Map.of("palace", p.nameVi()),
         topic == null ? List.of() : LifeStageVerdict.of(chart, topic),
-        palaceLines(chart, p));
+        palaceLines(chart, p),
+        menh ? TraitSummary.of(chart) : Optional.empty(),
+        menh
+            ? Optional.of(KnowledgeKey.napam(NapAm.key(chart.lunarBirthYear())))
+            : Optional.empty());
   }
 
   /** The lookup lines of one palace (also used to pick Q&A passages); order is stable. */

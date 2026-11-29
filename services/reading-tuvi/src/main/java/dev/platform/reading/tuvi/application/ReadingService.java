@@ -13,10 +13,13 @@ import dev.platform.reading.tuvi.domain.StarPlacement;
 import dev.platform.reading.tuvi.domain.TodayScorer;
 import dev.platform.reading.tuvi.domain.qa.Trajectory;
 import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
+import dev.platform.reading.tuvi.domain.trait.TraitSummary;
+import dev.platform.reading.tuvi.domain.trait.TraitTag;
 import dev.platform.reading.tuvi.domain.verdict.SentenceDedup;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,9 +44,13 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
    * section; topic palaces open with their life-stage conclusions. 4: the generic palace
    * introduction stays first, before those conclusions. 5: one life conclusion per topic palace
    * (trend, stages merged by level), no sentence twice in a reading. 6: a whole-life sentence gives
-   * only a fact every stage holds. 7: main stars move the stage scores (MainStarStages).
+   * only a fact every stage holds. 7: main stars move the stage scores (MainStarStages). 8: Mệnh
+   * opens with the scored personality summary, its reasons and the nạp âm line.
    */
-  public static final int RENDER_VERSION = 7;
+  public static final int RENDER_VERSION = 8;
+
+  /** Phrasing id prefix of a section's personality summary ({@code traits_menh}). */
+  static final String TRAITS_PREFIX = "traits_";
 
   private static final Logger LOG = LoggerFactory.getLogger(ReadingService.class);
 
@@ -173,9 +180,15 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
               .orElse(null);
       // the generic palace introduction stays first (the web lifts it into its glossary), then
       // the one-sentence life conclusion, then the star lines
-      Optional<String> conclusion = conclusions.line(s.id());
+      // Mệnh: the personality summary, its reasons and the nạp âm line come before that conclusion
+      List<String> afterIntro = new ArrayList<>(conclusions.leads(s.id()));
+      s.napAm()
+          .flatMap(this::find)
+          .map(t -> TemplateRenderer.render(t, Map.of()))
+          .ifPresent(afterIntro::add);
+      conclusions.line(s.id()).ifPresent(afterIntro::add);
       List<String> lines = new ArrayList<>();
-      boolean placed = conclusion.isEmpty();
+      boolean placed = afterIntro.isEmpty();
       boolean previousMissing = false;
       for (ReadingPlan.Line line : s.lines()) {
         Rendered r = renderLine(line.lookupOrder(), line.vars());
@@ -188,16 +201,15 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
           previousMissing = r.missing();
         }
         if (line.intro() && !placed) {
-          add(lines, unsaid(conclusion.get(), said));
+          afterIntro.forEach(x -> add(lines, unsaid(x, said)));
           placed = true;
           previousMissing = false;
         }
       }
       if (!placed) {
-        String text = unsaid(conclusion.get(), said);
-        if (!text.isEmpty()) {
-          lines.addFirst(text);
-        }
+        List<String> first = new ArrayList<>();
+        afterIntro.forEach(x -> add(first, unsaid(x, said)));
+        lines.addAll(0, first);
       }
       sections.add(new BasicReading.RenderedSection(s.id(), title, lines));
     }
@@ -218,9 +230,15 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   }
 
   /** The life conclusion of each topic palace by section id, and whether it may be cached. */
-  private record Conclusions(Map<String, String> lines, boolean settled) {
+  private record Conclusions(
+      Map<String, String> lines, Map<String, List<String>> leads, boolean settled) {
     Optional<String> line(String sectionId) {
       return Optional.ofNullable(lines.get(sectionId));
+    }
+
+    /** Lines a section opens with before its life conclusion (Mệnh: the personality summary). */
+    List<String> leads(String sectionId) {
+      return leads.getOrDefault(sectionId, List.of());
     }
   }
 
@@ -233,6 +251,30 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
     Map<String, String> drafts = new LinkedHashMap<>();
     List<PhrasingItem> items = new ArrayList<>();
     Set<String> names = names(chart);
+    // the personality summary: its draft is the trait template, its "vì" line stays the template
+    Map<String, String> because = new LinkedHashMap<>();
+    for (ReadingPlan.Section s : plan) {
+      if (s.traits().isEmpty()) {
+        continue;
+      }
+      TraitSummary.Summary t = s.traits().get();
+      List<String> worded = traitLines(t);
+      if (worded.isEmpty()) {
+        continue;
+      }
+      String id = TRAITS_PREFIX + s.id();
+      drafts.put(id, worded.get(0));
+      because.put(s.id(), worded.get(1));
+      List<String> facts = traitFacts(t);
+      items.add(
+          new PhrasingItem(
+              id,
+              "tính cách",
+              facts,
+              worded.get(0),
+              mustSay(t),
+              notNamed(names, String.join(" ", facts) + " " + worded.get(0))));
+    }
     for (ReadingPlan.Section s : plan) {
       if (s.stages().isEmpty()) {
         continue;
@@ -267,12 +309,143 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
               mustNot));
     }
     if (items.isEmpty()) {
-      return new Conclusions(Map.of(), true);
+      return new Conclusions(Map.of(), Map.of(), true);
     }
     Phrased phrased = phrasing.phrase(items);
     Map<String, String> out = new LinkedHashMap<>();
-    drafts.forEach((id, draft) -> out.put(id, phrased.texts().getOrDefault(id, draft)));
-    return new Conclusions(out, phrased.settled());
+    Map<String, List<String>> leads = new HashMap<>();
+    drafts.forEach(
+        (id, draft) -> {
+          String text = phrased.texts().getOrDefault(id, draft);
+          if (id.startsWith(TRAITS_PREFIX)) {
+            String section = id.substring(TRAITS_PREFIX.length());
+            leads.put(section, List.of(text, because.get(section)));
+          } else {
+            out.put(id, text);
+          }
+        });
+    return new Conclusions(out, leads, phrased.settled());
+  }
+
+  /** The chart names a phrasing must not bring in: those absent from what it may say. */
+  private static Set<String> notNamed(Set<String> names, String said) {
+    Set<String> out = new HashSet<>();
+    for (String n : names) {
+      if (!said.contains(n)) {
+        out.add(n);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The only things the model may say about the personality: each chosen tag's approved phrase (and
+   * the weakness's advice) and the chart facts behind them.
+   */
+  private List<String> traitFacts(TraitSummary.Summary s) {
+    List<String> facts = new ArrayList<>();
+    s.lead()
+        .ifPresent(
+            l -> facts.add("nét chính của mệnh nạp âm, phải giữ: " + phrase("trait_" + l.key())));
+    s.contrast()
+        .ifPresent(o -> facts.add("bề ngoài (theo sao ở Mệnh): " + phrase("trait_" + o.key())));
+    for (TraitTag t : s.strengths()) {
+      facts.add("điểm mạnh: " + phrase("trait_" + t.key()));
+    }
+    s.weakness()
+        .ifPresent(
+            w ->
+                facts.add(
+                    "điểm yếu: "
+                        + phrase("trait_" + w.key())
+                        + "; lời khuyên: "
+                        + phrase("trait_advice_" + w.key())));
+    s.reasons().forEach(r -> facts.add("vì: " + r.factVi()));
+    return facts;
+  }
+
+  /** The head of each chosen phrase ("quyết đoán" of "quyết đoán, dám làm"), kept verbatim. */
+  private List<String> mustSay(TraitSummary.Summary s) {
+    List<TraitTag> tags = new ArrayList<>(s.strengths());
+    s.weakness().ifPresent(tags::add);
+    s.lead().filter(l -> !tags.contains(l)).ifPresent(tags::add);
+    s.contrast().ifPresent(tags::add);
+    return tags.stream().map(t -> phrase("trait_" + t.key()).split(",")[0].strip()).toList();
+  }
+
+  private String phrase(String frame) {
+    return find(KnowledgeKey.frame(frame)).orElse("");
+  }
+
+  /**
+   * The summary sentence and its "vì" line, worded by the approved trait frames (the template
+   * fallback of the scores-to-LLM convention). The nạp âm's leading trait is always said: as a
+   * strength, as "dễ …" first, or in a "bề ngoài … nhưng trong lòng …" contrast with an opposite
+   * star trait. Empty when no template fits or a needed frame is not served: a trait is never
+   * worded by code alone.
+   */
+  List<String> traitLines(TraitSummary.Summary s) {
+    Optional<TraitTag> lead = s.lead();
+    boolean weakLead = lead.isPresent() && !lead.get().strength();
+    List<TraitTag> st = s.strengths();
+    Map<String, TraitTag> slots = new HashMap<>();
+    TraitTag adviceFor;
+    String template;
+    if (s.contrast().isPresent()) {
+      TraitTag outer = s.contrast().get();
+      TraitTag inner = lead.orElseThrow();
+      slots.put("o", outer);
+      slots.put("i", inner);
+      template = outer.strength() ? "trait_contrast_sw" : "trait_contrast_ws";
+      template += st.isEmpty() ? "_only" : "";
+      adviceFor = outer.strength() ? inner : outer;
+    } else if (weakLead) {
+      slots.put("lead", lead.get());
+      s.weakness().ifPresent(w -> slots.put("w", w));
+      if (st.isEmpty()) {
+        template = s.weakness().isPresent() ? "trait_lead_w_only_w" : "trait_lead_w_only";
+      } else {
+        template = s.weakness().isPresent() ? "trait_lead_w" : "trait_lead_w_nowk";
+      }
+      adviceFor = lead.get();
+    } else if (!st.isEmpty() && s.weakness().isPresent()) {
+      slots.put("w", s.weakness().get());
+      template = "trait_summary";
+      adviceFor = s.weakness().get();
+    } else if (!st.isEmpty() && (st.size() == 2 || lead.isPresent())) {
+      template = "trait_summary_nowk";
+      adviceFor = null;
+    } else {
+      return List.of();
+    }
+    List<String> needed = new ArrayList<>(List.of(template, "trait_because"));
+    st.forEach(t -> needed.add("trait_" + t.key()));
+    slots.values().forEach(t -> needed.add("trait_" + t.key()));
+    if (adviceFor != null) {
+      needed.add("trait_advice_" + adviceFor.key());
+    }
+    Map<String, String> text = new HashMap<>();
+    for (String id : needed) {
+      Optional<String> t = find(KnowledgeKey.frame(id));
+      if (t.isEmpty()) {
+        return List.of();
+      }
+      text.put(id, t.get());
+    }
+    Map<String, String> vars = new HashMap<>();
+    // two strengths are joined as "a, lại b", the connective the approved templates were read with
+    vars.put(
+        "s", String.join(", lại ", st.stream().map(t -> text.get("trait_" + t.key())).toList()));
+    slots.forEach((name, tag) -> vars.put(name, text.get("trait_" + tag.key())));
+    if (adviceFor != null) {
+      vars.put("advice", text.get("trait_advice_" + adviceFor.key()));
+    }
+    vars.put(
+        "reasons",
+        TraitSummary.joinVi(s.reasons().stream().map(TraitSummary.Reason::factVi).toList()));
+    return List.of(
+        TemplateRenderer.render(text.get(template), vars),
+        TemplateRenderer.render(text.get("trait_because"), vars));
   }
 
   /** Every palace and star name of the chart. */

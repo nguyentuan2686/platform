@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain;
 import dev.platform.reading.tuvi.domain.number.Band;
 import dev.platform.reading.tuvi.domain.number.Element;
 import dev.platform.reading.tuvi.domain.number.FolkPairs;
+import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.number.NumberKind;
 import java.util.ArrayList;
 import java.util.List;
@@ -115,6 +116,15 @@ public final class KeyCatalog {
       out.add(KnowledgeKey.number("band", b.key()));
     }
     out.add(KnowledgeKey.numberClosing());
+    return List.copyOf(out);
+  }
+
+  /** The 30 Mệnh nạp âm readings (spec reading-traits §5), in 60-year cycle order. */
+  public static List<KnowledgeKey> napam() {
+    List<KnowledgeKey> out = new ArrayList<>();
+    for (int y = 1984; y < 2044; y += 2) {
+      out.add(KnowledgeKey.napam(NapAm.key(y)));
+    }
     return List.copyOf(out);
   }
 

@@ -1,5 +1,6 @@
 package dev.platform.reading.tuvi.application;
 
+import static dev.platform.reading.tuvi.domain.trait.TraitTag.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.reading.tuvi.adapter.out.chart.ChartMapper;
@@ -12,6 +13,9 @@ import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.Level;
 import dev.platform.reading.tuvi.domain.TodayScorer;
+import dev.platform.reading.tuvi.domain.number.NapAm;
+import dev.platform.reading.tuvi.domain.trait.TraitSummary;
+import dev.platform.reading.tuvi.domain.trait.TraitTag;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -353,6 +357,171 @@ class ReadingServiceTest {
     BasicReading r = service.basic(BIRTH);
 
     assertThat(section(r, "menh").lines()).containsExactly("");
+  }
+
+  /** Tag phrases {@code P<key>}, advice {@code A<key>}, and the real approved templates. */
+  private void serveTraitFrames() {
+    for (TraitTag t : TraitTag.values()) {
+      store.put("tuvi:frame=trait_" + t.key(), "P" + t.key());
+      if (!t.strength()) {
+        store.put("tuvi:frame=trait_advice_" + t.key(), "A" + t.key());
+      }
+    }
+    try {
+      for (String line :
+          java.nio.file.Files.readAllLines(
+              java.nio.file.Path.of("..", "..", "knowledge", "tuvi", "frames.vi.jsonl"))) {
+        var node = JsonMapper.shared().readTree(line);
+        String key = node.get("key").stringValue();
+        if (key.matches("tuvi:frame=trait_(summary|lead|contrast|because).*")) {
+          store.put(key, node.get("content").stringValue());
+        }
+      }
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static TraitSummary.Summary summary(
+      List<TraitTag> strengths, TraitTag weakness, TraitTag lead, TraitTag contrast) {
+    return new TraitSummary.Summary(
+        strengths,
+        Optional.ofNullable(weakness),
+        Optional.ofNullable(lead),
+        Optional.ofNullable(contrast),
+        List.of(new TraitSummary.Reason(TraitSummary.Source.NAPAM, 2, "mệnh X")));
+  }
+
+  @Test
+  void menh_opens_with_intro_then_summary_because_and_napam() {
+    serveTraitFrames();
+    store.put("tuvi:palace=Menh", "INTRO");
+    store.put(KnowledgeKey.napam(NapAm.key(chart.lunarBirthYear())).value(), "NAPAM.");
+    TraitSummary.Summary s = TraitSummary.of(chart).orElseThrow();
+    List<String> expected = service.traitLines(s);
+
+    List<String> lines = section(service.basic(BIRTH), "menh").lines();
+
+    assertThat(expected).hasSize(2);
+    assertThat(lines.subList(0, 4))
+        .containsExactly("INTRO", expected.get(0), expected.get(1), "NAPAM.");
+    // the nạp âm's leading trait is always said, and the nạp âm is among the reasons
+    assertThat(lines.get(1)).contains("P" + s.lead().orElseThrow().key());
+    assertThat(lines.get(2)).contains("mệnh " + NapAm.name(chart.lunarBirthYear()));
+  }
+
+  @Test
+  void summary_left_out_when_a_trait_frame_is_not_served() {
+    serveTraitFrames();
+    store.put(KnowledgeKey.napam(NapAm.key(chart.lunarBirthYear())).value(), "NAPAM.");
+    TraitTag lead = TraitSummary.of(chart).orElseThrow().lead().orElseThrow();
+    store.remove("tuvi:frame=trait_" + lead.key());
+
+    List<String> lines = section(service.basic(BIRTH), "menh").lines();
+
+    assertThat(lines).noneMatch(l -> l.startsWith("Tóm lại") || l.startsWith("Ta nói vậy"));
+    assertThat(lines).contains("NAPAM.");
+  }
+
+  @Test
+  void template_choice_keeps_the_napam_lead_in_every_case() {
+    serveTraitFrames();
+    // strength lead: it is the first strength
+    assertThat(service.traitLines(summary(List.of(BEN_BI, NE_NEP), CA_NE, BEN_BI, null)))
+        .containsExactly(
+            "Tóm lại, con là người Pben_bi, lại Pne_nep, nhưng dễ Pca_ne; con nên Aca_ne.",
+            "Ta nói vậy vì mệnh X.");
+    assertThat(service.traitLines(summary(List.of(BEN_BI), null, BEN_BI, null)))
+        .first()
+        .isEqualTo("Tóm lại, con là người Pben_bi; ta mong con giữ được những nét đó.");
+    // weakness lead (the owner's Sơn Đầu Hỏa example): said first, its advice closes
+    assertThat(service.traitLines(summary(List.of(NE_NEP, NHAN_HAU), CA_NE, NONG_TINH, null)))
+        .first()
+        .isEqualTo(
+            "Tóm lại, con dễ Pnong_tinh nhưng là người Pne_nep, lại Pnhan_hau; con cũng dễ"
+                + " Pca_ne. Con nên Anong_tinh.");
+    assertThat(service.traitLines(summary(List.of(), null, NONG_TINH, null)))
+        .first()
+        .isEqualTo("Tóm lại, con dễ Pnong_tinh; con nên Anong_tinh.");
+    // an opposite star trait: bề ngoài (stars) … trong lòng (nạp âm) …
+    assertThat(service.traitLines(summary(List.of(CHU_DAO), null, NONG_TINH, DIEM_TINH)))
+        .first()
+        .isEqualTo(
+            "Tóm lại, bề ngoài con Pdiem_tinh nhưng trong lòng dễ Pnong_tinh; con cũng là người"
+                + " Pchu_dao. Con nên Anong_tinh.");
+    assertThat(service.traitLines(summary(List.of(), null, DIEM_TINH, NONG_TINH)))
+        .first()
+        .isEqualTo(
+            "Tóm lại, bề ngoài con dễ Pnong_tinh nhưng trong lòng là người Pdiem_tinh. Con nên"
+                + " Anong_tinh.");
+    // no lead and a single strength: nothing fits
+    assertThat(service.traitLines(summary(List.of(BEN_BI), null, null, null))).isEmpty();
+  }
+
+  @Test
+  void the_summary_wins_over_a_later_identical_sentence() {
+    serveTraitFrames();
+    store.put("tuvi:frame=trait_because", "Ta nói vậy vì {reasons}. Câu này lặp lại nhiều lần.");
+    store.put("tuvi:palace=PhuMau", "Câu này lặp lại nhiều lần. Còn câu này thì mới.");
+
+    BasicReading r = service.basic(BIRTH);
+
+    assertThat(section(r, "menh").lines()).anyMatch(l -> l.endsWith("Câu này lặp lại nhiều lần."));
+    assertThat(section(r, "PhuMau").lines().getFirst()).isEqualTo("Còn câu này thì mới.");
+  }
+
+  @Test
+  void the_personality_summary_is_phrased_by_the_model_in_the_same_call_with_template_fallback() {
+    serveTraitFrames();
+    TraitSummary.Summary s = TraitSummary.of(chart).orElseThrow();
+    TraitTag lead = s.lead().orElseThrow();
+    List<List<PhrasingItem>> asked = new ArrayList<>();
+    ReadingService phrased =
+        new ReadingService(
+            charts,
+            knowledge,
+            cachePort,
+            items -> {
+              asked.add(items);
+              return new Phrased(Map.of("traits_menh", "Con là người tốt mà dễ cả nể."), true);
+            });
+
+    List<String> lines = section(phrased.basic(BIRTH), "menh").lines();
+
+    assertThat(asked).hasSize(1);
+    PhrasingItem item =
+        asked.getFirst().stream()
+            .filter(i -> i.id().equals("traits_menh"))
+            .findFirst()
+            .orElseThrow();
+    // the model must keep the nạp âm's leading trait and may only use these facts
+    assertThat(item.facts().getFirst())
+        .isEqualTo("nét chính của mệnh nạp âm, phải giữ: P" + lead.key());
+    assertThat(item.facts())
+        .containsAll(s.reasons().stream().map(r -> "vì: " + r.factVi()).toList());
+    assertThat(item.mustSay()).contains("P" + lead.key());
+    s.strengths().forEach(t -> assertThat(item.mustSay()).contains("P" + t.key()));
+    assertThat(item.draft()).isEqualTo(service.traitLines(s).getFirst());
+    assertThat(item.mustNotName()).doesNotContain("Mệnh");
+    assertThat(lines).contains("Con là người tốt mà dễ cả nể.");
+    assertThat(lines.get(lines.indexOf("Con là người tốt mà dễ cả nể.") + 1))
+        .startsWith("Ta nói vậy vì ");
+
+    // no model reachable: the template draft shows
+    cache.clear();
+    List<String> fallback =
+        section(
+                new ReadingService(
+                        charts, knowledge, cachePort, items -> new Phrased(Map.of(), false))
+                    .basic(BIRTH),
+                "menh")
+            .lines();
+    assertThat(fallback).contains(item.draft());
+  }
+
+  @Test
+  void render_version_is_8() {
+    assertThat(ReadingService.RENDER_VERSION).isEqualTo(8);
   }
 
   private static BasicReading.RenderedSection section(BasicReading r, String id) {
