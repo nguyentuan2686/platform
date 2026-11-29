@@ -47,6 +47,21 @@ describe("splitReading", () => {
     expect(r.glossary.find((g) => g.key === "PhuThe")!.text).toBe(sections.find((s) => s.id === "PhuThe")!.lines[0]);
   });
 
+  it("keeps a palace that opens with its Tiền/Trung/Hậu vận verdicts whole: no verdict ends up in the glossary", () => {
+    const verdicts = [
+      "Tiền vận (khoảng 3–32 tuổi) – bình: công việc giữ nhịp đều. Lý do: Liêm Trinh Hóa Lộc ở cung Quan Lộc.",
+      "Trung vận (khoảng 33–52 tuổi) – thuận: việc lên dần. Lý do: đại hạn đi vào Quan Lộc.",
+      "Hậu vận (khoảng 53–82 tuổi) – bình: giữ nhịp. Lý do: không có sao Hóa.",
+    ];
+    const x = splitReading([
+      { id: "QuanLoc", title: "Cung Quan Lộc", lines: [...verdicts, "Liêm Trinh vượng làm con quyết liệt."] },
+      { id: "NoBoc", title: "Cung Nô Bộc", lines: ["Nô Bộc nói về bạn bè.", "Bạn bè hay tìm đến con."] },
+    ]);
+    expect(x.palaces.find((p) => p.key === "QuanLoc")!.lines).toEqual([...verdicts, "Liêm Trinh vượng làm con quyết liệt."]);
+    expect(x.glossary.map((g) => g.key)).toEqual(["NoBoc"]);
+    expect(x.palaces.find((p) => p.key === "NoBoc")!.lines).toEqual(["Bạn bè hay tìm đến con."]);
+  });
+
   it("keeps closing and disclaimer apart", () => {
     expect(r.closing?.id).toBe("closing");
     expect(r.disclaimer?.id).toBe("disclaimer");

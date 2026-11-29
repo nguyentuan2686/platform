@@ -34,11 +34,14 @@ export type SplitReading = {
 };
 
 const FRAMES = new Set(["greeting", "than", "cuc"]);
+/** A life-stage verdict line from reading-tuvi: "Tiền vận (khoảng 3–32 tuổi) – thuận: …". */
+const VERDICT = /^(Tiền|Trung|Hậu) vận \(khoảng/;
 
 /**
- * Splits reading-tuvi's basic reading for the chart page. A palace section's first line is always
- * the generic meaning of the palace (ReadingPlan.palaceLines puts it first); it goes to the shared
- * glossary, and the section keeps only what this chart says.
+ * Splits reading-tuvi's basic reading for the chart page. A palace section's first line is the
+ * generic meaning of the palace (ReadingPlan.palaceLines puts it first); it goes to the shared
+ * glossary, and the section keeps only what this chart says. A topic palace that opens with its
+ * Tiền/Trung/Hậu vận verdicts carries no generic line and is kept whole.
  */
 export function splitReading(sections: Section[]): SplitReading {
   const out: SplitReading = { overview: [], palaces: [], glossary: [], extra: [] };
@@ -48,7 +51,10 @@ export function splitReading(sections: Section[]): SplitReading {
     else if (FRAMES.has(s.id)) out.overview.push({ id: s.id, domId: s.id, title: s.title, lines: s.lines });
     else if (s.id === "menh" || PALACE_LABELS[s.id]) {
       const key = s.id === "menh" ? "Menh" : s.id;
-      const [generic, ...own] = s.lines;
+      // A palace with life-stage verdicts opens with them instead of the generic meaning: keep it whole.
+      const hasGeneric = s.lines.length > 0 && !VERDICT.test(s.lines[0]);
+      const generic = hasGeneric ? s.lines[0] : undefined;
+      const own = hasGeneric ? s.lines.slice(1) : s.lines;
       if (generic) out.glossary.push({ key, title: palaceTitle(key), text: generic });
       const part = { id: s.id, domId: s.id === "menh" ? "menh" : `cung-${key}`, title: palaceTitle(key), lines: own };
       if (key === "Menh") out.overview.push(part);
