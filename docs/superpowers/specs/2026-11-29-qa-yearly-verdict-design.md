@@ -1,0 +1,54 @@
+# Hỏi thầy: a computed verdict per asked year
+
+Date: 2026-11-29. Status: approved by the owner (decisions in section 6); knowledge texts are drafts until he OKs them in the preview.
+
+## Problem
+"Tình duyên năm 26 và 27 của tôi ntn" now gets one paragraph per year, but each says only "Tứ Hóa năm không vào cung nào của chủ đề" plus filler. The owner wants a clear call per year (thuận / trắc trở, gặp / chưa gặp), and the reading must not be invented by the model: the verdict is **computed in the domain** from chart data and approved rules; the model (or the extractive template) only words it.
+
+## 1. What the data has today
+- chart-svc natal chart: per palace the branch, đại hạn range, major/minor stars with brightness and natal Tứ Hóa, adjective stars (Hồng Loan, Thiên Hỷ, Đào Hoa, Cô Thần, Quả Tú are among them), Tuần/Triệt.
+- chart-svc yearly layer (`/tuvi/daily` → `yearly`): the lưu niên palace (lưu Mệnh), its branch and stem, and the year's Tứ Hóa (star + Lộc/Quyền/Khoa/Kỵ). **No lưu stars** (no lưu Hồng Loan, Thiên Hỷ, Đào Hoa, Lộc Tồn, Kình Đà).
+- Knowledge base: palace, palace × Tứ Hóa (48), palace × Tuần/Triệt (24), the 14 major stars, star × palace (× brightness). **No record** for Hồng Loan, Thiên Hỷ, Đào Hoa, Cô Thần, Quả Tú; no rule for tam phương tứ chính, for a yearly verdict, or for the quality of a đại hạn per topic.
+- Precedent: `TodayScorer` ("Hôm nay") is an approved computed heuristic (spec 14.1): mutagens on the area palace, Lộc +2, Quyền/Khoa +1, Kỵ −2 (daily), +1 when the day activates the area palace, −1 each for Tuần, Triệt; ≥ 2 Thuận, ≤ −2 Lưu ý, else Bình.
+
+## 2. YearlyVerdict (domain, pure)
+`YearlyVerdict.of(chart, topic, year, yearlyLayer)` → `Verdict(level, score, reasons)`; `reasons` are 1–3 `Reason(code, textVi)` each naming the chart fact it comes from, strongest first. Topic palace P = the topic's main palace (Phu Thê, Quan Lộc, Tài Bạch, ...); its tam phương tứ chính TP(P) = P, the opposite palace (branch + 6) and the two trines (branch ± 4): structure only, no doctrine.
+
+Proposed points (mirror `TodayScorer`, section 6 Q1):
+| Fact | Points |
+|---|---|
+| year's Hóa Lộc on a star in P / in TP(P) other than P | +2 / +1 |
+| year's Hóa Quyền or Hóa Khoa in P / in TP(P) | +1 / 0 |
+| year's Hóa Kỵ in P / in TP(P) | −2 / −1 |
+| lưu niên palace = P / in TP(P) | +1 / 0 (the year "lights" the topic; its stars then count above) |
+| year's Hóa Lộc / Kỵ on the lưu niên palace itself | +1 / −1 |
+| đại hạn of that year = P or in TP(P), with natal Hóa Lộc / Kỵ there | +1 / −1 |
+| P in Tuần, in Triệt (natal, every year) | −1 each |
+| tình duyên only: Hồng Loan / Thiên Hỷ / Đào Hoa in the lưu niên palace or TP(P) | +1 each, max +2 (Q2, Q3) |
+| tình duyên only: Cô Thần / Quả Tú in the lưu niên palace or P | −1 each (Q3) |
+
+Levels (5): ≥ 4 rất thuận, 2–3 thuận, −1–1 bình, −3–−2 trắc trở, ≤ −4 nhiều trắc trở. A year with no fact at all is **bình** with the honest reason "năm này không có sao nào của năm tác động vào cung X và tam phương", never filler.
+
+## 3. Wording per topic (section 6 Q4)
+Per topic × level one approved outcome line, a tendency not a promise, never vague, e.g. tình duyên: rất thuận "duyên nở rộ, dễ gặp người hợp hoặc có tin vui", thuận "dễ gặp người hợp", bình "duyên đều đều, chưa có biến chuyển lớn", trắc trở "duyên chưa tới, dễ lỡ hẹn", nhiều trắc trở "tình cảm dễ chông chênh, nên chậm lại"; sự nghiệp thăng tiến / trì trệ; tài lộc thu tốt / hao. Stored as frames `tuvi:frame=verdict_<topic>_<level>` so they go through the knowledge review like any text.
+
+## 4. Prompt, extractive, filter
+- THỜI VẬN per year gains `KẾT LUẬN NĂM 2026: trắc trở – duyên chưa tới, dễ lỡ hẹn (lý do: Hóa Kỵ năm vào Thiên Di, xung chiếu Phu Thê; Quả Tú ở lưu Mệnh)`.
+- Rule 8 adds: each year's paragraph opens with that year's KẾT LUẬN in plain words (the outcome line), then the reasons; no other verdict may be stated.
+- The extractive paragraph: `Năm 2026 (năm nay): <outcome line>, vì <reasons>.` + the snippets of the facts behind the reasons.
+- `AnswerFilter` rule `verdict`: for each asked year the answer must contain that year's level word or outcome keyword (a small per-level keyword set, e.g. "thuận", "trắc trở", "bình"); missing → reject → retry once → extractive. `KẾT LUẬN` becomes a leak literal.
+
+## 5. Tests
+Golden: generic fixture charts (several birth data, none of the owner's), years 2026–2028, per topic; verdicts must differ between years and between charts; a chart/year with no fact → bình with its reason. Filter, prompt and extractive tests as for the per-year change.
+
+## 6. Owner decisions (2026-11-29)
+- Q1 Points and thresholds of section 2: approved as proposed.
+- Q2 Lưu stars: (b). chart-svc's yearly layer gains lưu Hồng Loan, lưu Thiên Hỷ and lưu Đào Hoa, placed by the standard rules from the flow year's branch (own branch and PR: Rust, contract `contracts/openapi/chart-svc.yaml`, docs/system). The layer field is optional, so reading-tuvi takes them as optional input: when present, a lưu love star in the lưu niên palace or TP(P) scores +1 (same row and cap as the natal ones, natal and lưu together at most +2); when absent (an older chart-svc), only the natal positions count.
+- Q3 Missing knowledge: Claude drafts the records (`tuvi:star=HongLoan`, `ThienHy`, `DaoHoa`, `CoThan`, `QuaTu`) and the reason lines (`tuvi:frame=verdict_reason_<code>`) with `status: draft`.
+- Q4 Outcome lines: Claude drafts `tuvi:frame=verdict_<topic>_<level>` for every topic × level, `status: draft`.
+
+## 7. Drafts never reach prod before the owner's OK
+Only `approved` records are served. A new setting `knowledge.serve-drafts` (`KNOWLEDGE_SERVE_DRAFTS`, default `false`) also serves `draft` records; only the local preview sets it; no k8s overlay (e2e, prod) sets it, and the default is pinned by a test. Without the drafts the verdict still works: the outcome line falls back to the level word alone ("thuận", "bình", "trắc trở"), and each reason to its fact text (e.g. "Hóa Kỵ năm vào Thiên Di, tam phương của Phu Thê"). On the owner's OK the records flip to `approved` in a follow-up commit.
+
+## 8. Review list
+Every drafted line goes into one review file for the owner (outside the repo, `C:\Claude_AI\.superpowers\qa-verdict-kb-review.md`), grouped by key, with the rule it supports.
