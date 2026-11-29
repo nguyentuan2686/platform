@@ -493,12 +493,14 @@ pub struct Chart {
 }
 
 /// One flow layer: the palace (by branch) the layer's Mệnh falls on, the layer's stem,
-/// and the stem's Tứ Hóa in the order Lộc, Quyền, Khoa, Kỵ.
+/// the stem's Tứ Hóa in the order Lộc, Quyền, Khoa, Kỵ, and (yearly layer only) the lưu
+/// love stars of the flow year.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FlowLayer {
     pub palace_branch: Branch,
     pub stem: Stem,
     pub mutagens: [(StarKey, Mutagen); 4],
+    pub luu: Option<crate::domain::flow_stars::LuuStars>,
 }
 
 /// The flow of one day for a chart: lưu niên, lưu nguyệt and lưu nhật.

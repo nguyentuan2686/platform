@@ -43,6 +43,7 @@ use crate::domain::chart::{
     AdjStarKey, Brightness, Chart, Cuc, Element, Flow, FlowLayer, Gender, Mutagen, Palace,
     PalaceKey, RingStarKey, StarInPalace, StarKey,
 };
+use crate::domain::flow_stars::luu_stars;
 use crate::domain::vn_school::{apply_vn_flow, apply_vn_school};
 use crate::domain::void;
 use anyhow::{anyhow, Context};
@@ -97,6 +98,8 @@ impl ZiweiEngine for IztroAdapter {
         if b.calendar == CalendarKind::Vn {
             apply_vn_flow(&mut flow);
         }
+        // the lưu niên palace sits on the flow year's branch
+        flow.yearly.luu = Some(luu_stars(flow.yearly.palace_branch));
         Ok(flow)
     }
 }
@@ -295,6 +298,7 @@ fn map_layer(h: &iz::HoroscopeItem) -> anyhow::Result<FlowLayer> {
         palace_branch: Branch::ALL[(h.index + 2) % 12],
         stem: stem(h.heavenly_stem),
         mutagens: tu_hoa(&h.mutagen)?,
+        luu: None,
     })
 }
 
@@ -715,6 +719,42 @@ mod tests {
         let err = map_chart(&b, Gender::Male, &a).unwrap_err();
         assert!(format!("{err:#}").contains("branch"), "{err:#}");
     }
+    /// Our lưu Hồng Loan / Thiên Hỷ (the book's rule) sit where the engine puts its own 流鸾 / 流喜.
+    #[test]
+    fn luu_hong_loan_and_thien_hy_match_the_engines_flow_stars() {
+        use iz::StarKey as S;
+        let b = birth_1994();
+        let a = astrolabe(&b, Gender::Male).unwrap();
+        for year in 2020..2032 {
+            let target = format!("{year}-7-1");
+            let h = iz::get_horoscope(&a, &target, 0, iz::Language::ZhCN).unwrap();
+            let stars = h.yearly.base.stars.as_ref().expect("yearly flow stars");
+            let at = |key: S| {
+                // engine palace index 0 is the Dần (Yin) palace
+                let i = stars
+                    .iter()
+                    .position(|p| p.iter().any(|s| s.key == key))
+                    .expect("flow star placed");
+                Branch::ALL[(i + 2) % 12]
+            };
+            let year_branch = Branch::ALL[(h.yearly.base.index + 2) % 12];
+            let ours = luu_stars(year_branch);
+            assert_eq!(ours.hong_loan, at(S::Liuluan), "lưu Hồng Loan {year}");
+            assert_eq!(ours.thien_hy, at(S::Liuxi), "lưu Thiên Hỷ {year}");
+        }
+    }
+
+    /// The flow's yearly layer carries its lưu stars; monthly and daily never do.
+    #[test]
+    fn only_the_yearly_layer_has_luu_stars() {
+        let b = birth_1994();
+        let day = Date::from_calendar_date(2026, Month::November, 29).unwrap();
+        let f = IztroAdapter.flow(&b, Gender::Male, day).unwrap();
+        assert_eq!(f.yearly.luu, Some(luu_stars(f.yearly.palace_branch)));
+        assert_eq!(f.yearly.palace_branch, Branch::Wu, "2026 is a Ngọ year");
+        assert!(f.monthly.luu.is_none() && f.daily.luu.is_none());
+    }
+
     #[test]
     fn time_index_of_branches() {
         let got: Vec<u8> = Branch::ALL.iter().map(|&b| time_index(b)).collect();
