@@ -106,11 +106,14 @@ class KnowledgeFilesTest {
 
   @Test
   void every_frame_id_is_present_exactly_once() throws Exception {
-    // verdict_* and lifestage_* frames have their own gate in KnowledgeQualityTest
+    // verdict_*, lifestage_* and trait_* frames have their own gate in KnowledgeQualityTest
     List<String> lines =
         Files.readAllLines(KNOWLEDGE.resolve("frames.vi.jsonl")).stream()
             .filter(
-                l -> !l.contains("\"tuvi:frame=verdict_") && !l.contains("\"tuvi:frame=lifestage_"))
+                l ->
+                    !l.contains("\"tuvi:frame=verdict_")
+                        && !l.contains("\"tuvi:frame=lifestage_")
+                        && !l.contains("\"tuvi:frame=trait_"))
             .toList();
     List<String> keys = new ArrayList<>();
     for (String line : lines) {
