@@ -41,6 +41,27 @@ describe("/vi", () => {
     render(await Home());
     expect(screen.queryByRole("link", { name: "Xem lá số của con" })).toBeNull();
   });
+  it("starts Họ tên from the account's display name, and leaves it empty for a guest", async () => {
+    const name = () => (screen.getByLabelText(/^Họ tên/) as HTMLInputElement).value;
+    m.getViewer.mockResolvedValue({ kind: "account", accountId: "a", token: "t", displayName: "Tuấn", username: "tuan" });
+    m.getProfile.mockResolvedValue(null);
+    render(await Home());
+    expect(name()).toBe("Tuấn");
+    cleanup();
+    m.getViewer.mockResolvedValue({ kind: "guest", guestId: "g", token: "t" });
+    render(await Home());
+    expect(name()).toBe("");
+  });
+
+  it("keeps the display name when only the saved chart cannot be read", async () => {
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    m.getViewer.mockResolvedValue({ kind: "account", accountId: "a", token: "t", displayName: "Tuấn", username: "tuan" });
+    m.getProfile.mockRejectedValue(new UpstreamProblem(403, undefined, "identity-svc"));
+    render(await Home());
+    write.mockRestore();
+    expect((screen.getByLabelText(/^Họ tên/) as HTMLInputElement).value).toBe("Tuấn");
+  });
+
   it("hides the link on a 401 with no log, logs a 403 and hides it, rethrows a bug", async () => {
     const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     m.getViewer.mockResolvedValue({ kind: "guest", guestId: "g", token: "t" });

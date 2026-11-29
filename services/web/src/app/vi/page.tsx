@@ -8,7 +8,7 @@ import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, type Profile } from "@/lib/identity";
 import { cfg } from "@/lib/config";
 import { pageMeta, siteLd } from "@/lib/seo";
-import { getViewer } from "@/lib/session";
+import { getViewer, type Viewer } from "@/lib/session";
 
 export const metadata: Metadata = pageMeta({
   origin: cfg().webOrigin,
@@ -18,15 +18,26 @@ export const metadata: Metadata = pageMeta({
     "Xem tử vi online miễn phí: nhập ngày giờ sinh để lập lá số tử vi 12 cung theo âm lịch Việt và đọc luận giải theo kinh sách cổ cùng Lão Thiên Cơ.",
 });
 
-/** The viewer's saved chart, if any. It is the only source the birth form may fill from (with a banner). Identity trouble hides it (logged); a bug rethrows. */
-async function savedProfile(): Promise<Profile | null> {
+/**
+ * The viewer's saved chart, if any (the only source the birth form may fill from, with a banner), and
+ * the account's display name for Họ tên ("" for guests). Identity trouble hides what it touches (logged);
+ * a bug rethrows.
+ */
+async function homeViewer(): Promise<{ profile: Profile | null; name: string }> {
+  let viewer: Viewer;
   try {
-    const viewer = await getViewer();
-    if (viewer.kind === "anon") return null;
-    return await getProfile(viewer.token);
+    viewer = await getViewer();
   } catch (e) {
     degradeOrThrow(e, "saved-chart-link");
-    return null;
+    return { profile: null, name: "" };
+  }
+  if (viewer.kind === "anon") return { profile: null, name: "" };
+  const name = viewer.kind === "account" ? (viewer.displayName ?? "").trim() : "";
+  try {
+    return { profile: await getProfile(viewer.token), name };
+  } catch (e) {
+    degradeOrThrow(e, "saved-chart-link");
+    return { profile: null, name };
   }
 }
 
@@ -35,7 +46,7 @@ async function savedProfile(): Promise<Profile | null> {
  * in its own column) on the right, within one laptop screen. Sections are in the top menu. Phones stack.
  */
 export default async function ViHome() {
-  const profile = await savedProfile();
+  const { profile, name } = await homeViewer();
   const saved = profile !== null;
   return (
     <main className="wide home">
@@ -61,8 +72,7 @@ export default async function ViHome() {
           </p>
         </section>
         <div className="home-form">
-          {/* viewerName: pass the account display name once GET /me returns display_name (auth PR). */}
-          <BirthForm saved={profile ? profile.birth : null} />
+          <BirthForm saved={profile ? profile.birth : null} viewerName={name} />
         </div>
         <aside className="home-side">
           <HomeFaq />
