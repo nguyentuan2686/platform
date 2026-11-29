@@ -537,6 +537,34 @@ struct LayerDto {
     branch: &'static str,
     stem: &'static str,
     mutagens: Vec<MutagenDto>,
+    /// Yearly layer only: lưu Hồng Loan, Thiên Hỷ, Đào Hoa, each on its natal palace.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stars: Option<Vec<FlowStarDto>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FlowStarDto {
+    star: &'static str,
+    palace_key: &'static str,
+}
+
+/// The key of the natal palace on `branch`; none is an internal error, never an empty key.
+fn palace_on(
+    chart: &Chart,
+    branch: crate::domain::calendar::Branch,
+) -> Result<&'static str, ApiError> {
+    chart
+        .palaces
+        .iter()
+        .find(|p| p.branch == branch)
+        .map(|p| p.key.key())
+        .ok_or_else(|| {
+            ApiError::Internal(anyhow::anyhow!(
+                "natal chart has no palace on flow branch {}",
+                branch.key()
+            ))
+        })
 }
 
 impl LayerDto {
@@ -566,6 +594,20 @@ impl LayerDto {
                     mutagen: m.key(),
                 })
                 .collect(),
+            stars: l
+                .luu
+                .map(|s| {
+                    s.all()
+                        .into_iter()
+                        .map(|(star, branch)| {
+                            Ok(FlowStarDto {
+                                star,
+                                palace_key: palace_on(chart, branch)?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, ApiError>>()
+                })
+                .transpose()?,
         })
     }
 }
@@ -683,10 +725,39 @@ mod tests {
             palace_branch: p.branch,
             stem: p.stem,
             mutagens: [(crate::domain::chart::StarKey::TuVi, Mutagen::Loc); 4],
+            luu: None,
         };
         let dto = LayerDto::new(&layer, &chart).unwrap();
         assert_eq!(dto.palace_key, p.key.key());
         assert_eq!(dto.branch, p.branch.key());
+    }
+
+    #[test]
+    fn a_yearly_layer_lists_its_luu_stars_on_natal_palaces_others_omit_them() {
+        let chart = chart_1994();
+        let p = &chart.palaces[3];
+        let mut layer = FlowLayer {
+            palace_branch: p.branch,
+            stem: p.stem,
+            mutagens: [(crate::domain::chart::StarKey::TuVi, Mutagen::Loc); 4],
+            luu: None,
+        };
+        let plain = serde_json::to_value(LayerDto::new(&layer, &chart).unwrap()).unwrap();
+        assert!(
+            plain.get("stars").is_none(),
+            "no stars field without lưu stars"
+        );
+
+        layer.luu = Some(crate::domain::flow_stars::luu_stars(p.branch));
+        let json = serde_json::to_value(LayerDto::new(&layer, &chart).unwrap()).unwrap();
+        let stars = json["stars"].as_array().unwrap();
+        assert_eq!(stars.len(), 3);
+        let keys: Vec<&str> = stars.iter().map(|s| s["star"].as_str().unwrap()).collect();
+        assert_eq!(keys, ["HongLoan", "ThienHy", "DaoHoa"]);
+        for s in stars {
+            let key = s["palaceKey"].as_str().unwrap();
+            assert!(chart.palaces.iter().any(|x| x.key.key() == key), "{key}");
+        }
     }
 
     #[test]
@@ -698,6 +769,7 @@ mod tests {
             palace_branch: missing,
             stem: chart.palaces[0].stem,
             mutagens: [(crate::domain::chart::StarKey::TuVi, Mutagen::Loc); 4],
+            luu: None,
         };
         assert!(matches!(
             LayerDto::new(&layer, &chart),

@@ -545,6 +545,27 @@ components:
                 $ref: '#/components/schemas/StarKey'
               mutagen:
                 $ref: '#/components/schemas/Mutagen'
+        stars:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: >-
+            Yearly layer only (absent on monthly and daily): the flow year's lưu Hồng Loan,
+            lưu Thiên Hỷ and lưu Đào Hoa, in that order, each on the natal palace of its branch.
+            Placed from the flow year's branch: Hồng Loan by 安红鸾天喜诀 (Mão for a Tý year,
+            counted backward), Thiên Hỷ opposite Hồng Loan, Đào Hoa (the engine's Hàm Trì) by the
+            year's tam hợp group (Thân-Tý-Thìn Dậu, Dần-Ngọ-Tuất Mão, Tỵ-Dậu-Sửu Ngọ, Hợi-Mão-Mùi
+            Tý). Optional for older clients.
+          items:
+            type: object
+            required: [star, palaceKey]
+            additionalProperties: false
+            properties:
+              star:
+                type: string
+                enum: [HongLoan, ThienHy, DaoHoa]
+              palaceKey:
+                $ref: '#/components/schemas/PalaceKey'
     Daily:
       type: object
       required: [date, lunar, dayCanChi, yearly, monthly, daily]
