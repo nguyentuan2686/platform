@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
-import { OrderStatus } from "./OrderStatus";
+import { countdown, OrderStatus } from "./OrderStatus";
 
 const ORD = "22222222-2222-2222-2222-222222222222";
 const PAID_TEXT = "Đã nhận tiền. Lượt của con đã được cộng.";
@@ -130,5 +130,15 @@ describe("OrderStatus", () => {
   it("has no simulator button unless enabled", () => {
     render(<OrderStatus orderId={ORD} initial="PENDING" expiresAt={expiresAt()} />);
     expect(screen.queryByRole("button", { name: /Giả lập/ })).toBeNull();
+  });
+});
+
+describe("countdown", () => {
+  it("shows minutes and seconds left, and nothing once expired", () => {
+    const now = Date.parse("2026-11-29T10:00:00Z");
+    expect(countdown("2026-11-29T10:29:41Z", now)).toBe("29:41");
+    expect(countdown("2026-11-29T10:00:05Z", now)).toBe("0:05");
+    expect(countdown("2026-11-29T10:00:00Z", now)).toBeNull();
+    expect(countdown("not a date", now)).toBeNull();
   });
 });

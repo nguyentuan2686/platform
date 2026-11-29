@@ -41,16 +41,20 @@ describe("/vi/la-so", () => {
     m.getProfile.mockResolvedValue(PROFILE);
   });
 
-  it("redirects an anonymous viewer to /vi and fetches nothing", async () => {
+  it("shows its own page asking for a chart to an anonymous viewer, and fetches nothing", async () => {
     m.getViewer.mockResolvedValue({ kind: "anon" });
-    await expect(Page()).rejects.toThrow("REDIRECT:/vi");
+    const { container } = render(await Page());
+    expect(container.querySelector("h1")?.textContent).toBe("Lá số tử vi");
+    expect(container.querySelector('a[href="/vi"]')?.textContent).toBe("Lập lá số");
+    expect(m.redirect).not.toHaveBeenCalled();
     expect(m.getProfile).not.toHaveBeenCalled();
     expect(upstream.getChart).not.toHaveBeenCalled();
   });
 
-  it("redirects a viewer without a profile to /vi", async () => {
+  it("asks a viewer without a profile to make one, on its own page", async () => {
     m.getProfile.mockResolvedValue(null);
-    await expect(Page()).rejects.toThrow("REDIRECT:/vi");
+    const { container } = render(await Page());
+    expect(container.querySelector("h1")?.textContent).toBe("Lá số tử vi");
     expect(m.getProfile).toHaveBeenCalledWith("tok");
     expect(upstream.getChart).not.toHaveBeenCalled();
   });
@@ -61,6 +65,15 @@ describe("/vi/la-so", () => {
     expect(upstream.getChart).toHaveBeenCalledWith(birth);
     expect(upstream.getBasicReading).toHaveBeenCalledWith(birth);
     expect(upstream.getToday).not.toHaveBeenCalled();
+  });
+
+  it("keeps the board and offers a reload when reading-tuvi is slow or down", async () => {
+    const { UpstreamError } = await import("@/lib/http");
+    vi.mocked(upstream.getBasicReading).mockRejectedValueOnce(new UpstreamError());
+    const { container } = render(await Page());
+    expect(container.querySelectorAll(".split-left a.cell")).toHaveLength(12);
+    expect(container.querySelector(".reading-wait")?.textContent).toContain("đang soạn lời luận");
+    expect(container.querySelector(".reading")).toBeNull();
   });
 
   it("renders the board beside the reading, who it is for, and links to Hôm nay and Hỏi thầy", async () => {

@@ -10,38 +10,64 @@ import { BirthForm, hourHint, otherCalendar } from "./BirthForm";
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
-const input = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const input = (label: RegExp | string) => screen.getByLabelText(label) as HTMLInputElement;
+const hidden = (name: string) => document.querySelector(`input[type="hidden"][name="${name}"]`) as HTMLInputElement;
+const typeDate = (digits: string) => fireEvent.change(input("Ngày"), { target: { value: digits } });
+const typeTime = (digits: string) => fireEvent.change(input("Giờ"), { target: { value: digits } });
+const segs = (...labels: string[]) => labels.map((l) => input(l).value);
+
+function fillValid() {
+  typeDate("15081994");
+  typeTime("0830");
+  fireEvent.click(input(/^Nam$/));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Ta được lưu/ }));
+}
 
 describe("BirthForm", () => {
-  it("renders the fields with required marks, Nam/Nữ visible as two options, and no birthplace by default", () => {
+  it("renders the fields with required marks, Nam/Nữ as two options, and no birthplace by default", () => {
     render(<BirthForm />);
-    const name = input(/^Họ tên/);
-    expect(name.getAttribute("name")).toBeNull(); // display only: never posted
-    expect(input(/^Ngày sinh \*$/)).toHaveProperty("type", "text");
-    expect(input(/^Ngày sinh \*$/).getAttribute("inputmode")).toBe("numeric");
-    expect(input(/^Giờ sinh/)).toHaveProperty("type", "time");
+    expect(input(/^Họ tên/).getAttribute("name")).toBeNull(); // display only: never posted
+    const date = screen.getByRole("group", { name: /^Ngày sinh$/ });
+    expect(within(date).getAllByRole("textbox").map((i) => i.getAttribute("aria-label"))).toEqual(["Ngày", "Tháng", "Năm"]);
+    expect(input("Ngày").getAttribute("inputmode")).toBe("numeric");
+    expect(within(screen.getByRole("group", { name: /Giờ sinh/ })).getAllByRole("textbox")).toHaveLength(2);
+    expect(input("Giờ").getAttribute("placeholder")).toBe("giờ"); // no "--" dashes
     expect(input(/^Dương lịch$/).checked).toBe(true);
-    expect(input(/^Âm lịch$/)).toHaveProperty("type", "radio");
     expect(input(/^Nam$/)).toHaveProperty("type", "radio");
     expect(input(/^Nữ$/)).toHaveProperty("type", "radio");
     expect(screen.queryByLabelText("Nơi sinh")).toBeNull();
-    expect((document.querySelector('input[type="hidden"][name="zone"]') as HTMLInputElement).value).toBe("Asia/Ho_Chi_Minh");
+    expect(hidden("zone").value).toBe("Asia/Ho_Chi_Minh");
     expect(screen.getByText(/là thông tin bắt buộc/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Xin Lão Thiên Cơ xem giúp" })).toBeTruthy();
   });
 
-  it("masks the date as dd/mm/yyyy and echoes the lunar date", () => {
+  it("spreads 15081994 over dd/mm/yyyy, posts 15/08/1994 and echoes the lunar date", () => {
     render(<BirthForm />);
-    const date = input(/^Ngày sinh \*$/);
-    fireEvent.change(date, { target: { value: "15011990" } });
-    expect(date.value).toBe("15/01/1990");
-    expect(screen.getByText("Âm lịch: 19/12/1989, năm Kỷ Tỵ")).toBeTruthy();
+    typeDate("15081994");
+    expect(segs("Ngày", "Tháng", "Năm")).toEqual(["15", "08", "1994"]);
+    expect(hidden("date").value).toBe("15/08/1994");
+    expect(screen.getByText("Âm lịch: 09/07/1994, năm Giáp Tuất")).toBeTruthy();
+  });
+
+  it("goes back a segment on backspace in an empty one", () => {
+    render(<BirthForm />);
+    typeDate("1508");
+    fireEvent.keyDown(input("Năm"), { key: "Backspace" });
+    expect(segs("Ngày", "Tháng")).toEqual(["15", "0"]);
+  });
+
+  it("posts the time as HH:mm from the two segments", () => {
+    render(<BirthForm />);
+    typeTime("0830");
+    expect(segs("Giờ", "Phút")).toEqual(["08", "30"]);
+    expect(hidden("time").value).toBe("08:30");
+    expect(screen.getByText("giờ Thìn (07:00–08:59)")).toBeTruthy();
   });
 
   it("takes a lunar date with a leap month option and echoes the solar date", () => {
     render(<BirthForm />);
     fireEvent.click(input(/^Âm lịch$/));
-    fireEvent.change(input(/^Ngày sinh \*$/), { target: { value: "01/04/2020" } });
+    typeDate("01042020");
     expect(screen.getByText("Dương lịch: 23/04/2020")).toBeTruthy();
     fireEvent.click(input(/^Tháng nhuận$/));
     expect(screen.getByText("Dương lịch: 23/05/2020")).toBeTruthy();
@@ -49,9 +75,22 @@ describe("BirthForm", () => {
 
   it("flags an impossible date as soon as it is complete", () => {
     render(<BirthForm />);
-    fireEvent.change(input(/^Ngày sinh \*$/), { target: { value: "30/02/1994" } });
+    typeDate("30021994");
     expect(screen.getByRole("alert").textContent).toContain("không có trên lịch");
-    expect(input(/^Ngày sinh \*$/).getAttribute("aria-invalid")).toBe("true");
+    expect(input("Ngày").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("says next to the button what is missing instead of submitting", () => {
+    render(<BirthForm />);
+    typeDate("15081994");
+    fireEvent.submit(input("Ngày").closest("form")!);
+    const why = screen.getByRole("alert").textContent ?? "";
+    expect(why).toContain("Con còn thiếu");
+    expect(why).toContain("giờ sinh");
+    expect(why).toContain("giới tính");
+    expect(why).toContain("đồng ý");
+    expect(why).not.toContain("ngày sinh");
+    expect(window.localStorage.getItem(SUBJECT_KEY)).toBeNull();
   });
 
   it("shows the birthplace list only when born abroad", () => {
@@ -62,19 +101,14 @@ describe("BirthForm", () => {
     expect(within(zone).getAllByRole("option").length).toBeGreaterThan(5);
   });
 
-  it("shows server errors under the matching field", () => {
+  it("shows server errors under the matching field and a pointer next to the button", () => {
     const state: FormState = { errors: { date: "Ngày sai.", time: "Giờ sai.", gender: "Chọn giới tính." } };
     render(<BirthForm initialState={state} />);
-    for (const [label, msg] of [
-      [/^Ngày sinh \*$/, "Ngày sai."],
-      [/^Giờ sinh/, "Giờ sai."],
-    ] as const) {
-      const el = input(label);
-      const e = screen.getByText(msg);
-      expect(el.getAttribute("aria-describedby")).toBe(e.id);
-      expect(el.getAttribute("aria-invalid")).toBe("true");
-    }
+    expect(input("Ngày").getAttribute("aria-describedby")).toBe(screen.getByText("Ngày sai.").id);
+    expect(input("Giờ").getAttribute("aria-describedby")).toBe(screen.getByText("Giờ sai.").id);
+    expect(input("Giờ").getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("Chọn giới tính.")).toBeTruthy();
+    expect(screen.getByText(/con xem dòng chữ đỏ ở trên/)).toBeTruthy();
   });
 
   it("keeps submitted values after a failed submit, abroad included", () => {
@@ -83,9 +117,9 @@ describe("BirthForm", () => {
       values: { date: "19/12/1989", time: "08:30", gender: "female", zone: "Asia/Tokyo", cal: "lunar", leap: "" },
     };
     render(<BirthForm initialState={state} />);
-    expect(input(/^Ngày sinh \*$/).value).toBe("19/12/1989");
+    expect(segs("Ngày", "Tháng", "Năm")).toEqual(["19", "12", "1989"]);
     expect(input(/^Âm lịch$/).checked).toBe(true);
-    expect(input(/^Giờ sinh/).value).toBe("08:30");
+    expect(segs("Giờ", "Phút")).toEqual(["08", "30"]);
     expect(input(/^Nữ$/).checked).toBe(true);
     expect((screen.getByLabelText("Nơi sinh") as HTMLSelectElement).value).toBe("Asia/Tokyo");
   });
@@ -93,7 +127,7 @@ describe("BirthForm", () => {
   it("fills from the saved profile, and from this browser's draft (with the name) when it is the same person", () => {
     const saved = { birth: "1990-01-15T08:30", gender: "female" as const, zone: "Asia/Ho_Chi_Minh" };
     render(<BirthForm saved={saved} />);
-    expect(input(/^Ngày sinh \*$/).value).toBe("15/01/1990");
+    expect(hidden("date").value).toBe("15/01/1990");
     cleanup();
     window.localStorage.setItem(
       SUBJECT_KEY,
@@ -101,7 +135,7 @@ describe("BirthForm", () => {
     );
     render(<BirthForm saved={saved} />);
     expect(input(/^Họ tên/).value).toBe("Lan");
-    expect(input(/^Ngày sinh \*$/).value).toBe("19/12/1989");
+    expect(hidden("date").value).toBe("19/12/1989");
     expect(input(/^Âm lịch$/).checked).toBe(true);
   });
 
@@ -112,14 +146,15 @@ describe("BirthForm", () => {
     );
     render(<BirthForm saved={{ birth: "1990-01-15T08:30", gender: "female", zone: "Asia/Ho_Chi_Minh" }} />);
     expect(input(/^Họ tên/).value).toBe("");
-    expect(input(/^Ngày sinh \*$/).value).toBe("15/01/1990");
+    expect(hidden("date").value).toBe("15/01/1990");
   });
 
-  it("saves the draft on submit and forgets it on request", () => {
+  it("saves the draft on a complete submit and forgets it on request", () => {
     render(<BirthForm />);
     fireEvent.change(input(/^Họ tên/), { target: { value: "An" } });
-    fireEvent.change(input(/^Ngày sinh \*$/), { target: { value: "15/01/1990" } });
+    fillValid();
     fireEvent.submit(input(/^Họ tên/).closest("form")!);
+    expect(screen.queryByText(/Con còn thiếu/)).toBeNull();
     expect(JSON.parse(window.localStorage.getItem(SUBJECT_KEY)!).name).toBe("An");
     fireEvent.click(screen.getByRole("button", { name: "Xóa thông tin trên máy này" }));
     expect(window.localStorage.getItem(SUBJECT_KEY)).toBeNull();
@@ -134,7 +169,7 @@ describe("BirthForm", () => {
     expect(within(label).getByRole("link", { name: "Xem chính sách riêng tư" }).getAttribute("href")).toBe("/vi/chinh-sach-rieng-tu");
   });
 
-  it("shows the consent error as an alert and keeps the box checked after a failed submit", () => {
+  it("shows the consent error and keeps the box checked after a failed submit", () => {
     render(
       <BirthForm
         initialState={{
@@ -143,13 +178,15 @@ describe("BirthForm", () => {
         }}
       />,
     );
-    expect(screen.getByRole("alert").textContent).toBe("Con cần đồng ý để ta lưu ngày giờ sinh.");
+    expect(screen.getByText("Con cần đồng ý để ta lưu ngày giờ sinh.").getAttribute("role")).toBe("alert");
     expect((screen.getByRole("checkbox", { name: /Ta được lưu/ }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it("shows the gentle unavailable message", () => {
+  it("shows the gentle unavailable message next to the button", () => {
     render(<BirthForm initialState={{ errors: {}, unavailable: true }} />);
-    expect(screen.getByRole("alert").textContent).toContain("cần một lát");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("cần một lát");
+    expect(alert.nextElementSibling?.tagName).toBe("BUTTON");
   });
 });
 

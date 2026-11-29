@@ -2,31 +2,53 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { isActive, NAV, TAB_KEYS } from "@/lib/nav";
 
-type Tab = { key: string; label: string; glyph: string; href: string; also?: string[] };
+const TABS = NAV.filter((n) => TAB_KEYS.includes(n.key));
+const MORE = NAV.filter((n) => !TAB_KEYS.includes(n.key));
 
-const TABS: Tab[] = [
-  { key: "today", label: "Hôm nay", glyph: "今", href: "/vi/hom-nay" },
-  { key: "chart", label: "Lá số", glyph: "命", href: "/vi/la-so" },
-  { key: "ask", label: "Hỏi thầy", glyph: "問", href: "/vi/hoi", also: ["/vi/lich-su"] },
-  { key: "account", label: "Tài khoản", glyph: "我", href: "/vi/tai-khoan" },
-];
-
+/** Phones: four tabs plus "Thêm", which opens the other sections. Hidden on desktop (SiteNav there). */
 export function TabBar() {
   const pathname = usePathname();
-  // A tab also owns the pages below it (a reading under /vi/hoi, transactions under /vi/tai-khoan).
-  const own = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
-  const isActive = (t: Tab) => own(t.href) || (t.also?.some(own) ?? false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  const moreActive = MORE.some((n) => isActive(n, pathname));
   return (
     <nav className="tabbar" aria-label="Điều hướng chính">
       {TABS.map((t) => (
-        <Link key={t.key} href={t.href} className="tab" aria-current={isActive(t) ? "page" : undefined}>
+        <Link key={t.key} href={t.href} className="tab" aria-current={isActive(t, pathname) ? "page" : undefined}>
           <span className="tab-glyph" aria-hidden="true">
             {t.glyph}
           </span>
           <span className="tab-label">{t.label}</span>
         </Link>
       ))}
+      <button
+        type="button"
+        className="tab"
+        aria-expanded={open}
+        aria-controls="tab-more"
+        data-current={moreActive ? "true" : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="tab-glyph" aria-hidden="true">
+          多
+        </span>
+        <span className="tab-label">Thêm</span>
+      </button>
+      {open && (
+        <div id="tab-more" className="tab-more">
+          {MORE.map((n) => (
+            <Link key={n.key} href={n.href} className="tab-more-item" aria-current={isActive(n, pathname) ? "page" : undefined}>
+              <span className="tab-glyph" aria-hidden="true">
+                {n.glyph}
+              </span>
+              {n.label}
+            </Link>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }

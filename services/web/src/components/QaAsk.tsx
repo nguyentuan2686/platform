@@ -154,6 +154,14 @@ export function QaAsk({
               )}
             </div>
           )}
+          {freeDisabled && !canPay && (
+            <div className="qa-out" role="status">
+              <p>Hôm nay con đã hỏi hết câu miễn phí. Nạp lượt để hỏi tiếp ngay, lượt lẻ không hết hạn.</p>
+              <Link href={isGuest ? "/vi/dang-nhap?next=/vi/mua" : "/vi/mua"} className="btn">
+                {isGuest ? "Đăng nhập và nạp lượt" : "Nạp lượt để hỏi tiếp"}
+              </Link>
+            </div>
+          )}
           <div className="qa-buttons">
             {canPay && (
               <button type="button" className="btn" onClick={() => void submit("PAID")}>
@@ -172,14 +180,14 @@ export function QaAsk({
           {canPay && <p className="fine">Kèm 2 câu hỏi nối tiếp trong cùng chủ đề.</p>}
         </fieldset>
       </form>
-      {isGuest && (
+      {isGuest && !freeDisabled && (
         <p className="qa-login">
           <Link href="/vi/dang-nhap?next=/vi/hoi" className="tag">
             Đăng nhập để nạp lượt
           </Link>
         </p>
       )}
-      {!isGuest && !canPay && (
+      {!isGuest && !canPay && !freeDisabled && (
         <p className="qa-login">
           <Link href="/vi/mua" className="tag">
             Nạp lượt

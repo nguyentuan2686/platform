@@ -1,65 +1,74 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const pathname = vi.hoisted(() => ({ value: "/vi/la-so" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.value }));
 
 import { TabBar } from "./TabBar";
+import { SiteNav } from "./SiteNav";
+import { isActive, NAV } from "@/lib/nav";
 
 afterEach(cleanup);
 beforeEach(() => {
   pathname.value = "/vi/la-so";
 });
 
-describe("TabBar", () => {
-  it("ships Hôm nay, Lá số, Hỏi thầy and Tài khoản with their links", () => {
+describe("TabBar (phones)", () => {
+  it("has Trang chủ, Hôm nay, Lá số, Hỏi thầy and a Thêm button", () => {
     render(<TabBar />);
-    const nav = screen.getByRole("navigation");
     const links = screen.getAllByRole("link");
-    expect(nav).toBeTruthy();
-    expect(links.map((l) => l.textContent)).toEqual(["今Hôm nay", "命Lá số", "問Hỏi thầy", "我Tài khoản"]);
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/vi/hom-nay", "/vi/la-so", "/vi/hoi", "/vi/tai-khoan"]);
+    expect(links.map((l) => l.textContent)).toEqual(["宅Trang chủ", "今Hôm nay", "命Lá số", "問Hỏi thầy"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/vi", "/vi/hom-nay", "/vi/la-so", "/vi/hoi"]);
+    expect(screen.getByRole("button", { name: /Thêm/ }).getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("marks Tài khoản current on /vi/tai-khoan", () => {
-    pathname.value = "/vi/tai-khoan";
+  it("Thêm opens the other sections", () => {
     render(<TabBar />);
-    expect(screen.getByRole("link", { name: /Tài khoản/ }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: /Lá số/ }).getAttribute("aria-current")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Thêm/ }));
+    const more = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
+    for (const href of ["/vi/xem-so", "/vi/tu-vi-2027", "/vi/kien-thuc", "/vi/mua", "/vi/tai-khoan"]) expect(more).toContain(href);
   });
 
-  it("marks Lá số current on /vi/la-so", () => {
+  it("marks the current tab, and Thêm for a section under it", () => {
     render(<TabBar />);
     expect(screen.getByRole("link", { name: /Lá số/ }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: /Hôm nay/ }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("marks Hôm nay current on /vi/hom-nay", () => {
-    pathname.value = "/vi/hom-nay";
+    expect(screen.getByRole("link", { name: /Trang chủ/ }).getAttribute("aria-current")).toBeNull();
+    cleanup();
+    pathname.value = "/vi/tai-khoan/giao-dich";
     render(<TabBar />);
-    expect(screen.getByRole("link", { name: /Hôm nay/ }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: /Lá số/ }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("marks nothing on other pages", () => {
-    pathname.value = "/vi";
-    render(<TabBar />);
-    for (const l of screen.getAllByRole("link")) expect(l.getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("button", { name: /Thêm/ }).getAttribute("data-current")).toBe("true");
   });
 });
 
-describe("TabBar: Hỏi thầy", () => {
-  it.each(["/vi/hoi", "/vi/hoi/33333333-3333-4333-8333-333333333333", "/vi/lich-su"])("is current on %s", (path) => {
-    pathname.value = path;
-    render(<TabBar />);
-    expect(screen.getByRole("link", { name: /Hỏi thầy/ }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: /Tài khoản/ }).getAttribute("aria-current")).toBeNull();
+describe("SiteNav (desktop)", () => {
+  it("lists every section, Nạp lượt included", () => {
+    render(<SiteNav />);
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Trang chủ",
+      "Hôm nay",
+      "Lá số",
+      "Hỏi thầy",
+      "Xem số",
+      "Tử vi 2027",
+      "Kiến thức",
+      "Nạp lượt",
+      "Tài khoản",
+    ]);
   });
+});
 
-  it("is not current on the account page", () => {
-    pathname.value = "/vi/tai-khoan/giao-dich";
-    render(<TabBar />);
-    expect(screen.getByRole("link", { name: /Hỏi thầy/ }).getAttribute("aria-current")).toBeNull();
-    expect(screen.getByRole("link", { name: /Tài khoản/ }).getAttribute("aria-current")).toBe("page");
+describe("isActive", () => {
+  const item = (k: string) => NAV.find((n) => n.key === k)!;
+  it.each([
+    ["home", "/vi", true],
+    ["home", "/vi/la-so", false],
+    ["ask", "/vi/hoi/33333333-3333-4333-8333-333333333333", true],
+    ["ask", "/vi/lich-su", true],
+    ["account", "/vi/tai-khoan/giao-dich", true],
+    ["learn", "/vi/kien-thuc/cung/menh", true],
+    ["today", "/vi/la-so", false],
+    ["buy", "/vi/thanh-toan/33333333-3333-4333-8333-333333333333", true],
+  ])("%s on %s is %s", (k, path, want) => {
+    expect(isActive(item(k), path)).toBe(want);
   });
 });

@@ -32,11 +32,13 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
   const payment = payable ? paymentCache.get(order.order_id) : undefined;
 
   return (
-    <main className="checkout">
-      <h1 className="h-display">Thanh toán</h1>
-      <p className="lead">
-        {productCopy(order.product_code).title} · {formatVnd(order.amount)}
-      </p>
+    <main className="wide checkout">
+      <div className="page-head">
+        <h1 className="h-display">Thanh toán</h1>
+        <p className="lead">
+          {productCopy(order.product_code).title} · {formatVnd(order.amount)}
+        </p>
+      </div>
       {payable &&
         (payment ? (
           <VietQrPanel payment={payment} />

@@ -4,7 +4,6 @@ import { BirthForm } from "@/components/BirthForm";
 import { Guide } from "@/components/Guide";
 import { HomeFaq } from "@/components/HomeFaq";
 import { JsonLd } from "@/components/JsonLd";
-import { Sage } from "@/components/Sage";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, type Profile } from "@/lib/identity";
 import { cfg } from "@/lib/config";
@@ -31,45 +30,44 @@ async function savedProfile(): Promise<Profile | null> {
   }
 }
 
+/**
+ * Home: on desktop the introduction and the birth form on the left, the FAQ (SEO, collapsed, scrolls
+ * in its own column) on the right, within one laptop screen. Sections are in the top menu. Phones stack.
+ */
 export default async function ViHome() {
   const profile = await savedProfile();
   const saved = profile !== null;
   return (
-    <main className="home">
+    <main className="wide home">
       {siteLd(cfg().webOrigin).map((d, i) => (
         <JsonLd key={i} data={d} />
       ))}
-      <section className="tv-hero">
-        <span className="vert" aria-hidden="true">
-          紫微斗數
-        </span>
-        <h1 className="h-display">Xem tử vi online, lá số đọc theo sách xưa</h1>
-        <p className="lead">
-          Nhập ngày giờ sinh. Bàn 12 cung được an sao theo âm lịch Việt, luận giải dựa trên kinh sách cổ.
-        </p>
-        <Sage mood="greet" className="hero-sage" />
-      </section>
-      {saved && (
-        <p className="saved-chart">
-          <Link href="/vi/la-so" className="btn btn-ghost">
-            Xem lá số của con
-          </Link>
-        </p>
-      )}
-      <BirthForm saved={profile ? profile.birth : null} />
+      <div className="home-split">
+        <div className="home-main">
+          <section className="tv-hero">
+            <span className="vert" aria-hidden="true">
+              紫微斗數
+            </span>
+            <h1 className="h-display">Xem tử vi online, lá số đọc theo sách xưa</h1>
+            <p className="lead">
+              Nhập ngày giờ sinh. Bàn 12 cung được an sao theo âm lịch Việt, luận giải dựa trên kinh sách cổ.
+              {saved && (
+                <>
+                  {" "}
+                  <Link href="/vi/la-so" className="saved-chart-link">
+                    Xem lá số của con
+                  </Link>
+                </>
+              )}
+            </p>
+          </section>
+          <BirthForm saved={profile ? profile.birth : null} />
+        </div>
+        <aside className="home-side">
+          <HomeFaq />
+        </aside>
+      </div>
       <Guide page="home" />
-      <p className="home-year">
-        <Link href="/vi/tu-vi-2027" className="btn btn-ghost">
-          Tử vi 2027 cho 12 con giáp
-        </Link>{" "}
-        <Link href="/vi/xem-so" className="btn btn-ghost">
-          Xem số hợp mệnh
-        </Link>
-      </p>
-      <p className="home-knowledge">
-        <Link href="/vi/kien-thuc">Kiến thức tử vi</Link>
-      </p>
-      <HomeFaq />
     </main>
   );
 }

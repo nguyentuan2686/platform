@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useState } from "react";
+import { useActionState, useEffect, useId, useState, type FormEvent } from "react";
 import { submitBirth, type FormState } from "@/app/vi/actions";
 import { resolveBirthDate } from "@/lib/birthForm";
-import { formatDmy, maskDate, parseDmy } from "@/lib/dateInput";
+import { formatDmy, parseDmy } from "@/lib/dateInput";
+import { SegmentedInput } from "@/components/SegmentedInput";
 import { ZONES } from "@/lib/labels";
 import { solarToLunar, yearCanChi } from "@/lib/lunar";
 import { clearSubject, draftFromProfile, draftMatches, loadSubject, saveSubject, type BirthLike, type SubjectDraft } from "@/lib/subject";
@@ -120,18 +121,35 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
   const dateError = errors.date ?? liveDateError;
   const echo = otherCalendar(draft);
   const hint = hourHint(draft.time);
+  const [consent, setConsent] = useState(v?.consent === "1");
+  const [why, setWhy] = useState<string[]>([]);
+
+  // Say next to the button what is still missing, instead of a silent server round trip.
+  const check = (e: FormEvent<HTMLFormElement>) => {
+    const missing: string[] = [];
+    const date = resolveBirthDate(draft.date, draft.cal, draft.leap);
+    if (!draft.date) missing.push("ngày sinh");
+    else if (!date.ok) missing.push("ngày sinh hợp lệ");
+    if (!hint) missing.push("giờ sinh (giờ và phút)");
+    if (!draft.gender) missing.push("giới tính Nam hay Nữ");
+    if (!consent) missing.push("dấu đồng ý lưu ngày giờ sinh");
+    setWhy(missing);
+    if (missing.length > 0) {
+      e.preventDefault();
+      setDateTouched(true);
+      return;
+    }
+    saveSubject({ ...draft, zone: abroad ? draft.zone : VN });
+  };
+  const serverErrors = Object.keys(errors).length > 0;
 
   return (
-    <form action={action} onSubmit={() => saveSubject({ ...draft, zone: abroad ? draft.zone : VN })} className="slip birth-form" noValidate>
-      {state?.unavailable && (
-        <p role="alert" className="form-alert">
-          Lão Thiên Cơ đang cần một lát để xem lại thiên cơ. Con chờ chút rồi thử lại nhé.
-        </p>
-      )}
+    <form action={action} onSubmit={check} className="slip birth-form" noValidate>
       <p className="req-note">
         <Req /> là thông tin bắt buộc
       </p>
 
+      <div className="row2-desk">
       <div className="field" data-guide="name">
         <label htmlFor={`${uid}-name`}>Họ tên</label>
         {/* No `name` attribute: the name never leaves this browser. */}
@@ -141,12 +159,8 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           onChange={(e) => set("name", e.target.value.slice(0, 80))}
           className="in"
           autoComplete="name"
-          placeholder="Để ta gọi cho thân, ví dụ: Nguyễn Văn An"
-          aria-describedby={`${uid}-name-hint`}
+          placeholder="Không bắt buộc"
         />
-        <span id={`${uid}-name-hint`} className="hint">
-          Chỉ để hiển thị, lưu trên máy này, không gửi đi.
-        </span>
       </div>
 
       <fieldset className="field" data-guide="cal">
@@ -169,32 +183,34 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           ))}
         </div>
       </fieldset>
+      </div>
 
       <div className="row2">
-        <div className="field" data-guide="date">
-          <label htmlFor="date">
+        <div className="field" data-guide="date" role="group" aria-labelledby={`${uid}-date-l`}>
+          <span id={`${uid}-date-l`} className="field-label">
             Ngày sinh <Req />
-          </label>
-          <input
-            id="date"
+          </span>
+          <SegmentedInput
             name="date"
+            idPrefix="date"
+            sep="/"
+            segments={[
+              { label: "Ngày", placeholder: "dd", len: 2 },
+              { label: "Tháng", placeholder: "mm", len: 2 },
+              { label: "Năm", placeholder: "yyyy", len: 4 },
+            ]}
+            maxFirst={[3, 1, 9]}
             value={draft.date}
-            onChange={(e) => set("date", maskDate(e.target.value))}
+            onChange={(d) => set("date", d)}
             onBlur={() => setDateTouched(true)}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="dd/mm/yyyy"
-            maxLength={10}
-            required
-            className="in"
-            aria-invalid={dateError ? true : undefined}
-            aria-describedby={dateError ? "err-date" : `${uid}-date-hint`}
+            invalid={Boolean(dateError)}
+            describedBy={dateError ? "err-date" : `${uid}-date-hint`}
           />
           {dateError ? (
             <FieldError id="err-date" message={dateError} />
           ) : (
             <span id={`${uid}-date-hint`} className="hint" aria-live="polite">
-              {echo || "Ngày/tháng/năm, ví dụ 15/01/1990"}
+              {echo || "Gõ liền số, ví dụ 15081994"}
             </span>
           )}
           {draft.cal === "lunar" && (
@@ -204,24 +220,30 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
             </label>
           )}
         </div>
-        <div className="field" data-guide="time">
-          <label htmlFor="time">
+        <div className="field" data-guide="time" role="group" aria-labelledby={`${uid}-time-l`}>
+          <span id={`${uid}-time-l`} className="field-label">
             Giờ sinh <Req />
-          </label>
-          <input
-            id="time"
+          </span>
+          <SegmentedInput
             name="time"
+            idPrefix="time"
+            sep=":"
+            segments={[
+              { label: "Giờ", placeholder: "giờ", len: 2 },
+              { label: "Phút", placeholder: "phút", len: 2 },
+            ]}
+            maxFirst={[2, 5]}
             value={draft.time}
-            onChange={(e) => set("time", e.target.value)}
-            type="time"
-            required
-            className="in"
-            {...err("time")}
+            onChange={(t) => set("time", t)}
+            invalid={Boolean(errors.time)}
+            describedBy={errors.time ? "err-time" : `${uid}-time-hint`}
           />
           {errors.time ? (
             <FieldError id="err-time" message={errors.time} />
           ) : (
-            <span className="hint">{hint || "Giờ:phút, ví dụ 08:30"}</span>
+            <span id={`${uid}-time-hint`} className="hint">
+              {hint || "Theo 24 giờ, ví dụ 08:30 hay 20:15"}
+            </span>
           )}
         </div>
       </div>
@@ -283,7 +305,8 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
           name="consent"
           type="checkbox"
           value="1"
-          defaultChecked={v?.consent === "1"}
+          checked={consent}
+          onChange={(e) => setConsent(e.target.checked)}
           required
           {...err("consent")}
         />
@@ -293,14 +316,30 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
         </label>
         <FieldError id="err-consent" message={errors.consent} />
       </div>
-      <button type="submit" className="btn" disabled={pending}>
+
+      {why.length > 0 && (
+        <p className="submit-why" role="alert">
+          Con còn thiếu: {why.join(", ")}.
+        </p>
+      )}
+      {why.length === 0 && serverErrors && (
+        <p className="submit-why" role="alert">
+          Có ô chưa đúng, con xem dòng chữ đỏ ở trên nhé.
+        </p>
+      )}
+      {state?.unavailable && (
+        <p role="alert" className="submit-why">
+          Lão Thiên Cơ đang cần một lát để xem lại thiên cơ. Con chờ chút rồi bấm lại nhé.
+        </p>
+      )}
+      <button type="submit" className="btn" disabled={pending} aria-busy={pending || undefined}>
         <span className="stamp stamp-sm" aria-hidden="true">
           命
         </span>
-        Xin Lão Thiên Cơ xem giúp
+        {pending ? "Lão Thiên Cơ đang xem…" : "Xin Lão Thiên Cơ xem giúp"}
       </button>
       <p className="fine">
-        Không cần đăng nhập. Ngày giờ sinh không được dùng vào việc khác.{" "}
+        Không cần đăng nhập. Ngày giờ sinh không dùng vào việc khác.{" "}
         <button
           type="button"
           className="link-button forget"
@@ -308,6 +347,7 @@ export function BirthForm({ initialState = null, saved = null }: { initialState?
             clearSubject();
             setDraft(EMPTY);
             setAbroad(false);
+            setWhy([]);
           }}
         >
           Xóa thông tin trên máy này

@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, getShare, type ShareLink } from "@/lib/identity";
 import { shareUrl, summaryLine } from "@/lib/shareText";
 import { getViewer } from "@/lib/session";
 import { getBasicReading, getChart } from "@/lib/upstream";
 import { hourLabel } from "@/lib/labels";
-import type { Birth } from "@/lib/types";
+import type { BasicReading, Birth } from "@/lib/types";
 import Board from "@/components/Board";
 import Dialogue from "@/components/Dialogue";
+import { NeedChart } from "@/components/NeedChart";
 import { PalaceGlossary } from "@/components/PalaceGlossary";
 import { SharePanel } from "@/components/SharePanel";
 import { SubjectCard } from "@/components/SubjectCard";
@@ -28,19 +28,30 @@ async function activeShare(token: string): Promise<ShareLink | null> {
   }
 }
 
+/** The reading; a slow or down reading-tuvi (logged) leaves the chart on screen with a retry note. */
+async function readingOrNull(birth: Birth): Promise<BasicReading | null> {
+  try {
+    return await getBasicReading(birth);
+  } catch (e) {
+    degradeOrThrow(e, "basic-reading");
+    return null;
+  }
+}
+
 /**
  * Desktop: the board, who it is for and the glossary on the left; the reading by topic on the
  * right, scrolling inside a column as tall as the left one. Mobile: the same, stacked.
  */
 export default async function ChartPage() {
   const viewer = await getViewer();
-  if (viewer.kind === "anon") redirect("/vi");
+  const why = "Ta cần ngày giờ sinh để an sao 12 cung cho con.";
+  if (viewer.kind === "anon") return <NeedChart title="Lá số tử vi" why={why} />;
   const profile = await getProfile(viewer.token);
-  if (!profile) redirect("/vi");
+  if (!profile) return <NeedChart title="Lá số tử vi" why={why} />;
   const birth: Birth = { ...profile.birth, calendar: profile.calendar };
   const pass = viewer.kind === "account" ? viewer.entitlements.pass : null;
   const hasPass = pass !== null && Date.parse(pass.ends_at) > Date.now();
-  const [chart, reading] = await Promise.all([getChart(birth), getBasicReading(birth)]);
+  const [chart, reading] = await Promise.all([getChart(birth), readingOrNull(birth)]);
   const share = await activeShare(viewer.token);
   return (
     <main className="wide chart-page">
@@ -59,8 +70,10 @@ export default async function ChartPage() {
         <div className="split-left">
           <SubjectCard birth={profile.birth} hour={hourLabel(chart.hourBranch)} editable={!profile.locked} />
           <Board chart={chart} />
-          <PalaceGlossary sections={reading.sections} />
-          <SharePanel share={share} summary={summaryLine(reading)} url={share ? shareUrl(share.share_id) : ""} />
+          {reading && <PalaceGlossary sections={reading.sections} />}
+          {reading && (
+            <SharePanel share={share} summary={summaryLine(reading)} url={share ? shareUrl(share.share_id) : ""} />
+          )}
           {!hasPass && (
             <p className="house-ad">
               <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>
@@ -69,7 +82,16 @@ export default async function ChartPage() {
         </div>
         <div className="split-right">
           <div className="split-scroll">
-            <Dialogue sections={reading.sections} />
+            {reading ? (
+              <Dialogue sections={reading.sections} />
+            ) : (
+              <div className="reading-wait" role="status">
+                <p>Lão Thiên Cơ đang soạn lời luận cho lá số này, mất chừng vài giây.</p>
+                <Link href="/vi/la-so" className="btn btn-sm" prefetch={false}>
+                  Tải lại để đọc lời luận
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </div>

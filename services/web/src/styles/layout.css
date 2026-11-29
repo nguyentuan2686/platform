@@ -156,3 +156,113 @@ main.wide { max-width: 1180px; }
   .guide-avatar { width: 46px; height: 52px; }
   .guide-bubble { font-size: 13px; margin-bottom: 10px; }
 }
+
+/* ---------- v2: top menu, phone tab bar with Thêm, one-screen home, segmented inputs ---------- */
+.site-nav { display: none; }
+@media (min-width: 900px) {
+  .site-header { gap: 18px; }
+  .site-nav { display: flex; flex: 1; justify-content: center; flex-wrap: wrap; gap: 2px 4px; }
+  .site-nav-item { padding: 6px 10px; font-family: var(--plain); font-size: 14px; color: var(--muted); text-decoration: none; border-radius: 999px; white-space: nowrap; }
+  .site-nav-item:hover { color: var(--paper); }
+  .site-nav-item[aria-current="page"] { color: var(--metal-soft); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .site-nav-ask { color: #fff8ec; background: var(--accent); }
+  .site-nav-ask:hover, .site-nav-ask[aria-current="page"] { color: #fff8ec; background: #bf2a20; }
+  .ask-link { display: none; }
+  .tabbar { display: none; }
+  body { padding-bottom: 0; }
+  .guide { bottom: 18px; }
+}
+button.tab { font: inherit; font-size: 12px; background: none; border: 0; cursor: pointer; }
+button.tab[data-current="true"], button.tab[aria-expanded="true"] { color: var(--metal-soft); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tab-more { position: fixed; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 21; display: grid; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--metal); border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); }
+.tab-more-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-family: var(--plain); font-size: 15px; color: var(--paper); text-decoration: none; border-radius: var(--radius-sm); }
+.tab-more-item[aria-current="page"] { color: var(--metal-soft); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* home */
+.home .tv-hero { min-height: 0; padding: 0; }
+.home .tv-hero h1 { max-width: none; margin: 10px 0 0; font-size: 30px; }
+.home .tv-hero .lead { max-width: 460px; margin: 8px 0 0; }
+.home .tv-hero .vert { font-size: 52px; opacity: 0.8; }
+.home .saved-chart { margin: 12px 0 0; }
+.home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; }
+.home-card { display: flex; align-items: center; gap: 10px; padding: 9px 12px; color: var(--paper); text-decoration: none; border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg2) 70%, transparent); }
+.home-card:hover { border-color: var(--metal); }
+.home-card-glyph { flex: none; font-family: var(--glyph); font-size: 24px; line-height: 1; color: var(--metal-soft); }
+.home-card-text { display: flex; flex-direction: column; min-width: 0; }
+.home-card-title { font-family: var(--plain); font-size: 15px; }
+.home-card-sub { font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.home .slip { margin-top: 18px; }
+.home .home-faq { max-width: 760px; margin-top: 36px; }
+@media (min-width: 900px) {
+  .home-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 40px; align-items: start; }
+  .home .slip { margin-top: 0; }
+  .home .tv-hero h1 { font-size: 34px; margin-top: 18px; padding-right: 70px; }
+}
+
+/* compact birth form */
+.birth-form { padding: 14px 14px 12px; }
+.birth-form .req-note { margin: 0 0 6px; }
+.birth-form .field { gap: 4px; margin: 0 0 9px; }
+.birth-form .in { padding: 9px 11px; }
+.birth-form .seg label { padding: 8px 0; font-size: 14px; }
+.birth-form .field .gender-opt label { padding: 7px 8px; font-size: 15px; }
+.birth-form .g-icon { width: 22px; height: 22px; }
+.birth-form .consent label { font-size: 12.5px; line-height: 1.45; }
+.birth-form .fine { margin-top: 6px; }
+.field-label { font-size: 12.5px; color: var(--muted); font-family: var(--plain); }
+.seg-input { display: flex; align-items: center; min-width: 0; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent); background: color-mix(in srgb, var(--bg2) 80%, transparent); border-radius: var(--radius-sm); }
+.seg-input:focus-within { border-color: var(--metal); }
+.seg-input[data-invalid="true"] { border-color: #e0685f; }
+.seg-part { display: inline-flex; align-items: center; }
+.seg-input input { padding: 9px 2px; font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; text-align: center; color: var(--paper); background: transparent; border: 0; outline: none; }
+.seg-input input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.seg-input input:focus { background: color-mix(in srgb, var(--metal) 14%, transparent); border-radius: 2px; }
+.seg-sep { padding: 0 1px; color: var(--muted); }
+.submit-why { margin: 2px 0 8px; padding: 8px 10px; font-size: 13px; line-height: 1.5; color: #ffe1dc; background: color-mix(in srgb, var(--accent) 30%, transparent); border-left: 3px solid #e0685f; border-radius: var(--radius-sm); }
+.reading-wait { padding: 28px 18px; text-align: center; color: var(--paper); border: 1px dashed color-mix(in srgb, var(--metal) 45%, transparent); border-radius: var(--radius-lg); }
+.reading-wait p { margin: 0 0 12px; }
+@media (min-width: 900px) {
+  .home .tv-hero .vert { display: none; }
+}
+
+/* ---------- v3: home = intro + form | FAQ; Hỏi thầy out of free questions; one-screen checkout ---------- */
+.home .tv-hero h1 { padding-right: 0; }
+.home .tv-hero .lead { max-width: none; }
+.saved-chart-link { color: var(--metal-soft); white-space: nowrap; }
+.home .slip { margin-top: 12px; }
+.home-side .home-faq { margin: 24px 0 0; max-width: none; }
+.home-side .home-faq h2 { text-align: left; }
+@media (min-width: 900px) {
+  .home-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: stretch; }
+  .home .tv-hero h1 { font-size: 30px; margin-top: 8px; }
+  .home .tv-hero .lead { margin-top: 4px; font-size: 14px; }
+  .home-side { position: relative; }
+  /* As tall as the form column; the FAQ scrolls inside it. */
+  .home-side .home-faq { position: absolute; inset: 0; margin: 0; overflow-y: auto; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg2) 60%, transparent); scrollbar-width: thin; }
+  .row2-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+}
+.home-side .home-faq details { padding: 8px 2px; }
+.home-side .home-faq summary { font-size: 14px; }
+.home-side .home-faq details p { font-size: 13.5px; }
+
+.qa-out { margin: 4px 0 10px; padding: 12px 14px; color: var(--paper); border: 1px solid var(--metal); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.qa-out p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
+.qa-out .btn { text-decoration: none; }
+
+.checkout .page-head .lead { margin: 0; }
+.order-countdown { color: var(--metal-soft); }
+@media (min-width: 900px) {
+  main.checkout { max-width: 920px; }
+  .checkout .qr-panel { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 4px 24px; align-items: start; text-align: left; }
+  .checkout .qr-panel h2 { grid-column: 1 / -1; }
+  .checkout .qr { grid-row: span 2; margin: 0; }
+  .checkout .qr-panel .fine { grid-column: 2; margin-top: 8px; }
+  .checkout .order-status { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .checkout .order-status .btn { width: auto; }
+}
+/* Hỏi thầy stands out with an outline only: the filled pill is reserved for the page you are on. */
+@media (min-width: 900px) {
+  .site-nav-ask { color: #ffc2b8; background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 85%, transparent); }
+  .site-nav-ask:hover { color: #fff8ec; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .site-nav-item[aria-current="page"], .site-nav-ask[aria-current="page"] { color: #fff8ec; background: var(--accent); box-shadow: none; }
+}

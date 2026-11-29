@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getProfile } from "@/lib/identity";
 import { cfg } from "@/lib/config";
 import { hourLabel } from "@/lib/labels";
@@ -9,6 +8,7 @@ import { todayInVietnam } from "@/lib/today";
 import { getChart, getToday } from "@/lib/upstream";
 import type { Birth } from "@/lib/types";
 import { Guide } from "@/components/Guide";
+import { NeedChart } from "@/components/NeedChart";
 import { ShareToday } from "@/components/ShareToday";
 import { SubjectCard } from "@/components/SubjectCard";
 import TodayPanel, { todayShareText } from "@/components/TodayPanel";
@@ -19,9 +19,10 @@ export const metadata: Metadata = { title: "Vận hôm nay", robots: { index: fa
 
 export default async function TodayPage() {
   const viewer = await getViewer();
-  if (viewer.kind === "anon") redirect("/vi");
+  const why = "Ta cần ngày giờ sinh của con để xem vận từng ngày.";
+  if (viewer.kind === "anon") return <NeedChart title="Vận hôm nay" why={why} />;
   const profile = await getProfile(viewer.token);
-  if (!profile) redirect("/vi");
+  if (!profile) return <NeedChart title="Vận hôm nay" why={why} />;
   const birth: Birth = { ...profile.birth, calendar: profile.calendar };
   const [chart, today] = await Promise.all([getChart(birth), getToday(birth, todayInVietnam())]);
   return (

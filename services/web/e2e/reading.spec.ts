@@ -4,8 +4,8 @@ const CHART_PATH = "/vi/la-so";
 
 async function submit(page: Page) {
   if (new URL(page.url()).pathname !== "/vi") await page.goto("/vi");
-  await page.getByLabel("Ngày sinh", { exact: true }).fill("15/01/1990");
-  await page.getByLabel("Giờ sinh", { exact: true }).fill("08:30");
+  await page.getByLabel("Ngày", { exact: true }).fill("15011990");
+  await page.getByLabel("Giờ", { exact: true }).fill("0830");
   await page.getByLabel("Nam", { exact: true }).check();
   await page.getByRole("checkbox", { name: /Ta được lưu ngày giờ sinh của con/ }).check();
   await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();
@@ -31,11 +31,11 @@ test("submit with consent -> URL is exactly /vi/la-so, board has 12 palaces", as
 
 test("submit without consent -> consent error, no session", async ({ page, context }) => {
   await page.goto("/vi");
-  await page.getByLabel("Ngày sinh", { exact: true }).fill("15/01/1990");
-  await page.getByLabel("Giờ sinh", { exact: true }).fill("08:30");
+  await page.getByLabel("Ngày", { exact: true }).fill("15011990");
+  await page.getByLabel("Giờ", { exact: true }).fill("0830");
   await page.getByLabel("Nam", { exact: true }).check();
   await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();
-  await expect(page.getByText("Con cần đồng ý để ta lưu ngày giờ sinh.")).toBeVisible();
+  await expect(page.locator(".submit-why")).toContainText("đồng ý lưu ngày giờ sinh");
   expect((await context.cookies()).some((c) => c.name === "tv_sid")).toBe(false);
 });
 
@@ -69,13 +69,14 @@ test("the name stays in the browser; form and Người xem keep what was typed",
   expect(posted.join("\n")).not.toContain("Nguy");
   await page.goto("/vi");
   await expect(page.getByLabel("Họ tên")).toHaveValue("Nguyễn Văn An");
-  await expect(page.getByLabel("Ngày sinh", { exact: true })).toHaveValue("15/01/1990");
+  await expect(page.getByLabel("Ngày", { exact: true })).toHaveValue("15");
+  await expect(page.getByLabel("Năm", { exact: true })).toHaveValue("1990");
 });
 
 test("every page links to Hỏi thầy", async ({ page }) => {
   for (const path of ["/vi", "/vi/kien-thuc", "/vi/tu-vi-2027"]) {
     await page.goto(path);
-    await expect(page.locator("header").getByRole("link", { name: /Hỏi thầy/ })).toBeVisible();
+    await expect(page.locator("header").getByRole("link", { name: /Hỏi thầy/ }).filter({ visible: true }).first()).toBeVisible();
   }
 });
 
@@ -87,9 +88,11 @@ test("the saved chart survives a reload and is linked from /vi", async ({ page }
   await expect(page.locator(".board a.cell")).toHaveCount(12);
 });
 
-test("/vi/la-so without a session redirects to /vi", async ({ page }) => {
+test("/vi/la-so without a session stays on its own page and asks for a chart", async ({ page }) => {
   await page.goto(CHART_PATH);
-  await page.waitForURL((u) => u.pathname === "/vi");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lá số tử vi");
+  await expect(page.getByRole("link", { name: "Lập lá số" })).toHaveAttribute("href", "/vi");
+  expect(new URL(page.url()).pathname).toBe(CHART_PATH);
 });
 
 test("session cookie is httpOnly", async ({ page, context }) => {
@@ -131,4 +134,30 @@ test("upstream down -> themed page, no stack trace", async ({ page }) => {
   await expect(page.getByText("Lão Thiên Cơ cần một lát")).toBeVisible();
   const body = await page.locator("body").innerText();
   expect(body).not.toMatch(/UpstreamError|at \w+ \(|node_modules|Error:/);
+});
+
+test("typing 15081994 digit by digit jumps dd -> mm -> yyyy and the form submits", async ({ page, baseURL }) => {
+  await page.goto("/vi");
+  await page.getByLabel("Ngày", { exact: true }).pressSequentially("15081994");
+  await expect(page.getByLabel("Ngày", { exact: true })).toHaveValue("15");
+  await expect(page.getByLabel("Tháng", { exact: true })).toHaveValue("08");
+  await expect(page.getByLabel("Năm", { exact: true })).toHaveValue("1994");
+  await expect(page.getByLabel("Năm", { exact: true })).toBeFocused();
+  await page.getByLabel("Giờ", { exact: true }).pressSequentially("0830");
+  await expect(page.getByLabel("Phút", { exact: true })).toHaveValue("30");
+  await page.getByLabel("Nữ", { exact: true }).check();
+  await page.getByRole("checkbox", { name: /Ta được lưu ngày giờ sinh của con/ }).check();
+  await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();
+  await page.waitForURL((u) => u.pathname === CHART_PATH);
+  expect(page.url()).toBe(`${baseURL}${CHART_PATH}`);
+  await expect(page.locator(".subject")).toContainText("15/08/1994");
+});
+
+test("submitting with fields missing says why next to the button", async ({ page }) => {
+  await page.goto("/vi");
+  await page.getByLabel("Ngày", { exact: true }).pressSequentially("15081994");
+  await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();
+  await expect(page.locator(".submit-why")).toContainText("Con còn thiếu");
+  await expect(page.locator(".submit-why")).toContainText("giờ sinh");
+  expect(new URL(page.url()).pathname).toBe("/vi");
 });

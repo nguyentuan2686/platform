@@ -273,6 +273,16 @@ describe("QaAsk", () => {
     expect((freeBtn() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it.each([
+    [true, "Đăng nhập và nạp lượt", "/vi/dang-nhap?next=/vi/mua"],
+    [false, "Nạp lượt để hỏi tiếp", "/vi/mua"],
+  ])("out of free questions (guest %s) shows one clear way to buy", (isGuest, label, href) => {
+    view({ freeLeft: 0, canPay: false, isGuest });
+    expect(screen.getByText(/đã hỏi hết câu miễn phí/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
+    expect(screen.queryByRole("link", { name: "Đăng nhập để nạp lượt" })).toBeNull();
+  });
+
   it("needs the AI consent box when asked to, and sends nothing without it", () => {
     view();
     fill({ consent: false });

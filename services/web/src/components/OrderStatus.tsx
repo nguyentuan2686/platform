@@ -17,6 +17,14 @@ const PAID_TEXT = "Đã nhận tiền. Lượt của con đã được cộng.";
 const LATE_TEXT =
   "Đơn đã quá 30 phút. Nếu con đã chuyển đúng nội dung, lượt vẫn được cộng khi ngân hàng báo về; quá 24 giờ chưa thấy, ta sẽ đối soát thủ công.";
 
+/** "29:41" left before the order expires, or null once it has. */
+export function countdown(expiresAt: string, now: number): string | null {
+  const ms = Date.parse(expiresAt) - now;
+  if (!(ms > 0)) return null;
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 function pollInterval(status: Status, expiresAt: string): number {
   if (status === "PENDING") return PENDING_POLL_MS;
   if (status === "EXPIRED" && Date.now() < Date.parse(expiresAt) + LATE_WINDOW_MS) return LATE_POLL_MS;
@@ -44,6 +52,13 @@ export function OrderStatus({
   const [simState, setSimState] = useState<"idle" | "busy" | "failed">("idle");
   const checkNow = useRef<() => void>(() => {});
   const refreshed = useRef(false);
+  const [now, setNow] = useState<number | null>(null); // set after hydration: server and client clocks differ
+  useEffect(() => {
+    if (status !== "PENDING") return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [status]);
 
   useEffect(() => {
     const interval = pollInterval(status, expiresAt);
@@ -129,10 +144,15 @@ export function OrderStatus({
   }
 
   const payable = status === "PENDING" || status === "EXPIRED";
+  const left = status === "PENDING" ? (now === null ? null : countdown(expiresAt, now)) : null;
   return (
     <div className="order-status">
       <div aria-live="polite" className="order-status-text">
-        {status === "PENDING" && <p>Đang chờ thanh toán…</p>}
+        {status === "PENDING" && (
+          <p>
+            Đang chờ thanh toán…{left && <span className="order-countdown"> Còn {left} để chuyển khoản.</span>}
+          </p>
+        )}
         {status === "PAID" && <p className="order-paid">{PAID_TEXT}</p>}
         {status === "EXPIRED" && <p>{LATE_TEXT}</p>}
         {(status === "REFUND_REQUESTED" || status === "REFUNDED") && <p>{statusLabel(status)}</p>}

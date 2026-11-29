@@ -42,8 +42,8 @@ async function castFreshChart(page: Page) {
   const hour = String(Math.floor(Math.random() * 24)).padStart(2, "0");
   const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
   await page.goto("/vi");
-  await page.getByLabel("Ngày sinh", { exact: true }).fill(`${day}/03/1988`);
-  await page.getByLabel("Giờ sinh", { exact: true }).fill(`${hour}:${minute}`);
+  await page.getByLabel("Ngày", { exact: true }).fill(`${day}031988`);
+  await page.getByLabel("Giờ", { exact: true }).fill(`${hour}${minute}`);
   await page.getByLabel("Nam", { exact: true }).check();
   await page.getByRole("checkbox", { name: /Ta được lưu ngày giờ sinh của con/ }).check();
   await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();
