@@ -264,21 +264,32 @@ In `renderBasic`, pass every rendered line (section lines in reading order) thro
 - [ ] **Step 4: Run** `-Dtest='SentenceDedupTest,ReadingServiceTest'` → PASS.
 - [ ] **Step 5: Commit.** `feat(reading-tuvi): drop exact duplicate sentences across the basic reading`
 
-### Task 7: LLM phrasing of the summary (blocked on claude-llm's API)
+### Task 7: LLM phrasing through claude-llm's PhrasingPort (after its commit)
 
-Tuấn decided (Q1) that the computed tags and reasons go to the LLM for natural wording, with the Task 5 template as the fallback. claude-llm is defining this "scores → LLM phrasing, template fallback" API for the life-stage lines, and this task must reuse it.
+claude-llm's API is now known, from its worktree `charming-khorana-dfcf85`. It is still uncommitted.
+- `application/phrasing/PhrasingPort.phrase(List<PhrasingItem>) → Phrased(texts by id, settled)`.
+- `PhrasingItem(id, subjectVi, facts, draft, mustSay, mustNotName)`.
+- `LlmPhrasing`: free tier, one request per reading, per-item validation, fallback to the draft.
+- `domain/verdict/SentenceDedup.lines(lines, seen)`.
+- `ReadingService.conclusions(chart, plan)` batches the items; a result with `settled=false` is not cached.
 
-The task is written in full, and spec §3a is updated, once claude-llm answers the questions sent on 2026-11-29:
-- the branch;
-- the domain type for scored facts;
-- the phrasing port, its validator and its fallback hook;
-- whether the call is made at render time or asynchronously, and where the result is cached.
+Once it is committed:
 
-The parts fixed already:
-- Input is `Summary` plus the approved phrases.
-- The validator rejects output that misses a chosen tag's key word, adds a trait word from another tag's phrase, uses a banned word, or exceeds 2 sentences or 320 characters.
-- A rejected output gets one retry, then falls back to `traitLines`.
-- Tests use the fake provider only.
+- [ ] **Step 1:** Rebase onto its branch. Resolve `ReadingService.renderBasic` and `ReadingServiceTest`. Delete this branch's `application/SentenceDedup` (+test), and keep its tests' intent on the shared dedup. Set `RENDER_VERSION` to 6.
+- [ ] **Step 2: Write the failing test** `ReadingServiceTest.trait_summary_is_phrased_by_the_model_and_falls_back_to_the_template`, with a fake `PhrasingPort`:
+  - accepted text for id `traits_menh` → Mệnh line 1 is that text;
+  - `Phrased.none()` → the template line;
+  - the item's facts contain every chosen tag phrase and reason fact, and nothing else.
+- [ ] **Step 3:** Add the trait item to the conclusions batch:
+  - id `traits_menh`, subject "tính cách";
+  - facts: one line per chosen tag (`"điểm mạnh: <phrase>"`, `"điểm yếu: <phrase>; lời khuyên: <advice>"`), plus `"vì: <fact>"` per reason;
+  - draft: the `traitLines` summary;
+  - mustSay: the first comma-part of each chosen phrase;
+  - mustNotName: the chart's star and palace names not in the facts.
+
+  The "Ta nói vậy vì…" line stays the template.
+- [ ] **Step 4:** Run `-Dtest='ReadingServiceTest,*Phrasing*'` → PASS.
+- [ ] **Step 5:** Commit: `feat(reading-tuvi): the personality summary is worded by the model, template fallback`.
 
 ### Task 8: Verify and preview
 
