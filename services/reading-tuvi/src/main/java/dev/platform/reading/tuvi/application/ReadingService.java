@@ -13,9 +13,9 @@ import dev.platform.reading.tuvi.domain.StarPlacement;
 import dev.platform.reading.tuvi.domain.TodayScorer;
 import dev.platform.reading.tuvi.domain.qa.Trajectory;
 import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
-import dev.platform.reading.tuvi.domain.verdict.SentenceDedup;
 import dev.platform.reading.tuvi.domain.trait.TraitSummary;
 import dev.platform.reading.tuvi.domain.trait.TraitTag;
+import dev.platform.reading.tuvi.domain.verdict.SentenceDedup;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -339,8 +339,8 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   }
 
   /**
-   * The only things the model may say about the personality: each chosen tag's approved phrase
-   * (and the weakness's advice) and the chart facts behind them.
+   * The only things the model may say about the personality: each chosen tag's approved phrase (and
+   * the weakness's advice) and the chart facts behind them.
    */
   private List<String> traitFacts(TraitSummary.Summary s) {
     List<String> facts = new ArrayList<>();
@@ -369,7 +369,6 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   private String phrase(String frame) {
     return find(KnowledgeKey.frame(frame)).orElse("");
   }
-
 
   /**
    * The summary sentence and its "vì" line, worded by the approved trait frames (the template

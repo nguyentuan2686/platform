@@ -493,15 +493,15 @@ class ReadingServiceTest {
             "điểm mạnh: P" + s.strengths().get(1).key(),
             "điểm yếu: P" + w + "; lời khuyên: A" + w);
     assertThat(item.facts().subList(3, item.facts().size()))
-        .containsExactlyElementsOf(
-            s.reasons().stream().map(r -> "vì: " + r.factVi()).toList());
+        .containsExactlyElementsOf(s.reasons().stream().map(r -> "vì: " + r.factVi()).toList());
     assertThat(item.mustSay())
         .containsExactly(
             "P" + s.strengths().get(0).key(), "P" + s.strengths().get(1).key(), "P" + w);
     assertThat(item.draft()).startsWith("Tóm lại, con là người P");
     assertThat(item.mustNotName()).doesNotContain("Mệnh");
     assertThat(lines).contains("Con là người tốt mà dễ cả nể.");
-    assertThat(lines.get(lines.indexOf("Con là người tốt mà dễ cả nể.") + 1)).startsWith("Ta nói vậy vì ");
+    assertThat(lines.get(lines.indexOf("Con là người tốt mà dễ cả nể.") + 1))
+        .startsWith("Ta nói vậy vì ");
 
     // no model reachable: the template draft shows
     cache.clear();
