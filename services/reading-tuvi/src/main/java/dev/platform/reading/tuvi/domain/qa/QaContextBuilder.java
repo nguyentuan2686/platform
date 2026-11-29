@@ -71,7 +71,15 @@ public final class QaContextBuilder {
     }
     List<String> topicKeys = topicKeys(keys);
     List<YearFact> years = new ArrayList<>();
-    used.forEach((year, layer) -> years.add(yearFact(chart, layer, year, currentYear, topicKeys)));
+    used.forEach(
+        (year, layer) -> {
+          YearFact y = yearFact(chart, layer, year, currentYear, topicKeys);
+          // an asked year gets its computed verdict (spec qa-yearly-verdict)
+          years.add(
+              intent.asksYears() && year > 0
+                  ? y.withVerdict(YearlyVerdict.of(chart, topic, year, layer), topic)
+                  : y);
+        });
     List<String> timing = intent.timing() ? TimingLines.lines(chart, keys, currentYear) : List.of();
     return new QaContext(
         List.copyOf(chains),

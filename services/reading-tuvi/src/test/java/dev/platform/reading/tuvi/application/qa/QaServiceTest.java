@@ -545,17 +545,33 @@ class QaServiceTest {
     assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
     assertThat(a.text())
         .startsWith("Con hỏi về chuyện tình duyên trong năm 2026 (năm nay) và năm 2027 (năm sau)")
-        .contains("\n\nNăm 2026 (năm nay): lưu niên ở cung Quan Lộc")
-        .contains("\n\nNăm 2027 (năm sau): lưu niên ở cung Quan Lộc");
+        // fixture, no Tứ Hóa in the fake layer: đại hạn Lộc +1, two love stars +2, Tuần/Triệt −2
+        .contains("\n\nNăm 2026 (năm nay): tình duyên của con: bình. Lý do: ")
+        .contains("\n\nNăm 2027 (năm sau): tình duyên của con: bình. Lý do: ");
     assertThat(out.getAll()).contains("rule=years").doesNotContain(TWO_YEARS);
+  }
+
+  @Test
+  void an_answer_that_drops_or_changes_the_computed_verdict_is_retried(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    String softened =
+        "Phu Thê của con có Tử Vi. Năm 2026 (năm nay): tình duyên của con rất tốt, duyên đến"
+            + " nhanh. Năm 2027 (năm sau): con nên mở lòng hơn, duyên dễ đến qua bạn bè.";
+    provider.then(softened);
+    provider.then(softened);
+
+    Answered a = (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, TWO_YEARS);
+
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(out.getAll()).contains("rule=verdict");
   }
 
   @Test
   void a_year_by_year_model_answer_passes() {
     String answer =
-        "Phu Thê của con có Tử Vi, duyên đến chậm mà chắc. Năm 2026 (năm nay): lưu niên ở cung"
-            + " Quan Lộc, con bận việc nên ít để ý chuyện tình cảm. Năm 2027 (năm sau): con nên"
-            + " mở lòng hơn, duyên dễ đến qua bạn bè.";
+        "Phu Thê của con có Tử Vi, duyên đến chậm mà chắc. Năm 2026 (năm nay): tình duyên của con"
+            + " ở mức bình, con bận việc nên ít để ý chuyện tình cảm. Năm 2027 (năm sau): vẫn bình,"
+            + " con nên mở lòng hơn, duyên dễ đến qua bạn bè.";
     provider.then(answer);
 
     Answered a = (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, TWO_YEARS);

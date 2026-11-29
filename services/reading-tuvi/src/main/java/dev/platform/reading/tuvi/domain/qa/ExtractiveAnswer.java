@@ -219,6 +219,16 @@ public final class ExtractiveAnswer {
   }
 
   static String yearHead(YearFact y, QaTopic topic, boolean withDecade) {
+    if (y.verdict() != null) {
+      // the computed verdict first, in plain words, then the facts behind it
+      String reasons = String.join("; ", y.reasonsVi());
+      return y.label() + ": " + y.outcomeVi() + ". Lý do: " + reasons + ".";
+    }
+    return flowHead(y, topic, withDecade);
+  }
+
+  /** The year's flow when it has no verdict (an older context, or a year not asked). */
+  private static String flowHead(YearFact y, QaTopic topic, boolean withDecade) {
     StringBuilder sb =
         new StringBuilder(y.label()).append(": lưu niên ở cung ").append(y.flowPalaceVi());
     if (withDecade && !y.decade().isEmpty()) {

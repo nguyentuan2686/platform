@@ -12,10 +12,67 @@ import java.util.List;
  * the asked topic, each with the knowledge key that explains it.
  */
 public record YearFact(
-    int year, String label, String flowPalaceVi, String tuHoa, String decade, List<Hit> hits) {
+    int year,
+    String label,
+    String flowPalaceVi,
+    String tuHoa,
+    String decade,
+    List<Hit> hits,
+    YearlyVerdict.Verdict verdict,
+    String outcomeVi,
+    List<String> reasonsVi) {
 
   public YearFact {
     hits = List.copyOf(hits);
+    reasonsVi = reasonsVi == null ? List.of() : List.copyOf(reasonsVi);
+  }
+
+  /** Without a verdict (the year is not asked, or unknown). */
+  public YearFact(
+      int year, String label, String flowPalaceVi, String tuHoa, String decade, List<Hit> hits) {
+    this(year, label, flowPalaceVi, tuHoa, decade, hits, null, "", List.of());
+  }
+
+  /**
+   * With {@code verdict} worded by default: the outcome is the topic and the level word ({@code
+   * tình duyên của con: thuận}), each reason its chart fact. {@link #withWording} replaces them
+   * with the approved texts.
+   */
+  public YearFact withVerdict(YearlyVerdict.Verdict v, QaTopic topic) {
+    return new YearFact(
+        year,
+        label,
+        flowPalaceVi,
+        tuHoa,
+        decade,
+        hits,
+        v,
+        topic.labelVi() + " của con: " + v.level().wordVi(),
+        v.reasons().stream().map(YearlyVerdict.Reason::factVi).toList());
+  }
+
+  /** The same verdict in the knowledge base's words. */
+  public YearFact withWording(String outcome, List<String> reasons) {
+    return new YearFact(year, label, flowPalaceVi, tuHoa, decade, hits, verdict, outcome, reasons);
+  }
+
+  /**
+   * {@code KẾT LUẬN NĂM 2026: thuận – <outcome> (lý do: ...)}, the line the model words; empty when
+   * there is no verdict.
+   */
+  public String verdictLine() {
+    if (verdict == null) {
+      return "";
+    }
+    return "KẾT LUẬN NĂM "
+        + year
+        + ": "
+        + verdict.level().wordVi()
+        + " – "
+        + outcomeVi
+        + " (lý do: "
+        + String.join("; ", reasonsVi)
+        + ")";
   }
 
   /**

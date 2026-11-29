@@ -31,6 +31,7 @@ public final class AnswerFilter {
           "CÂU HỎI",
           "THỜI VẬN",
           "NĂM ĐƯỢC HỎI",
+          "KẾT LUẬN",
           "<<<",
           ">>>",
           Sentinel.NGOAI_PHAM_VI,
@@ -69,12 +70,63 @@ public final class AnswerFilter {
    * base).
    */
   public static FilterResult check(String answer, AnswerLimits limits, List<Integer> askedYears) {
+    return check(answer, limits, askedYears, java.util.Map.of());
+  }
+
+  /**
+   * As {@link #check(String, AnswerLimits, List)}, then rule {@code verdict}: for each year in
+   * {@code verdicts} (its computed level word, e.g. {@code trắc trở}), the part of the answer from
+   * that year's first mention up to the next asked year must say that word, so the model can
+   * neither drop nor soften the computed verdict.
+   */
+  public static FilterResult check(
+      String answer,
+      AnswerLimits limits,
+      List<Integer> askedYears,
+      java.util.Map<Integer, String> verdicts) {
     FilterResult base = checkBase(answer, limits);
-    if (base instanceof Pass pass) {
-      for (int year : askedYears) {
-        if (!Pattern.compile("(?<!\\d)" + year + "(?!\\d)").matcher(pass.cleaned()).find()) {
-          return new Reject("years");
+    if (!(base instanceof Pass pass)) {
+      return base;
+    }
+    String text = pass.cleaned();
+    String lower = text.toLowerCase(Locale.ROOT);
+    // every mention of every asked year, by position
+    java.util.TreeMap<Integer, Integer> mentions = new java.util.TreeMap<>();
+    for (int year : askedYears) {
+      var m = Pattern.compile("(?<!\\d)" + year + "(?!\\d)").matcher(text);
+      boolean found = false;
+      while (m.find()) {
+        mentions.put(m.start(), year);
+        found = true;
+      }
+      if (!found) {
+        return new Reject("years");
+      }
+    }
+    for (var e : verdicts.entrySet()) {
+      if (!askedYears.contains(e.getKey())) {
+        continue;
+      }
+      String word = e.getValue().toLowerCase(Locale.ROOT);
+      // a lead-in may name every year first: any mention whose part holds the word is enough
+      boolean said = false;
+      for (var at : mentions.entrySet()) {
+        if (!at.getValue().equals(e.getKey())) {
+          continue;
         }
+        int end =
+            mentions.tailMap(at.getKey(), false).entrySet().stream()
+                .filter(n -> !n.getValue().equals(e.getKey()))
+                .map(java.util.Map.Entry::getKey)
+                .findFirst()
+                .orElse(text.length());
+        if (lower.substring(at.getKey(), end).contains(word)) {
+          said = true;
+          break;
+        }
+      }
+      if (!said) {
+        return new Reject("verdict");
       }
     }
     return base;

@@ -28,6 +28,7 @@ public class FakeLlmProvider implements LlmProviderPort {
   private static final String MENH = "Mệnh";
   private static final String YEAR_PREFIX = "Năm ";
   private static final String TOPIC_PART = "; với chuyện ";
+  private static final String VERDICT_PREFIX = "KẾT LUẬN NĂM ";
 
   private final FakeMode mode;
 
@@ -100,7 +101,19 @@ public class FakeLlmProvider implements LlmProviderPort {
     List<String> years = new ArrayList<>();
     List<String> timing = new ArrayList<>();
     for (String t : sections.get(TIMING_HEADER)) {
-      if (t.startsWith(YEAR_PREFIX) && t.contains(": ")) {
+      if (t.startsWith(VERDICT_PREFIX) && t.contains(" – ")) {
+        // "KẾT LUẬN NĂM 2026: thuận – <outcome> (lý do: ...)": the year's sentence opens with it
+        String year = t.substring(VERDICT_PREFIX.length(), t.indexOf(':'));
+        String outcome = t.substring(t.indexOf(" – ") + 3);
+        int why = outcome.indexOf(" (lý do: ");
+        String said = why < 0 ? outcome : outcome.substring(0, why);
+        for (int i = 0; i < years.size(); i++) {
+          String y = years.get(i);
+          if (y.startsWith(YEAR_PREFIX + year)) {
+            years.set(i, y.substring(0, y.indexOf(": ") + 2) + said);
+          }
+        }
+      } else if (t.startsWith(YEAR_PREFIX) && t.contains(": ")) {
         String label = t.substring(0, t.indexOf(": "));
         int topicPart = t.lastIndexOf(TOPIC_PART);
         String about = topicPart < 0 ? t.substring(label.length() + 2) : t.substring(topicPart + 2);

@@ -98,6 +98,31 @@ class FakeLlmProviderTest {
   }
 
   @Test
+  void a_year_with_a_computed_verdict_opens_with_it_and_passes_the_verdict_rule() {
+    String user =
+        "CHỦ ĐỀ: tình duyên\nNĂM NAY: 2026\nNĂM ĐƯỢC HỎI: 2026 (năm nay)\n"
+            + "LÁ SỐ:\n- Cung Phu Thê: Tử Vi (Bình)\nTHỜI VẬN:\n"
+            + "- Năm 2026 (năm nay): lưu niên ở cung Tật Ách; với chuyện tình duyên: Tứ Hóa năm"
+            + " không vào cung nào của chủ đề\n"
+            + "- KẾT LUẬN NĂM 2026: trắc trở – tình duyên của con có phần trắc trở, duyên chưa"
+            + " tới (lý do: Quả Tú ở cung Tật Ách, lưu niên của năm)\n"
+            + "TƯ LIỆU:\n- Phu Thê có Tử Vi thì duyên đến muộn mà bền.\n"
+            + "CÂU HỎI:\n<<<\nnăm 26 tình duyên\n>>>";
+    var out = new FakeLlmProvider(FakeMode.OK).complete(request(user));
+
+    assertThat(out.text())
+        .contains("Năm 2026 (năm nay): tình duyên của con có phần trắc trở, duyên chưa tới.")
+        .doesNotContain("KẾT LUẬN");
+    assertThat(
+            dev.platform.reading.tuvi.domain.qa.AnswerFilter.check(
+                out.text(),
+                dev.platform.reading.tuvi.domain.qa.AnswerLimits.FREE,
+                java.util.List.of(2026),
+                java.util.Map.of(2026, "trắc trở")))
+        .isInstanceOf(dev.platform.reading.tuvi.domain.qa.FilterResult.Pass.class);
+  }
+
+  @Test
   void only_the_last_user_message_counts() {
     var both = new FakeLlmProvider(FakeMode.OK).complete(request(TIMING_USER, USER));
     var alone = new FakeLlmProvider(FakeMode.OK).complete(REQ);

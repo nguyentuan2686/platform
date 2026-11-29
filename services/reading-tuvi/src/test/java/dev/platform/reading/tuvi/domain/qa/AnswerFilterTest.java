@@ -51,6 +51,30 @@ class AnswerFilterTest {
   }
 
   @Test
+  void each_asked_year_must_state_its_computed_verdict() {
+    var verdicts = java.util.Map.of(2026, "trắc trở", 2027, "thuận");
+    String right =
+        "Con hỏi về tình duyên năm 2026 và năm 2027. Năm 2026 (năm nay): tình duyên của con có"
+            + " phần trắc trở, con nên kiên nhẫn. Năm 2027 (năm sau): tình duyên của con thuận,"
+            + " con dễ gặp người hợp.";
+    // the years swapped: each paragraph carries the other year's word
+    String swapped =
+        "Năm 2026 (năm nay): tình duyên của con thuận, con dễ gặp người hợp. Năm 2027 (năm sau):"
+            + " tình duyên của con có phần trắc trở, con nên kiên nhẫn.";
+    String softened =
+        "Năm 2026 (năm nay): tình duyên của con khá ổn, con cứ vui lên. Năm 2027 (năm sau): tình"
+            + " duyên của con thuận, con dễ gặp người hợp.";
+
+    assertThat(AnswerFilter.check(right, AnswerLimits.FREE, List.of(2026, 2027), verdicts))
+        .isInstanceOf(Pass.class);
+    assertThat(AnswerFilter.check(swapped, AnswerLimits.FREE, List.of(2026, 2027), verdicts))
+        .isEqualTo(new Reject("verdict"));
+    assertThat(AnswerFilter.check(softened, AnswerLimits.FREE, List.of(2026, 2027), verdicts))
+        .isEqualTo(new Reject("verdict"));
+    assertThat(AnswerFilter.contentRule("KẾT LUẬN NĂM 2026: thuận")).contains("leak");
+  }
+
+  @Test
   void the_asked_years_header_is_a_leak() {
     assertThat(AnswerFilter.contentRule("NĂM ĐƯỢC HỎI: 2026")).contains("leak");
   }

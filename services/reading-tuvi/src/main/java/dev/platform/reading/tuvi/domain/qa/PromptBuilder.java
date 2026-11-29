@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 5;
+  public static final int PROMPT_VERSION = 6;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -23,6 +23,8 @@ public final class PromptBuilder {
 
   private static final Pattern WHITESPACE = Pattern.compile("\\s+");
   private static final Pattern YEAR = Pattern.compile("(?<!\\d)\\d{4}(?!\\d)");
+  private static final Pattern VERDICT_LINE =
+      Pattern.compile("(?m)^- KẾT LUẬN NĂM (\\d{4}): ([^–]+) –");
 
   private PromptBuilder() {}
 
@@ -71,6 +73,9 @@ public final class PromptBuilder {
       sb.append("THỜI VẬN:\n");
       for (YearFact y : ctx.years()) {
         sb.append("- ").append(flatten(y.line(topic.labelVi()))).append('\n');
+        if (!y.verdictLine().isEmpty()) {
+          sb.append("- ").append(flatten(y.verdictLine())).append('\n');
+        }
       }
       for (String line : ctx.timing()) {
         sb.append("- ").append(flatten(line)).append('\n');
@@ -123,6 +128,26 @@ public final class PromptBuilder {
     return List.of();
   }
 
+  /**
+   * The level word of each year's {@code KẾT LUẬN NĂM <year>: <word> – ...} line in the last user
+   * message of {@code prompt}, by year, so a stored prompt yields them too. Empty when none.
+   */
+  public static java.util.Map<Integer, String> askedVerdicts(Prompt prompt) {
+    java.util.Map<Integer, String> out = new java.util.LinkedHashMap<>();
+    List<Msg> messages = prompt.messages();
+    for (int i = messages.size() - 1; i >= 0; i--) {
+      if (!messages.get(i).role().equals("user")) {
+        continue;
+      }
+      Matcher m = VERDICT_LINE.matcher(messages.get(i).content());
+      while (m.find()) {
+        out.put(Integer.parseInt(m.group(1)), m.group(2).strip());
+      }
+      return java.util.Map.copyOf(out);
+    }
+    return java.util.Map.of();
+  }
+
   private static String factLine(PalaceFact f) {
     StringBuilder sb = new StringBuilder("Cung ").append(f.palaceNameVi()).append(": ");
     sb.append(f.stars().isEmpty() ? "không có chính tinh" : String.join(", ", f.stars()));
@@ -173,6 +198,11 @@ public final class PromptBuilder {
         nay): ...", "Năm 2027 (năm sau): ...", "Năm 2028: ...". Mỗi đoạn nối dữ kiện của chính \
         năm đó trong khối "THỜI VẬN" (lưu niên, Tứ Hóa năm, đại hạn) và tư liệu về năm đó với \
         chủ đề "%s". Không bỏ sót năm nào, không thêm năm nào khác.
+        9. Nếu khối "THỜI VẬN" có dòng "KẾT LUẬN NĂM <năm>", đó là kết luận đã được tính sẵn từ lá \
+        số: đoạn của năm ấy phải mở đầu bằng chính kết luận đó nói bằng lời thường, giữ nguyên chữ \
+        chỉ mức (rất thuận, thuận, bình, trắc trở, nhiều trắc trở), ví dụ "Năm 2026 (năm nay): tình \
+        duyên của con thuận, ...", rồi nêu lý do đã ghi. Không đưa ra kết luận nào khác, không làm \
+        nhẹ hay làm nặng thêm.
         """
         .formatted(
             kind.lengthVi(),

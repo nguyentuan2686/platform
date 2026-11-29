@@ -39,6 +39,7 @@ import dev.platform.reading.tuvi.domain.qa.Sentinel;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
 import dev.platform.reading.tuvi.domain.qa.Turn;
 import dev.platform.reading.tuvi.domain.qa.YearFact;
+import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -619,7 +620,10 @@ public class QaService {
       // the years the question named must each be answered (else a reject, retried once)
       FilterResult filtered =
           AnswerFilter.check(
-              completion.text(), limits(job), PromptBuilder.askedYears(job.prompt()));
+              completion.text(),
+              limits(job),
+              PromptBuilder.askedYears(job.prompt()),
+              PromptBuilder.askedVerdicts(job.prompt()));
       if (filtered instanceof FilterResult.Pass pass) {
         gateway.recordAnswer(completion.provider(), "answered");
         return new Attempt.Text(pass.cleaned(), completion.provider());
@@ -933,28 +937,29 @@ public class QaService {
             QuestionNormalizer.normalize(sanitized),
             timing.intent(),
             timing.currentYear());
+    ctx = worded(ctx, topic);
     List<String> snippets = new ArrayList<>();
     List<String> keys = new ArrayList<>();
     int chars = 0;
     // each year's Tứ Hóa on the topic's palaces first, labelled with the year it belongs to
     years:
     for (YearFact y : ctx.years()) {
-      for (YearFact.Hit hit : y.hits()) {
-        if (hit.key() == null || keys.contains(hit.key().value())) {
+      for (YearSource src : yearSources(y)) {
+        if (keys.contains(src.key().value())) {
           continue;
         }
-        Optional<String> text = knowledge.find(hit.key(), LANG);
+        Optional<String> text = knowledge.find(src.key(), LANG);
         if (text.isEmpty()) {
           continue;
         }
         String snippet =
-            y.label() + ", " + hit.text() + ": " + text.get().replace("{", "").replace("}", "");
+            y.label() + ", " + src.fact() + ": " + text.get().replace("{", "").replace("}", "");
         if (snippets.size() >= MAX_SNIPPETS || chars + snippet.length() > MAX_SNIPPET_CHARS) {
           break years;
         }
         chars += snippet.length();
         snippets.add(snippet);
-        keys.add(hit.key().value());
+        keys.add(src.key().value());
       }
     }
     chains:
@@ -1026,13 +1031,13 @@ public class QaService {
     List<List<String>> byYear = new ArrayList<>();
     for (YearFact y : ctx.years()) {
       List<String> own = new ArrayList<>();
-      for (YearFact.Hit hit : y.hits()) {
-        if (hit.key() == null || seen.contains(hit.key().value())) {
+      for (YearSource src : yearSources(y)) {
+        if (seen.contains(src.key().value())) {
           continue;
         }
-        Optional<String> text = knowledge.find(hit.key(), LANG);
+        Optional<String> text = knowledge.find(src.key(), LANG);
         if (text.isPresent()) {
-          seen.add(hit.key().value());
+          seen.add(src.key().value());
           own.add(text.get().replace("{", "").replace("}", ""));
         }
       }
@@ -1044,12 +1049,98 @@ public class QaService {
     if (composed.isEmpty()) {
       return null;
     }
-    FilterResult filtered = AnswerFilter.check(composed.get(), limits, ctx.askedYears());
+    FilterResult filtered =
+        AnswerFilter.check(composed.get(), limits, ctx.askedYears(), verdictWords(ctx));
     if (filtered instanceof FilterResult.Reject reject) {
       LOG.info("qa extractive answer rejected topic={} rule={}", topic, reject.rule());
       return null;
     }
     return new Extractive(((FilterResult.Pass) filtered).cleaned(), found > 0);
+  }
+
+  /** A knowledge text that explains a year: its key and the chart fact it is about. */
+  private record YearSource(KnowledgeKey key, String fact) {}
+
+  /**
+   * The texts behind a year, in order: each yearly Tứ Hóa on the topic's palaces ({@code
+   * tuvi:palace=P:tuhoa=M}), then each star of the verdict's reasons ({@code tuvi:star=S}).
+   */
+  private static List<YearSource> yearSources(YearFact y) {
+    List<YearSource> out = new ArrayList<>();
+    for (YearFact.Hit hit : y.hits()) {
+      if (hit.key() != null) {
+        out.add(new YearSource(hit.key(), hit.text()));
+      }
+    }
+    if (y.verdict() != null) {
+      for (YearlyVerdict.Reason r : y.verdict().reasons()) {
+        if (!r.star().isEmpty()) {
+          out.add(new YearSource(KnowledgeKey.star(r.star()), r.factVi()));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The level word of each asked year's verdict, for the filter. */
+  private static Map<Integer, String> verdictWords(QaContext ctx) {
+    Map<Integer, String> out = new LinkedHashMap<>();
+    for (YearFact y : ctx.years()) {
+      if (y.verdict() != null) {
+        out.put(y.year(), y.verdict().level().wordVi());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Each verdict in the knowledge base's words: the outcome frame {@code verdict_<topic>_<level>},
+   * each reason its fact plus the frame {@code verdict_reason_<code>}. Without a served frame the
+   * computed wording stays (topic and level word, the bare fact).
+   */
+  private QaContext worded(QaContext ctx, QaTopic topic) {
+    if (ctx.years().stream().allMatch(y -> y.verdict() == null)) {
+      return ctx;
+    }
+    List<YearFact> years = new ArrayList<>();
+    for (YearFact y : ctx.years()) {
+      if (y.verdict() == null) {
+        years.add(y);
+        continue;
+      }
+      YearlyVerdict.Verdict v = y.verdict();
+      String outcome =
+          frameText("verdict_" + topic.name().toLowerCase(Locale.ROOT) + "_" + v.level().wire())
+              .map(QaService::clause)
+              .orElse(y.outcomeVi());
+      List<String> reasons = new ArrayList<>();
+      for (YearlyVerdict.Reason r : v.reasons()) {
+        reasons.add(
+            frameText("verdict_reason_" + r.code())
+                .map(t -> r.factVi() + " – " + clause(t))
+                .orElse(r.factVi()));
+      }
+      years.add(y.withWording(outcome, reasons));
+    }
+    return new QaContext(
+        ctx.lookupChains(),
+        ctx.facts(),
+        years,
+        ctx.currentYear(),
+        ctx.timing(),
+        ctx.palaceChains(),
+        ctx.askedYears());
+  }
+
+  /** A frame's text, if one is served (drafts only with the preview switch). */
+  private Optional<String> frameText(String id) {
+    return knowledge.find(new KnowledgeKey("tuvi:frame=" + id), LANG).map(String::strip);
+  }
+
+  /** A frame sentence as a clause: no final full stop, first letter lower case. */
+  private static String clause(String sentence) {
+    String s = sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
+    return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
   }
 
   /**
