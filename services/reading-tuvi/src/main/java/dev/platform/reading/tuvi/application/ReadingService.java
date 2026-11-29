@@ -6,10 +6,13 @@ import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.Level;
 import dev.platform.reading.tuvi.domain.ReadingPlan;
 import dev.platform.reading.tuvi.domain.TodayScorer;
+import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
+import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -23,9 +26,10 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   /**
    * Version of the rendered shape; part of the cache key. Bump it on ANY change to {@link
    * ReadingPlan}, {@link TemplateRenderer} or the section/line shape, so stale cached readings are
-   * not served. 2: consecutive {@code missing} lines collapse into one.
+   * not served. 2: consecutive {@code missing} lines collapse into one. 3: no greeting or closing
+   * section; topic palaces open with their life-stage conclusions.
    */
-  public static final int RENDER_VERSION = 2;
+  public static final int RENDER_VERSION = 3;
 
   private static final Logger LOG = LoggerFactory.getLogger(ReadingService.class);
 
@@ -127,9 +131,13 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
               .flatMap(frame -> find(KnowledgeKey.frame(frame)))
               .map(t -> TemplateRenderer.render(t, s.vars()))
               .orElse(null);
-      List<String> lines = new ArrayList<>();
+      List<String> lines = new ArrayList<>(stageLines(s.stages()));
+      boolean concluded = !lines.isEmpty();
       boolean previousMissing = false;
       for (ReadingPlan.Line line : s.lines()) {
+        if (line.intro() && concluded) {
+          continue; // the conclusion replaces the generic palace introduction
+        }
         Rendered r = renderLine(line.lookupOrder(), line.vars());
         if (r.missing() && previousMissing) {
           continue;
@@ -140,6 +148,44 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
       sections.add(new BasicReading.RenderedSection(s.id(), title, lines));
     }
     return new BasicReading(CHARACTER, result.school(), result.chartHash(), version, sections);
+  }
+
+  /**
+   * One line per life stage whose outcome frame {@code lifestage_<topic>_<level>} is served: the
+   * stage, its ages and level, the outcome, then its computed reasons. A stage without a served
+   * frame (a draft outside the preview) is left out, never worded by code alone.
+   */
+  private List<String> stageLines(List<LifeStageVerdict.StageVerdict> stages) {
+    List<String> out = new ArrayList<>();
+    for (LifeStageVerdict.StageVerdict v : stages) {
+      String frame =
+          "lifestage_" + v.topic().name().toLowerCase(Locale.ROOT) + "_" + v.level().wire();
+      find(KnowledgeKey.frame(frame))
+          .map(t -> TemplateRenderer.render(t, Map.of()).strip())
+          .ifPresent(
+              outcome ->
+                  out.add(
+                      v.stage().labelVi()
+                          + " (khoảng "
+                          + v.fromAge()
+                          + "–"
+                          + v.toAge()
+                          + " tuổi) – "
+                          + v.level().wordVi()
+                          + ": "
+                          + clause(outcome)
+                          + ". Lý do: "
+                          + String.join(
+                              "; ", v.reasons().stream().map(YearlyVerdict.Reason::factVi).toList())
+                          + "."));
+    }
+    return out;
+  }
+
+  /** A frame sentence as a clause: no final full stop, first letter lower case. */
+  private static String clause(String sentence) {
+    String s = sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
+    return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
   }
 
   /** First key with a knowledge record wins; none found renders the {@code missing} frame. */

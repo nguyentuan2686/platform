@@ -1,5 +1,7 @@
 package dev.platform.reading.tuvi.domain;
 
+import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
+import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,17 +31,46 @@ public final class ReadingPlan {
 
   private ReadingPlan() {}
 
+  /** The topic a palace section concludes on with its life stages (tiền, trung, hậu vận). */
+  private static final Map<String, QaTopic> STAGE_TOPICS =
+      Map.of(
+          "Menh", QaTopic.VanNam,
+          "PhuThe", QaTopic.TinhDuyen,
+          "QuanLoc", QaTopic.SuNghiep,
+          "TaiBach", QaTopic.TaiLoc,
+          "TatAch", QaTopic.SucKhoe,
+          "PhuMau", QaTopic.GiaDao);
+
   /**
    * {@code titleFrame} is empty for sections without a title; {@code vars} fill its placeholders.
+   * {@code stages} are the computed life-stage conclusions a topic palace opens with (empty for
+   * other sections).
    */
   public record Section(
-      String id, Optional<String> titleFrame, Map<String, String> vars, List<Line> lines) {}
+      String id,
+      Optional<String> titleFrame,
+      Map<String, String> vars,
+      List<LifeStageVerdict.StageVerdict> stages,
+      List<Line> lines) {
 
-  public record Line(List<KnowledgeKey> lookupOrder, Map<String, String> vars) {}
+    public Section {
+      stages = List.copyOf(stages);
+    }
+  }
+
+  /**
+   * {@code intro} marks the palace's generic introduction, which gives way to the life-stage
+   * conclusion when that is rendered.
+   */
+  public record Line(List<KnowledgeKey> lookupOrder, Map<String, String> vars, boolean intro) {
+
+    public Line(List<KnowledgeKey> lookupOrder, Map<String, String> vars) {
+      this(lookupOrder, vars, false);
+    }
+  }
 
   public static List<Section> basic(Chart chart) {
     List<Section> out = new ArrayList<>();
-    out.add(frameSection("greeting", null, "greeting", Map.of()));
     out.add(palaceSection("menh", "menh_title", chart, chart.palace("Menh")));
     Palace than = chart.palace(chart.thanPalace());
     out.add(frameSection("than", "than_title", "than_intro", Map.of("palace", than.nameVi())));
@@ -47,7 +78,6 @@ public final class ReadingPlan {
     for (String key : AFTER_MENH) {
       out.add(palaceSection(key, "palace_title", chart, chart.palace(key)));
     }
-    out.add(frameSection("closing", null, "closing", Map.of()));
     out.add(frameSection("disclaimer", null, "disclaimer", Map.of()));
     return out;
   }
@@ -58,11 +88,18 @@ public final class ReadingPlan {
         id,
         Optional.ofNullable(title),
         vars,
+        List.of(),
         List.of(new Line(List.of(KnowledgeKey.frame(frame)), vars)));
   }
 
   private static Section palaceSection(String id, String title, Chart chart, Palace p) {
-    return new Section(id, Optional.of(title), Map.of("palace", p.nameVi()), palaceLines(chart, p));
+    QaTopic topic = STAGE_TOPICS.get(p.key());
+    return new Section(
+        id,
+        Optional.of(title),
+        Map.of("palace", p.nameVi()),
+        topic == null ? List.of() : LifeStageVerdict.of(chart, topic),
+        palaceLines(chart, p));
   }
 
   /** The lookup lines of one palace (also used to pick Q&A passages); order is stable. */
@@ -70,7 +107,7 @@ public final class ReadingPlan {
     String key = p.key();
     Map<String, String> palaceVar = Map.of("palace", p.nameVi());
     List<Line> lines = new ArrayList<>();
-    lines.add(new Line(List.of(KnowledgeKey.palace(key)), palaceVar));
+    lines.add(new Line(List.of(KnowledgeKey.palace(key)), palaceVar, true));
     if (p.major().isEmpty()) {
       lines.add(new Line(List.of(KnowledgeKey.palaceNoMajor(key)), palaceVar));
     }

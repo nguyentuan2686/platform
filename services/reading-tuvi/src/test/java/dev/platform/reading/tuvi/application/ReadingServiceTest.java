@@ -99,7 +99,7 @@ class ReadingServiceTest {
   void empty_store_renders_every_section_with_the_missing_frame() {
     BasicReading r = service.basic(BIRTH);
 
-    assertThat(r.sections()).hasSize(17);
+    assertThat(r.sections()).hasSize(15);
     assertThat(r.sections().getLast().id()).isEqualTo("disclaimer");
     assertThat(r.sections()).allSatisfy(s -> assertThat(s.lines()).containsExactly(MISSING));
     assertThat(r.character()).isEqualTo("LaoThienCo");
@@ -143,17 +143,17 @@ class ReadingServiceTest {
 
     assertThat(section(r, "menh").title()).isEqualTo("Cung Mệnh");
     assertThat(section(r, "PhuMau").title()).isEqualTo("Cung Phụ Mẫu");
-    assertThat(section(r, "greeting").title()).isNull();
+    assertThat(section(r, "disclaimer").title()).isNull();
     assertThat(section(r, "than").title()).isNull(); // than_title frame not in the store
   }
 
   @Test
   void unknown_placeholder_renders_empty_and_no_brace_survives() {
-    store.put("tuvi:frame=greeting", "Chào {nobody}con {oops và { lạc }");
+    store.put("tuvi:frame=disclaimer", "Chào {nobody}con {oops và { lạc }");
 
     BasicReading r = service.basic(BIRTH);
 
-    assertThat(section(r, "greeting").lines()).containsExactly("Chào con oops và  lạc ");
+    assertThat(section(r, "disclaimer").lines()).containsExactly("Chào con oops và  lạc ");
     assertThat(r.sections())
         .allSatisfy(s -> assertThat(String.join("", s.lines())).doesNotContain("{", "}"));
   }
@@ -168,19 +168,19 @@ class ReadingServiceTest {
 
     assertThat(chartCalls).isEqualTo(2);
     assertThat(findCalls).hasSize(finds);
-    assertThat(again.sections()).hasSize(17);
+    assertThat(again.sections()).hasSize(15);
   }
 
   @Test
   void a_new_knowledge_version_misses_the_cache() {
     service.basic(BIRTH);
-    store.put("tuvi:frame=greeting", "mới");
+    store.put("tuvi:frame=disclaimer", "mới");
     version = 2;
 
     BasicReading r = service.basic(BIRTH);
 
     assertThat(r.knowledgeVersion()).isEqualTo(2);
-    assertThat(section(r, "greeting").lines()).containsExactly("mới");
+    assertThat(section(r, "disclaimer").lines()).containsExactly("mới");
   }
 
   @Test
@@ -200,7 +200,7 @@ class ReadingServiceTest {
     BasicReading r = service.basic(BIRTH);
 
     assertThat(section(r, "menh").lines()).containsExactly(MISSING);
-    assertThat(r.sections()).hasSize(17);
+    assertThat(r.sections()).hasSize(15);
   }
 
   @Test
@@ -209,7 +209,37 @@ class ReadingServiceTest {
 
     BasicReading r = service.basic(BIRTH);
 
-    assertThat(r.sections()).hasSize(17);
+    assertThat(r.sections()).hasSize(15);
+  }
+
+  @Test
+  void a_topic_palace_opens_with_its_life_stages_when_their_frames_are_served() {
+    store.put("tuvi:palace=TaiBach", "INTRO");
+    store.put("tuvi:frame=lifestage_tailoc_thuan", "Tiền bạc khá dần lên.");
+    store.put("tuvi:frame=lifestage_tailoc_binh", "Thu chi đều đặn.");
+
+    List<String> lines = section(service.basic(BIRTH), "TaiBach").lines();
+
+    assertThat(lines.subList(0, 3))
+        .containsExactly(
+            "Tiền vận (khoảng 6–35 tuổi) – thuận: tiền bạc khá dần lên. Lý do: đại hạn 26–35"
+                + " tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc; Liêm Trinh Hóa Lộc ở cung"
+                + " Phúc Đức, đối cung của Tài Bạch.",
+            "Trung vận (khoảng 36–55 tuổi) – bình: thu chi đều đặn. Lý do: Liêm Trinh Hóa Lộc ở"
+                + " cung Phúc Đức, đối cung của Tài Bạch.",
+            "Hậu vận (khoảng 56–85 tuổi) – bình: thu chi đều đặn. Lý do: Liêm Trinh Hóa Lộc ở"
+                + " cung Phúc Đức, đối cung của Tài Bạch.");
+    assertThat(lines).doesNotContain("INTRO");
+  }
+
+  @Test
+  void without_served_stage_frames_the_palace_keeps_its_intro_and_no_stage_line() {
+    store.put("tuvi:palace=TaiBach", "INTRO");
+
+    List<String> lines = section(service.basic(BIRTH), "TaiBach").lines();
+
+    assertThat(lines.getFirst()).isEqualTo("INTRO");
+    assertThat(lines).noneMatch(l -> l.contains("vận (khoảng"));
   }
 
   @Test

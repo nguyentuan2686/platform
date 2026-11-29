@@ -57,12 +57,11 @@ public final class YearlyVerdict {
   private static final List<String> BRANCHES =
       List.of("Zi", "Chou", "Yin", "Mao", "Chen", "Si", "Wu", "Wei", "Shen", "You", "Xu", "Hai");
 
-  private static final Map<String, String> MUTAGEN_VI =
+  static final Map<String, String> MUTAGEN_VI =
       Map.of("Loc", "Lộc", "Quyen", "Quyền", "Khoa", "Khoa", "Ky", "Kỵ");
-  private static final Map<String, String> LOVE_STARS =
+  static final Map<String, String> LOVE_STARS =
       Map.of("HongLoan", "Hồng Loan", "ThienHy", "Thiên Hỷ", "DaoHoa", "Đào Hoa");
-  private static final Map<String, String> LONELY_STARS =
-      Map.of("CoThan", "Cô Thần", "QuaTu", "Quả Tú");
+  static final Map<String, String> LONELY_STARS = Map.of("CoThan", "Cô Thần", "QuaTu", "Quả Tú");
 
   private YearlyVerdict() {}
 
@@ -313,7 +312,7 @@ public final class YearlyVerdict {
   }
 
   /** {@code cung Quan Lộc, đối cung của Phu Thê} or {@code ..., tam hợp với Phu Thê}. */
-  private static String relation(Chart chart, Palace x, Palace p) {
+  static String relation(Chart chart, Palace x, Palace p) {
     int d = Math.floorMod(BRANCHES.indexOf(x.branch()) - BRANCHES.indexOf(p.branch()), 12);
     String rel = d == 6 ? "đối cung của " : "tam hợp với ";
     return "cung " + x.nameVi() + ", " + rel + p.nameVi();
@@ -328,7 +327,7 @@ public final class YearlyVerdict {
     return chart.palaces().stream().filter(x -> x.decade().contains(age)).findFirst();
   }
 
-  private static List<StarPlacement> starsOf(Palace p) {
+  static List<StarPlacement> starsOf(Palace p) {
     List<StarPlacement> out = new ArrayList<>(p.major());
     out.addAll(p.minor());
     return out;

@@ -24,7 +24,7 @@ BIRTH='"birth":"1994-03-12T08:30","zone":"Asia/Ho_Chi_Minh","gender":"male","cal
 post "$BASE/tuvi/readings/basic" "{$BIRTH}"
 # Each section has exactly one `"lines"` key (Section is the only schema with it).
 SECTIONS=$(count '"lines"')
-[ "$SECTIONS" = "17" ] || fail "expected 17 sections, got $SECTIONS"
+[ "$SECTIONS" = "15" ] || fail "expected 15 sections, got $SECTIONS"
 LAST=$(printf '%s' "$JSON" | grep -o '"id":"[A-Za-z]*"' | tail -n1 | sed 's/.*:"\(.*\)"/\1/')
 [ "$LAST" = "disclaimer" ] || fail "expected last section 'disclaimer', got '$LAST'"
 
