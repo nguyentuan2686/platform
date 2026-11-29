@@ -43,24 +43,24 @@ export default async function ViHome() {
         <JsonLd key={i} data={d} />
       ))}
       <div className="home-split">
-        <div className="home-main">
-          <section className="tv-hero">
-            <span className="vert" aria-hidden="true">
-              紫微斗數
-            </span>
-            <h1 className="h-display">Xem tử vi online, lá số đọc theo sách xưa</h1>
-            <p className="lead">
-              Nhập ngày giờ sinh. Bàn 12 cung được an sao theo âm lịch Việt, luận giải dựa trên kinh sách cổ.
-              {saved && (
-                <>
-                  {" "}
-                  <Link href="/vi/la-so" className="saved-chart-link">
-                    Xem lá số của con
-                  </Link>
-                </>
-              )}
-            </p>
-          </section>
+        <section className="tv-hero">
+          <span className="vert" aria-hidden="true">
+            紫微斗數
+          </span>
+          <h1 className="h-display">Xem tử vi online, lá số đọc theo sách xưa</h1>
+          <p className="lead">
+            Nhập ngày giờ sinh. Bàn 12 cung được an sao theo âm lịch Việt, luận giải dựa trên kinh sách cổ.
+            {saved && (
+              <>
+                {" "}
+                <Link href="/vi/la-so" className="saved-chart-link">
+                  Xem lá số của con
+                </Link>
+              </>
+            )}
+          </p>
+        </section>
+        <div className="home-form">
           <BirthForm saved={profile ? profile.birth : null} />
         </div>
         <aside className="home-side">
