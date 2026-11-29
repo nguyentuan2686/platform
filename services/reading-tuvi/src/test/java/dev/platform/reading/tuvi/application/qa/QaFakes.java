@@ -61,6 +61,10 @@ final class QaFakes {
 
   static final String GOOD =
       "Con hỏi về chuyện này, ta xem lá số của con thì thấy cung Phu Thê có sao tốt chiếu."
+          // Q names "năm nay" (2026 on the test clock), follow-ups "năm sau": a model answer must
+          // speak to each asked year
+          + " Năm 2026 (năm nay): lưu niên đi qua cung Quan Lộc, chuyện này thong thả mà tiến."
+          + " Năm 2027 (năm sau): con giữ nhịp ấy là được."
           + " Con cứ bình tâm mà làm, việc gì cũng có thời của nó."
           + " Điều nào hợp với con thì con giữ lấy, điều nào chưa hợp thì con cứ để đó mà ngẫm"
           + " thêm.";

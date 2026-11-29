@@ -18,8 +18,104 @@ class ExtractiveAnswerTest {
   static final String S_PT1 = "Phu Thê có Thái Dương thì người phối ngẫu sáng sủa, rộng lượng.";
   static final String S_PT2 = "Gặp Tuần ở Phu Thê thì duyên đến muộn mà bền.";
 
-  static QaContext ctx(List<PalaceFact> facts, Optional<String> yearly, List<String> timing) {
-    return new QaContext(List.of(), facts, yearly, 2026, timing);
+  /** {@code thisYearPalace}: this year's lưu niên palace (Vận năm, no year asked). */
+  static QaContext ctx(
+      List<PalaceFact> facts, Optional<String> thisYearPalace, List<String> timing) {
+    List<YearFact> years =
+        thisYearPalace
+            .map(p -> List.of(new YearFact(0, "Năm nay", p, "", "", List.of())))
+            .orElse(List.of());
+    return new QaContext(List.of(), facts, years, 2026, timing);
+  }
+
+  static final String S_KY = "Gặp Hóa Kỵ ở Phu Thê, con và người thương dễ vướng hiểu lầm nhỏ.";
+
+  static YearFact year(int y, String label, List<YearFact.Hit> hits) {
+    return new YearFact(
+        y, label, "Quan Lộc", "Tham Lang Hóa Kỵ", "đại hạn ở cung Phúc Đức (2019–2028)", hits);
+  }
+
+  static final YearFact.Hit KY_PHU_THE =
+      new YearFact.Hit(
+          "Phu Thê",
+          "Kỵ",
+          "Tham Lang",
+          dev.platform.reading.tuvi.domain.KnowledgeKey.palaceTuhoa("PhuThe", "Ky"));
+
+  static QaContext asked(List<YearFact> years) {
+    return new QaContext(
+        List.of(),
+        List.of(MENH, PHU_THE),
+        years,
+        2026,
+        List.of(),
+        List.of(),
+        years.stream().map(YearFact::year).toList());
+  }
+
+  @Test
+  void asked_years_get_one_paragraph_each_after_one_general_sentence() {
+    QaContext ctx =
+        asked(
+            List.of(
+                year(2026, "Năm 2026 (năm nay)", List.of(KY_PHU_THE)),
+                year(2027, "Năm 2027 (năm sau)", List.of())));
+    String out =
+        ExtractiveAnswer.compose(
+                QaTopic.TinhDuyen,
+                ctx,
+                List.of(List.of(S_MENH), List.of(S_PT1, S_PT2)),
+                List.of(List.of(S_KY), List.of()),
+                AnswerLimits.FREE)
+            .orElseThrow();
+
+    List<String> paragraphs = List.of(out.split("\n\n"));
+    assertThat(paragraphs.get(0))
+        .isEqualTo(
+            "Con hỏi về chuyện tình duyên trong năm 2026 (năm nay) và năm 2027 (năm sau), ta xem"
+                + " lá số của con như sau.");
+    // one general sentence: the topic's own palace
+    assertThat(paragraphs.get(1)).startsWith("Cung Phu Thê có Thái Dương");
+    assertThat(paragraphs.get(2))
+        .startsWith(
+            "Năm 2026 (năm nay): lưu niên ở cung Quan Lộc, đại hạn ở cung Phúc Đức (2019–2028)."
+                + " Với chuyện tình duyên, Tham Lang Hóa Kỵ vào cung Phu Thê.")
+        .endsWith(S_KY);
+    assertThat(paragraphs.get(3))
+        .startsWith("Năm 2027 (năm sau): lưu niên ở cung Quan Lộc")
+        .contains("năm này không có sao Tứ Hóa nào vào cung của chủ đề");
+    assertThat(out.length()).isLessThanOrEqualTo(AnswerLimits.FREE.max());
+    assertThat(AnswerFilter.check(out, AnswerLimits.FREE, List.of(2026, 2027)))
+        .isInstanceOf(FilterResult.Pass.class);
+  }
+
+  @Test
+  void year_paragraphs_are_never_cut_to_fit_background_palaces_are() {
+    String longSnippet = "Con là người " + "chăm chỉ và bền bỉ, ".repeat(30) + "ta thấy vậy.";
+    QaContext ctx =
+        new QaContext(
+            List.of(),
+            List.of(MENH, PHU_THE, EMPTY),
+            List.of(
+                year(2028, "Năm 2028", List.of(KY_PHU_THE)),
+                year(2029, "Năm 2029", List.of()),
+                year(2030, "Năm 2030", List.of())),
+            2026,
+            List.of(),
+            List.of(),
+            List.of(2028, 2029, 2030));
+    String out =
+        ExtractiveAnswer.compose(
+                QaTopic.TinhDuyen,
+                ctx,
+                List.of(List.of(longSnippet), List.of(longSnippet), List.of(longSnippet)),
+                List.of(List.of(S_KY), List.of(), List.of()),
+                AnswerLimits.FREE)
+            .orElseThrow();
+
+    assertThat(out.length()).isLessThanOrEqualTo(AnswerLimits.FREE.max());
+    assertThat(out).contains("Năm 2028: ", "Năm 2029: ", "Năm 2030: ", S_KY);
+    assertThat(out).doesNotContain(longSnippet);
   }
 
   @Test
@@ -60,7 +156,7 @@ class ExtractiveAnswerTest {
                 QaTopic.TinhDuyen,
                 ctx(
                     List.of(MENH, PHU_THE),
-                    Optional.of("Năm nay lưu niên ở cung Phu Thê"),
+                    Optional.of("Phu Thê"),
                     List.of(
                         "Đại hạn cung Phu Thê: năm 2030–2039",
                         "Lưu niên vào cung Phu Thê: năm 2031 (Tân Hợi)")),
@@ -127,7 +223,7 @@ class ExtractiveAnswerTest {
     String out =
         ExtractiveAnswer.compose(
                 QaTopic.TinhDuyen,
-                ctx(five, Optional.of("Năm nay lưu niên ở cung Quan Lộc"), timing),
+                ctx(five, Optional.of("Quan Lộc"), timing),
                 List.of(List.of(), List.of(), List.of(), List.of(), List.of()),
                 AnswerLimits.FREE)
             .orElseThrow();

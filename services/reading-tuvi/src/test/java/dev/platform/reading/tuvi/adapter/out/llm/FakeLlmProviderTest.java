@@ -72,6 +72,32 @@ class FakeLlmProviderTest {
   }
 
   @Test
+  void each_asked_year_gets_its_own_sentence_and_passes_the_years_rule() {
+    String user =
+        "CHỦ ĐỀ: tình duyên\nNĂM NAY: 2026\nNĂM ĐƯỢC HỎI: 2026 (năm nay), 2027 (năm sau)\n"
+            + "LÁ SỐ:\n- Cung Phu Thê: Tử Vi (Bình)\nTHỜI VẬN:\n"
+            + "- Năm 2026 (năm nay): lưu niên ở cung Tật Ách; Tứ Hóa năm: Liêm Trinh Hóa Kỵ;"
+            + " đại hạn ở cung Phúc Đức (2019–2028); với chuyện tình duyên: Tứ Hóa năm không vào"
+            + " cung nào của chủ đề\n"
+            + "- Năm 2027 (năm sau): lưu niên ở cung Tài Bạch; với chuyện tình duyên: Tử Vi Hóa"
+            + " Quyền vào cung Phu Thê\nTƯ LIỆU:\n- Phu Thê có Tử Vi thì duyên đến muộn mà bền.\n"
+            + "CÂU HỎI:\n<<<\nNăm nay và năm sau tình duyên\n>>>";
+    var out = new FakeLlmProvider(FakeMode.OK).complete(request(user));
+
+    assertThat(out.text())
+        .contains(
+            "Năm 2026 (năm nay): với chuyện tình duyên: Tứ Hóa năm không vào cung nào của chủ đề.",
+            "Năm 2027 (năm sau): với chuyện tình duyên: Tử Vi Hóa Quyền vào cung Phu Thê.")
+        .doesNotContain("Về thời vận");
+    assertThat(
+            dev.platform.reading.tuvi.domain.qa.AnswerFilter.check(
+                out.text(),
+                dev.platform.reading.tuvi.domain.qa.AnswerLimits.FREE,
+                java.util.List.of(2026, 2027)))
+        .isInstanceOf(dev.platform.reading.tuvi.domain.qa.FilterResult.Pass.class);
+  }
+
+  @Test
   void only_the_last_user_message_counts() {
     var both = new FakeLlmProvider(FakeMode.OK).complete(request(TIMING_USER, USER));
     var alone = new FakeLlmProvider(FakeMode.OK).complete(REQ);

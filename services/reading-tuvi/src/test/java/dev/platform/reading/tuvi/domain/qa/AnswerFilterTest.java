@@ -22,6 +22,39 @@ class AnswerFilterTest {
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.FREE)).isEqualTo(new Pass(SAFE));
   }
 
+  @Test
+  void every_asked_year_must_be_answered() {
+    String both =
+        "Phu Thê của con có Tử Vi. Năm 2026 (năm nay): duyên đến nhẹ nhàng. Năm 2027 (năm sau):"
+            + " con nên nói rõ lòng mình hơn.";
+    String generic = "Phu Thê của con có Tử Vi nên tình duyên khá êm, con cứ thong thả mà đón.";
+
+    assertThat(AnswerFilter.check(both, AnswerLimits.FREE, List.of(2026, 2027)))
+        .isInstanceOf(Pass.class);
+    assertThat(AnswerFilter.check(generic, AnswerLimits.FREE, List.of(2026, 2027)))
+        .isEqualTo(new Reject("years"));
+    // one year missing is enough; a year inside a longer number does not count
+    assertThat(AnswerFilter.check(both, AnswerLimits.FREE, List.of(2026, 2028)))
+        .isEqualTo(new Reject("years"));
+    assertThat(
+            AnswerFilter.check(
+                "Mã 120279 không phải năm, con nhé, ta nói vậy cho rõ ràng hơn.",
+                AnswerLimits.FREE,
+                List.of(2027)))
+        .isEqualTo(new Reject("years"));
+    // no asked year: the rule does not apply; a content rule still comes first
+    assertThat(AnswerFilter.check(generic, AnswerLimits.FREE, List.of())).isInstanceOf(Pass.class);
+    assertThat(
+            AnswerFilter.check(
+                "Năm 2026 con nên đi cúng, con nhé.", AnswerLimits.FREE, List.of(2026)))
+        .isEqualTo(new Reject("banned"));
+  }
+
+  @Test
+  void the_asked_years_header_is_a_leak() {
+    assertThat(AnswerFilter.contentRule("NĂM ĐƯỢC HỎI: 2026")).contains("leak");
+  }
+
   @ParameterizedTest(name = "{0}")
   @CsvSource(
       delimiter = '|',

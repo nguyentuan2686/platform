@@ -69,6 +69,18 @@ public final class TimingLines {
     return List.copyOf(out);
   }
 
+  /**
+   * {@code đại hạn ở cung X (2020–2029)}: the decade palace in effect in calendar year {@code y}.
+   */
+  static Optional<String> decadeAt(Chart chart, int year) {
+    int birthYear = chart.lunarBirthYear();
+    int age = year - birthYear + 1;
+    return chart.palaces().stream()
+        .filter(p -> p.decade().contains(age))
+        .findFirst()
+        .map(p -> "đại hạn ở cung " + p.nameVi() + " (" + range(birthYear, p.decade()) + ")");
+  }
+
   /** Can Chi of a calendar year in Vietnamese, e.g. {@code Tân Hợi} for 2031. */
   static String canChi(int year) {
     return STEMS_VI.get(Math.floorMod(year - 4, 10))

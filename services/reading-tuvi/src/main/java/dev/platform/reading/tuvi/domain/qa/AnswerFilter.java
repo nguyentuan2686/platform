@@ -30,6 +30,7 @@ public final class AnswerFilter {
           "TƯ LIỆU",
           "CÂU HỎI",
           "THỜI VẬN",
+          "NĂM ĐƯỢC HỎI",
           "<<<",
           ">>>",
           Sentinel.NGOAI_PHAM_VI,
@@ -58,6 +59,28 @@ public final class AnswerFilter {
   private AnswerFilter() {}
 
   public static FilterResult check(String answer, AnswerLimits limits) {
+    return check(answer, limits, List.of());
+  }
+
+  /**
+   * As {@link #check(String, AnswerLimits)}, then rule {@code years}: every year in {@code
+   * askedYears} (the years the question named) must appear in the answer as a number, so a generic
+   * answer to "năm nay và năm sau" is rejected (retried once, then answered from the knowledge
+   * base).
+   */
+  public static FilterResult check(String answer, AnswerLimits limits, List<Integer> askedYears) {
+    FilterResult base = checkBase(answer, limits);
+    if (base instanceof Pass pass) {
+      for (int year : askedYears) {
+        if (!Pattern.compile("(?<!\\d)" + year + "(?!\\d)").matcher(pass.cleaned()).find()) {
+          return new Reject("years");
+        }
+      }
+    }
+    return base;
+  }
+
+  private static FilterResult checkBase(String answer, AnswerLimits limits) {
     String cleaned = clean(answer);
     String lower = cleaned.toLowerCase(Locale.ROOT);
     Optional<String> content = contentRule(cleaned);

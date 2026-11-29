@@ -38,6 +38,7 @@ import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.domain.qa.Sentinel;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
 import dev.platform.reading.tuvi.domain.qa.Turn;
+import dev.platform.reading.tuvi.domain.qa.YearFact;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -48,8 +49,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -613,7 +616,10 @@ public class QaService {
             sentinel.get() == RefusalReason.OFF_TOPIC ? "ngoai_pham_vi" : "khong_du_tu_lieu");
         return new Attempt.Declined(sentinel.get(), completion.provider());
       }
-      FilterResult filtered = AnswerFilter.check(completion.text(), limits(job));
+      // the years the question named must each be answered (else a reject, retried once)
+      FilterResult filtered =
+          AnswerFilter.check(
+              completion.text(), limits(job), PromptBuilder.askedYears(job.prompt()));
       if (filtered instanceof FilterResult.Pass pass) {
         gateway.recordAnswer(completion.provider(), "answered");
         return new Attempt.Text(pass.cleaned(), completion.provider());
@@ -922,7 +928,7 @@ public class QaService {
     QaContext ctx =
         QaContextBuilder.build(
             chart.chart(),
-            timing.yearly(),
+            timing.layers(),
             topic,
             QuestionNormalizer.normalize(sanitized),
             timing.intent(),
@@ -930,6 +936,27 @@ public class QaService {
     List<String> snippets = new ArrayList<>();
     List<String> keys = new ArrayList<>();
     int chars = 0;
+    // each year's Tứ Hóa on the topic's palaces first, labelled with the year it belongs to
+    years:
+    for (YearFact y : ctx.years()) {
+      for (YearFact.Hit hit : y.hits()) {
+        if (hit.key() == null || keys.contains(hit.key().value())) {
+          continue;
+        }
+        Optional<String> text = knowledge.find(hit.key(), LANG);
+        if (text.isEmpty()) {
+          continue;
+        }
+        String snippet =
+            y.label() + ", " + hit.text() + ": " + text.get().replace("{", "").replace("}", "");
+        if (snippets.size() >= MAX_SNIPPETS || chars + snippet.length() > MAX_SNIPPET_CHARS) {
+          break years;
+        }
+        chars += snippet.length();
+        snippets.add(snippet);
+        keys.add(hit.key().value());
+      }
+    }
     chains:
     for (List<KnowledgeKey> chain : ctx.lookupChains()) {
       if (snippets.size() >= MAX_SNIPPETS) {
@@ -995,12 +1022,29 @@ public class QaService {
       metrics.noMaterial(topic.name());
       LOG.warn("qa no material topic={} missed_keys={}", topic, missed);
     }
+    // per year, the snippet of each hit (a text already used for an earlier year is not repeated)
+    List<List<String>> byYear = new ArrayList<>();
+    for (YearFact y : ctx.years()) {
+      List<String> own = new ArrayList<>();
+      for (YearFact.Hit hit : y.hits()) {
+        if (hit.key() == null || seen.contains(hit.key().value())) {
+          continue;
+        }
+        Optional<String> text = knowledge.find(hit.key(), LANG);
+        if (text.isPresent()) {
+          seen.add(hit.key().value());
+          own.add(text.get().replace("{", "").replace("}", ""));
+        }
+      }
+      found += own.size();
+      byYear.add(own);
+    }
     AnswerLimits limits = kind == PromptKind.PAID ? AnswerLimits.PAID : AnswerLimits.FREE;
-    Optional<String> composed = ExtractiveAnswer.compose(topic, ctx, byPalace, limits);
+    Optional<String> composed = ExtractiveAnswer.compose(topic, ctx, byPalace, byYear, limits);
     if (composed.isEmpty()) {
       return null;
     }
-    FilterResult filtered = AnswerFilter.check(composed.get(), limits);
+    FilterResult filtered = AnswerFilter.check(composed.get(), limits, ctx.askedYears());
     if (filtered instanceof FilterResult.Reject reject) {
       LOG.info("qa extractive answer rejected topic={} rule={}", topic, reject.rule());
       return null;
@@ -1008,23 +1052,29 @@ public class QaService {
     return new Extractive(((FilterResult.Pass) filtered).cleaned(), found > 0);
   }
 
-  /** Timing intent of a question and the yearly flow layer it needs (at most one daily call). */
-  private record Timing(TimingIntent intent, int currentYear, Optional<FlowLayer> yearly) {}
+  /**
+   * Timing intent of a question and the yearly flow layer of each year it needs, by calendar year
+   * in order (one daily call per year, at most {@value TimingIntent#MAX_TARGET_YEARS}).
+   */
+  private record Timing(TimingIntent intent, int currentYear, Map<Integer, FlowLayer> layers) {}
 
   /**
-   * A named year (any topic) reads that year's flow layer (1 July always lies in its lunar year);
-   * VanNam without one reads today's; anything else needs no daily call.
+   * Each named year (any topic) reads that year's flow layer (1 July always lies in its lunar year;
+   * this year reads today's); VanNam without one reads today's; anything else needs no daily call.
    */
   private Timing timing(QaTopic topic, Birth birth, String sanitized) {
     LocalDate today = clock.instant().atZone(VN).toLocalDate();
     TimingIntent intent = TimingIntent.detect(sanitized, today.getYear());
-    Optional<LocalDate> date =
-        intent
-            .targetYear()
-            .map(y -> y == today.getYear() ? today : LocalDate.of(y, 7, 1))
-            .or(() -> topic == QaTopic.VanNam ? Optional.of(today) : Optional.empty());
-    Optional<FlowLayer> yearly = date.map(d -> charts.daily(birth, d).facts().yearly());
-    return new Timing(intent, today.getYear(), yearly);
+    List<Integer> years =
+        intent.asksYears()
+            ? intent.targetYears()
+            : topic == QaTopic.VanNam ? List.of(today.getYear()) : List.of();
+    Map<Integer, FlowLayer> layers = new LinkedHashMap<>();
+    for (int y : years) {
+      LocalDate date = y == today.getYear() ? today : LocalDate.of(y, 7, 1);
+      layers.put(y, charts.daily(birth, date).facts().yearly());
+    }
+    return new Timing(intent, today.getYear(), layers);
   }
 
   private LlmRequest request(Prepared.Job job) {
