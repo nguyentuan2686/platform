@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 final class TemplateRenderer {
 
   private static final Logger LOG = LoggerFactory.getLogger(TemplateRenderer.class);
-  private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z_]+)\\}");
+  private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z_][A-Za-z0-9_]*)\\}");
 
   private TemplateRenderer() {}
 

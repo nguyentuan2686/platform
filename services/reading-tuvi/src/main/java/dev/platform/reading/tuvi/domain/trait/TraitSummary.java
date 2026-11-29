@@ -77,7 +77,7 @@ public final class TraitSummary {
 
     if (!menh.major().isEmpty()) {
       for (StarPlacement s : menh.major()) {
-        String b = BRIGHTNESS_VI.get(s.brightness());
+        String b = s.brightness() == null ? null : BRIGHTNESS_VI.get(s.brightness());
         String fact = s.nameVi() + (b == null ? "" : " " + b) + " ở Mệnh";
         int bonus = (thanCuMenh ? 1 : 0) - mute;
         addStar(out, s, Source.MENH_STAR, fact, TraitTable.MENH_STAR, bonus);

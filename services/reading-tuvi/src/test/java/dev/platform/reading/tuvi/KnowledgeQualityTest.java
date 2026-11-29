@@ -321,7 +321,8 @@ class KnowledgeQualityTest {
       assertThat(dev.platform.reading.tuvi.domain.SafetyLexicon.BANNED)
           .as("banned word in %s", key)
           .noneMatch(lower::contains);
-      assertThat(content.codePoints().noneMatch(dev.platform.reading.tuvi.domain.SafetyLexicon::isCjk))
+      assertThat(
+              content.codePoints().noneMatch(dev.platform.reading.tuvi.domain.SafetyLexicon::isCjk))
           .as("Hán in %s", key)
           .isTrue();
       if (fragments.contains(key)) {

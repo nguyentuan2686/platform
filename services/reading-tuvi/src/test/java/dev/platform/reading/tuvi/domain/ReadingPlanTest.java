@@ -158,4 +158,22 @@ class ReadingPlanTest {
     assertThat(section("TaiBach").lines().getFirst().intro()).isTrue();
     assertThat(section("TaiBach").lines().stream().skip(1)).noneMatch(Line::intro);
   }
+
+  @Test
+  void menh_carries_traits_and_napam_other_sections_do_not() {
+    Chart chart = ChartFixture.load();
+    assertThat(section("menh").traits())
+        .isEqualTo(dev.platform.reading.tuvi.domain.trait.TraitSummary.of(chart));
+    assertThat(section("menh").traits()).isPresent();
+    assertThat(section("menh").napAm())
+        .contains(
+            KnowledgeKey.napam(
+                dev.platform.reading.tuvi.domain.number.NapAm.key(chart.lunarBirthYear())));
+    assertThat(plan.stream().filter(s -> !s.id().equals("menh")))
+        .allSatisfy(
+            s -> {
+              assertThat(s.traits()).isEmpty();
+              assertThat(s.napAm()).isEmpty();
+            });
+  }
 }

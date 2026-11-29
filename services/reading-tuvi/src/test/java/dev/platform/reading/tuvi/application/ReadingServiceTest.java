@@ -12,6 +12,9 @@ import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.Level;
 import dev.platform.reading.tuvi.domain.TodayScorer;
+import dev.platform.reading.tuvi.domain.number.NapAm;
+import dev.platform.reading.tuvi.domain.trait.TraitSummary;
+import dev.platform.reading.tuvi.domain.trait.TraitTag;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -353,6 +356,168 @@ class ReadingServiceTest {
     BasicReading r = service.basic(BIRTH);
 
     assertThat(section(r, "menh").lines()).containsExactly("");
+  }
+
+  /** Every trait frame served: phrase {@code P<key>}, advice {@code A<key>}, the real templates. */
+  private void serveTraitFrames() {
+    for (TraitTag t : TraitTag.values()) {
+      store.put("tuvi:frame=trait_" + t.key(), "P" + t.key());
+      if (!t.strength()) {
+        store.put("tuvi:frame=trait_advice_" + t.key(), "A" + t.key());
+      }
+    }
+    store.put(
+        "tuvi:frame=trait_summary",
+        "Tóm lại, con là người {s1}, lại {s2}, nhưng dễ {w}; con nên {advice}.");
+    store.put(
+        "tuvi:frame=trait_summary_one",
+        "Tóm lại, con là người {s1}, nhưng dễ {w}; con nên {advice}.");
+    store.put(
+        "tuvi:frame=trait_summary_nowk",
+        "Tóm lại, con là người {s1}, lại {s2}; ta mong con giữ được những nét đó.");
+    store.put("tuvi:frame=trait_because", "Ta nói vậy vì {reasons}.");
+  }
+
+  @Test
+  void menh_opens_with_intro_then_summary_because_and_napam() {
+    serveTraitFrames();
+    store.put("tuvi:palace=Menh", "INTRO");
+    store.put(KnowledgeKey.napam(NapAm.key(chart.lunarBirthYear())).value(), "NAPAM.");
+    TraitSummary.Summary s = TraitSummary.of(chart).orElseThrow();
+
+    List<String> lines = section(service.basic(BIRTH), "menh").lines();
+
+    String w = s.weakness().orElseThrow().key();
+    assertThat(lines.get(0)).isEqualTo("INTRO");
+    assertThat(lines.get(1))
+        .isEqualTo(
+            "Tóm lại, con là người P"
+                + s.strengths().get(0).key()
+                + ", lại P"
+                + s.strengths().get(1).key()
+                + ", nhưng dễ P"
+                + w
+                + "; con nên A"
+                + w
+                + ".");
+    assertThat(lines.get(2))
+        .isEqualTo(
+            "Ta nói vậy vì "
+                + TraitSummary.joinVi(
+                    s.reasons().stream().map(TraitSummary.Reason::factVi).toList())
+                + ".");
+    assertThat(lines.get(3)).isEqualTo("NAPAM.");
+  }
+
+  @Test
+  void summary_left_out_when_a_trait_frame_is_not_served() {
+    serveTraitFrames();
+    store.put(KnowledgeKey.napam(NapAm.key(chart.lunarBirthYear())).value(), "NAPAM.");
+    TraitTag w = TraitSummary.of(chart).orElseThrow().weakness().orElseThrow();
+    store.remove("tuvi:frame=trait_" + w.key());
+
+    List<String> lines = section(service.basic(BIRTH), "menh").lines();
+
+    assertThat(lines).noneMatch(l -> l.startsWith("Tóm lại") || l.startsWith("Ta nói vậy"));
+    assertThat(lines).contains("NAPAM.");
+  }
+
+  @Test
+  void template_choice_by_strengths_and_weakness() {
+    serveTraitFrames();
+    List<TraitSummary.Reason> why =
+        List.of(new TraitSummary.Reason(TraitSummary.Source.NAPAM, 2, "mệnh X"));
+    assertThat(
+            service.traitLines(
+                new TraitSummary.Summary(
+                    List.of(TraitTag.BEN_BI), Optional.of(TraitTag.CA_NE), why)))
+        .containsExactly(
+            "Tóm lại, con là người Pben_bi, nhưng dễ Pca_ne; con nên Aca_ne.",
+            "Ta nói vậy vì mệnh X.");
+    assertThat(
+            service.traitLines(
+                new TraitSummary.Summary(
+                    List.of(TraitTag.BEN_BI, TraitTag.NE_NEP), Optional.empty(), why)))
+        .first()
+        .isEqualTo(
+            "Tóm lại, con là người Pben_bi, lại Pne_nep; ta mong con giữ được những nét đó.");
+    assertThat(
+            service.traitLines(
+                new TraitSummary.Summary(List.of(TraitTag.BEN_BI), Optional.empty(), why)))
+        .isEmpty();
+    assertThat(
+            service.traitLines(
+                new TraitSummary.Summary(List.of(), Optional.of(TraitTag.CA_NE), why)))
+        .isEmpty();
+  }
+
+  @Test
+  void the_summary_wins_over_a_later_identical_sentence() {
+    serveTraitFrames();
+    store.put("tuvi:frame=trait_because", "Ta nói vậy vì {reasons}. Câu này lặp lại nhiều lần.");
+    store.put("tuvi:palace=PhuMau", "Câu này lặp lại nhiều lần. Còn câu này thì mới.");
+
+    BasicReading r = service.basic(BIRTH);
+
+    assertThat(section(r, "menh").lines()).anyMatch(l -> l.endsWith("Câu này lặp lại nhiều lần."));
+    assertThat(section(r, "PhuMau").lines().getFirst()).isEqualTo("Còn câu này thì mới.");
+  }
+
+  @Test
+  void the_personality_summary_is_phrased_by_the_model_in_the_same_call_with_template_fallback() {
+    serveTraitFrames();
+    TraitSummary.Summary s = TraitSummary.of(chart).orElseThrow();
+    List<List<PhrasingItem>> asked = new ArrayList<>();
+    ReadingService phrased =
+        new ReadingService(
+            charts,
+            knowledge,
+            cachePort,
+            items -> {
+              asked.add(items);
+              return new Phrased(Map.of("traits_menh", "Con là người tốt mà dễ cả nể."), true);
+            });
+
+    List<String> lines = section(phrased.basic(BIRTH), "menh").lines();
+
+    assertThat(asked).hasSize(1);
+    PhrasingItem item =
+        asked.getFirst().stream()
+            .filter(i -> i.id().equals("traits_menh"))
+            .findFirst()
+            .orElseThrow();
+    String w = s.weakness().orElseThrow().key();
+    assertThat(item.facts())
+        .startsWith(
+            "điểm mạnh: P" + s.strengths().get(0).key(),
+            "điểm mạnh: P" + s.strengths().get(1).key(),
+            "điểm yếu: P" + w + "; lời khuyên: A" + w);
+    assertThat(item.facts().subList(3, item.facts().size()))
+        .containsExactlyElementsOf(
+            s.reasons().stream().map(r -> "vì: " + r.factVi()).toList());
+    assertThat(item.mustSay())
+        .containsExactly(
+            "P" + s.strengths().get(0).key(), "P" + s.strengths().get(1).key(), "P" + w);
+    assertThat(item.draft()).startsWith("Tóm lại, con là người P");
+    assertThat(item.mustNotName()).doesNotContain("Mệnh");
+    assertThat(lines).contains("Con là người tốt mà dễ cả nể.");
+    assertThat(lines.get(lines.indexOf("Con là người tốt mà dễ cả nể.") + 1)).startsWith("Ta nói vậy vì ");
+
+    // no model reachable: the template draft shows
+    cache.clear();
+    List<String> fallback =
+        section(
+                new ReadingService(
+                        charts, knowledge, cachePort, items -> new Phrased(Map.of(), false))
+                    .basic(BIRTH),
+                "menh")
+            .lines();
+    assertThat(fallback).contains(item.draft());
+  }
+
+  @Test
+  void render_version_is_8() {
+    assertThat(ReadingService.RENDER_VERSION).isEqualTo(8);
   }
 
   private static BasicReading.RenderedSection section(BasicReading r, String id) {
