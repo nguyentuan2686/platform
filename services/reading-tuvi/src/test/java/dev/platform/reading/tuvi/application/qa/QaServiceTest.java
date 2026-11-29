@@ -503,6 +503,16 @@ class QaServiceTest {
   }
 
   @Test
+  void two_digit_years_read_as_this_and_next_year() {
+    // owner 2026-11-29 on the local preview
+    ask("acc", UUID.randomUUID(), QaKind.PAID, "năm 26 với 27 tình duyên thế nào");
+
+    assertThat(charts.dailyDates)
+        .containsExactly(java.time.LocalDate.of(2026, 11, 25), java.time.LocalDate.of(2027, 7, 1));
+    assertThat(lastUser()).contains("NĂM ĐƯỢC HỎI: 2026 (năm nay), 2027 (năm sau)");
+  }
+
+  @Test
   void a_range_reads_one_layer_per_year_at_most_three() {
     ask("acc", UUID.randomUUID(), QaKind.PAID, "5 năm tới sự nghiệp của tôi thế nào");
 

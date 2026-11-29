@@ -70,6 +70,22 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
           "(?<![\\p{L}\\p{N}])(\\d{1,2}|hai|ba|bốn|năm|bon|nam)\\s+(?:năm|nam)\\s+"
               + "(?:tới|sắp tới|tiếp theo|nữa|toi|sap toi|tiep theo|nua)(?![\\p{L}\\p{N}])");
 
+  /** A two-digit year counts only this close to the current year ({@code năm 50} is not 2050). */
+  static final int SHORT_YEAR_WINDOW = 10;
+
+  private static final String NOT_AGE = "(?!\\s*(?:tuổi|tuoi))";
+  private static final Pattern AFTER_NAM =
+      Pattern.compile("(?<![\\p{L}\\p{N}])(năm|nam)\\s+(\\d{2})(?!\\d)" + NOT_AGE);
+  private static final Pattern APOSTROPHE = Pattern.compile("['’‘](\\d{2})(?!\\d)" + NOT_AGE);
+  private static final String JOIN =
+      "(\\s*(?:,|-|–|với|và|hay|hoặc|đến|tới|voi|va|hoac|den)\\s*(?:(?:năm|nam)\\s+)?)";
+  private static final Pattern LIST_NEXT =
+      Pattern.compile("(?<!\\d)(\\d{4})" + JOIN + "(\\d{2})(?!\\d)" + NOT_AGE);
+  private static final Pattern BARE_PAIR =
+      Pattern.compile(
+          "(?<![\\p{L}\\p{N}'’‘])(\\d{2})(\\s*(?:-|–|với|và|hay|voi|va)\\s*)(\\d{2})(?!\\d)"
+              + NOT_AGE);
+
   private static final Map<String, Integer> COUNT_WORDS =
       Map.of("hai", 2, "ba", 3, "bốn", 4, "bon", 4, "năm", 5, "nam", 5);
 
@@ -87,7 +103,7 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
             || any(TIMING_FOLDED, unaccented)
             || QuestionIntent.detect(question).timing();
     TreeSet<Integer> years = new TreeSet<>();
-    String rest = match;
+    String rest = expandShortYears(match, currentYear);
     // a count first, and taken out, so "2 năm tới" never also reads as "năm tới"
     Matcher count = COUNT.matcher(rest);
     if (count.find()) {
@@ -118,6 +134,56 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
       years.add(currentYear + 1);
     }
     return new TimingIntent(timing, years.stream().limit(MAX_TARGET_YEARS).toList());
+  }
+
+  /**
+   * Two-digit years written out as {@code 20YY}, only where they read as a year: after {@code
+   * năm}/{@code nam} ({@code năm 26}), after an apostrophe ({@code '27}), after a year in a list or
+   * range ({@code 2026-27}, {@code năm 26 với 27}, {@code năm 27, 28}), or as a pair of close years
+   * ({@code 26 với 27}, {@code 26-27}). Never before {@code tuổi} (an age), and only within {@value
+   * #SHORT_YEAR_WINDOW} years of {@code currentYear}.
+   */
+  static String expandShortYears(String text, int currentYear) {
+    String s = replace(AFTER_NAM, text, m -> m.group(1) + " " + full(m.group(2), currentYear));
+    s = replace(APOSTROPHE, s, m -> full(m.group(1), currentYear));
+    s =
+        replace(
+            BARE_PAIR,
+            s,
+            m -> {
+              String a = full(m.group(1), currentYear);
+              String b = full(m.group(3), currentYear);
+              boolean close =
+                  a.length() == 4
+                      && b.length() == 4
+                      && Integer.parseInt(b) > Integer.parseInt(a)
+                      && Integer.parseInt(b) - Integer.parseInt(a) <= MAX_TARGET_YEARS;
+              return close ? a + m.group(2) + b : m.group();
+            });
+    // a list or range continues a full year: repeat for "năm 26, 27 và 28"
+    for (int i = 0; i < MAX_TARGET_YEARS; i++) {
+      String next =
+          replace(LIST_NEXT, s, m -> m.group(1) + m.group(2) + full(m.group(3), currentYear));
+      if (next.equals(s)) {
+        break;
+      }
+      s = next;
+    }
+    return s;
+  }
+
+  /**
+   * {@code 20YY} when it lies within the window of {@code currentYear}, else the digits as they
+   * are.
+   */
+  private static String full(String twoDigits, int currentYear) {
+    int y = 2000 + Integer.parseInt(twoDigits);
+    return Math.abs(y - currentYear) <= SHORT_YEAR_WINDOW ? Integer.toString(y) : twoDigits;
+  }
+
+  private static String replace(
+      Pattern p, String text, java.util.function.Function<Matcher, String> f) {
+    return p.matcher(text).replaceAll(m -> Matcher.quoteReplacement(f.apply((Matcher) m)));
   }
 
   /** Whether the question names any year. */

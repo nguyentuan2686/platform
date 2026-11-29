@@ -106,6 +106,45 @@ class TimingIntentTest {
     assertThat(TimingIntent.detect(q, NOW).targetYears()).as(q).isEqualTo(expected);
   }
 
+  /** Owner 2026-11-29: "năm 26 với 27 tình duyên thế nào" got a generic answer. */
+  @ParameterizedTest(name = "{0} -> {1}")
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          năm 26 với 27 tình duyên thế nào          | 2026 2027
+          nam 26 voi 27 tinh duyen the nao          | 2026 2027
+          năm 26 tình duyên ra sao                  | 2026
+          26 với 27 tình duyên thế nào              | 2026 2027
+          năm 26 và 27 công việc ra sao             | 2026 2027
+          năm 26 và năm 27 thì sao                  | 2026 2027
+          tình duyên '27 thế nào                    | 2027
+          năm 2026-27 tài lộc ra sao                | 2026 2027
+          26-27 sự nghiệp thế nào                   | 2026 2027
+          năm 27, 28 có nên cưới không              | 2027 2028
+          năm 26 hay 27 thì tốt hơn                 | 2026 2027
+          """)
+  void two_digit_years_are_read_as_20yy(String q, String years) {
+    List<Integer> expected =
+        java.util.Arrays.stream(years.trim().split(" ")).map(Integer::valueOf).toList();
+    assertThat(TimingIntent.detect(q, NOW).targetYears()).as(q).isEqualTo(expected);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "năm 26 tuổi tôi có lấy vợ không",
+        "tôi 26 tuổi, tình duyên thế nào",
+        "26-27 tuổi có nên cưới không",
+        "nhà số 26 có hợp không",
+        "năm 50 tình duyên ra sao",
+        "năm 25 tôi đã chia tay",
+        "tôi có 2 người yêu, 26 với 27 tuổi"
+      })
+  void two_digit_numbers_that_are_not_years_are_ignored(String q) {
+    assertThat(TimingIntent.detect(q, NOW).targetYears()).as(q).isEmpty();
+  }
+
   @Test
   void a_count_of_years_never_reads_as_next_year_alone() {
     // "năm tới" inside "2 năm tới" is part of the range, not "next year"
