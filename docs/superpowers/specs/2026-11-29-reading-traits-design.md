@@ -1,6 +1,6 @@
 # Basic reading: a scored personality summary and less repetition
 
-Date: 2026-11-29. Status: draft. The owner's decisions are pending (section 8). All knowledge texts are drafts until he approves them in the preview.
+Date: 2026-11-29. Status: approved by the owner (decisions in section 8). The LLM phrasing in section 3a follows the shared "scores → LLM, template fallback" convention.
 
 ## Problem
 
@@ -96,30 +96,39 @@ If any frame or tag phrase the summary needs is not served (a draft outside the 
 > Tóm lại, con là người quyết đoán, dám làm, lại bền bỉ, chịu thương chịu khó, nhưng dễ nóng tính, bốc đồng; con nên chậm lại vài nhịp trước khi đáp lời lúc đang bực.
 > Ta nói vậy vì Thất Sát miếu ở Mệnh và mệnh Sơn Đầu Hỏa (lửa trên núi).
 
+### 3a. LLM phrasing (owner decision Q1)
+
+The summary follows the shared "computed scores → LLM phrasing, template fallback" convention. claude-llm is defining that convention for the life-stage lines, and this feature reuses its API rather than building a parallel one.
+
+- **Input to the model:** only the chosen tags, with their approved phrases and points, and the reason facts. The model gets nothing else from the chart.
+- **Output rule:** one or two sentences in Lão Thiên Cơ's voice. The model may name only the given traits and sources, must keep the "strength, nhưng weakness, nên…" order, and adds no other trait.
+- **Validation:** the output is rejected when any of these holds:
+  - a chosen tag's key word is missing;
+  - a trait word appears that is not in the input;
+  - a STYLE banned word appears;
+  - the length is outside the limit.
+
+  A rejected output gets one retry, then the section 3 template is used.
+- **Fallback:** the section 3 template, whenever no provider is configured, the call fails, or validation rejects the output.
+- **Still to fix with claude-llm:**
+  - whether the call is made when the reading is rendered or asynchronously;
+  - where the phrased text is cached (the basic reading is cached per chart and render version);
+  - the cost and quota for a free reading.
+
+  This section is updated once claude-llm's API is known.
+
 The response shape does not change: these are ordinary `lines` of the `menh` section. The web needs no change. Styling the summary as a card is an optional follow-up. `RENDER_VERSION` goes to 5, so cached readings re-render.
 
 ## 4. Dedup across the whole reading (`ReadingService`, after lookup)
 
 1. **Exact sentences.** Each rendered line is split into sentences. A sentence whose normalized form (lower case, collapsed spaces, no punctuation) was already shown anywhere earlier in the reading is dropped. A line left empty is dropped.
 2. **Trait phrases once.** The trait phrases appear only in the summary. No other path renders them.
-3. **Advice tails (owner decision Q3, recommended).**
-   - A record's **advice tail** is its last sentence when the record has 2 or more sentences and that sentence contains an advice marker from a closed list ("con nên", "con hãy", "con thử", "ta khuyên", "ta mong", "đừng", "cứ", "hãy").
-   - Within one palace section:
-     - every **unfavourable** record keeps its tail: star Hãm, Hóa Kỵ, Tuần, Triệt, since STYLE requires a "lối rẽ" for these;
-     - of the other records, only the **last** one keeps its tail;
-     - all other tails are dropped.
-   - The fact sentence always stays.
-   - A test renders every approved record through the splitter and fails on a record whose kept part ends without a full stop, or is shorter than 40 characters. A generated list of the kept parts goes to the owner's review file.
-4. **Per-palace caps:**
-   - Unchanged: 1 intro, at most 2 major-star lines (a palace never has more), 1 line per mutagen, 1 per mark.
-   - New: when a palace has both Tuần and Triệt, only the Triệt line is shown. Triệt is the stronger mark in the common reading, and both lines carry the same "chậm rồi thông" idea.
-5. **The 12 palace intros.** These are already handled by the sibling branch: the web moves them into its glossary. No change here.
-
-Expected effect on the simulated charts: about 35 advice tails go down to about 12–15 (one per palace plus the unfavourable ones), with no fact lost.
+3. **Nothing else is cut (owner decision Q3).** Advice sentences, per-palace lines and both Tuần and Triệt lines all stay as they are. Only exact duplicate sentences are dropped (rule 1).
+4. **The 12 palace intros.** These are already handled by the sibling branch: the web moves them into its glossary. No change here.
 
 ## 5. Knowledge additions
 
-All new records are `status: draft`. They are served only with `KNOWLEDGE_SERVE_DRAFTS=true`, in the local preview, and flip to approved on the owner's OK.
+The owner approved the wording (Q5), so the new records ship as `status: approved`, gated by `KnowledgeQualityTest`.
 
 | Key | Count | Notes |
 |---|---|---|
@@ -140,10 +149,8 @@ All new records are `status: draft`. They are served only with `KNOWLEDGE_SERVE_
   - summary placement after the intro;
   - left out when a frame is not served;
   - exact-sentence dedup;
-  - advice-tail rule (unfavourable kept, last kept);
-  - Tuần + Triệt merge;
   - `RENDER_VERSION` 5.
-- **`KnowledgeQualityTest`:** the `trait_fragment` rule, the `original:napam` exception, and the splitter check of section 4.3.
+- **`KnowledgeQualityTest`:** the `trait_fragment` rule and the `original:napam` exception.
 - Coverage of `domain` and `application` stays at or above 80%.
 
 ## 7. Out of scope (possible follow-ups)
@@ -154,10 +161,16 @@ All new records are `status: draft`. They are served only with `KNOWLEDGE_SERVE_
 - A styled summary card on the web.
 - A KB-wide rewrite of the advice tails.
 
-## 8. Owner decisions (pending)
+## 8. Owner decisions (2026-11-29)
 
-- **Q1:** the tag list, the weights of section 1, and the thresholds of section 2. Proposed as written.
-- **Q2:** the source tables in `kb-draft.md`: the 14 stars, the 30 nạp âm, tứ hóa, Tuần/Triệt.
-- **Q3:** advice-tail trimming (section 4.3). (a) As proposed (recommended). (b) Keep whole records and do only the exact-sentence dedup and the Tuần/Triệt merge.
-- **Q4:** nạp âm lines as original copy (`original:napam`), outside the "Quanshu only" source rule.
-- **Q5:** the wording drafts: 30 nạp âm lines, 44 phrases, 4 templates.
+- **Q1: scores feed the LLM.** The point table and thresholds stand as drafted.
+  - The computed tags, their phrases and their sources go to the LLM, which words a natural summary (section 3a).
+  - The LLM may use only the given traits and sources. It never invents and never contradicts them.
+  - Without an LLM, or when its output is rejected, the template sentence of section 3 is used.
+- **Q2: tag assignments are Claude's call.**
+  - "Cả nể" was over-assigned. Thái Dương's weakness is now tu_ai ("muốn được ghi nhận").
+  - ca_ne stays only on Thiên Tướng, Lộ Bàng Thổ and Tang Đố Mộc.
+  - The three fixture charts must give different weakness tags: chart-1 tu_ai, chart-2 ca_ne, chart-3 lieu_linh. A test pins this.
+- **Q3: global exact-sentence dedup only.** No advice trimming, and no Tuần/Triệt merge.
+- **Q4: OK.** The nạp âm lines are original copy, `source_ref` `original:napam`.
+- **Q5: OK.** The draft wording is approved. The records ship as `approved` once `KnowledgeQualityTest` is green.
