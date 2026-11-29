@@ -213,14 +213,15 @@ class ReadingServiceTest {
   }
 
   @Test
-  void a_topic_palace_opens_with_its_life_stages_when_their_frames_are_served() {
+  void a_topic_palace_keeps_its_intro_first_then_its_life_stages_when_their_frames_are_served() {
     store.put("tuvi:palace=TaiBach", "INTRO");
     store.put("tuvi:frame=lifestage_tailoc_thuan", "Tiền bạc khá dần lên.");
     store.put("tuvi:frame=lifestage_tailoc_binh", "Thu chi đều đặn.");
 
     List<String> lines = section(service.basic(BIRTH), "TaiBach").lines();
 
-    assertThat(lines.subList(0, 3))
+    assertThat(lines.getFirst()).isEqualTo("INTRO");
+    assertThat(lines.subList(1, 4))
         .containsExactly(
             "Tiền vận (khoảng 6–35 tuổi) – thuận: tiền bạc khá dần lên. Lý do: đại hạn 26–35"
                 + " tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc; Liêm Trinh Hóa Lộc ở cung"
@@ -229,7 +230,6 @@ class ReadingServiceTest {
                 + " cung Phúc Đức, đối cung của Tài Bạch.",
             "Hậu vận (khoảng 56–85 tuổi) – bình: thu chi đều đặn. Lý do: Liêm Trinh Hóa Lộc ở"
                 + " cung Phúc Đức, đối cung của Tài Bạch.");
-    assertThat(lines).doesNotContain("INTRO");
   }
 
   @Test

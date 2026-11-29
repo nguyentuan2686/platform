@@ -27,9 +27,10 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
    * Version of the rendered shape; part of the cache key. Bump it on ANY change to {@link
    * ReadingPlan}, {@link TemplateRenderer} or the section/line shape, so stale cached readings are
    * not served. 2: consecutive {@code missing} lines collapse into one. 3: no greeting or closing
-   * section; topic palaces open with their life-stage conclusions.
+   * section; topic palaces open with their life-stage conclusions. 4: the generic palace
+   * introduction stays first, before those conclusions.
    */
-  public static final int RENDER_VERSION = 3;
+  public static final int RENDER_VERSION = 4;
 
   private static final Logger LOG = LoggerFactory.getLogger(ReadingService.class);
 
@@ -131,19 +132,26 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
               .flatMap(frame -> find(KnowledgeKey.frame(frame)))
               .map(t -> TemplateRenderer.render(t, s.vars()))
               .orElse(null);
-      List<String> lines = new ArrayList<>(stageLines(s.stages()));
-      boolean concluded = !lines.isEmpty();
+      // the generic palace introduction stays first (the web lifts it into its glossary), then
+      // the life-stage conclusions, then the star lines
+      List<String> stages = stageLines(s.stages());
+      List<String> lines = new ArrayList<>();
+      boolean placed = stages.isEmpty();
       boolean previousMissing = false;
       for (ReadingPlan.Line line : s.lines()) {
-        if (line.intro() && concluded) {
-          continue; // the conclusion replaces the generic palace introduction
-        }
         Rendered r = renderLine(line.lookupOrder(), line.vars());
-        if (r.missing() && previousMissing) {
-          continue;
+        if (!(r.missing() && previousMissing)) {
+          lines.add(r.text());
+          previousMissing = r.missing();
         }
-        previousMissing = r.missing();
-        lines.add(r.text());
+        if (line.intro() && !placed) {
+          lines.addAll(stages);
+          placed = true;
+          previousMissing = false;
+        }
+      }
+      if (!placed) {
+        lines.addAll(0, stages);
       }
       sections.add(new BasicReading.RenderedSection(s.id(), title, lines));
     }

@@ -60,10 +60,10 @@ The owner found the readings vague, with no clear conclusion. Each topic palace 
 - **Each đại hạn of the stage:** on P itself +1; on a TP palace with natal Hóa Lộc +1, with Hóa Kỵ −1.
 - **Tuần/Triệt (proposed, needs the owner's OK):** Triệt on P −1 in tiền vận only, Tuần on P −1 in trung and hậu vận only, per the saying "Triệt đáo tiền vận, Tuần đáo hậu vận". The yearly table counts both in every year.
 - **Levels and reasons:** the levels are the yearly ones. A stage gets at most two reasons, strongest first; on equal weight the stage's own đại hạn facts come first. With no fact the stage says so plainly (reason `none`, level bình).
-- **Wording:** frame `tuvi:frame=lifestage_<topic>_<level>` (30 drafts), shown as "<Stage> (khoảng a–b tuổi) – <level word>: <outcome>. Lý do: <fact>; <fact>." A stage whose frame is not served (drafts outside the preview) is left out, never worded by code alone. When a stage line is shown it replaces the palace's generic introduction (`tuvi:palace=<P>`).
+- **Wording:** frame `tuvi:frame=lifestage_<topic>_<level>` (30 drafts), shown as "<Stage> (khoảng a–b tuổi) – <level word>: <outcome>. Lý do: <fact>; <fact>." A stage whose frame is not served (drafts outside the preview) is left out, never worded by code alone. The stage lines follow the palace's generic introduction (`tuvi:palace=<P>`, still the first line: the web moves it into its glossary of the twelve palaces, so the palace view opens with the conclusion).
 
 ## 10. Concrete per-year lines
 The strongest reason of a year names its situation: a love star `daohoa`, a Hóa Kỵ `ky`, a Hóa Lộc `loc`. Frame `verdict_<topic>_<level>_<situation>` is tried before `verdict_<topic>_<level>`. Drafts cover tình duyên (đào hoa, Kỵ, Lộc) and tài lộc (Lộc, Kỵ). Every tình duyên outcome speaks to both cases, "nếu đã có đôi… / nếu còn độc thân…", since the relationship status is unknown (hard check in `KnowledgeQualityTest`). Every outcome line keeps its level word, because the answer filter checks for it.
 
 ## 11. No greeting or closing flourish
-The basic reading drops its `greeting` and `closing` sections (15 sections, RENDER_VERSION 3). The frames stay in the knowledge base, unused by this reading.
+The basic reading drops its `greeting` and `closing` sections (15 sections, RENDER_VERSION 4). The frames stay in the knowledge base, unused by this reading.

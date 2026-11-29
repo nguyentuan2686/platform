@@ -59,8 +59,8 @@ public final class ReadingPlan {
   }
 
   /**
-   * {@code intro} marks the palace's generic introduction, which gives way to the life-stage
-   * conclusion when that is rendered.
+   * {@code intro} marks the palace's generic introduction; the life-stage conclusions follow it
+   * (the web lifts the introduction into its glossary of the twelve palaces).
    */
   public record Line(List<KnowledgeKey> lookupOrder, Map<String, String> vars, boolean intro) {
 
