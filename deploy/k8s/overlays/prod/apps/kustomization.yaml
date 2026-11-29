@@ -50,6 +50,9 @@ replacements:
       - select: {kind: Deployment, name: identity-svc}
         fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=OIDC_REDIRECT_URIS].value"]
         options: {delimiter: "/", index: 2} # https://<APP_DOMAIN>/vi/dang-nhap/google
+      - select: {kind: Deployment, name: identity-svc}
+        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=OIDC_FACEBOOK_REDIRECT_URIS].value"]
+        options: {delimiter: "/", index: 2} # https://<APP_DOMAIN>/vi/dang-nhap/facebook
 images:
   - {name: ghcr.io/nguyentuan2686/order-svc, newTag: sha-0a559eb15de56931063602ee28c19a463449cebb}
   - {name: ghcr.io/nguyentuan2686/notify-svc, newTag: sha-0a559eb15de56931063602ee28c19a463449cebb}

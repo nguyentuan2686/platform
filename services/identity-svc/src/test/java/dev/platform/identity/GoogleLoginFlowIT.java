@@ -183,7 +183,8 @@ class GoogleLoginFlowIT {
         .isEqualTo(json(first).get("account_id").asString());
     assertThat(
             jdbc.queryForObject(
-                "select count(*) from account where google_sub = 'sub-return'", Long.class))
+                "select count(*) from account_identity where provider = 'google' and subject = 'sub-return'",
+                Long.class))
         .isEqualTo(1L);
   }
 
@@ -199,7 +200,9 @@ class GoogleLoginFlowIT {
     assertThat(json(response).get("account_id").asString()).isEqualTo(existing.toString());
     assertThat(
             jdbc.queryForObject(
-                "select google_sub from account where id = ?", String.class, existing))
+                "select subject from account_identity where provider = 'google' and account_id = ?",
+                String.class,
+                existing))
         .isEqualTo("sub-linked");
     assertThat(
             jdbc.queryForObject(
@@ -219,11 +222,13 @@ class GoogleLoginFlowIT {
     assertThat(response.statusCode()).isEqualTo(401);
     assertThat(
             jdbc.queryForObject(
-                "select google_sub from account where id = ?", String.class, existing))
+                "select subject from account_identity where provider = 'google' and account_id = ?",
+                String.class,
+                existing))
         .isEqualTo("sub-owner");
     assertThat(
             jdbc.queryForObject(
-                "select count(*) from account where google_sub = 'sub-intruder'", Long.class))
+                "select count(*) from account_identity where subject = 'sub-intruder'", Long.class))
         .isZero();
   }
 

@@ -88,21 +88,20 @@ describe("identity client", () => {
     expect(last().url).toBe(`${BASE}/me/ledger`);
   });
 
-  it("requests and verifies magic links, with an optional guest bearer", async () => {
-    next = () => json(202, { status: "sent_if_allowed" });
-    await id.requestMagicLink("a@test.invalid");
-    expect(last()).toMatchObject({ url: `${BASE}/auth/magic-links`, method: "POST", body: { email: "a@test.invalid", lang: "vi" } });
+  it("password login and the reset request carry the guest bearer and the client IP only when known", async () => {
+    next = () => json(200, { session_token: "s", account_id: "a", expires_at: "2027-01-01T00:00:00Z", created: false });
+    expect((await id.passwordLogin({ username: "an", password: "pw" })).account_id).toBe("a");
+    expect(last()).toMatchObject({ url: `${BASE}/auth/password/login`, method: "POST", body: { username: "an", password: "pw" } });
     expect(last().headers.has("authorization")).toBe(false);
-    await id.requestMagicLink("a@test.invalid", "guest-b");
-    expect(last().headers.get("authorization")).toBe("Bearer guest-b");
     expect(last().headers.has("x-client-ip")).toBe(false);
-    await id.requestMagicLink("a@test.invalid", undefined, "203.0.113.7");
+    await id.passwordLogin({ username: "an", password: "pw" }, "guest-b", "203.0.113.7");
+    expect(last().headers.get("authorization")).toBe("Bearer guest-b");
     expect(last().headers.get("x-client-ip")).toBe("203.0.113.7");
 
-    next = () => json(200, { session_token: "s", account_id: "a", expires_at: "2027-01-01T00:00:00Z", created: true });
-    expect((await id.verifyMagicLink("tok", "guest-b")).account_id).toBe("a");
-    expect(last()).toMatchObject({ url: `${BASE}/auth/magic-links/verify`, method: "POST", body: { token: "tok" } });
-    expect(last().headers.get("authorization")).toBe("Bearer guest-b");
+    next = () => json(202, { status: "sent_if_allowed" });
+    await id.requestPasswordReset("an", undefined, "203.0.113.7");
+    expect(last()).toMatchObject({ url: `${BASE}/auth/password/reset-requests`, method: "POST", body: { login: "an", lang: "vi" } });
+    expect(last().headers.get("x-client-ip")).toBe("203.0.113.7");
   });
 
   it("starts and completes Google login", async () => {

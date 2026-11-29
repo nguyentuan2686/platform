@@ -25,35 +25,34 @@ export async function takeNext(): Promise<string> {
   return safeNext(v);
 }
 
-export async function setOidcState(state: string): Promise<void> {
-  (await cookies()).set(OIDC_COOKIE, state, { ...base(OIDC_CALLBACK_PATH), maxAge: OIDC_MAX_AGE_S });
+/** `path` is the provider callback the state cookie is scoped to (Google by default). */
+export async function setOidcState(state: string, path: string = OIDC_CALLBACK_PATH): Promise<void> {
+  (await cookies()).set(OIDC_COOKIE, state, { ...base(path), maxAge: OIDC_MAX_AGE_S });
 }
 
 /** The OIDC state stored at start, if any; single use (the cookie is cleared). */
-export async function takeOidcState(): Promise<string | undefined> {
+export async function takeOidcState(path: string = OIDC_CALLBACK_PATH): Promise<string | undefined> {
   const jar = await cookies();
   const v = jar.get(OIDC_COOKIE)?.value;
-  if (v !== undefined) jar.delete({ name: OIDC_COOKIE, ...base(OIDC_CALLBACK_PATH) });
+  if (v !== undefined) jar.delete({ name: OIDC_COOKIE, ...base(path) });
   return v || undefined;
 }
 
 // ---- Login binding: merge guest data only into a login started in this browser ----
 
-const LOGIN_MAX_AGE_S = 15 * 60; // the magic link's lifetime
-const PENDING_MAX_AGE_S = 10 * 60;
+const LOGIN_MAX_AGE_S = 15 * 60; // longer than a Google/Facebook round trip
 const B64URL_43 = /^[A-Za-z0-9_-]{43}$/;
 
 const prefixed = (name: string) => (cfg().cookieSecure ? `__Host-${name}` : name);
 const loginCookie = () => prefixed("tv_login");
-const pendingCookie = () => prefixed("tv_pending");
 
 /** sha256(nonce:session) - ties the nonce to the session token without storing the token. */
 const tag = (nonce: string, session: string) =>
   createHash("sha256").update(`tv_login:${nonce}:${session}`).digest("base64url");
 
 /**
- * When a login starts (magic-link request, Google start): a random nonce bound to this browser's
- * session token, so the confirmation can tell a login this browser asked for from a forwarded link.
+ * When a provider login starts (Google, Facebook): a random nonce bound to this browser's
+ * session token, so the callback can tell a login this browser asked for from a forwarded one.
  */
 export async function bindLoginToSession(session: string): Promise<void> {
   const nonce = randomBytes(32).toString("base64url");
@@ -87,23 +86,26 @@ export async function takeLoginBinding(session: string | undefined): Promise<boo
   return bound;
 }
 
-export type PendingLogin = { token: string; expiresAt: string };
+// ---- The recovery code, shown once after sign-up, recovery or regeneration ----
 
-/** A verified login waiting for the user's yes on the interstitial (a link this browser did not ask for). */
-export async function setPendingLogin(token: string, expiresAt: string): Promise<void> {
-  const ms = Date.parse(expiresAt);
-  const value = `${token}.${Number.isFinite(ms) ? ms : Date.now()}`;
-  (await cookies()).set(pendingCookie(), value, { ...base("/"), maxAge: PENDING_MAX_AGE_S });
+/** Scoped to the page that shows it; 10 minutes; cleared by "Tôi đã lưu". */
+export const RECOVERY_CODE_PATH = "/vi/dang-nhap/ma-khoi-phuc";
+const RC_COOKIE = "tv_rc";
+const RC_MAX_AGE_S = 10 * 60;
+const RC_SHAPE = /^[0-9A-Z]{5}(-[0-9A-Z]{5}){3}$/;
+
+export async function setShownRecoveryCode(code: string): Promise<void> {
+  if (!RC_SHAPE.test(code)) return;
+  (await cookies()).set(RC_COOKIE, code, { ...base(RECOVERY_CODE_PATH), maxAge: RC_MAX_AGE_S });
 }
 
-/** The pending login, if any; single use. */
-export async function takePendingLogin(): Promise<PendingLogin | null> {
+/** The code to show, if any (read in a server component: not cleared here). */
+export async function readShownRecoveryCode(): Promise<string | undefined> {
+  const v = (await cookies()).get(RC_COOKIE)?.value;
+  return v && RC_SHAPE.test(v) ? v : undefined;
+}
+
+export async function clearShownRecoveryCode(): Promise<void> {
   const jar = await cookies();
-  const name = pendingCookie();
-  const v = jar.get(name)?.value;
-  if (v === undefined) return null;
-  jar.delete({ name, ...base("/") });
-  const m = /^([A-Za-z0-9_-]{1,128})\.(\d{1,15})$/.exec(v);
-  if (!m) return null;
-  return { token: m[1], expiresAt: new Date(Number(m[2])).toISOString() };
+  if (jar.get(RC_COOKIE) !== undefined) jar.delete({ name: RC_COOKIE, ...base(RECOVERY_CODE_PATH) });
 }

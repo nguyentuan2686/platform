@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getViewer, type Viewer } from "@/lib/session";
+import "@/styles/viewer.css";
 
 const PASS_LABEL = { MONTH: "Thẻ tháng", YEAR: "Thẻ năm" } as const;
 
-/** Header balance: an account's credits or active pass; guests and anonymous viewers get the login link. */
+/**
+ * Header balance: an account's credits or active pass, after its name (display_name, else the username; none for a
+ * guest); guests and anonymous viewers get the login link.
+ */
 export async function BalanceChip() {
   let viewer: Viewer;
   try {
@@ -22,7 +26,15 @@ export async function BalanceChip() {
   }
   const { credits, pass } = viewer.entitlements;
   const activePass = pass && Date.parse(pass.ends_at) > Date.now() ? pass : null;
+  const chip = <span className="balance-chip">{activePass ? PASS_LABEL[activePass.kind] : `Còn ${credits} lượt`}</span>;
+  const name = viewer.displayName?.trim() || viewer.username?.trim() || "";
+  if (!name) return chip;
   return (
-    <span className="balance-chip">{activePass ? PASS_LABEL[activePass.kind] : `Còn ${credits} lượt`}</span>
+    <span className="viewer-badge">
+      <Link href="/vi/tai-khoan" className="header-name" title={name}>
+        {name}
+      </Link>
+      {chip}
+    </span>
   );
 }

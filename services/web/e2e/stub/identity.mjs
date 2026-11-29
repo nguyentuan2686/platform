@@ -1,31 +1,30 @@
-// identity-svc stub: guests, accounts (magic links), /me, entitlements, the chart profile and its public share link, in memory.
+// identity-svc stub: guests, password accounts, /me, entitlements, the chart profile and its public share link, in memory.
 // When STUB_INTERNAL_TOKEN is set, every service call must carry it in X-Internal-Token (else 401).
-// Test control: GET /__last-magic-token → {token} (the link a real mail would carry).
+// Test control: GET /__last-reset-token → {token} (the link a real reset mail would carry).
 import { randomBytes, randomUUID } from "node:crypto";
 
 export const NAME = "identity-svc";
 const GUEST_TTL_MS = 180 * 24 * 3600 * 1000;
 const ACCOUNT_TTL_MS = 30 * 24 * 3600 * 1000;
 
-/** token -> { kind: "guest", guest_id } | { kind: "account", account_id, email_masked } */
+/** token -> { kind: "guest", guest_id } | { kind: "account", account_id, username } */
 const sessions = new Map();
 /** subject id (guest_id or account_id) -> profile */
 const profiles = new Map();
 /** subject id -> { share_id, created_at } (the active public link) */
 const shares = new Map();
-/** email -> { account_id, credits } */
+/** "user:<username>" -> { account_id, credits, pass, ledger } */
 const accounts = new Map();
-/** magic token -> { email, used, guest_id } (the guest that asked, merged at verify like identity-svc) */
-const links = new Map();
-let lastMagicToken = null;
 
 export function reset() {
   sessions.clear();
   profiles.clear();
   shares.clear();
   accounts.clear();
-  links.clear();
-  lastMagicToken = null;
+  credentials.clear();
+  displayNames.clear();
+  resets.clear();
+  lastResetToken = null;
 }
 
 const findAccount = (accountId) => [...accounts.values()].find((a) => a.account_id === accountId);
@@ -61,12 +60,6 @@ export function reverse(accountId, productCode) {
 const problem = (status, extra = {}) => ({ type: "urn:problem:stub", title: "stub", status, trace_id: "", ...extra });
 const newToken = () => randomBytes(32).toString("base64url");
 const subjectId = (who) => (who.kind === "guest" ? who.guest_id : who.account_id);
-const mask = (email) => {
-  const [user, domain] = email.split("@");
-  const dot = domain.lastIndexOf(".");
-  return `${user[0]}***@${domain[0]}***${dot > 0 ? domain.slice(dot) : ""}`;
-};
-
 function bearer(req) {
   const h = req.headers.authorization ?? "";
   return h.startsWith("Bearer ") ? h.slice(7) : undefined;
@@ -85,53 +78,111 @@ function validProfile(b) {
   );
 }
 
-function verify(req, res, body, send) {
-  const link = typeof body?.token === "string" ? links.get(body.token) : undefined;
-  if (!link || link.used) {
+/** The guest's profile and share link follow the user into the account (when it has none), as identity-svc does at login. */
+function moveGuest(guestId, accountId) {
+  const p = profiles.get(guestId);
+  if (p && !profiles.has(accountId)) profiles.set(accountId, p);
+  profiles.delete(guestId);
+  const s = shares.get(guestId);
+  if (s && !shares.has(accountId)) shares.set(accountId, s);
+  shares.delete(guestId);
+}
+
+/** username -> { password, account_id } (same signup bonus as identity-svc). */
+const credentials = new Map();
+const RECOVERY = "ABCDE-FGHJK-MNPQR-STVWX";
+/** The code issued after a recovery (identity-svc rotates the code on every use). */
+const RECOVERY_NEXT = "ZYXWV-TSRQP-NMKJH-GFEDC";
+/** account_id -> Họ tên (PUT /me/display-name; GET /me returns it as display_name). */
+const displayNames = new Map();
+/** reset-link token -> username (POST /auth/password/reset-requests; test control GET /__last-reset-token). */
+const resets = new Map();
+let lastResetToken = null;
+const codeKey = (c) => String(c ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+
+function newAccount(key) {
+  const account = {
+    account_id: randomUUID(),
+    credits: 1,
+    pass: null,
+    ledger: [{ delta: 1, source: "CREDIT", reason: "signup_bonus", topic: null, created_at: new Date().toISOString() }],
+  };
+  accounts.set(key, account);
+  return account;
+}
+
+/** Sign-up (409 username_taken, 400 on rule breaks) or login (401 for any mismatch), like identity-svc. */
+function passwordAuth(signup, req, res, body, send) {
+  const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  let cred = credentials.get(username);
+  if (signup) {
+    if (!/^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/.test(username)) {
+      send(res, 400, problem(400, { errors: [{ field: "username", message: "invalid" }] }), "application/problem+json");
+      return;
+    }
+    if (password.length < 10) {
+      send(res, 400, problem(400, { errors: [{ field: "password", message: "invalid" }] }), "application/problem+json");
+      return;
+    }
+    if (cred) {
+      send(res, 409, problem(409, { reason: "username_taken" }), "application/problem+json");
+      return;
+    }
+    const email = typeof body?.email === "string" && body.email.includes("@") ? body.email.trim().toLowerCase() : null;
+    cred = { password, code: RECOVERY, email, account_id: newAccount(`user:${username}`).account_id };
+    credentials.set(username, cred);
+  } else if (!cred || cred.password !== password) {
     send(res, 401, problem(401), "application/problem+json");
     return;
   }
-  link.used = true;
-  let account = accounts.get(link.email);
-  const created = !account;
-  if (!account) {
-    // signup bonus
-    account = {
-      account_id: randomUUID(),
-      credits: 1,
-      pass: null,
-      ledger: [{ delta: 1, source: "CREDIT", reason: "signup_bonus", topic: null, created_at: new Date().toISOString() }],
-    };
-    accounts.set(link.email, account);
-  }
-  // The guest bearer at verify, else the guest that asked for the link: its profile follows the user
-  // into the account (when the account has none), as identity-svc does.
   const guestToken = bearer(req);
-  const guest = guestToken ? sessions.get(guestToken) : undefined;
-  const guestId = guest?.kind === "guest" ? guest.guest_id : link.guest_id;
-  if (guestId) {
-    const p = profiles.get(guestId);
-    if (p && !profiles.has(account.account_id)) profiles.set(account.account_id, p);
-    profiles.delete(guestId);
-    const s = shares.get(guestId);
-    if (s && !shares.has(account.account_id)) shares.set(account.account_id, s);
-    shares.delete(guestId);
+  const guest = sessions.get(guestToken ?? "");
+  if (guest?.kind === "guest") {
+    moveGuest(guest.guest_id, cred.account_id);
+    sessions.delete(guestToken);
   }
-  if (guest?.kind === "guest") sessions.delete(guestToken);
   const token = newToken();
-  sessions.set(token, { kind: "account", account_id: account.account_id, email_masked: mask(link.email) });
+  sessions.set(token, { kind: "account", account_id: cred.account_id, username });
+  send(res, signup ? 201 : 200, {
+    session_token: token,
+    account_id: cred.account_id,
+    expires_at: new Date(Date.now() + ACCOUNT_TTL_MS).toISOString(),
+    created: signup,
+    ...(signup ? { recovery_code: RECOVERY, email_verification: "none" } : {}),
+  });
+}
+
+/** "Quên mật khẩu" with the recovery code: a new password, a new session and a rotated code (401 for any mismatch). */
+function passwordRecover(req, res, body, send) {
+  const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+  const cred = credentials.get(username);
+  const password = typeof body?.new_password === "string" ? body.new_password : "";
+  if (!cred || codeKey(cred.code) !== codeKey(body?.recovery_code)) {
+    send(res, 401, problem(401), "application/problem+json");
+    return;
+  }
+  if (password.length < 10) {
+    send(res, 400, problem(400, { errors: [{ field: "new_password", message: "invalid" }] }), "application/problem+json");
+    return;
+  }
+  cred.password = password;
+  cred.code = RECOVERY_NEXT;
+  const token = newToken();
+  sessions.set(token, { kind: "account", account_id: cred.account_id, username });
   send(res, 200, {
     session_token: token,
-    account_id: account.account_id,
+    account_id: cred.account_id,
     expires_at: new Date(Date.now() + ACCOUNT_TTL_MS).toISOString(),
-    created,
+    created: false,
+    recovery_code: cred.code,
   });
 }
 
 export function handle(req, res, body, send) {
   const route = `${req.method} ${(req.url ?? "").split("?")[0]}`;
-  if (route === "GET /__last-magic-token") {
-    send(res, 200, { token: lastMagicToken });
+  if (route === "GET /__last-reset-token") {
+    send(res, 200, { token: lastResetToken });
     return true;
   }
   const want = process.env.STUB_INTERNAL_TOKEN;
@@ -155,20 +206,37 @@ export function handle(req, res, body, send) {
     send(res, 201, { session_token: token, guest_id, expires_at: new Date(Date.now() + GUEST_TTL_MS).toISOString() });
     return true;
   }
-  if (route === "POST /auth/magic-links") {
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!/^[^@\s]+@[^@\s]+$/.test(email)) {
-      send(res, 400, problem(400, { errors: [{ field: "email", message: "invalid" }] }), "application/problem+json");
-      return true;
+  if (route === "POST /auth/password/signup" || route === "POST /auth/password/login") {
+    passwordAuth(route.endsWith("signup"), req, res, body, send);
+    return true;
+  }
+  if (route === "POST /auth/password/reset-requests") {
+    // 202 whatever the login; a link only for an account with an email (identity-svc also wants it verified).
+    const login = typeof body?.login === "string" ? body.login.trim().toLowerCase() : "";
+    const found = [...credentials.entries()].find(([u, c]) => u === login || (c.email && c.email === login));
+    if (found?.[1].email) {
+      lastResetToken = newToken();
+      resets.set(lastResetToken, found[0]);
     }
-    lastMagicToken = newToken();
-    const asker = sessions.get(bearer(req) ?? "");
-    links.set(lastMagicToken, { email, used: false, guest_id: asker?.kind === "guest" ? asker.guest_id : null });
     send(res, 202, { status: "sent_if_allowed" });
     return true;
   }
-  if (route === "POST /auth/magic-links/verify") {
-    verify(req, res, body, send);
+  if (route === "POST /auth/password/resets") {
+    const username = typeof body?.token === "string" ? resets.get(body.token) : undefined;
+    const cred = username ? credentials.get(username) : undefined;
+    if (!cred) {
+      send(res, 401, problem(401), "application/problem+json");
+      return true;
+    }
+    resets.delete(body.token);
+    cred.password = String(body?.new_password ?? "");
+    const token = newToken();
+    sessions.set(token, { kind: "account", account_id: cred.account_id, username });
+    send(res, 200, { session_token: token, account_id: cred.account_id, expires_at: new Date(Date.now() + ACCOUNT_TTL_MS).toISOString(), created: false });
+    return true;
+  }
+  if (route === "POST /auth/password/recover") {
+    passwordRecover(req, res, body, send);
     return true;
   }
   if (route.startsWith("GET /auth/google/") || route === "POST /auth/google/callback") {
@@ -190,8 +258,33 @@ export function handle(req, res, body, send) {
       send(res, 204);
       return true;
     case "GET /me":
-      send(res, 200, who);
+      send(res, 200, { ...who, display_name: who.kind === "account" ? displayNames.get(who.account_id) : undefined });
       return true;
+    case "PUT /me/display-name": {
+      if (who.kind !== "account") {
+        send(res, 403, problem(403), "application/problem+json");
+        return true;
+      }
+      const name = typeof body?.display_name === "string" ? body.display_name.trim() : "";
+      if (name) displayNames.set(who.account_id, name);
+      else displayNames.delete(who.account_id);
+      send(res, 204);
+      return true;
+    }
+    case "POST /me/password": {
+      const cred = who.kind === "account" && who.username ? credentials.get(who.username) : undefined;
+      if (!cred) {
+        send(res, 409, problem(409, { reason: "no_credential" }), "application/problem+json");
+        return true;
+      }
+      if (body?.current_password !== cred.password) {
+        send(res, 400, problem(400, { errors: [{ field: "current_password", message: "incorrect" }] }), "application/problem+json");
+        return true;
+      }
+      cred.password = String(body?.new_password ?? "");
+      send(res, 204);
+      return true;
+    }
     case "GET /me/profile": {
       const p = profiles.get(sid);
       if (p) send(res, 200, p);
@@ -243,6 +336,21 @@ export function handle(req, res, body, send) {
       }
       const acc = [...accounts.values()].find((a) => a.account_id === who.account_id);
       send(res, 200, { credits: acc?.credits ?? 0, pass: acc?.pass ?? null, features: [] });
+      return true;
+    }
+    case "GET /me/login-methods": {
+      if (who.kind !== "account") {
+        send(res, 403, problem(403), "application/problem+json");
+        return true;
+      }
+      const username = who.username;
+      send(res, 200, {
+        ...(username ? { username } : {}),
+        has_password: Boolean(username),
+        ...(who.email_masked ? { email_masked: who.email_masked } : {}),
+        identities: [],
+        has_recovery_code: Boolean(username),
+      });
       return true;
     }
     case "GET /me/ledger": {

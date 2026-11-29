@@ -6,6 +6,8 @@ const ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 const INTERNAL_TOKEN = "local-test-internal-token";
 const ADMIN_TOKEN = "local-test-admin-token";
 const SEPAY_SECRET = "local-test-sepay-secret";
+// The 2-core dev machine needs more than the 60 s default to start `next start` (lesson 2026-11-29-e2e-only-in-ci).
+const SERVER_START_MS = process.env.CI ? 60_000 : 240_000;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -20,6 +22,7 @@ export default defineConfig({
       url: "http://127.0.0.1:18082/__up",
       env: { STUB_INTERNAL_TOKEN: INTERNAL_TOKEN, STUB_ADMIN_TOKEN: ADMIN_TOKEN, STUB_SEPAY_SECRET: SEPAY_SECRET },
       reuseExistingServer: false,
+      timeout: SERVER_START_MS,
     },
     {
       command: "npm run start",
@@ -39,8 +42,10 @@ export default defineConfig({
         DEPLOY_ENV: "local",
         SEPAY_WEBHOOK_AUTH: "apikey",
         SEPAY_WEBHOOK_SECRET: SEPAY_SECRET,
+        EMAIL_RESET: "1",
       },
       reuseExistingServer: false,
+      timeout: SERVER_START_MS,
     },
   ],
 });

@@ -1,0 +1,8 @@
+/* Header: the account's name next to the balance chip (BalanceChip.tsx). Its own file so the header markup of the
+   redesign (SiteHeader, layout.css) stays untouched. Long names end in an ellipsis and never wrap; the name may also
+   shrink below its max-width when the header is tight (the badge and the name have min-width: 0). */
+.viewer-badge { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.header-name { flex: 0 1 auto; min-width: 0; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-family: var(--plain); color: var(--paper); text-decoration: none; }
+.header-name:hover { color: var(--metal-soft); }
+.viewer-badge .balance-chip { flex: none; }
+@media (max-width: 699px) { .header-name { max-width: 8ch; } }

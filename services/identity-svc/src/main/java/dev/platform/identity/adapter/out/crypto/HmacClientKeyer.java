@@ -17,13 +17,18 @@ import javax.crypto.spec.SecretKeySpec;
 public final class HmacClientKeyer implements ClientKeyerPort {
 
   private static final String HMAC = "HmacSHA256";
-  private static final byte[] LABEL =
-      "identity-svc magic-link client key v1".getBytes(StandardCharsets.US_ASCII);
+  public static final String MAGIC_LINK_LABEL = "identity-svc magic-link client key v1";
+  public static final String THROTTLE_LABEL = "identity-svc auth throttle key v1";
 
   private final SecretKeySpec secret;
 
   /** Fails like the birth cipher when the key is not base64 of 32 bytes. */
   public HmacClientKeyer(String profileEncKeyBase64) {
+    this(profileEncKeyBase64, MAGIC_LINK_LABEL);
+  }
+
+  /** A keyer for another purpose: the label separates the derived secrets. */
+  public HmacClientKeyer(String profileEncKeyBase64, String label) {
     byte[] key;
     try {
       key =
@@ -35,14 +40,15 @@ public final class HmacClientKeyer implements ClientKeyerPort {
     if (key.length != 32) {
       throw new IllegalStateException("PROFILE_ENC_KEY must be base64 of exactly 32 bytes");
     }
-    this.secret = new SecretKeySpec(mac(new SecretKeySpec(key, HMAC), LABEL), HMAC);
+    this.secret =
+        new SecretKeySpec(
+            mac(new SecretKeySpec(key, HMAC), label.getBytes(StandardCharsets.US_ASCII)), HMAC);
   }
 
   @Override
   public ClientKey key(String normalizedAddress) {
     return new ClientKey(
-        HexFormat.of()
-            .formatHex(mac(secret, normalizedAddress.getBytes(StandardCharsets.US_ASCII))));
+        HexFormat.of().formatHex(mac(secret, normalizedAddress.getBytes(StandardCharsets.UTF_8))));
   }
 
   private static byte[] mac(SecretKeySpec key, byte[] data) {

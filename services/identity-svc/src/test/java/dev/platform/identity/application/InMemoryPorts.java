@@ -2,12 +2,17 @@ package dev.platform.identity.application;
 
 import dev.platform.identity.domain.ClientKey;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.ShareId;
 import dev.platform.identity.domain.Subject;
+import dev.platform.identity.domain.ThrottleScope;
+import dev.platform.identity.domain.ThrottleState;
+import dev.platform.identity.domain.Username;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /** In-memory fakes of every application port, shared by the application tests. */
 final class InMemoryPorts {
@@ -23,6 +29,16 @@ final class InMemoryPorts {
 
   static final class Accounts implements AccountRepositoryPort {
     final Map<String, UUID> byEmail = new HashMap<>();
+    final Set<UUID> all = new HashSet<>();
+    final Map<UUID, String> displayNames = new HashMap<>();
+    final Map<LoginProvider, Map<String, UUID>> identities = new EnumMap<>(LoginProvider.class);
+    final Map<String, UUID> byGoogleSub = subjects(LoginProvider.GOOGLE);
+    UUID conflictOnNextLink;
+    boolean alwaysConflict;
+
+    Map<String, UUID> subjects(LoginProvider provider) {
+      return identities.computeIfAbsent(provider, p -> new HashMap<>());
+    }
 
     @Override
     public Upserted upsert(Email email, Instant now) {
@@ -32,7 +48,21 @@ final class InMemoryPorts {
       }
       UUID id = UUID.randomUUID();
       byEmail.put(email.value(), id);
+      all.add(id);
       return new Upserted(id, true);
+    }
+
+    @Override
+    public UUID create(Email email, String displayName, Instant now) {
+      UUID id = UUID.randomUUID();
+      all.add(id);
+      if (email != null && !byEmail.containsKey(email.value())) {
+        byEmail.put(email.value(), id);
+      }
+      if (displayName != null) {
+        displayNames.put(id, displayName);
+      }
+      return id;
     }
 
     @Override
@@ -43,30 +73,278 @@ final class InMemoryPorts {
           .map(e -> new Email(e.getKey()));
     }
 
-    final Map<String, UUID> byGoogleSub = new HashMap<>();
-    UUID conflictOnNextLink;
-    boolean alwaysConflict;
-
     @Override
-    public Optional<UUID> findByGoogleSub(String sub) {
-      return Optional.ofNullable(byGoogleSub.get(sub));
+    public Optional<String> findDisplayName(UUID accountId) {
+      return Optional.ofNullable(displayNames.get(accountId));
     }
 
     @Override
-    public boolean linkGoogleSub(UUID accountId, String sub) {
+    public void setDisplayName(UUID accountId, String displayName) {
+      if (displayName == null) {
+        displayNames.remove(accountId);
+      } else {
+        displayNames.put(accountId, displayName);
+      }
+    }
+
+    @Override
+    public void setDisplayNameIfAbsent(UUID accountId, String displayName) {
+      displayNames.putIfAbsent(accountId, displayName);
+    }
+
+    @Override
+    public Optional<UUID> findByEmail(Email email) {
+      return Optional.ofNullable(byEmail.get(email.value()));
+    }
+
+    @Override
+    public boolean setEmail(UUID accountId, Email email) {
+      UUID holder = byEmail.get(email.value());
+      if (holder != null && !holder.equals(accountId)) {
+        return false;
+      }
+      byEmail.values().removeIf(accountId::equals);
+      byEmail.put(email.value(), accountId);
+      return true;
+    }
+
+    @Override
+    public Optional<UUID> findByIdentity(LoginProvider provider, String subject) {
+      return Optional.ofNullable(subjects(provider).get(subject));
+    }
+
+    /** Test helper kept from before account_identity. */
+    boolean linkGoogleSub(UUID accountId, String sub) {
+      return linkIdentity(accountId, LoginProvider.GOOGLE, sub, Instant.EPOCH);
+    }
+
+    @Override
+    public boolean linkIdentity(
+        UUID accountId, LoginProvider provider, String subject, Instant now) {
       if (alwaysConflict) {
         throw new AccountConflictException();
       }
+      Map<String, UUID> subjects = subjects(provider);
       if (conflictOnNextLink != null) {
-        byGoogleSub.put(sub, conflictOnNextLink);
+        subjects.put(subject, conflictOnNextLink);
         conflictOnNextLink = null;
         throw new AccountConflictException();
       }
-      if (byGoogleSub.containsValue(accountId) || byGoogleSub.containsKey(sub)) {
+      if (subjects.containsValue(accountId) || subjects.containsKey(subject)) {
         return false;
       }
-      byGoogleSub.put(sub, accountId);
+      subjects.put(subject, accountId);
       return true;
+    }
+
+    @Override
+    public boolean unlinkIdentity(UUID accountId, LoginProvider provider) {
+      return subjects(provider).values().removeIf(accountId::equals);
+    }
+
+    @Override
+    public List<LinkedIdentity> identities(UUID accountId) {
+      List<LinkedIdentity> out = new ArrayList<>();
+      identities.forEach(
+          (provider, subjects) -> {
+            if (subjects.containsValue(accountId)) {
+              out.add(new LinkedIdentity(provider, Instant.EPOCH));
+            }
+          });
+      return out;
+    }
+  }
+
+  static final class Credentials implements CredentialRepositoryPort {
+    final Map<UUID, StoredCredential> byAccount = new HashMap<>();
+
+    @Override
+    public Optional<StoredCredential> findByUsername(Username username) {
+      return byAccount.values().stream().filter(c -> c.username().equals(username)).findFirst();
+    }
+
+    @Override
+    public Optional<StoredCredential> findByAccount(UUID accountId) {
+      return Optional.ofNullable(byAccount.get(accountId));
+    }
+
+    @Override
+    public boolean insert(
+        UUID accountId,
+        Username username,
+        String passwordHash,
+        byte[] recoverySha256,
+        Instant now) {
+      if (byAccount.containsKey(accountId) || findByUsername(username).isPresent()) {
+        return false;
+      }
+      byAccount.put(
+          accountId, new StoredCredential(accountId, username, passwordHash, recoverySha256, null));
+      return true;
+    }
+
+    @Override
+    public void updatePassword(UUID accountId, String passwordHash, Instant now) {
+      StoredCredential c = byAccount.get(accountId);
+      byAccount.put(
+          accountId,
+          new StoredCredential(
+              accountId, c.username(), passwordHash, c.recoverySha256(), c.pendingEmail()));
+    }
+
+    @Override
+    public void updateRecoveryCode(UUID accountId, byte[] recoverySha256, Instant now) {
+      StoredCredential c = byAccount.get(accountId);
+      byAccount.put(
+          accountId,
+          new StoredCredential(
+              accountId, c.username(), c.passwordHash(), recoverySha256, c.pendingEmail()));
+    }
+
+    @Override
+    public void setPendingEmail(UUID accountId, Email email, Instant now) {
+      StoredCredential c = byAccount.get(accountId);
+      if (c == null) {
+        return;
+      }
+      byAccount.put(
+          accountId,
+          new StoredCredential(
+              accountId, c.username(), c.passwordHash(), c.recoverySha256(), email));
+    }
+  }
+
+  static final class Tokens implements AccountTokenRepositoryPort {
+    final List<PendingToken> saved = new ArrayList<>();
+    final Set<PendingToken> used = new HashSet<>();
+
+    @Override
+    public void lock(UUID accountId) {}
+
+    @Override
+    public void save(PendingToken token) {
+      saved.add(token);
+    }
+
+    @Override
+    public List<Instant> requestTimesSince(UUID accountId, Instant since) {
+      return saved.stream()
+          .filter(t -> t.accountId().equals(accountId) && t.createdAt().isAfter(since))
+          .map(PendingToken::createdAt)
+          .toList();
+    }
+
+    @Override
+    public long countForClientSince(ClientKey client, Instant since) {
+      return saved.stream()
+          .filter(t -> client.equals(t.client()) && t.createdAt().isAfter(since))
+          .count();
+    }
+
+    @Override
+    public long countSince(Instant since) {
+      return saved.stream().filter(t -> t.createdAt().isAfter(since)).count();
+    }
+
+    private Optional<PendingToken> active(byte[] sha, Purpose purpose, Instant now) {
+      return saved.stream()
+          .filter(t -> Arrays.equals(t.tokenSha256(), sha) && t.purpose() == purpose)
+          .filter(t -> !used.contains(t) && t.expiresAt().isAfter(now))
+          .findFirst();
+    }
+
+    @Override
+    public Optional<Redeemable> find(byte[] tokenSha256, Purpose purpose, Instant now) {
+      return active(tokenSha256, purpose, now).map(t -> new Redeemable(t.accountId(), t.email()));
+    }
+
+    @Override
+    public boolean consume(byte[] tokenSha256, Purpose purpose, Instant now) {
+      Optional<PendingToken> token = active(tokenSha256, purpose, now);
+      token.ifPresent(used::add);
+      return token.isPresent();
+    }
+  }
+
+  static final class Throttles implements ThrottleRepositoryPort {
+    final Map<String, ThrottleState> rows = new HashMap<>();
+
+    private static String id(ThrottleScope scope, ClientKey key) {
+      return scope.id() + "/" + key.value();
+    }
+
+    @Override
+    public ThrottleState read(ThrottleScope scope, ClientKey key) {
+      return rows.getOrDefault(id(scope, key), ThrottleState.NONE);
+    }
+
+    @Override
+    public ThrottleState update(
+        ThrottleScope scope, ClientKey key, UnaryOperator<ThrottleState> change) {
+      ThrottleState next = change.apply(read(scope, key));
+      rows.put(id(scope, key), next);
+      return next;
+    }
+
+    @Override
+    public void clear(ThrottleScope scope, ClientKey key) {
+      rows.remove(id(scope, key));
+    }
+
+    long count(ThrottleScope scope) {
+      return rows.keySet().stream().filter(k -> k.startsWith(scope.id() + "/")).count();
+    }
+  }
+
+  /** A fast stand-in for Argon2: "h:" + password; records how often it ran. */
+  static final class Hasher implements PasswordHasherPort {
+    int hashes;
+    int verifies;
+    int burns;
+
+    @Override
+    public String hash(String password) {
+      hashes++;
+      return "h:" + password;
+    }
+
+    @Override
+    public boolean matches(String password, String hash) {
+      verifies++;
+      return ("h:" + password).equals(hash);
+    }
+
+    @Override
+    public void burn(String password) {
+      burns++;
+    }
+  }
+
+  static final class HumanCheck implements HumanCheckPort {
+    final List<String> tokens = new ArrayList<>();
+    boolean reject;
+
+    @Override
+    public boolean enabled() {
+      return true;
+    }
+
+    @Override
+    public void verify(String token, Optional<String> clientIp) {
+      tokens.add(token);
+      if (reject) {
+        throw new HumanCheckFailedException();
+      }
+    }
+  }
+
+  /** Keys "user:x" / "ip:v4:1.2.3.4" deterministically (sha-256 hex), like the HMAC keyer. */
+  static final class Keyer implements ClientKeyerPort {
+    @Override
+    public ClientKey key(String normalizedAddress) {
+      return new ClientKey(
+          java.util.HexFormat.of()
+              .formatHex(dev.platform.identity.domain.SessionToken.sha256(normalizedAddress)));
     }
   }
 
@@ -80,9 +358,12 @@ final class InMemoryPorts {
     }
 
     @Override
-    public Optional<PendingOidcLogin> consume(String state, Instant now) {
+    public Optional<PendingOidcLogin> consume(LoginProvider provider, String state, Instant now) {
       PendingOidcLogin login = saved.get(state);
-      if (login == null || used.contains(state) || !login.expiresAt().isAfter(now)) {
+      if (login == null
+          || login.provider() != provider
+          || used.contains(state)
+          || !login.expiresAt().isAfter(now)) {
         return Optional.empty();
       }
       used.add(state);
@@ -101,6 +382,17 @@ final class InMemoryPorts {
     String lastChallenge;
     URI lastRedirect;
     boolean enabled = true;
+    LoginProvider provider = LoginProvider.GOOGLE;
+
+    @Override
+    public LoginProvider provider() {
+      return provider;
+    }
+
+    @Override
+    public boolean matchesAccountsByEmail() {
+      return provider == LoginProvider.GOOGLE;
+    }
 
     @Override
     public boolean enabled() {
@@ -171,6 +463,14 @@ final class InMemoryPorts {
           .filter(s -> s.subject() instanceof Subject.Guest g && g.id().equals(guestId))
           .forEach(s -> revoked.putIfAbsent(s.id(), now));
     }
+
+    @Override
+    public void revokeAccountSessions(UUID accountId, byte[] keepSha256, Instant now) {
+      stored.stream()
+          .filter(s -> s.subject() instanceof Subject.Account a && a.id().equals(accountId))
+          .filter(s -> keepSha256 == null || !Arrays.equals(s.tokenSha256(), keepSha256))
+          .forEach(s -> revoked.putIfAbsent(s.id(), now));
+    }
   }
 
   static final class MagicLinks implements MagicLinkRepositoryPort {
@@ -223,6 +523,29 @@ final class InMemoryPorts {
     record Sent(Email to, URI link, String lang) {}
 
     final List<Sent> sent = new ArrayList<>();
+    final List<Sent> verifications = new ArrayList<>();
+    final List<Sent> resets = new ArrayList<>();
+    boolean fail;
+
+    @Override
+    public void sendEmailVerification(Email to, URI link, String lang) {
+      if (fail) {
+        throw new MailDeliveryException();
+      }
+      verifications.add(new Sent(to, link, lang));
+    }
+
+    @Override
+    public void sendPasswordReset(Email to, URI link, String lang) {
+      if (fail) {
+        throw new MailDeliveryException();
+      }
+      resets.add(new Sent(to, link, lang));
+    }
+
+    static String tokenOf(Sent mail) {
+      return mail.link().getRawQuery().substring("token=".length());
+    }
 
     @Override
     public void sendMagicLink(Email to, URI link, String lang) {

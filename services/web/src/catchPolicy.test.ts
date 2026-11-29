@@ -9,11 +9,11 @@ import { describe, expect, it } from "vitest";
  * excluded) must, in its own body (not inside a nested function):
  * - rethrow (`throw`), or
  * - hand the error to a shared handler that logs or rethrows: log, logRefusalOrThrow,
- *   degradeOrThrow, upstreamFailure, upstreamMessage, or
+ *   degradeOrThrow, upstreamFailure, upstreamMessage, authFormError (lib/authErrors), or
  * - say why swallowing is right with a `catch-ok: <reason>` comment (client code with no server
  *   log to write to, parsing untrusted input, a browser API that may be missing).
  */
-const HANDLERS = new Set(["log", "logRefusalOrThrow", "degradeOrThrow", "upstreamFailure", "upstreamMessage"]);
+const HANDLERS = new Set(["log", "logRefusalOrThrow", "degradeOrThrow", "upstreamFailure", "upstreamMessage", "authFormError"]);
 const ALLOW = /catch-ok:\s*\S/;
 const SRC = join(__dirname);
 

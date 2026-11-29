@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { callJson, UpstreamError, UpstreamProblem, UpstreamValidation } from "@/lib/http";
+import { callJson, UpstreamError, UpstreamProblem, UpstreamThrottled, UpstreamValidation } from "@/lib/http";
 
 function stubFetch(impl: (url: string, init: RequestInit) => Promise<Response>) {
   const f = vi.fn(impl);
@@ -85,7 +85,7 @@ describe("callJson", () => {
     stubFetch(async () =>
       json(400, { errors: [{ field: "email", message: "bad" }, { field: "email", message: "x" }] }, "application/problem+json"),
     );
-    const err = await callJson<never>("identity", "/auth/magic-links", { method: "POST", body: {} }).catch((e) => e);
+    const err = await callJson<never>("identity", "/auth/password/login", { method: "POST", body: {} }).catch((e) => e);
     expect(err).toBeInstanceOf(UpstreamValidation);
     expect(err.fields).toEqual({ email: "bad" });
   });
@@ -128,6 +128,19 @@ describe("callJson", () => {
     await expect(callJson("identity", "/me")).rejects.toBeInstanceOf(UpstreamError);
     stubFetch(async () => new Response("not json", { status: 200 }));
     await expect(callJson("identity", "/me")).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  it("maps 429 to UpstreamThrottled with its reason and retry_after_s, and keeps a 400 reason", async () => {
+    stubFetch(async () => json(429, { reason: "login_throttled", retry_after_s: 30 }));
+    const throttled = await callJson("identity", "/x").catch((e: unknown) => e);
+    expect(throttled).toBeInstanceOf(UpstreamThrottled);
+    expect(throttled).toMatchObject({ reason: "login_throttled", retryAfterS: 30 });
+    stubFetch(async () => new Response("nope", { status: 429 }));
+    expect(await callJson("identity", "/x").catch((e: unknown) => e)).toMatchObject({ reason: undefined });
+    stubFetch(async () => json(400, { reason: "challenge_failed", errors: [] }));
+    expect(await callJson("identity", "/x").catch((e: unknown) => e)).toMatchObject({ reason: "challenge_failed" });
+    stubFetch(async () => json(400, { reason: "Not Valid!" }));
+    expect(await callJson("identity", "/x").catch((e: unknown) => e)).toMatchObject({ reason: undefined });
   });
 
   it("maps a real timeout to UpstreamError", async () => {

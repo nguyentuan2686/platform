@@ -11,7 +11,10 @@ Local test values live in `deploy/local/.env.example`; real values only via Seal
 | `DEV_PAYMENT_SIMULATOR` | `1` (compose only) | **never set**; `DEPLOY_ENV=prod` also force-disables it |
 | `ADMIN_ACCOUNT_IDS` | empty (nobody) | comma list of account UUIDs, env or Sealed Secret, never Git |
 | `ADMIN_API_TOKEN` | test value | Sealed Secret; empty makes `/vi/quan-tri` 404 |
-| `GOOGLE_LOGIN` | `0` | `1` once Google OAuth exists |
+| `GOOGLE_LOGIN` | `0` | `1` (on since 2026-11-29) |
+| `FACEBOOK_LOGIN` | `0` | `1` once the Meta app exists (`login.md` §2) |
+| `EMAIL_RESET` | `1` (Mailpit) | `0` until an SMTP relay works: hides the optional email fields and reset-by-mail (`login.md` §3); email is never a way to log in |
+| `TURNSTILE_SITE_KEY` | empty | the public Turnstile site key, with identity-svc `TURNSTILE_SECRET` (`login.md` §1) |
 | `SEPAY_WEBHOOK_AUTH` / `SEPAY_WEBHOOK_SECRET` | test values | **not set on web in prod**: only the dev payment simulator uses them (force-disabled when `DEPLOY_ENV=prod`); the secret lives in payment-svc only |
 | `QA_STREAM_TIMEOUT_MS` | `95000` | `95000` |
 
@@ -31,8 +34,8 @@ Heavy: one run at a time, no lgtm, order-svc or notify-svc.
 
 ## 4. Owner to-dos (Tuấn), none blocks the merge
 1. SePay account and webhook, PayPal account (see `payments.md`).
-2. Google OAuth client.
-3. An email service for real magic links (identity-svc `MAIL_*`).
+2. Turnstile keys and the Meta app for Facebook login (`login.md`).
+3. An email service for password-reset and verification mails (identity-svc `MAIL_*`, `login.md` §3).
 4. Groq and Gemini keys (see `llm-gateway.md`).
 5. Hosting and a domain (Plan 4).
 6. An accountant, and a lawyer review of the privacy, terms and refund pages (seller information for the e-commerce notice).

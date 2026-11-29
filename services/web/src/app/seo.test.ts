@@ -14,7 +14,8 @@ const PRIVATE_PAGES = [
   "@/app/vi/thanh-toan/[orderId]/page",
   "@/app/vi/quan-tri/page",
   "@/app/vi/dang-nhap/page",
-  "@/app/vi/dang-nhap/xac-nhan/page",
+  "@/app/vi/dang-nhap/khoi-phuc/page",
+  "@/app/vi/dang-nhap/dat-lai-mat-khau/page",
   "@/app/vi/mua/page",
 ];
 
@@ -50,7 +51,7 @@ describe("robots", () => {
 
   // Google must crawl a page to see its noindex; a disallowed URL linked from elsewhere (a share
   // link on Zalo/Facebook) can be indexed without its content.
-  it.each(["/vi/la-so", "/vi/hoi", "/vi/hoi/r1", "/vi/lich-su", "/vi/tai-khoan", "/vi/tai-khoan/giao-dich", "/vi/thanh-toan/o1", "/vi/quan-tri", "/vi/dang-nhap", "/vi/dang-nhap/xac-nhan", "/vi/chia-se/s1", "/vi/mua"])(
+  it.each(["/vi/la-so", "/vi/hoi", "/vi/hoi/r1", "/vi/lich-su", "/vi/tai-khoan", "/vi/tai-khoan/giao-dich", "/vi/thanh-toan/o1", "/vi/quan-tri", "/vi/dang-nhap", "/vi/dang-nhap/khoi-phuc", "/vi/dang-nhap/dat-lai-mat-khau", "/vi/chia-se/s1", "/vi/mua"])(
     "does not block the noindex page %s from crawling",
     (page) => {
       for (const d of disallowed()) expect(page.startsWith(d)).toBe(false);

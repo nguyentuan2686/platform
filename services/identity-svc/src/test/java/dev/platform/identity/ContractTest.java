@@ -9,44 +9,59 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import dev.platform.identity.adapter.in.web.AccountSecurityController;
 import dev.platform.identity.adapter.in.web.AuthController;
 import dev.platform.identity.adapter.in.web.EntitlementController;
+import dev.platform.identity.adapter.in.web.FacebookAuthController;
 import dev.platform.identity.adapter.in.web.GoogleAuthController;
 import dev.platform.identity.adapter.in.web.IdentityExceptionHandler;
+import dev.platform.identity.adapter.in.web.IdentityLinkController;
 import dev.platform.identity.adapter.in.web.InternalCreditController;
 import dev.platform.identity.adapter.in.web.MeController;
+import dev.platform.identity.adapter.in.web.PasswordAuthController;
 import dev.platform.identity.adapter.in.web.ProfileController;
 import dev.platform.identity.adapter.in.web.ShareController;
+import dev.platform.identity.application.AccountRecoveryUseCase;
+import dev.platform.identity.application.AccountRepositoryPort;
 import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.ConsumeResult;
 import dev.platform.identity.application.ConsumptionNotFoundException;
 import dev.platform.identity.application.CreditConflictException;
+import dev.platform.identity.application.EmailVerification;
 import dev.platform.identity.application.EntitlementUseCase;
 import dev.platform.identity.application.EntitlementView;
 import dev.platform.identity.application.ForbiddenException;
 import dev.platform.identity.application.GuestUseCase;
+import dev.platform.identity.application.HumanCheckFailedException;
 import dev.platform.identity.application.InvalidRedirectUriException;
 import dev.platform.identity.application.IssuedSession;
 import dev.platform.identity.application.LedgerEntryView;
+import dev.platform.identity.application.LoginMethodConflictException;
+import dev.platform.identity.application.LoginMethodsView;
 import dev.platform.identity.application.LoginResult;
 import dev.platform.identity.application.MagicLinkUseCase;
 import dev.platform.identity.application.NoProfileException;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.OidcUnavailableException;
+import dev.platform.identity.application.PasswordAuthUseCase;
 import dev.platform.identity.application.ProfileUseCase;
 import dev.platform.identity.application.ProfileView;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareLink;
 import dev.platform.identity.application.ShareUseCase;
 import dev.platform.identity.application.SharedProfile;
+import dev.platform.identity.application.ThrottledException;
 import dev.platform.identity.application.UnauthenticatedException;
 import dev.platform.identity.domain.BirthData;
 import dev.platform.identity.domain.Calendar;
 import dev.platform.identity.domain.ChartProfile;
+import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PassKind;
 import dev.platform.identity.domain.ProfileLockedException;
+import dev.platform.identity.domain.RecoveryCode;
 import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.ShareId;
 import dev.platform.identity.domain.Subject;
@@ -83,7 +98,11 @@ import tools.jackson.databind.json.JsonMapper;
   ProfileController.class,
   ShareController.class,
   EntitlementController.class,
-  InternalCreditController.class
+  InternalCreditController.class,
+  PasswordAuthController.class,
+  AccountSecurityController.class,
+  FacebookAuthController.class,
+  IdentityLinkController.class
 })
 @Import({PlatformWebAutoConfiguration.class, IdentityExceptionHandler.class})
 class ContractTest {
@@ -95,10 +114,19 @@ class ContractTest {
   @MockitoBean GuestUseCase guests;
   @MockitoBean MagicLinkUseCase magicLinks;
   @MockitoBean SessionUseCase sessions;
-  @MockitoBean OidcLoginUseCase oidc;
+
+  @MockitoBean(name = "googleLogin")
+  OidcLoginUseCase oidc;
+
   @MockitoBean ProfileUseCase profiles;
   @MockitoBean ShareUseCase shares;
   @MockitoBean EntitlementUseCase entitlements;
+
+  @MockitoBean(name = "facebookLogin")
+  OidcLoginUseCase facebook;
+
+  @MockitoBean PasswordAuthUseCase passwords;
+  @MockitoBean AccountRecoveryUseCase recovery;
 
   private static IssuedSession issued(Subject subject) {
     return new IssuedSession(SessionToken.generate(new SecureRandom()), subject, EXPIRES);
@@ -143,7 +171,24 @@ class ContractTest {
             "POST /internal/credits/consume",
             "POST /internal/credits/refund",
             "POST /internal/credits/reversals",
-            "DELETE /sessions/current");
+            "DELETE /sessions/current",
+            "GET /auth/facebook/authorization",
+            "POST /auth/facebook/callback",
+            "POST /auth/password/signup",
+            "POST /auth/password/login",
+            "POST /auth/password/recover",
+            "POST /auth/password/reset-requests",
+            "POST /auth/password/resets",
+            "POST /auth/email-verifications/verify",
+            "GET /me/login-methods",
+            "POST /me/password",
+            "POST /me/credential",
+            "POST /me/recovery-code",
+            "PUT /me/email",
+            "POST /me/identities/{provider}/authorization",
+            "POST /me/identities/{provider}/callback",
+            "DELETE /me/identities/{provider}",
+            "PUT /me/display-name");
     assertThat(served).containsAll(declared);
   }
 
@@ -234,6 +279,40 @@ class ContractTest {
 
     assertThat(ContractSupport.componentSchema("Me").validate(guest)).isEmpty();
     assertThat(ContractSupport.componentSchema("Me").validate(acct)).isEmpty();
+  }
+
+  @Test
+  void display_name_is_on_me_and_editable_by_the_account_only() throws Exception {
+    UUID account = UUID.randomUUID();
+    when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.accountDisplayName(account)).thenReturn(Optional.of("Nguyễn An"));
+    when(sessions.accountUsername(account)).thenReturn(Optional.of("nguyen.an"));
+
+    JsonNode me = body(mvc.perform(get("/me").header("Authorization", "Bearer a")), 200);
+    var put =
+        mvc.perform(
+                put("/me/display-name")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"display_name\":\"Trần B\"}")
+                    .header("Authorization", "Bearer a"))
+            .andReturn()
+            .getResponse();
+    JsonNode guest =
+        body(
+            mvc.perform(
+                put("/me/display-name")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"display_name\":\"x\"}")
+                    .header("Authorization", "Bearer g")),
+            403);
+
+    assertThat(ContractSupport.componentSchema("Me").validate(me)).isEmpty();
+    assertThat(me.get("display_name").asString()).isEqualTo("Nguyễn An");
+    assertThat(me.get("username").asString()).isEqualTo("nguyen.an");
+    assertThat(put.getStatus()).isEqualTo(204);
+    org.mockito.Mockito.verify(sessions).updateDisplayName(account, "Trần B");
+    assertThat(ContractSupport.componentSchema("Problem").validate(guest)).isEmpty();
   }
 
   @Test
@@ -519,6 +598,228 @@ class ContractTest {
     assertThat(conflict.get("reason").asString()).isEqualTo("no_credits");
     assertThat(conflict.get("type").asString()).isEqualTo("urn:problem:conflict");
     assertThat(spent.get("reason").asString()).isEqualTo("insufficient_credits");
+  }
+
+  @Test
+  void password_responses_match_the_spec() throws Exception {
+    LoginResult login = new LoginResult(issued(new Subject.Account(UUID.randomUUID())), true);
+    RecoveryCode code = RecoveryCode.generate(new SecureRandom());
+    when(passwords.signup(any()))
+        .thenReturn(new PasswordAuthUseCase.Signup(login, code, EmailVerification.NOT_SENT));
+    when(passwords.login(any())).thenReturn(login);
+    when(recovery.recover(any())).thenReturn(new AccountRecoveryUseCase.Recovered(login, code));
+    when(recovery.resetPassword(any(), any(), any())).thenReturn(login);
+
+    JsonNode signup =
+        body(
+            mvc.perform(
+                json("/auth/password/signup", "{\"username\":\"tuan\",\"password\":\"x\"}")),
+            201);
+    JsonNode logged =
+        body(
+            mvc.perform(json("/auth/password/login", "{\"username\":\"tuan\",\"password\":\"x\"}")),
+            200);
+    JsonNode recovered =
+        body(
+            mvc.perform(
+                json(
+                    "/auth/password/recover",
+                    "{\"username\":\"tuan\",\"recovery_code\":\"c\",\"new_password\":\"x\"}")),
+            200);
+    JsonNode accepted =
+        body(mvc.perform(json("/auth/password/reset-requests", "{\"login\":\"tuan\"}")), 202);
+    JsonNode reset =
+        body(
+            mvc.perform(json("/auth/password/resets", "{\"token\":\"t\",\"new_password\":\"x\"}")),
+            200);
+    var verified =
+        mvc.perform(json("/auth/email-verifications/verify", "{\"token\":\"t\"}"))
+            .andReturn()
+            .getResponse();
+
+    assertThat(ContractSupport.componentSchema("PasswordSignup").validate(signup)).isEmpty();
+    assertThat(signup.get("email_verification").asString()).isEqualTo("not_sent");
+    assertThat(ContractSupport.componentSchema("LoginSession").validate(logged)).isEmpty();
+    assertThat(ContractSupport.componentSchema("PasswordRecovered").validate(recovered)).isEmpty();
+    assertThat(ContractSupport.componentSchema("MagicLinkAccepted").validate(accepted)).isEmpty();
+    assertThat(ContractSupport.componentSchema("LoginSession").validate(reset)).isEmpty();
+    assertThat(verified.getStatus()).isEqualTo(204);
+  }
+
+  @Test
+  void password_problems_match_the_spec() throws Exception {
+    when(passwords.login(any()))
+        .thenThrow(new ThrottledException(java.time.Duration.ofMillis(1500)));
+    when(passwords.signup(any()))
+        .thenThrow(
+            new LoginMethodConflictException(LoginMethodConflictException.Reason.USERNAME_TAKEN));
+    when(recovery.recover(any())).thenThrow(new HumanCheckFailedException());
+    org.mockito.Mockito.doThrow(new CredentialValidationException("new_password", "too short"))
+        .when(recovery)
+        .resetPassword(any(), any(), any());
+
+    var throttledResponse =
+        mvc.perform(json("/auth/password/login", "{\"username\":\"tuan\",\"password\":\"x\"}"))
+            .andReturn()
+            .getResponse();
+    JsonNode throttled = JsonMapper.shared().readTree(throttledResponse.getContentAsString());
+    JsonNode taken =
+        body(
+            mvc.perform(
+                json("/auth/password/signup", "{\"username\":\"tuan\",\"password\":\"x\"}")),
+            409);
+    JsonNode bot =
+        body(
+            mvc.perform(
+                json(
+                    "/auth/password/recover",
+                    "{\"username\":\"tuan\",\"recovery_code\":\"c\",\"new_password\":\"x\"}")),
+            400);
+    JsonNode weak =
+        body(
+            mvc.perform(json("/auth/password/resets", "{\"token\":\"t\",\"new_password\":\"x\"}")),
+            400);
+
+    assertThat(throttledResponse.getStatus()).isEqualTo(429);
+    assertThat(throttledResponse.getHeader("Retry-After")).isEqualTo("2");
+    assertThat(throttled.get("reason").asString()).isEqualTo("login_throttled");
+    assertThat(throttled.get("retry_after_s").asLong()).isEqualTo(2L);
+    assertThat(taken.get("reason").asString()).isEqualTo("username_taken");
+    assertThat(bot.get("reason").asString()).isEqualTo("challenge_failed");
+    assertThat(weak.get("errors").get(0).get("field").asString()).isEqualTo("new_password");
+    for (JsonNode problem : new JsonNode[] {throttled, taken, bot, weak}) {
+      assertThat(ContractSupport.componentSchema("Problem").validate(problem)).isEmpty();
+    }
+  }
+
+  @Test
+  void login_methods_and_account_security_match_the_spec() throws Exception {
+    String token = SessionToken.generate(new SecureRandom()).value();
+    UUID account = UUID.randomUUID();
+    when(sessions.resolve(token)).thenReturn(new Subject.Account(account));
+    when(passwords.loginMethods(account))
+        .thenReturn(
+            new LoginMethodsView(
+                "tuan",
+                true,
+                null,
+                "t***@e***.com",
+                java.util.List.of(
+                    new AccountRepositoryPort.LinkedIdentity(LoginProvider.GOOGLE, EXPIRES)),
+                true));
+    RecoveryCode code = RecoveryCode.generate(new SecureRandom());
+    when(passwords.regenerateRecoveryCode(eq(account), any())).thenReturn(code);
+    when(passwords.addCredential(eq(account), any(), any())).thenReturn(code);
+    when(recovery.changeEmail(eq(account), any(), any(), any())).thenReturn(EmailVerification.SENT);
+
+    JsonNode methods =
+        body(mvc.perform(get("/me/login-methods").header("Authorization", "Bearer " + token)), 200);
+    JsonNode regenerated =
+        body(
+            mvc.perform(
+                json("/me/recovery-code", "{\"current_password\":\"x\"}")
+                    .header("Authorization", "Bearer " + token)),
+            200);
+    JsonNode added =
+        body(
+            mvc.perform(
+                json("/me/credential", "{\"username\":\"tuan\",\"password\":\"x\"}")
+                    .header("Authorization", "Bearer " + token)),
+            201);
+    JsonNode email =
+        body(
+            mvc.perform(
+                put("/me/email")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"email\":\"a@b.co\"}")
+                    .header("Authorization", "Bearer " + token)),
+            202);
+    var changed =
+        mvc.perform(
+                json("/me/password", "{\"current_password\":\"x\",\"new_password\":\"y\"}")
+                    .header("Authorization", "Bearer " + token))
+            .andReturn()
+            .getResponse();
+
+    assertThat(ContractSupport.componentSchema("LoginMethods").validate(methods)).isEmpty();
+    assertThat(methods.has("email_masked")).isFalse();
+    assertThat(ContractSupport.componentSchema("RecoveryCode").validate(regenerated)).isEmpty();
+    assertThat(ContractSupport.componentSchema("RecoveryCode").validate(added)).isEmpty();
+    assertThat(ContractSupport.componentSchema("EmailVerificationOutcome").validate(email))
+        .isEmpty();
+    assertThat(changed.getStatus()).isEqualTo(204);
+  }
+
+  @Test
+  void account_security_needs_an_account_session() throws Exception {
+    String guest = SessionToken.generate(new SecureRandom()).value();
+    when(sessions.resolve(guest)).thenReturn(new Subject.Guest(UUID.randomUUID()));
+
+    JsonNode forbidden =
+        body(mvc.perform(get("/me/login-methods").header("Authorization", "Bearer " + guest)), 403);
+    JsonNode missing = body(mvc.perform(get("/me/login-methods")), 401);
+
+    assertThat(ContractSupport.componentSchema("Problem").validate(forbidden)).isEmpty();
+    assertThat(ContractSupport.componentSchema("Problem").validate(missing)).isEmpty();
+  }
+
+  @Test
+  void facebook_and_link_responses_match_the_spec() throws Exception {
+    URI redirect = URI.create("http://localhost:3001/vi/dang-nhap/facebook");
+    AuthorizationStart start =
+        new AuthorizationStart(
+            URI.create("https://www.facebook.com/v21.0/dialog/oauth?x=1"),
+            SessionToken.generate(new SecureRandom()).value());
+    when(facebook.start(eq(redirect), any())).thenReturn(start);
+    when(facebook.callback(eq("c"), eq("s"), any()))
+        .thenReturn(new LoginResult(issued(new Subject.Account(UUID.randomUUID())), true));
+    String token = SessionToken.generate(new SecureRandom()).value();
+    UUID account = UUID.randomUUID();
+    when(sessions.resolve(token)).thenReturn(new Subject.Account(account));
+    when(oidc.startLink(redirect, account)).thenReturn(start);
+    org.mockito.Mockito.doThrow(
+            new LoginMethodConflictException(LoginMethodConflictException.Reason.LAST_LOGIN_METHOD))
+        .when(facebook)
+        .unlink(account);
+
+    JsonNode authorization =
+        body(
+            mvc.perform(
+                get("/auth/facebook/authorization").param("redirect_uri", redirect.toString())),
+            200);
+    JsonNode login =
+        body(mvc.perform(json("/auth/facebook/callback", "{\"code\":\"c\",\"state\":\"s\"}")), 200);
+    JsonNode link =
+        body(
+            mvc.perform(
+                json(
+                        "/me/identities/google/authorization",
+                        "{\"redirect_uri\":\"" + redirect + "\"}")
+                    .header("Authorization", "Bearer " + token)),
+            200);
+    var linked =
+        mvc.perform(
+                json("/me/identities/google/callback", "{\"code\":\"c\",\"state\":\"s\"}")
+                    .header("Authorization", "Bearer " + token))
+            .andReturn()
+            .getResponse();
+    JsonNode last =
+        body(
+            mvc.perform(
+                delete("/me/identities/facebook").header("Authorization", "Bearer " + token)),
+            409);
+    JsonNode unknown =
+        body(
+            mvc.perform(delete("/me/identities/github").header("Authorization", "Bearer " + token)),
+            404);
+
+    assertThat(ContractSupport.componentSchema("GoogleAuthorization").validate(authorization))
+        .isEmpty();
+    assertThat(ContractSupport.componentSchema("LoginSession").validate(login)).isEmpty();
+    assertThat(ContractSupport.componentSchema("GoogleAuthorization").validate(link)).isEmpty();
+    assertThat(linked.getStatus()).isEqualTo(204);
+    assertThat(last.get("reason").asString()).isEqualTo("last_login_method");
+    assertThat(ContractSupport.componentSchema("Problem").validate(unknown)).isEmpty();
   }
 
   @Test

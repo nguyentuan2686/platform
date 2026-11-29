@@ -18,6 +18,9 @@ public interface SessionRepositoryPort {
 
   void revokeGuestSessions(UUID guestId, Instant now);
 
+  /** Revokes every session of the account except the one with {@code keepSha256} (null: all). */
+  void revokeAccountSessions(UUID accountId, byte[] keepSha256, Instant now);
+
   /** Records that the guest was folded into the account (first merge wins). */
   void markGuestMerged(UUID guestId, UUID accountId);
 }

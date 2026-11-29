@@ -8,8 +8,13 @@ const LOCK = "Mỗi tài khoản một lá số. Ngày giờ sinh đã khóa sau
 /** A test address only; unique per run so the newest Mailpit message for it is ours. */
 const EMAIL = `e2e-${Date.now()}@example.com`;
 
-/** Reads the magic-link path from Mailpit (newest message to EMAIL), waiting on the end state. */
-async function magicLinkPath(): Promise<string> {
+/** Test credentials only; unique per run (the real identity-svc keeps accounts). */
+const USER = `e2e.${Date.now()}`;
+const PASSWORD = "một-câu-dễ-nhớ-dài";
+const NEW_PASSWORD = "mật-khẩu-mới-đủ-dài";
+
+/** Reads the newest link matching `pattern` from the Mailpit messages to EMAIL, waiting on the end state. */
+async function mailLinkPath(pattern: RegExp): Promise<string> {
   let path = "";
   await expect
     .poll(
@@ -17,11 +22,13 @@ async function magicLinkPath(): Promise<string> {
         const list = (await (await fetch(`${MAILPIT}/api/v1/messages`)).json()) as {
           messages: { ID: string; To: { Address: string }[] }[];
         };
-        const msg = list.messages.find((m) => m.To.some((t) => t.Address === EMAIL));
-        if (!msg) return "";
-        const full = (await (await fetch(`${MAILPIT}/api/v1/message/${msg.ID}`)).json()) as { Text: string };
-        path = /\/vi\/dang-nhap\/xac-nhan\?token=[A-Za-z0-9_-]+/.exec(full.Text)?.[0] ?? "";
-        return path;
+        // Newest first (Mailpit's order): the first message to EMAIL with a matching link is ours.
+        for (const msg of list.messages.filter((m) => m.To.some((t) => t.Address === EMAIL))) {
+          const full = (await (await fetch(`${MAILPIT}/api/v1/message/${msg.ID}`)).json()) as { Text: string };
+          path = pattern.exec(full.Text)?.[0] ?? "";
+          if (path) return path;
+        }
+        return "";
       },
       { timeout: 30_000 },
     )
@@ -55,7 +62,7 @@ async function ask(page: Page, kind: "free" | "paid") {
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 60_000 });
 }
 
-test("guest chart + free question -> magic link merge -> buy 1 lượt -> paid answer -> lock line -> public share", async ({
+test("guest chart + free question -> password sign-up merge -> buy 1 lượt -> paid answer -> lock line -> public share -> reset by mail", async ({
   page,
   browser,
 }) => {
@@ -64,13 +71,16 @@ test("guest chart + free question -> magic link merge -> buy 1 lượt -> paid a
   await castFreshChart(page);
   await ask(page, "free");
 
-  // 3. Magic link from Mailpit; after login the free question is still in the history (merge).
-  await page.goto("/vi/dang-nhap?next=/vi/lich-su");
-  await page.getByLabel("Email").fill(EMAIL);
-  await page.getByRole("button", { name: "Gửi link đăng nhập" }).click();
-  await expect(page.getByText(/Nếu email hợp lệ, ta đã gửi link đăng nhập/)).toBeVisible();
-  await page.goto(await magicLinkPath());
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  // 3. Password sign-up with the optional email (only for password reset); after it the free question is still in
+  // the history (merge). The verification link arrives in Mailpit.
+  await page.goto("/vi/dang-nhap?tab=dang-ky&next=/vi/lich-su");
+  await page.getByLabel("Tên đăng nhập").fill(USER);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Nhập lại mật khẩu").fill(PASSWORD);
+  await page.getByLabel("Email (không bắt buộc, để lấy lại mật khẩu)").fill(EMAIL);
+  await page.getByRole("button", { name: "Tạo tài khoản" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/dang-nhap/ma-khoi-phuc");
+  await page.getByRole("button", { name: "Tôi đã lưu mã" }).click();
   await page.waitForURL((u) => u.pathname === "/vi/lich-su");
   await expect(page.locator(".history-row")).toHaveCount(1);
   await expect(page.locator(".history-row").first()).toContainText("Miễn phí");
@@ -105,4 +115,22 @@ test("guest chart + free question -> magic link merge -> buy 1 lượt -> paid a
   await expect(vp.locator(".board a.cell")).toHaveCount(12);
   expect((await visitor.cookies()).length).toBe(0);
   await visitor.close();
+
+  // 8. The only email flow: verify the address, then "Quên mật khẩu" mails a reset link that sets a new password.
+  await page.goto(await mailLinkPath(/\/vi\/tai-khoan\/xac-minh-email\?token=[A-Za-z0-9_-]+/));
+  await page.getByRole("button", { name: "Xác minh email này" }).click();
+  await expect(page.getByText("Email đã được xác minh.", { exact: false })).toBeVisible();
+  await page.goto("/vi/tai-khoan");
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi");
+  await page.goto("/vi/dang-nhap/khoi-phuc");
+  await page.getByLabel("Tên đăng nhập hoặc email").fill(USER);
+  await page.getByRole("button", { name: "Gửi link đặt lại mật khẩu" }).click();
+  await expect(page.getByText(/ta đã gửi link đặt lại mật khẩu/)).toBeVisible();
+  await page.goto(await mailLinkPath(/\/vi\/dang-nhap\/dat-lai-mat-khau\?token=[A-Za-z0-9_-]+/));
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("Nhập lại mật khẩu mới").fill(NEW_PASSWORD);
+  await page.getByRole("button", { name: "Đặt mật khẩu mới" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/tai-khoan"); // the reset logs in
+  await expect(page.locator(".balance-chip")).toHaveText("Còn 1 lượt");
 });

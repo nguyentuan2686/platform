@@ -234,7 +234,7 @@ class NimbusOidcAdapterTest {
         .contains(
             "response_type=code",
             "client_id=" + CLIENT,
-            "scope=openid%20email",
+            "scope=openid%20email%20profile",
             "state=st",
             "nonce=no",
             "code_challenge=chal",

@@ -8,6 +8,7 @@ import dev.platform.identity.application.SessionUseCase;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.net.URISyntaxException;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,7 +22,8 @@ public class GoogleAuthController {
   private final OidcLoginUseCase google;
   private final SessionUseCase sessions;
 
-  public GoogleAuthController(OidcLoginUseCase google, SessionUseCase sessions) {
+  public GoogleAuthController(
+      @Qualifier("googleLogin") OidcLoginUseCase google, SessionUseCase sessions) {
     this.google = google;
     this.sessions = sessions;
   }
@@ -43,7 +45,7 @@ public class GoogleAuthController {
         google.callback(request.code(), request.state(), GuestBearer.of(sessions, authorization)));
   }
 
-  private static URI parseRedirect(String raw) {
+  static URI parseRedirect(String raw) {
     if (raw == null || raw.isBlank()) {
       throw new InvalidRedirectUriException();
     }

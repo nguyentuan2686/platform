@@ -12,6 +12,10 @@ export type Viewer =
       kind: "account";
       accountId: string;
       emailMasked: string;
+      /** The account's own name (from Google/Facebook or typed): the only source that may prefill Họ tên. */
+      displayName: string;
+      /** The login name of an account with a password ("" otherwise); the header shows it when displayName is empty. */
+      username: string;
       token: string;
       entitlements: Entitlements;
       isAdmin: boolean;
@@ -72,6 +76,8 @@ export const getViewer = cache(async (): Promise<Viewer> => {
       kind: "account",
       accountId: who.account_id,
       emailMasked: who.email_masked ?? "",
+      displayName: who.display_name ?? "",
+      username: who.username ?? "",
       token,
       entitlements: await entitlements(token),
       isAdmin: cfg().adminIds.has(who.account_id),

@@ -113,7 +113,7 @@ ol.hist time { font-family: var(--f-mono); font-size: 13px; color: var(--muted);
     <li><a href="#luong">2. Các luồng nghiệp vụ</a>
       <ol>
         <li><a href="#la-so">2.1 Lập lá số</a></li>
-        <li><a href="#dang-nhap">2.2 Đăng nhập magic link</a></li>
+        <li><a href="#dang-nhap">2.2 Đăng nhập (mật khẩu, Google, Facebook)</a></li>
         <li><a href="#hoi-thay">2.3 Hỏi thầy (LLM)</a></li>
         <li><a href="#nap-tien">2.4 Nạp tiền SePay</a></li>
         <li><a href="#xem-so">2.5 Xem số hợp mệnh</a></li>
@@ -294,40 +294,40 @@ sequenceDiagram
     <p>Lịch được chọn theo giao diện: giao diện tiếng Việt mặc định lịch Việt. Người dùng đổi được trong trang tài khoản, cho tới khi hồ sơ bị khóa.</p>
   </details>
 
-  <h3 id="dang-nhap">2.2 Đăng nhập bằng magic link</h3>
+  <h3 id="dang-nhap">2.2 Đăng nhập: tên + mật khẩu, Google, Facebook</h3>
+  <p>Chỉ có hai cách vào: <b>tên đăng nhập + mật khẩu</b> (mục 2.2b) và <b>SSO</b> Google (Facebook khi có app Meta). Không có đăng nhập bằng link hay mã gửi qua email. Email (không bắt buộc) chỉ dùng để đặt lại mật khẩu. Các endpoint magic link cũ (<code>/auth/magic-links*</code>) vẫn còn trong identity-svc nhưng web không có route hay link nào tới chúng; sẽ xóa ở một PR sau.</p>
   <ol class="steps">
-    <li>Người dùng nhập email ở <code>/vi/dang-nhap</code>. Server Action <code>requestLogin</code> đảm bảo có session khách, rồi gọi <code>POST /auth/magic-links</code> kèm email, Bearer khách và <code>X-Client-Ip</code> (IP thật lấy từ <code>Cf-Connecting-IP</code>).</li>
-    <li>identity-svc luôn trả 202, dù email có tồn tại hay không, để không lộ ai đã có tài khoản. Nó kiểm tra ba giới hạn rồi mới gửi thư qua SMTP. Link sống 15 phút.</li>
-    <li>Web gắn yêu cầu này vào trình duyệt hiện tại bằng cookie <code>tv_login</code>.</li>
-    <li>Người dùng bấm link, mở <code>/vi/dang-nhap/xac-nhan</code>. Trang này chỉ xác nhận bằng POST (<code>confirmLogin</code>), để trình quét link trong hộp thư không tự đăng nhập hộ.</li>
-    <li><b>Cùng trình duyệt đã yêu cầu:</b> gọi <code>POST /auth/magic-links/verify</code> kèm Bearer khách. identity gộp hồ sơ khách vào tài khoản; web gọi thêm <code>reading-tuvi /internal/qa/merge</code> để gộp lịch sử hỏi thầy.</li>
-    <li><b>Trình duyệt khác</b> (hoặc link do người khác gửi): verify <i>không</i> kèm khách, không gộp gì. Trang hỏi lại "mở tài khoản t***@... ?" rồi mới đổi cookie.</li>
+    <li>Khách (đã lập lá số, đã hỏi thầy) đăng ký hoặc đăng nhập ở <code>/vi/dang-nhap</code>. Server Action gửi kèm Bearer khách và <code>X-Client-Ip</code> (từ <code>Cf-Connecting-IP</code>).</li>
+    <li>identity-svc gộp hồ sơ khách vào tài khoản khi tài khoản chưa có lá số; web gọi thêm <code>reading-tuvi /internal/qa/merge</code> để gộp lịch sử hỏi thầy (<code>completeLogin</code>, lỗi gộp chỉ ghi log, vẫn đăng nhập).</li>
+    <li>Với Google/Facebook, web gắn lần bắt đầu đăng nhập vào trình duyệt bằng cookie <code>tv_login</code>; chỉ callback từ chính trình duyệt đó mới gộp dữ liệu khách.</li>
+    <li>Cookie phiên được thay bằng phiên tài khoản (<code>__Host-tv_sid</code>), không dùng lại phiên khách.</li>
   </ol>
   <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   participant B as Trình duyệt
   participant W as web
   participant I as identity-svc
-  participant M as SMTP relay
   participant R as reading-tuvi
-  B->>W: requestLogin(email)
-  W->>I: POST /auth/magic-links (Bearer khách, X-Client-Ip)
-  I->>I: giới hạn 3/email/15 phút, 20/IP/ngày, 200 toàn hệ thống/ngày
-  I->>M: gửi thư chứa link (TTL 15 phút)
-  I-->>W: 202 (luôn luôn)
-  W-->>B: cookie tv_login, "đã gửi thư"
-  B->>W: mở link, bấm xác nhận (POST)
-  alt cùng trình duyệt
-    W->>I: POST /auth/magic-links/verify (Bearer khách)
-    I-->>W: session tài khoản + gộp hồ sơ khách
-    W->>R: POST /internal/qa/merge
-  else trình duyệt khác
-    W->>I: verify không kèm khách
-    W-->>B: hỏi lại trước khi chuyển tài khoản
-  end
+  B->>W: Đăng ký / Đăng nhập (tên + mật khẩu) hoặc callback Google/Facebook
+  W->>I: POST /auth/password/signup|login (Bearer khách, X-Client-Ip, Turnstile)
+  I->>I: Argon2id, khóa tạm theo tên/IP, gộp hồ sơ khách
+  I-->>W: session tài khoản
+  W->>R: POST /internal/qa/merge
   W-->>B: Set-Cookie __Host-tv_sid (tài khoản)
   </pre></div>
-  <div class="note bad"><b>Đang chặn trên prod:</b> <code>MAIL_HOST</code> vẫn là <code>smtp.example.invalid</code> và chưa có SMTP relay, nên bước gửi thư trả 503. Cần relay SMTP (cổng 587 STARTTLS) và bản ghi SPF/DKIM cho <code>xemtuvingay.com</code>. Đăng nhập Google đã bật (2026-11-29), nên người dùng vẫn đăng nhập được khi chưa có thư.</div>
+  <div class="note"><b>Thư:</b> chỉ dùng cho xác minh email và link đặt lại mật khẩu. Trên prod chưa có SMTP relay (<code>MAIL_HOST</code> vẫn là <code>smtp.example.invalid</code>), nên web để <code>EMAIL_RESET=0</code>: ẩn ô email và form gửi link đặt lại; người dùng dùng mã khôi phục.</div>
+
+  <h3 id="dang-nhap-mat-khau">2.2b Tên đăng nhập + mật khẩu, Facebook, liên kết</h3>
+  <p>Trang <code>/vi/dang-nhap</code> có hai tab <b>Đăng nhập | Đăng ký</b>, nút "Tiếp tục với Google/Facebook" (chỉ hiện khi <code>GOOGLE_LOGIN</code>/<code>FACEBOOK_LOGIN</code>=1) (không có đăng nhập qua email). Spec: <code>docs/superpowers/specs/2026-11-29-auth-password-facebook-design.md</code>.</p>
+  <ol class="steps">
+    <li><b>Đăng ký</b> (<code>POST /auth/password/signup</code>): tên 3–30 ký tự <code>[a-z0-9._-]</code> không phân biệt hoa thường, mật khẩu ≥ 10 ký tự, không nằm trong danh sách mật khẩu phổ biến. Mật khẩu băm Argon2id (19 MiB, t=2, tối đa 4 phép băm cùng lúc). Luôn trả một <b>mã khôi phục</b> (hiện một lần ở <code>/vi/dang-nhap/ma-khoi-phuc</code>, chỉ lưu SHA-256). Email không bắt buộc; nếu có thì chờ link xác minh (24 giờ) rồi mới thành email của tài khoản.</li>
+    <li><b>Đăng nhập</b> (<code>POST /auth/password/login</code>): sai tên hay sai mật khẩu đều trả cùng một 401. Khóa tạm theo HMAC của tên (5 lần sai → 30 giây, nhân đôi, tối đa 1 giờ) và theo IP (30 lần); tên không tồn tại bị khóa y hệt, nên không dò được ai có tài khoản. Bảng <code>auth_throttle</code> chỉ chứa HMAC.</li>
+    <li><b>Quên mật khẩu</b>: nhập mã khôi phục (<code>/vi/dang-nhap/khoi-phuc</code>), đặt mật khẩu mới, nhận mã mới, mọi phiên cũ bị thu hồi. Nếu tài khoản có email đã xác minh và có SMTP (<code>EMAIL_RESET=1</code>): link đặt lại gửi vào email đó (30 phút, giới hạn số thư theo email/IP, luôn trả 202); không có email thì dùng mã khôi phục. Đây là luồng email duy nhất.</li>
+    <li><b>Cloudflare Turnstile</b> chặn bot ở đăng ký, đăng nhập và khôi phục: web hiện widget khi có <code>TURNSTILE_SITE_KEY</code>, identity-svc kiểm tra với <code>TURNSTILE_SECRET</code> (thiếu = bỏ qua, có WARN).</li>
+    <li><b>Facebook</b>: OAuth 2.0, redirect <code>https://&lt;APP_DOMAIN&gt;/vi/dang-nhap/facebook</code>, đọc Graph <code>/me?fields=id,name,email</code> kèm <code>appsecret_proof</code>. Tài khoản tìm theo <code>account_identity('facebook', id)</code>; email Facebook trùng tài khoản có sẵn thì <b>không</b> tự gộp (tạo tài khoản mới không email). Trang <code>/vi/xoa-du-lieu</code> là trang hướng dẫn xóa dữ liệu Meta yêu cầu.</li>
+    <li><b>Liên kết</b> Google/Facebook từ Tài khoản (<code>/api/auth/link/&lt;provider&gt;</code> → <code>POST /me/identities/&lt;provider&gt;/authorization</code>): chỉ với phiên của chính tài khoản đó; danh tính đã thuộc tài khoản khác thì báo 409, không chuyển. Gỡ liên kết bị từ chối nếu là cách đăng nhập cuối cùng.</li>
+    <li>DB (Flyway V7): <code>account.email</code> cho phép NULL, thêm <code>account_credential</code>, <code>account_identity</code>, <code>account_token</code>, <code>auth_throttle</code>. <code>account.google_sub</code> đã chép sang <code>account_identity</code>; trigger chép tiếp khi pod cũ còn ghi; cột bị xóa ở một migration sau.</li>
+  </ol>
 
   <h3 id="hoi-thay">2.3 Hỏi thầy (Q&amp;A có LLM)</h3>
   <p>Hai loại: <b>FREE</b> (3 câu/ngày/người, trần chung 500/ngày, chỉ dùng provider miễn phí) và <b>PAID</b> (trừ 1 lượt, kèm 2 câu hỏi nối tiếp cùng chủ đề). Chủ đề: tình duyên, sự nghiệp, tài lộc, sức khỏe, gia đạo, vận năm.</p>
@@ -542,6 +542,7 @@ flowchart LR
     <tbody>
       <tr><td><code>postgres-secrets</code></td><td>data</td><td>POSTGRES_PASSWORD, *_DB_PASSWORD cho 5 DB</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>identity-svc-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, PROFILE_ENC_KEY, OIDC_GOOGLE_CLIENT_SECRET? (có từ 2026-11-29: OAuth client Web <code>dang-nhap-web</code>), MAIL_USERNAME?, MAIL_PASSWORD?</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>identity-svc-auth-secrets</code></td><td>apps</td><td>TURNSTILE_SECRET?, FACEBOOK_APP_SECRET? (tùy chọn: thiếu thì bỏ qua Turnstile, tắt Facebook)</td><td><span class="pill warn">chưa seal</span></td></tr>
       <tr><td><code>reading-tuvi-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, QA_ENC_KEY, NUMBER_CHECK_HMAC_KEY, GROQ_API_KEY?, GEMINI_API_KEY?, OPENROUTER_API_KEY?</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>payment-svc-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, ADMIN_API_TOKEN, SEPAY_WEBHOOK_SECRET, PAYPAL_FAKE_WEBHOOK_SECRET, SEPAY_BANK_CODE, SEPAY_ACCOUNT_NUMBER, SEPAY_ACCOUNT_NAME</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>web-secrets</code></td><td>apps</td><td>INTERNAL_API_TOKEN, ADMIN_API_TOKEN</td><td><span class="pill ok">đã seal</span></td></tr>
@@ -586,9 +587,10 @@ flowchart LR
       <tr><td>Telegram nạp tiền</td><td><span class="pill ok">bật</span></td><td><code>notify-telegram-secrets</code> đã seal; đổi token thì seal lại rồi <code>kubectl -n apps rollout restart deployment/notify-svc</code></td></tr>
       <tr><td>Báo cáo Excel 23:00 lên Google Drive</td><td><span class="pill ok">đã cài</span></td><td>xong 2026-11-29: OAuth client Desktop <code>bao-cao</code> (app In production), thư mục Drive <code>Báo cáo xemtuvingay</code>, <code>gdrive-secrets</code> đã seal; nếu token bị thu hồi: chạy lại <code>scripts/gdrive-oauth.sh</code> rồi seal lại</td></tr>
       <tr><td>Cảnh báo Telegram</td><td><span class="pill ok">bật</span></td><td><code>alerting-secrets</code> đã seal; lgtm tự restart khi annotation <code>platform.dev/alerting-secrets-rev</code> đổi</td></tr>
-      <tr><td>Mail magic link</td><td><span class="pill bad">chưa có relay</span></td><td>relay SMTP + SPF/DKIM; sửa <code>MAIL_HOST</code>/<code>MAIL_PORT</code> trong patch identity-svc</td></tr>
+      <tr><td>Mail (xác minh email, đặt lại mật khẩu)</td><td><span class="pill bad">chưa có relay</span></td><td>relay SMTP + SPF/DKIM; sửa <code>MAIL_HOST</code>/<code>MAIL_PORT</code> trong patch identity-svc, rồi web <code>EMAIL_RESET=1</code></td></tr>
       <tr><td>LLM thật</td><td><span class="pill warn">đang bật</span></td><td>key Gemini và Groq đã seal (Gemini trả lời trước, hết lượt chuyển Groq); còn: đọc điều khoản gói free về dùng thương mại và dữ liệu, key Anthropic khi cần Claude</td></tr>
-      <tr><td>Google login, Turnstile</td><td><span class="pill warn">chưa làm</span></td><td>tùy chọn</td></tr>
+      <tr><td>Google login</td><td><span class="pill ok">bật</span></td><td>client <code>dang-nhap-web</code> (2026-11-29)</td></tr>
+      <tr><td>Đăng nhập bằng mật khẩu</td><td><span class="pill ok">có (sau deploy)</span></td><td>Turnstile và Facebook chờ anh: <code>docs/runbooks/login.md</code></td></tr>
       <tr><td>Xem số hợp mệnh</td><td><span class="pill ok">chạy</span></td><td>miễn phí, 2 số/người/ngày</td></tr>
       <tr><td>Chiêm tinh F2</td><td><span class="pill warn">đang làm</span></td><td>F2.1 <code>astro-chart-svc</code> (:8086, Rust, không DB) có trong CI và kind e2e, chưa lên prod (đăng ký <code>--prod</code> ở F2.5); tiếp theo F2.2 tách theo trang</td></tr>
       <tr><td>Trial GCP</td><td><span class="pill warn">hết 2027-02-24</span></td><td>lên kế hoạch chuyển host trước ngày đó</td></tr>
@@ -602,6 +604,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-11-29">2026-11-29</time><div>Đăng nhập bằng tên + mật khẩu (Argon2id, mã khôi phục, khóa tạm theo tên và IP), Facebook login (tắt đến khi có app Meta) và liên kết Google/Facebook trong Tài khoản. Migration V7 (<code>account.email</code> NULL được, <code>account_credential</code>, <code>account_identity</code> thay <code>google_sub</code>, <code>account_token</code>, <code>auth_throttle</code>); API mới <code>/auth/password/*</code>, <code>/auth/facebook/*</code>, <code>/auth/email-verifications/verify</code>, <code>/me/login-methods</code>, <code>/me/password</code>, <code>/me/credential</code>, <code>/me/recovery-code</code>, <code>/me/email</code>, <code>/me/identities/*</code>; route web <code>/api/auth/facebook</code>, <code>/api/auth/link/[provider]</code>; Secret tùy chọn mới <code>identity-svc-auth-secrets</code> (TURNSTILE_SECRET?, FACEBOOK_APP_SECRET?, chưa seal); env web <code>FACEBOOK_LOGIN</code>, <code>EMAIL_RESET</code> (prod 0 khi chưa có SMTP: ẩn ô email và link đặt lại), <code>TURNSTILE_SITE_KEY</code>; trang <code>/vi/xoa-du-lieu</code>. Google thêm scope <code>profile</code>: tên Google/Facebook điền vào <code>account.display_name</code> (chỉ khi trống), <code>GET /me</code> có <code>display_name</code>, sửa qua <code>PUT /me/display-name</code> (ô Họ tên ở Tài khoản); đó là nguồn duy nhất được điền sẵn Họ tên. <code>GET /me</code> có thêm <code>username</code>; đầu trang hiện tên người dùng cạnh số lượt (<code>display_name</code>, trống thì <code>username</code>, dài thì rút gọn bằng dấu …; khách không hiện tên). Bỏ hẳn đăng nhập bằng link qua email khỏi web (trang <code>/vi/dang-nhap/xac-nhan</code>, form và cờ <code>EMAIL_LOGIN</code>); email chỉ để đặt lại mật khẩu. Bouncy Castle 1.87 (CVE).</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Bật đăng nhập Google trên prod: identity-svc có <code>OIDC_GOOGLE_CLIENT_ID</code> (client <code>dang-nhap-web</code>) và <code>OIDC_REDIRECT_URIS=https://&lt;APP_DOMAIN&gt;/vi/dang-nhap/google</code> (thay theo domain), web <code>GOOGLE_LOGIN=1</code>.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Seal <code>OIDC_GOOGLE_CLIENT_SECRET</code> thật trong <code>identity-svc-secrets</code> (OAuth client Web <code>dang-nhap-web</code>, redirect <code>https://xemtuvingay.com/vi/dang-nhap/google</code>). Đăng nhập Google bật ở PR sau, khi Secret đã giải mã trên cluster.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Hỏi thầy: khi không model nào trả lời được, câu hỏi đầu được trả lời trích từ kho tư liệu kèm ghi chú (FREE không tính lượt, PAID hoàn lượt); phân loại phạm vi <code>QuestionScope</code> trước khi gọi LLM (chuyện vặt hằng ngày được chỉ sang Vận hôm nay, câu ngoài tử vi bị từ chối kèm câu hỏi mẫu, câu mơ hồ để model quyết); mọi lời từ chối không còn tính câu miễn phí; ý định câu hỏi (<code>QuestionIntent</code>, cả không dấu và teen-code) chọn thêm cung; giới hạn ẩn số câu FREE đã gọi model (<code>QA_FREE_MODEL_DAILY_PER_SUBJECT</code>) và trần chung chỉ đếm câu đã gọi model. Migration V7 <code>qa_reading.answer_source</code> (<code>llm</code>/<code>extractive</code>/<code>facts</code>) và <code>model_called</code>; SSE <code>done</code> thêm <code>source</code>, <code>note</code>, lý do từ chối mới <code>daily_trivia</code>; <code>GET /tuvi/qa/readings/{id}</code> thêm <code>answer_source</code>; metric <code>qa_answer_source_total{source}</code>, <code>qa_intent_total{intent}</code>, <code>qa_scope_total{scope}</code>, <code>qa_no_material_total{topic}</code>.</div></li>

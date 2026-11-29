@@ -112,3 +112,21 @@ if [ -n "$WEB" ]; then
 fi
 
 echo "OK order=$CODE credits=$C"
+
+# Username/password: sign-up (1 signup credit, a recovery code), login, and the same 401 for a wrong password.
+# The Turnstile token is Cloudflare's dummy one: it passes with the e2e test secret and is ignored without a secret.
+HUMAN="XXXX.DUMMY.TOKEN.XXXX"
+USERNAME="smoke$(date +%s)"
+PASSWORD="smoke-mat-khau-dai-$(date +%s)"
+call POST "$IDENTITY/auth/password/signup" "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\",\"turnstile_token\":\"$HUMAN\"}"
+[ "$STATUS" = "201" ] || fail "POST /auth/password/signup expected 201, got $STATUS: $JSON"
+[ -n "$(field recovery_code)" ] || fail "sign-up returned no recovery_code"
+SESSION=$(field session_token)
+C=$(credits)
+[ "$C" = "1" ] || fail "a password sign-up should hold the 1 signup credit, got '$C'"
+call POST "$IDENTITY/auth/password/login" "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\",\"turnstile_token\":\"$HUMAN\"}"
+[ "$STATUS" = "200" ] || fail "POST /auth/password/login expected 200, got $STATUS"
+call POST "$IDENTITY/auth/password/login" "{\"username\":\"$USERNAME\",\"password\":\"wrong-password-0\",\"turnstile_token\":\"$HUMAN\"}"
+[ "$STATUS" = "401" ] || fail "a wrong password expected 401, got $STATUS"
+echo "OK password sign-up and login"
+

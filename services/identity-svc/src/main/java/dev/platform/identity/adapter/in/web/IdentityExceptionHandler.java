@@ -1,16 +1,22 @@
 package dev.platform.identity.adapter.in.web;
 
 import dev.platform.identity.application.AccountNotFoundException;
+import dev.platform.identity.application.AuthUnavailableException;
 import dev.platform.identity.application.ConsumptionNotFoundException;
 import dev.platform.identity.application.CreditConflictException;
 import dev.platform.identity.application.ForbiddenException;
+import dev.platform.identity.application.HumanCheckFailedException;
 import dev.platform.identity.application.InvalidRedirectUriException;
+import dev.platform.identity.application.LoginMethodConflictException;
 import dev.platform.identity.application.MailCapReachedException;
 import dev.platform.identity.application.MailDeliveryException;
 import dev.platform.identity.application.NoProfileException;
 import dev.platform.identity.application.OidcUnavailableException;
 import dev.platform.identity.application.ProfileNotFoundException;
+import dev.platform.identity.application.ThrottledException;
 import dev.platform.identity.application.UnauthenticatedException;
+import dev.platform.identity.application.WrongPasswordException;
+import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.ProfileLockedException;
 import dev.platform.identity.domain.ProfileValidationException;
 import dev.platform.starter.telemetry.PlatformMeter;
@@ -184,6 +190,84 @@ public class IdentityExceptionHandler {
     detail.setType(URI.create("urn:problem:upstream-unavailable"));
     return platform.handleException(
         new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE, detail, null), request);
+  }
+
+  /** A username, password or email rule: the field and a fixed rule, never the value. */
+  @ExceptionHandler(CredentialValidationException.class)
+  ResponseEntity<Object> invalidCredential(CredentialValidationException ex, WebRequest request)
+      throws Exception {
+    return validation(ex.field(), ex.getMessage(), request);
+  }
+
+  @ExceptionHandler(WrongPasswordException.class)
+  ResponseEntity<Object> wrongPassword(WrongPasswordException ex, WebRequest request)
+      throws Exception {
+    return validation("current_password", "current_password is incorrect", request);
+  }
+
+  @ExceptionHandler(LoginMethodConflictException.class)
+  ResponseEntity<Object> loginMethodConflict(LoginMethodConflictException ex, WebRequest request)
+      throws Exception {
+    ProblemDetail detail =
+        ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Login method change refused");
+    detail.setType(URI.create("urn:problem:conflict"));
+    detail.setProperty("reason", ex.reason().id());
+    return platform.handleException(
+        new ErrorResponseException(HttpStatus.CONFLICT, detail, null), request);
+  }
+
+  /** The same answer for a known and an unknown username. */
+  @ExceptionHandler(ThrottledException.class)
+  ResponseEntity<Object> throttled(ThrottledException ex, WebRequest request) throws Exception {
+    ProblemDetail detail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.TOO_MANY_REQUESTS, "Too many attempts, try again later");
+    detail.setType(URI.create("urn:problem:rate-limited"));
+    detail.setProperty("reason", "login_throttled");
+    detail.setProperty("retry_after_s", ex.retryAfterSeconds());
+    ErrorResponseException error =
+        new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS, detail, null);
+    error.getHeaders().set("Retry-After", Long.toString(ex.retryAfterSeconds()));
+    return platform.handleException(error, request);
+  }
+
+  @ExceptionHandler(HumanCheckFailedException.class)
+  ResponseEntity<Object> humanCheckFailed(HumanCheckFailedException ex, WebRequest request)
+      throws Exception {
+    ProblemDetail detail =
+        ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Bot check failed, try again");
+    detail.setType(URI.create("urn:problem:challenge-failed"));
+    detail.setProperty("reason", "challenge_failed");
+    return platform.handleException(
+        new ErrorResponseException(HttpStatus.BAD_REQUEST, detail, null), request);
+  }
+
+  @ExceptionHandler(AuthUnavailableException.class)
+  ResponseEntity<Object> authUnavailable(AuthUnavailableException ex, WebRequest request)
+      throws Exception {
+    log.warn("login dependency unavailable: {}", ex.getMessage());
+    ProblemDetail detail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.SERVICE_UNAVAILABLE, "Login is busy, try again shortly");
+    detail.setType(URI.create("urn:problem:upstream-unavailable"));
+    return platform.handleException(
+        new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE, detail, null), request);
+  }
+
+  @ExceptionHandler(IdentityLinkController.UnknownProviderException.class)
+  ResponseEntity<Object> unknownProvider(RuntimeException ex, WebRequest request) throws Exception {
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Not found");
+    return platform.handleException(
+        new ErrorResponseException(HttpStatus.NOT_FOUND, detail, null), request);
+  }
+
+  private ResponseEntity<Object> validation(String field, String message, WebRequest request)
+      throws Exception {
+    ProblemDetail detail =
+        ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed");
+    detail.setProperty("errors", List.of(Map.of("field", field, "message", message)));
+    return platform.handleException(
+        new ErrorResponseException(HttpStatus.BAD_REQUEST, detail, null), request);
   }
 
   /** Malformed JSON or a value of the wrong type is reported on {@code body}. */
