@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BirthForm } from "@/components/BirthForm";
+import { HomeFaq } from "@/components/HomeFaq";
 import { JsonLd } from "@/components/JsonLd";
 import { Sage } from "@/components/Sage";
 import { degradeOrThrow } from "@/lib/degrade";
@@ -12,9 +13,9 @@ import { getViewer } from "@/lib/session";
 export const metadata: Metadata = pageMeta({
   origin: cfg().webOrigin,
   path: "/vi",
-  title: "Lập lá số tử vi miễn phí, luận giải theo sách cổ",
+  title: "Xem tử vi online miễn phí, lập lá số tử vi theo sách cổ",
   description:
-    "Nhập ngày giờ sinh để lập lá số tử vi 12 cung theo âm lịch Việt, đọc luận giải miễn phí dựa trên kinh sách cổ cùng Lão Thiên Cơ.",
+    "Xem tử vi online miễn phí: nhập ngày giờ sinh để lập lá số tử vi 12 cung theo âm lịch Việt và đọc luận giải theo kinh sách cổ cùng Lão Thiên Cơ.",
 });
 
 /** True when the viewer already saved a chart. Identity trouble hides the link (logged); a bug rethrows. */
@@ -40,7 +41,7 @@ export default async function ViHome() {
         <span className="vert" aria-hidden="true">
           紫微斗數
         </span>
-        <h1 className="h-display">Lá số của bạn, đọc theo sách xưa</h1>
+        <h1 className="h-display">Xem tử vi online, lá số đọc theo sách xưa</h1>
         <p className="lead">
           Nhập ngày giờ sinh. Bàn 12 cung được an sao theo âm lịch Việt, luận giải dựa trên kinh sách cổ.
         </p>
@@ -65,6 +66,7 @@ export default async function ViHome() {
       <p className="home-knowledge">
         <Link href="/vi/kien-thuc">Kiến thức tử vi</Link>
       </p>
+      <HomeFaq />
     </main>
   );
 }

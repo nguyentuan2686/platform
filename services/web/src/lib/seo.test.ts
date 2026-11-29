@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articleLd, breadcrumbLd, jsonLdText, metaDescription, pageMeta, siteLd, SITE_NAME } from "@/lib/seo";
+import { articleLd, breadcrumbLd, faqLd, jsonLdText, metaDescription, pageMeta, siteLd, SITE_NAME } from "@/lib/seo";
 
 const O = "https://tuvi.example";
 
@@ -73,6 +73,20 @@ describe("JSON-LD", () => {
     expect(org).toMatchObject({ "@type": "Organization", name: SITE_NAME, url: `${O}/vi` });
     expect(site).toMatchObject({ "@type": "WebSite", url: `${O}/vi`, inLanguage: "vi" });
     expect(JSON.stringify(site)).not.toContain("SearchAction");
+  });
+
+  it("gives the WebSite the brand and the unaccented names people type", () => {
+    const [, site] = siteLd(O);
+    expect(site.alternateName).toEqual(expect.arrayContaining(["Xem Tử Vi Ngay", "xemtuvingay", "xem tu vi online"]));
+  });
+
+  it("builds a FAQPage whose questions and answers are the visible text", () => {
+    const ld = faqLd([{ q: "Có mất phí không?", a: "Không." }]);
+    expect(ld).toEqual({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [{ "@type": "Question", name: "Có mất phí không?", acceptedAnswer: { "@type": "Answer", text: "Không." } }],
+    });
   });
 
   it("builds an Article without invented dates", () => {

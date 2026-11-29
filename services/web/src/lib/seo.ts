@@ -74,6 +74,8 @@ export function siteLd(origin: string): Record<string, unknown>[] {
       "@type": "WebSite",
       "@id": `${url}#website`,
       name: SITE_NAME,
+      // The domain brand and the unaccented forms people type: lets Google tie those queries to the site.
+      alternateName: ["Xem Tử Vi Ngay", "xemtuvingay", "xem tu vi online", "lap la so tu vi"],
       url,
       inLanguage: "vi",
       publisher: { "@id": org["@id"] },
@@ -95,6 +97,17 @@ export function articleLd(origin: string, a: Readonly<{ path: string; headline: 
     url,
     author: org,
     publisher: org,
+  };
+}
+
+export type Faq = Readonly<{ q: string; a: string }>;
+
+/** schema.org FAQPage; Google requires the same questions and answers to be visible on the page. */
+export function faqLd(items: readonly Faq[]): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
   };
 }
 

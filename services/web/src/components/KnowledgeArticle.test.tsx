@@ -18,7 +18,7 @@ describe("KnowledgeArticle", () => {
     const crumbs = screen.getByRole("navigation", { name: "Đường dẫn" });
     expect([...crumbs.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/vi", "/vi/kien-thuc"]);
     expect(crumbs.querySelector('[aria-current="page"]')?.textContent).toBe("Sao Thiên Cơ");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Thiên Cơ");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sao Thiên Cơ trong tử vi"); // the queried phrase, same as the title
     expect(screen.getByText("Đoạn hai.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Tử Vi" }).getAttribute("href")).toBe("/vi/kien-thuc/sao/tu-vi");
   });

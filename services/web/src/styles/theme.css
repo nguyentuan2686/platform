@@ -333,6 +333,12 @@ a.balance-chip { text-decoration: none; }
 .home-year { margin: 18px 0 0; text-align: center; }
 .home-knowledge { margin: 18px 0 0; text-align: center; font-size: 13.5px; }
 .home-knowledge a { color: var(--metal-soft); }
+.home-faq { margin: 32px auto 0; max-width: 640px; }
+.home-faq h2 { font-size: 18px; margin: 0 0 10px; text-align: center; }
+.home-faq details { border-top: 1px solid color-mix(in srgb, var(--metal-soft) 35%, transparent); padding: 10px 2px; }
+.home-faq details:last-of-type { border-bottom: 1px solid color-mix(in srgb, var(--metal-soft) 35%, transparent); }
+.home-faq summary { cursor: pointer; font-weight: 600; }
+.home-faq details p { margin: 8px 0 0; font-size: 14.5px; line-height: 1.6; }
 
 /* Breadcrumbs on the public knowledge pages (SEO: mirrors the BreadcrumbList JSON-LD). */
 .breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }

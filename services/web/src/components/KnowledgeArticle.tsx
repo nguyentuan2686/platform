@@ -32,7 +32,7 @@ export function KnowledgeArticle({ origin, kind, page, others }: Props) {
       <JsonLd data={breadcrumbLd(origin, crumbs)} />
       <JsonLd data={articleLd(origin, { path, headline: knowledgeTitle(kind, page), description: metaDescription(page.content) })} />
       <Breadcrumbs crumbs={crumbs} />
-      <h1>{page.name}</h1>
+      <h1>{knowledgeTitle(kind, page)}</h1>
       <p className="knowledge-voice">
         Lão Thiên Cơ nói về {LABEL[kind].toLowerCase()} {page.name}
       </p>
