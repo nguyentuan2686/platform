@@ -4,7 +4,7 @@ test("star knowledge page: h1, canonical, CTA to /vi, no horizontal scroll at 37
   await page.setViewportSize({ width: 375, height: 800 });
   const res = await page.goto("/vi/kien-thuc/sao/thien-co");
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thiên Cơ");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sao Thiên Cơ trong tử vi");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/vi\/kien-thuc\/sao\/thien-co$/);
   await expect(page).toHaveTitle("Sao Thiên Cơ trong tử vi · Tử Vi Đẩu Số");
   const cta = page.getByRole("link", { name: "Lập lá số miễn phí để xem Thiên Cơ trong lá số của con" });
@@ -48,11 +48,13 @@ test("knowledge page ships hreflang, Open Graph and BreadcrumbList + Article JSO
   expect(blocks.map((b) => b["@type"])).toEqual(["BreadcrumbList", "Article"]);
 });
 
-test("home page carries a canonical and WebSite JSON-LD", async ({ page }) => {
+test("home page carries a canonical, WebSite JSON-LD and a visible FAQ", async ({ page }) => {
   await page.goto("/vi");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/vi$/);
   const types = await page.locator('script[type="application/ld+json"]').allTextContents();
-  expect(types.map((t) => JSON.parse(t)["@type"])).toEqual(["Organization", "WebSite"]);
+  expect(types.map((t) => JSON.parse(t)["@type"])).toEqual(["Organization", "WebSite", "FAQPage"]);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Xem tử vi online");
+  await expect(page.getByRole("heading", { level: 2, name: "Hỏi đáp về xem tử vi online" })).toBeVisible();
 });
 
 test("unknown page is a Vietnamese 404 with links back", async ({ page }) => {
