@@ -41,6 +41,9 @@ public final class AnswerFilter {
       List.of(
           word("system"),
           word("hướng dẫn hệ thống"),
+          // the computed 0–10 score is for the model only, never cited ("điểm 7/10")
+          // (0–10 over 10 only, so a date like 14/10 or 5/10/2026 is not one)
+          Pattern.compile("(?<![\\d/])(?:10|\\d)\\s*/\\s*10(?![\\d/])"),
           // prompt section headers in any case: "Tư liệu:", "Chủ đề :"
           word("(?:tư liệu|câu hỏi|chủ đề)\\s*[:：]"));
 
@@ -133,7 +136,8 @@ public final class AnswerFilter {
   }
 
   private static FilterResult checkBase(String answer, AnswerLimits limits) {
-    String cleaned = clean(answer);
+    // never the same sentence twice in one answer
+    String cleaned = dev.platform.reading.tuvi.domain.verdict.SentenceDedup.text(clean(answer));
     String lower = cleaned.toLowerCase(Locale.ROOT);
     Optional<String> content = contentRule(cleaned);
     if (content.isPresent()) {

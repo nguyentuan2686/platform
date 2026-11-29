@@ -57,8 +57,8 @@ public record YearFact(
   }
 
   /**
-   * {@code KẾT LUẬN NĂM 2026: thuận – <outcome> (lý do: ...)}, the line the model words; empty when
-   * there is no verdict.
+   * {@code KẾT LUẬN NĂM 2026: thuận – <outcome> (điểm 7/10; lý do: ...)}, the line the model words
+   * (the 0–10 score for strength only; no "lý do" when no fact scored); empty without a verdict.
    */
   public String verdictLine() {
     if (verdict == null) {
@@ -70,9 +70,24 @@ public record YearFact(
         + verdict.level().wordVi()
         + " – "
         + outcomeVi
-        + " (lý do: "
-        + String.join("; ", reasonsVi)
+        + " (điểm "
+        + dev.platform.reading.tuvi.domain.verdict.Score10.of(verdict.score())
+        + "/10"
+        + (named().isEmpty() ? "" : "; lý do: " + String.join("; ", named()))
         + ")";
+  }
+
+  /** The worded reasons, without the {@code none} one (nothing scored is no reason to give). */
+  public List<String> named() {
+    List<String> out = new java.util.ArrayList<>();
+    for (int i = 0; i < reasonsVi.size(); i++) {
+      if (verdict == null
+          || i >= verdict.reasons().size()
+          || !"none".equals(verdict.reasons().get(i).code())) {
+        out.add(reasonsVi.get(i));
+      }
+    }
+    return out;
   }
 
   /**

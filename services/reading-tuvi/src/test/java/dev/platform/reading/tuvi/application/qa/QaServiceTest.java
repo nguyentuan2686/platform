@@ -546,8 +546,11 @@ class QaServiceTest {
     assertThat(a.text())
         .startsWith("Con hỏi về chuyện tình duyên trong năm 2026 (năm nay) và năm 2027 (năm sau)")
         // fixture, no Tứ Hóa in the fake layer: đại hạn Lộc +1, two love stars +2, Tuần/Triệt −2
-        .contains("\n\nNăm 2026 (năm nay): tình duyên của con: bình. Lý do: ")
-        .contains("\n\nNăm 2027 (năm sau): tình duyên của con: bình. Lý do: ");
+        .contains(
+            "\n\nNăm 2026 (năm nay): tình duyên của con: bình, vì đại hạn ở cung Phúc Đức có Liêm"
+                + " Trinh Hóa Lộc.")
+        // the same outcome again is not said twice, nor its reason
+        .contains("\n\nNăm 2027 (năm sau): vẫn bình như năm 2026.");
     assertThat(out.getAll()).contains("rule=years").doesNotContain(TWO_YEARS);
   }
 
@@ -564,7 +567,7 @@ class QaServiceTest {
 
     assertThat(a.text())
         .contains(
-            "\n\nNăm 2026 (năm nay): tình duyên ở mức bình, nếu đã có đôi thì gắn bó hơn. Lý do: ")
+            "\n\nNăm 2026 (năm nay): tình duyên ở mức bình, nếu đã có đôi thì gắn bó hơn, vì ")
         .doesNotContain("duyên đều đều");
   }
 

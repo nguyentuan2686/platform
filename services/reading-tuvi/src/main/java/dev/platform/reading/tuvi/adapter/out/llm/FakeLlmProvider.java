@@ -51,6 +51,41 @@ public class FakeLlmProvider implements LlmProviderPort {
     return Integer.MAX_VALUE;
   }
 
+  /**
+   * A phrasing request (application/phrasing): each item's draft back, marked "Ta xem thì", so a
+   * preview shows the model path; null for any other request.
+   */
+  static String phrasing(LlmRequest request) {
+    boolean isPhrasing =
+        request.messages().stream()
+            .anyMatch(m -> m.role() == LlmMessage.Role.SYSTEM && m.content().contains("BẢN NHÁP"));
+    if (!isPhrasing) {
+      return null;
+    }
+    String user =
+        request.messages().stream()
+            .filter(m -> m.role() == LlmMessage.Role.USER)
+            .map(LlmMessage::content)
+            .findFirst()
+            .orElse("");
+    StringBuilder out = new StringBuilder();
+    String id = null;
+    for (String line : user.split("\\R")) {
+      if (line.startsWith("[") && line.contains("]")) {
+        id = line.substring(1, line.indexOf(']'));
+      } else if (line.startsWith("BẢN NHÁP: ") && id != null) {
+        String draft = line.substring("BẢN NHÁP: ".length());
+        out.append('[')
+            .append(id)
+            .append("] Ta xem thì ")
+            .append(Character.toLowerCase(draft.charAt(0)))
+            .append(draft.substring(1))
+            .append('\n');
+      }
+    }
+    return out.toString();
+  }
+
   @Override
   public LlmCompletion complete(LlmRequest request) {
     if (mode == FakeMode.FAIL) {
@@ -65,6 +100,10 @@ public class FakeLlmProvider implements LlmProviderPort {
   }
 
   private static String answer(LlmRequest request) {
+    String phrased = phrasing(request);
+    if (phrased != null) {
+      return phrased;
+    }
     String topic = "điều này";
     Map<String, List<String>> sections =
         Map.of(
@@ -102,10 +141,11 @@ public class FakeLlmProvider implements LlmProviderPort {
     List<String> timing = new ArrayList<>();
     for (String t : sections.get(TIMING_HEADER)) {
       if (t.startsWith(VERDICT_PREFIX) && t.contains(" – ")) {
-        // "KẾT LUẬN NĂM 2026: thuận – <outcome> (lý do: ...)": the year's sentence opens with it
+        // "KẾT LUẬN NĂM 2026: thuận – <outcome> (điểm 7/10; lý do: ...)": the year's sentence opens
+        // with it
         String year = t.substring(VERDICT_PREFIX.length(), t.indexOf(':'));
         String outcome = t.substring(t.indexOf(" – ") + 3);
-        int why = outcome.indexOf(" (lý do: ");
+        int why = outcome.indexOf(" (điểm ");
         String said = why < 0 ? outcome : outcome.substring(0, why);
         for (int i = 0; i < years.size(); i++) {
           String y = years.get(i);

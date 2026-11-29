@@ -67,3 +67,21 @@ The strongest reason of a year names its situation: a love star `daohoa`, a Hóa
 
 ## 11. No greeting or closing flourish
 The basic reading drops its `greeting` and `closing` sections (15 sections, RENDER_VERSION 4). The frames stay in the knowledge base, unused by this reading.
+
+## 12. Scores, one conclusion, the model only words it (owner feedback 2026-11-29)
+The three stage lines read the same text three times. They are replaced by one sentence per topic palace about the whole-life trajectory.
+- **Score:** `Score10.of(raw) = clamp(raw + 5, 0, 10)`. 5 is the middle of bình, and the level bands land on 0–1 / 2–3 / 4–6 / 7–8 / 9–10. Overall = rounded mean of the stages. `Trend.of(scores)` names FLAT, RISING, FALLING, DIP or PEAK (`domain.verdict`).
+- **Template (fallback, `TrajectoryTemplate`):** one sentence. Neighbouring stages of the same level are said once ("từ trung niên về sau"), the shape is said in words ("càng về sau càng tốt"), and each level gets its `lifestage_<topic>_<level>` clause. At most one "vì <fact>" goes with the stage it explains, and there is none when no fact scored, so the reading never says "không có sao Hóa nào".
+- **Model (`PhrasingPort`, `LlmPhrasing`, free tier, one request per reading):** the prompt holds only the computed lines: stage ages, score and level, the overall score and trend, at most three chart facts, plus the draft and the level words to keep. A reply line is used only if:
+  - it keeps every level word;
+  - it names no star or palace of the chart outside the facts;
+  - it cites no "n/10" score;
+  - it passes the answer filter's content rules;
+  - it is at most 450 characters.
+
+  Otherwise that palace keeps the template. With no model reachable the template shows and the reading is not cached.
+- **Dedup (`SentenceDedup`):** no sentence twice in a basic reading (the missing-frame line aside) or in a Q&A answer (in the answer filter).
+- **Q&A years:**
+  - The KẾT LUẬN line carries "(điểm n/10; lý do: …)" and drops the `none` reason. Rule 9 says never cite the score and never repeat a sentence (prompt v7), and the filter treats a cited "n/10" as a leak.
+  - Extractive: each year opens with its outcome and at most one "vì <fact>". A year with the same outcome as the year before says "vẫn <level> như năm <year>" and drops a reason already given.
+- **Render:** RENDER_VERSION 5.

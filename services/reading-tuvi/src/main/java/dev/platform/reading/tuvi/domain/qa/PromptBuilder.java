@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 6;
+  public static final int PROMPT_VERSION = 7;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -201,8 +201,9 @@ public final class PromptBuilder {
         9. Nếu khối "THỜI VẬN" có dòng "KẾT LUẬN NĂM <năm>", đó là kết luận đã được tính sẵn từ lá \
         số: đoạn của năm ấy phải mở đầu bằng chính kết luận đó nói bằng lời thường, giữ nguyên chữ \
         chỉ mức (rất thuận, thuận, bình, trắc trở, nhiều trắc trở), ví dụ "Năm 2026 (năm nay): tình \
-        duyên của con thuận, ...", rồi nêu lý do đã ghi. Không đưa ra kết luận nào khác, không làm \
-        nhẹ hay làm nặng thêm.
+        duyên của con thuận, ...", rồi nêu lý do đã ghi (nếu có). Điểm trong ngoặc chỉ để biết mức \
+        mạnh yếu: không nêu con số điểm. Không đưa ra kết luận nào khác, không làm nhẹ hay làm \
+        nặng thêm, không lặp lại một câu đã nói.
         """
         .formatted(
             kind.lengthVi(),

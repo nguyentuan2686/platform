@@ -1,25 +1,36 @@
 package dev.platform.reading.tuvi.application;
 
+import dev.platform.reading.tuvi.application.phrasing.Phrased;
+import dev.platform.reading.tuvi.application.phrasing.PhrasingItem;
+import dev.platform.reading.tuvi.application.phrasing.PhrasingPort;
 import dev.platform.reading.tuvi.domain.Area;
 import dev.platform.reading.tuvi.domain.Chart;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.Level;
+import dev.platform.reading.tuvi.domain.Palace;
 import dev.platform.reading.tuvi.domain.ReadingPlan;
+import dev.platform.reading.tuvi.domain.StarPlacement;
 import dev.platform.reading.tuvi.domain.TodayScorer;
-import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
-import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
+import dev.platform.reading.tuvi.domain.qa.Trajectory;
+import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
+import dev.platform.reading.tuvi.domain.verdict.SentenceDedup;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Renders readings from the chart service's facts and the knowledge base (no LLM, no invention).
+ * Renders readings from the chart service's facts and the knowledge base. Nothing is invented: the
+ * only model use is wording the computed life conclusions ({@link PhrasingPort}), which falls back
+ * to the knowledge base's template.
  */
 public class ReadingService implements BasicReadingUseCase, TodayUseCase {
 
@@ -28,9 +39,10 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
    * ReadingPlan}, {@link TemplateRenderer} or the section/line shape, so stale cached readings are
    * not served. 2: consecutive {@code missing} lines collapse into one. 3: no greeting or closing
    * section; topic palaces open with their life-stage conclusions. 4: the generic palace
-   * introduction stays first, before those conclusions.
+   * introduction stays first, before those conclusions. 5: one life conclusion per topic palace
+   * (trend, stages merged by level), no sentence twice in a reading.
    */
-  public static final int RENDER_VERSION = 4;
+  public static final int RENDER_VERSION = 5;
 
   private static final Logger LOG = LoggerFactory.getLogger(ReadingService.class);
 
@@ -49,17 +61,33 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   private final KnowledgePort knowledge;
   private final ReadingCachePort cache;
   private final int renderVersion;
+  private final PhrasingPort phrasing;
 
   public ReadingService(ChartPort charts, KnowledgePort knowledge, ReadingCachePort cache) {
-    this(charts, knowledge, cache, RENDER_VERSION);
+    this(charts, knowledge, cache, PhrasingPort.NONE);
+  }
+
+  public ReadingService(
+      ChartPort charts, KnowledgePort knowledge, ReadingCachePort cache, PhrasingPort phrasing) {
+    this(charts, knowledge, cache, RENDER_VERSION, phrasing);
   }
 
   ReadingService(
       ChartPort charts, KnowledgePort knowledge, ReadingCachePort cache, int renderVersion) {
+    this(charts, knowledge, cache, renderVersion, PhrasingPort.NONE);
+  }
+
+  ReadingService(
+      ChartPort charts,
+      KnowledgePort knowledge,
+      ReadingCachePort cache,
+      int renderVersion,
+      PhrasingPort phrasing) {
     this.charts = charts;
     this.knowledge = knowledge;
     this.cache = cache;
     this.renderVersion = renderVersion;
+    this.phrasing = phrasing;
   }
 
   @Override
@@ -70,9 +98,11 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
     if (cached.isPresent()) {
       return cached.get();
     }
-    BasicReading reading = renderBasic(result, version);
-    cachePut(reading);
-    return reading;
+    Render render = renderBasic(result, version);
+    if (render.settled()) {
+      cachePut(render.reading());
+    }
+    return render.reading();
   }
 
   // The cache is best-effort: a failure is logged (exception type only) and never fails a reading.
@@ -124,76 +154,136 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
         renderFirst(List.of(KnowledgeKey.frame("today_closing")), Map.of()));
   }
 
-  private BasicReading renderBasic(ChartResult result, long version) {
+  /** A rendered reading; {@code settled} false when no model was reachable (not cached). */
+  private record Render(BasicReading reading, boolean settled) {}
+
+  private Render renderBasic(ChartResult result, long version) {
+    Chart chart = result.chart();
+    List<ReadingPlan.Section> plan = ReadingPlan.basic(chart);
+    Conclusions conclusions = conclusions(chart, plan);
     List<BasicReading.RenderedSection> sections = new ArrayList<>();
-    for (ReadingPlan.Section s : ReadingPlan.basic(result.chart())) {
+    // never the same sentence twice in one reading (the missing-frame line aside)
+    Set<String> said = new HashSet<>();
+    for (ReadingPlan.Section s : plan) {
       String title =
           s.titleFrame()
               .flatMap(frame -> find(KnowledgeKey.frame(frame)))
               .map(t -> TemplateRenderer.render(t, s.vars()))
               .orElse(null);
       // the generic palace introduction stays first (the web lifts it into its glossary), then
-      // the life-stage conclusions, then the star lines
-      List<String> stages = stageLines(s.stages());
+      // the one-sentence life conclusion, then the star lines
+      Optional<String> conclusion = conclusions.line(s.id());
       List<String> lines = new ArrayList<>();
-      boolean placed = stages.isEmpty();
+      boolean placed = conclusion.isEmpty();
       boolean previousMissing = false;
       for (ReadingPlan.Line line : s.lines()) {
         Rendered r = renderLine(line.lookupOrder(), line.vars());
         if (!(r.missing() && previousMissing)) {
-          lines.add(r.text());
+          if (r.missing()) {
+            lines.add(r.text());
+          } else {
+            add(lines, unsaid(r.text(), said));
+          }
           previousMissing = r.missing();
         }
         if (line.intro() && !placed) {
-          lines.addAll(stages);
+          add(lines, unsaid(conclusion.get(), said));
           placed = true;
           previousMissing = false;
         }
       }
       if (!placed) {
-        lines.addAll(0, stages);
+        String text = unsaid(conclusion.get(), said);
+        if (!text.isEmpty()) {
+          lines.addFirst(text);
+        }
       }
       sections.add(new BasicReading.RenderedSection(s.id(), title, lines));
     }
-    return new BasicReading(CHARACTER, result.school(), result.chartHash(), version, sections);
+    return new Render(
+        new BasicReading(CHARACTER, result.school(), result.chartHash(), version, sections),
+        conclusions.settled());
+  }
+
+  private static void add(List<String> lines, String text) {
+    if (!text.isEmpty()) {
+      lines.add(text);
+    }
+  }
+
+  private static String unsaid(String text, Set<String> said) {
+    List<String> kept = SentenceDedup.lines(List.of(text), said);
+    return kept.isEmpty() ? "" : kept.getFirst();
+  }
+
+  /** The life conclusion of each topic palace by section id, and whether it may be cached. */
+  private record Conclusions(Map<String, String> lines, boolean settled) {
+    Optional<String> line(String sectionId) {
+      return Optional.ofNullable(lines.get(sectionId));
+    }
   }
 
   /**
-   * One line per life stage whose outcome frame {@code lifestage_<topic>_<level>} is served: the
-   * stage, its ages and level, the outcome, then its computed reasons. A stage without a served
-   * frame (a draft outside the preview) is left out, never worded by code alone.
+   * One sentence per topic palace from its computed life stages: the model's wording of the scores
+   * and facts when it is accepted, else the template. A palace whose outcome clauses (frames {@code
+   * lifestage_<topic>_<level>}) are not served gets none, never code-only words.
    */
-  private List<String> stageLines(List<LifeStageVerdict.StageVerdict> stages) {
-    List<String> out = new ArrayList<>();
-    for (LifeStageVerdict.StageVerdict v : stages) {
-      String frame =
-          "lifestage_" + v.topic().name().toLowerCase(Locale.ROOT) + "_" + v.level().wire();
-      find(KnowledgeKey.frame(frame))
-          .map(t -> TemplateRenderer.render(t, Map.of()).strip())
-          .ifPresent(
-              outcome ->
-                  out.add(
-                      v.stage().labelVi()
-                          + " (khoảng "
-                          + v.fromAge()
-                          + "–"
-                          + v.toAge()
-                          + " tuổi) – "
-                          + v.level().wordVi()
-                          + ": "
-                          + clause(outcome)
-                          + ". Lý do: "
-                          + String.join(
-                              "; ", v.reasons().stream().map(YearlyVerdict.Reason::factVi).toList())
-                          + "."));
+  private Conclusions conclusions(Chart chart, List<ReadingPlan.Section> plan) {
+    Map<String, String> drafts = new LinkedHashMap<>();
+    List<PhrasingItem> items = new ArrayList<>();
+    Set<String> names = names(chart);
+    for (ReadingPlan.Section s : plan) {
+      if (s.stages().isEmpty()) {
+        continue;
+      }
+      Trajectory t = Trajectory.of(s.stages());
+      String topic = t.topic().name().toLowerCase(Locale.ROOT);
+      Optional<String> draft =
+          TrajectoryTemplate.sentence(
+              t,
+              level ->
+                  find(KnowledgeKey.frame("lifestage_" + topic + "_" + level.wire()))
+                      .map(x -> TemplateRenderer.render(x, Map.of())));
+      if (draft.isEmpty()) {
+        continue;
+      }
+      drafts.put(s.id(), draft.get());
+      List<String> facts = t.factLines();
+      String said = String.join(" ", facts) + " " + draft.get() + " " + s.vars().get("palace");
+      Set<String> mustNot = new HashSet<>();
+      for (String n : names) {
+        if (!said.contains(n)) {
+          mustNot.add(n);
+        }
+      }
+      items.add(
+          new PhrasingItem(
+              s.id(),
+              TrajectoryTemplate.subject(t.topic()),
+              facts,
+              draft.get(),
+              t.levelWords(),
+              mustNot));
     }
-    return out;
+    if (items.isEmpty()) {
+      return new Conclusions(Map.of(), true);
+    }
+    Phrased phrased = phrasing.phrase(items);
+    Map<String, String> out = new LinkedHashMap<>();
+    drafts.forEach((id, draft) -> out.put(id, phrased.texts().getOrDefault(id, draft)));
+    return new Conclusions(out, phrased.settled());
   }
 
-  /** A frame sentence as a clause: no final full stop, first letter lower case. */
-  private static String clause(String sentence) {
-    String s = sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
-    return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+  /** Every palace and star name of the chart. */
+  private static Set<String> names(Chart chart) {
+    Set<String> out = new HashSet<>();
+    for (Palace p : chart.palaces()) {
+      out.add(p.nameVi());
+      for (List<StarPlacement> stars : List.of(p.major(), p.minor(), p.adjective())) {
+        stars.forEach(st -> out.add(st.nameVi()));
+      }
+    }
+    return out;
   }
 
   /** First key with a knowledge record wins; none found renders the {@code missing} frame. */

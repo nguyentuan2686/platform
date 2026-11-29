@@ -94,7 +94,7 @@ public final class ExtractiveAnswer {
       for (int i = 0; i < ctx.years().size(); i++) {
         Block b =
             new Block(
-                yearHead(ctx.years().get(i), topic, newDecade(ctx.years(), i)),
+                yearHead(ctx.years(), i, topic, newDecade(ctx.years(), i)),
                 pool(yearSnippets, i),
                 false);
         years.add(b);
@@ -104,7 +104,7 @@ public final class ExtractiveAnswer {
         // too long for this kind even bare: the đại hạn goes, every year stays
         for (int i = 0; i < years.size(); i++) {
           Block shorter =
-              new Block(yearHead(ctx.years().get(i), topic, false), years.get(i).pool, false);
+              new Block(yearHead(ctx.years(), i, topic, false), years.get(i).pool, false);
           blocks.set(blocks.indexOf(years.get(i)), shorter);
           years.set(i, shorter);
         }
@@ -218,13 +218,41 @@ public final class ExtractiveAnswer {
     return i == 0 || !years.get(i).decade().equals(years.get(i - 1).decade());
   }
 
-  static String yearHead(YearFact y, QaTopic topic, boolean withDecade) {
-    if (y.verdict() != null) {
-      // the computed verdict first, in plain words, then the facts behind it
-      String reasons = String.join("; ", y.reasonsVi());
-      return y.label() + ": " + y.outcomeVi() + ". Lý do: " + reasons + ".";
+  /**
+   * The head of year {@code i}: with a verdict, its outcome in plain words and at most one "vì"
+   * fact (none when nothing scored); a year with the same outcome as the year before says "vẫn
+   * <level> như năm <year>" instead of the same sentence again, and drops a reason already given.
+   */
+  static String yearHead(List<YearFact> years, int i, QaTopic topic, boolean withDecade) {
+    YearFact y = years.get(i);
+    if (y.verdict() == null) {
+      return flowHead(y, topic, withDecade);
     }
-    return flowHead(y, topic, withDecade);
+    YearFact prev = i > 0 && years.get(i - 1).verdict() != null ? years.get(i - 1) : null;
+    boolean same = prev != null && prev.outcomeVi().equals(y.outcomeVi());
+    StringBuilder sb = new StringBuilder(y.label()).append(": ");
+    if (same) {
+      sb.append("vẫn ")
+          .append(y.verdict().level().wordVi())
+          .append(" như năm ")
+          .append(prev.year());
+    } else {
+      sb.append(y.outcomeVi());
+    }
+    String because = because(y);
+    if (!because.isEmpty() && !(same && because.equals(because(prev)))) {
+      sb.append(", vì ").append(because);
+    }
+    return sb.append('.').toString();
+  }
+
+  /** The strongest scored fact of the year's verdict, empty when none scored. */
+  private static String because(YearFact y) {
+    return y.verdict().reasons().stream()
+        .filter(r -> !"none".equals(r.code()))
+        .map(YearlyVerdict.Reason::factVi)
+        .findFirst()
+        .orElse("");
   }
 
   /** The year's flow when it has no verdict (an older context, or a year not asked). */

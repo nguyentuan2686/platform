@@ -106,7 +106,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(6);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
   }
 
   @Test
@@ -257,11 +257,11 @@ class PromptBuilderTest {
             "THỜI VẬN:\n- Năm 2026 (năm nay): lưu niên ở cung Phu Thê; Tứ Hóa năm: Tử Vi Hóa"
                 + " Quyền; đại hạn ở cung Phúc Đức (2019–2028); với chuyện tình duyên: lưu niên"
                 + " vào đúng cung Phu Thê, Tử Vi Hóa Quyền vào cung Phu Thê\n"
-                + "- KẾT LUẬN NĂM 2026: thuận – tình duyên của con: thuận (lý do: ")
+                + "- KẾT LUẬN NĂM 2026: thuận – tình duyên của con: thuận (điểm 8/10; lý do: ")
         .contains(
             "- Năm 2027 (năm sau): lưu niên ở cung Tài Bạch; đại hạn ở cung Phúc Đức"
                 + " (2019–2028); với chuyện tình duyên: Tứ Hóa năm không vào cung nào của chủ"
-                + " đề\n- KẾT LUẬN NĂM 2027: bình – tình duyên của con: bình (lý do: ");
+                + " đề\n- KẾT LUẬN NĂM 2027: bình – tình duyên của con: bình (điểm 5/10; lý do: ");
     // 2026: Quyền on Phu Thê +1, lưu niên on it +1, đại hạn Lộc +1, two love stars +2, Tuần/Triệt
     // −2 = 3; 2027: Quả Tú on lưu niên Tài Bạch −1 instead of the Quyền and the lưu niên = 0
     assertThat(PromptBuilder.askedVerdicts(p))
@@ -282,7 +282,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(6);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
   }
 
   @Test
@@ -306,6 +306,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(6);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
   }
 }

@@ -105,7 +105,7 @@ class FakeLlmProviderTest {
             + "- Năm 2026 (năm nay): lưu niên ở cung Tật Ách; với chuyện tình duyên: Tứ Hóa năm"
             + " không vào cung nào của chủ đề\n"
             + "- KẾT LUẬN NĂM 2026: trắc trở – tình duyên của con có phần trắc trở, duyên chưa"
-            + " tới (lý do: Quả Tú ở cung Tật Ách, lưu niên của năm)\n"
+            + " tới (điểm 3/10; lý do: Quả Tú ở cung Tật Ách, lưu niên của năm)\n"
             + "TƯ LIỆU:\n- Phu Thê có Tử Vi thì duyên đến muộn mà bền.\n"
             + "CÂU HỎI:\n<<<\nnăm 26 tình duyên\n>>>";
     var out = new FakeLlmProvider(FakeMode.OK).complete(request(user));

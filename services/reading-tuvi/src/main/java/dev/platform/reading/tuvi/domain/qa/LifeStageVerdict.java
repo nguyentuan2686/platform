@@ -96,9 +96,14 @@ public final class LifeStageVerdict {
       int toAge,
       Level level,
       int score,
-      List<Reason> reasons) {
+      List<Reason> reasons,
+      List<Reason> facts) {
+    /**
+     * {@code reasons}: the at most {@value MAX_REASONS} stated; {@code facts}: every scored one.
+     */
     public StageVerdict {
       reasons = List.copyOf(reasons);
+      facts = List.copyOf(facts);
     }
   }
 
@@ -135,12 +140,12 @@ public final class LifeStageVerdict {
       }
       all.addAll(base);
       int score = all.stream().mapToInt(Reason::points).sum();
-      List<Reason> reasons =
+      List<Reason> facts =
           all.stream()
               .filter(r -> r.points() != 0)
               .sorted(Comparator.comparingInt((Reason r) -> -Math.abs(r.points())))
-              .limit(MAX_REASONS)
               .toList();
+      List<Reason> reasons = facts.stream().limit(MAX_REASONS).toList();
       if (reasons.isEmpty()) {
         reasons =
             List.of(
@@ -161,7 +166,8 @@ public final class LifeStageVerdict {
               decades.getLast().decade().to(),
               Level.of(score),
               score,
-              reasons));
+              reasons,
+              facts));
     }
     return out;
   }

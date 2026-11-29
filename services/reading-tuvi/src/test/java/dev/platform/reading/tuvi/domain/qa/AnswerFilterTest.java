@@ -110,16 +110,45 @@ class AnswerFilterTest {
   }
 
   @Test
+  void a_sentence_said_twice_is_said_once() {
+    FilterResult r =
+        AnswerFilter.check(
+            SAFE + " " + SAFE + " Con cứ bình tâm mà làm nhé.", AnswerLimits.FOLLOW_UP);
+
+    assertThat(((Pass) r).cleaned()).isEqualTo(SAFE + " Con cứ bình tâm mà làm nhé.");
+  }
+
+  @Test
+  void a_cited_score_is_a_leak_but_a_date_is_not() {
+    assertThat(AnswerFilter.contentRule("Tình duyên của con được 7/10 nhé.")).contains("leak");
+    assertThat(AnswerFilter.contentRule("Ngày 14/10 con nên nghỉ ngơi.")).isEmpty();
+    assertThat(AnswerFilter.contentRule("Từ 5/10/2026 con bận hơn.")).isEmpty();
+  }
+
+  @Test
   void length_limits_per_tier() {
     assertThat(AnswerFilter.check("Con cứ bình tâm nhé.", AnswerLimits.FREE))
         .isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.PAID)).isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.FOLLOW_UP)).isInstanceOf(Pass.class);
-    String longer = (SAFE + " ").repeat(8).strip(); // ~ 1000 chars
+    // eight different copies (a repeated sentence would be dropped), ~ 1050 chars
+    String longer =
+        String.join(
+            " ",
+            java.util.stream.IntStream.rangeClosed(1, 8)
+                .mapToObj(i -> SAFE.replace(".", " (" + i + ")."))
+                .toList());
     assertThat(AnswerFilter.check(longer, AnswerLimits.FREE)).isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(longer, AnswerLimits.FOLLOW_UP)).isInstanceOf(Pass.class);
     assertThat(AnswerFilter.check(longer, AnswerLimits.PAID)).isInstanceOf(Pass.class);
-    assertThat(AnswerFilter.check((SAFE + " ").repeat(20), AnswerLimits.PAID))
+    assertThat(
+            AnswerFilter.check(
+                String.join(
+                    " ",
+                    java.util.stream.IntStream.rangeClosed(1, 20)
+                        .mapToObj(i -> SAFE.replace(".", " (" + i + ")."))
+                        .toList()),
+                AnswerLimits.PAID))
         .isEqualTo(new Reject("length"));
     assertThat(AnswerLimits.PAID.min()).isEqualTo(150);
     assertThat(AnswerLimits.PAID.max()).isEqualTo(2000);
