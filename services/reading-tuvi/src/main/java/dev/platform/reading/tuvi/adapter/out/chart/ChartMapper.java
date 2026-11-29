@@ -27,7 +27,8 @@ public final class ChartMapper {
               stars(p.get("major")),
               stars(p.get("minor")),
               p.get("tuan").asBoolean(),
-              p.get("triet").asBoolean()));
+              p.get("triet").asBoolean(),
+              adjective(p.get("adjective"))));
     }
     return new Chart(
         root.get("cuc").get("nameVi").asString(),
@@ -63,15 +64,36 @@ public final class ChartMapper {
     for (JsonNode m : n.get("mutagens")) {
       mutagens.add(new FlowLayer.Mutagen(m.get("star").asString(), m.get("mutagen").asString()));
     }
+    // optional (yearly layer of a newer chart-svc): lưu Hồng Loan, Thiên Hỷ, Đào Hoa
+    List<FlowLayer.FlowStar> stars = new ArrayList<>();
+    JsonNode flowStars = n.get("stars");
+    if (flowStars != null && flowStars.isArray()) {
+      for (JsonNode s : flowStars) {
+        stars.add(new FlowLayer.FlowStar(s.get("star").asString(), s.get("palaceKey").asString()));
+      }
+    }
     return new FlowLayer(
         n.get("palaceKey").asString(),
         n.get("branch").asString(),
         n.get("stem").asString(),
-        mutagens);
+        mutagens,
+        stars);
   }
 
   private static Palace.Decade decade(JsonNode n) {
     return new Palace.Decade(n.get("from").asInt(), n.get("to").asInt());
+  }
+
+  /** Adjective stars carry a key and a name only; absent in older charts. */
+  private static List<StarPlacement> adjective(JsonNode arr) {
+    List<StarPlacement> out = new ArrayList<>();
+    if (arr == null || !arr.isArray()) {
+      return out;
+    }
+    for (JsonNode s : arr) {
+      out.add(new StarPlacement(s.get("key").asString(), s.get("nameVi").asString(), null, null));
+    }
+    return out;
   }
 
   private static List<StarPlacement> stars(JsonNode arr) {

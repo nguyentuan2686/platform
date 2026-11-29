@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain.qa;
 import dev.platform.reading.tuvi.domain.qa.Prompt.Msg;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -12,12 +13,18 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 4;
+  public static final int PROMPT_VERSION = 7;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
 
+  /** Header of the asked-years line; never shown to the user ({@link AnswerFilter} leak rule). */
+  public static final String ASKED_YEARS = "NĂM ĐƯỢC HỎI:";
+
   private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+  private static final Pattern YEAR = Pattern.compile("(?<!\\d)\\d{4}(?!\\d)");
+  private static final Pattern VERDICT_LINE =
+      Pattern.compile("(?m)^- KẾT LUẬN NĂM (\\d{4}): ([^–]+) –");
 
   private PromptBuilder() {}
 
@@ -55,13 +62,21 @@ public final class PromptBuilder {
     if (ctx.currentYear() > 0) {
       sb.append("NĂM NAY: ").append(ctx.currentYear()).append('\n');
     }
+    if (!ctx.askedYears().isEmpty()) {
+      sb.append(ASKED_YEARS).append(' ').append(askedLine(ctx)).append('\n');
+    }
     sb.append("LÁ SỐ:\n");
     for (PalaceFact f : ctx.facts()) {
       sb.append("- ").append(factLine(f)).append('\n');
     }
-    ctx.yearlyFact().ifPresent(y -> sb.append("- ").append(y).append('\n'));
-    if (!ctx.timing().isEmpty()) {
+    if (!ctx.years().isEmpty() || !ctx.timing().isEmpty()) {
       sb.append("THỜI VẬN:\n");
+      for (YearFact y : ctx.years()) {
+        sb.append("- ").append(flatten(y.line(topic.labelVi()))).append('\n');
+        if (!y.verdictLine().isEmpty()) {
+          sb.append("- ").append(flatten(y.verdictLine())).append('\n');
+        }
+      }
       for (String line : ctx.timing()) {
         sb.append("- ").append(flatten(line)).append('\n');
       }
@@ -72,6 +87,65 @@ public final class PromptBuilder {
     }
     sb.append("CÂU HỎI:\n").append(block(question));
     return sb.toString();
+  }
+
+  /** {@code 2026 (năm nay), 2027 (năm sau), 2028}: the asked years as the answer must open them. */
+  private static String askedLine(QaContext ctx) {
+    List<String> parts = new ArrayList<>();
+    for (int year : ctx.askedYears()) {
+      parts.add(QaContextBuilder.label(year, ctx.currentYear()).substring("Năm ".length()));
+    }
+    return String.join(", ", parts);
+  }
+
+  /**
+   * The years the question named, read back from the last user message of {@code prompt} (the line
+   * {@link #ASKED_YEARS}), so the stored prompt of a retried reading yields them too. Empty when no
+   * year was asked.
+   */
+  public static List<Integer> askedYears(Prompt prompt) {
+    List<Msg> messages = prompt.messages();
+    for (int i = messages.size() - 1; i >= 0; i--) {
+      Msg m = messages.get(i);
+      if (!m.role().equals("user")) {
+        continue;
+      }
+      for (String line : m.content().split("\n")) {
+        if (line.startsWith(ASKED_YEARS)) {
+          List<Integer> out = new ArrayList<>();
+          Matcher y = YEAR.matcher(line);
+          while (y.find()) {
+            out.add(Integer.parseInt(y.group()));
+          }
+          return List.copyOf(out);
+        }
+        if (line.startsWith("LÁ SỐ:")) {
+          break;
+        }
+      }
+      return List.of();
+    }
+    return List.of();
+  }
+
+  /**
+   * The level word of each year's {@code KẾT LUẬN NĂM <year>: <word> – ...} line in the last user
+   * message of {@code prompt}, by year, so a stored prompt yields them too. Empty when none.
+   */
+  public static java.util.Map<Integer, String> askedVerdicts(Prompt prompt) {
+    java.util.Map<Integer, String> out = new java.util.LinkedHashMap<>();
+    List<Msg> messages = prompt.messages();
+    for (int i = messages.size() - 1; i >= 0; i--) {
+      if (!messages.get(i).role().equals("user")) {
+        continue;
+      }
+      Matcher m = VERDICT_LINE.matcher(messages.get(i).content());
+      while (m.find()) {
+        out.put(Integer.parseInt(m.group(1)), m.group(2).strip());
+      }
+      return java.util.Collections.unmodifiableMap(out); // in year order
+    }
+    return java.util.Map.of();
   }
 
   private static String factLine(PalaceFact f) {
@@ -117,7 +191,26 @@ public final class PromptBuilder {
         trong khối "THỜI VẬN" hay "LÁ SỐ", nói như một xu hướng ("thường", "có thể", "dễ"), không \
         hứa chắc, không tự suy ra hay tính thêm năm nào khác. "Năm nay" là năm ở dòng "NĂM NAY"; \
         "năm tới", "sang năm" là năm kế tiếp.
+        8. Trả lời thẳng vào đúng những gì câu hỏi nêu (chủ đề, năm, việc được hỏi); không nói \
+        chung chung, không kể lại cả lá số, không thêm câu xã giao. Nếu có dòng "%s": trước hết \
+        nhiều nhất một câu chung về chủ đề trên lá số, rồi với mỗi năm trên dòng đó viết một đoạn \
+        ngắn (một đến hai câu) mở đầu đúng bằng năm ấy như dòng đó ghi, ví dụ "Năm 2026 (năm \
+        nay): ...", "Năm 2027 (năm sau): ...", "Năm 2028: ...". Mỗi đoạn nối dữ kiện của chính \
+        năm đó trong khối "THỜI VẬN" (lưu niên, Tứ Hóa năm, đại hạn) và tư liệu về năm đó với \
+        chủ đề "%s". Không bỏ sót năm nào, không thêm năm nào khác.
+        9. Nếu khối "THỜI VẬN" có dòng "KẾT LUẬN NĂM <năm>", đó là kết luận đã được tính sẵn từ lá \
+        số: đoạn của năm ấy phải mở đầu bằng chính kết luận đó nói bằng lời thường, giữ nguyên chữ \
+        chỉ mức (rất thuận, thuận, bình, trắc trở, nhiều trắc trở), ví dụ "Năm 2026 (năm nay): tình \
+        duyên của con thuận, ...", rồi nêu lý do đã ghi (nếu có). Điểm trong ngoặc chỉ để biết mức \
+        mạnh yếu: không nêu con số điểm. Không đưa ra kết luận nào khác, không làm nhẹ hay làm \
+        nặng thêm, không lặp lại một câu đã nói.
         """
-        .formatted(kind.lengthVi(), NOT_ENOUGH, topic.labelVi(), OUT_OF_SCOPE);
+        .formatted(
+            kind.lengthVi(),
+            NOT_ENOUGH,
+            topic.labelVi(),
+            OUT_OF_SCOPE,
+            ASKED_YEARS.substring(0, ASKED_YEARS.length() - 1),
+            topic.labelVi());
   }
 }

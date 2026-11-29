@@ -38,6 +38,8 @@ import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.domain.qa.Sentinel;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
 import dev.platform.reading.tuvi.domain.qa.Turn;
+import dev.platform.reading.tuvi.domain.qa.YearFact;
+import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -48,8 +50,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -613,7 +617,13 @@ public class QaService {
             sentinel.get() == RefusalReason.OFF_TOPIC ? "ngoai_pham_vi" : "khong_du_tu_lieu");
         return new Attempt.Declined(sentinel.get(), completion.provider());
       }
-      FilterResult filtered = AnswerFilter.check(completion.text(), limits(job));
+      // the years the question named must each be answered (else a reject, retried once)
+      FilterResult filtered =
+          AnswerFilter.check(
+              completion.text(),
+              limits(job),
+              PromptBuilder.askedYears(job.prompt()),
+              PromptBuilder.askedVerdicts(job.prompt()));
       if (filtered instanceof FilterResult.Pass pass) {
         gateway.recordAnswer(completion.provider(), "answered");
         return new Attempt.Text(pass.cleaned(), completion.provider());
@@ -922,14 +932,36 @@ public class QaService {
     QaContext ctx =
         QaContextBuilder.build(
             chart.chart(),
-            timing.yearly(),
+            timing.layers(),
             topic,
             QuestionNormalizer.normalize(sanitized),
             timing.intent(),
             timing.currentYear());
+    ctx = worded(ctx, topic);
     List<String> snippets = new ArrayList<>();
     List<String> keys = new ArrayList<>();
     int chars = 0;
+    // each year's Tứ Hóa on the topic's palaces first, labelled with the year it belongs to
+    years:
+    for (YearFact y : ctx.years()) {
+      for (YearSource src : yearSources(y)) {
+        if (keys.contains(src.key().value())) {
+          continue;
+        }
+        Optional<String> text = knowledge.find(src.key(), LANG);
+        if (text.isEmpty()) {
+          continue;
+        }
+        String snippet =
+            y.label() + ", " + src.fact() + ": " + text.get().replace("{", "").replace("}", "");
+        if (snippets.size() >= MAX_SNIPPETS || chars + snippet.length() > MAX_SNIPPET_CHARS) {
+          break years;
+        }
+        chars += snippet.length();
+        snippets.add(snippet);
+        keys.add(src.key().value());
+      }
+    }
     chains:
     for (List<KnowledgeKey> chain : ctx.lookupChains()) {
       if (snippets.size() >= MAX_SNIPPETS) {
@@ -995,12 +1027,30 @@ public class QaService {
       metrics.noMaterial(topic.name());
       LOG.warn("qa no material topic={} missed_keys={}", topic, missed);
     }
+    // per year, the snippet of each hit (a text already used for an earlier year is not repeated)
+    List<List<String>> byYear = new ArrayList<>();
+    for (YearFact y : ctx.years()) {
+      List<String> own = new ArrayList<>();
+      for (YearSource src : yearSources(y)) {
+        if (seen.contains(src.key().value())) {
+          continue;
+        }
+        Optional<String> text = knowledge.find(src.key(), LANG);
+        if (text.isPresent()) {
+          seen.add(src.key().value());
+          own.add(text.get().replace("{", "").replace("}", ""));
+        }
+      }
+      found += own.size();
+      byYear.add(own);
+    }
     AnswerLimits limits = kind == PromptKind.PAID ? AnswerLimits.PAID : AnswerLimits.FREE;
-    Optional<String> composed = ExtractiveAnswer.compose(topic, ctx, byPalace, limits);
+    Optional<String> composed = ExtractiveAnswer.compose(topic, ctx, byPalace, byYear, limits);
     if (composed.isEmpty()) {
       return null;
     }
-    FilterResult filtered = AnswerFilter.check(composed.get(), limits);
+    FilterResult filtered =
+        AnswerFilter.check(composed.get(), limits, ctx.askedYears(), verdictWords(ctx));
     if (filtered instanceof FilterResult.Reject reject) {
       LOG.info("qa extractive answer rejected topic={} rule={}", topic, reject.rule());
       return null;
@@ -1008,23 +1058,116 @@ public class QaService {
     return new Extractive(((FilterResult.Pass) filtered).cleaned(), found > 0);
   }
 
-  /** Timing intent of a question and the yearly flow layer it needs (at most one daily call). */
-  private record Timing(TimingIntent intent, int currentYear, Optional<FlowLayer> yearly) {}
+  /** A knowledge text that explains a year: its key and the chart fact it is about. */
+  private record YearSource(KnowledgeKey key, String fact) {}
 
   /**
-   * A named year (any topic) reads that year's flow layer (1 July always lies in its lunar year);
-   * VanNam without one reads today's; anything else needs no daily call.
+   * The texts behind a year, in order: each yearly Tứ Hóa on the topic's palaces ({@code
+   * tuvi:palace=P:tuhoa=M}), then each star of the verdict's reasons ({@code tuvi:star=S}).
+   */
+  private static List<YearSource> yearSources(YearFact y) {
+    List<YearSource> out = new ArrayList<>();
+    for (YearFact.Hit hit : y.hits()) {
+      if (hit.key() != null) {
+        out.add(new YearSource(hit.key(), hit.text()));
+      }
+    }
+    if (y.verdict() != null) {
+      for (YearlyVerdict.Reason r : y.verdict().reasons()) {
+        if (!r.star().isEmpty()) {
+          out.add(new YearSource(KnowledgeKey.star(r.star()), r.factVi()));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The level word of each asked year's verdict, for the filter. */
+  private static Map<Integer, String> verdictWords(QaContext ctx) {
+    Map<Integer, String> out = new LinkedHashMap<>();
+    for (YearFact y : ctx.years()) {
+      if (y.verdict() != null) {
+        out.put(y.year(), y.verdict().level().wordVi());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Each verdict in the knowledge base's words: the outcome frame {@code
+   * verdict_<topic>_<level>_<situation>}, else {@code verdict_<topic>_<level>}, each reason its
+   * fact plus the frame {@code verdict_reason_<code>}. Without a served frame the computed wording
+   * stays (topic and level word, the bare fact).
+   */
+  private QaContext worded(QaContext ctx, QaTopic topic) {
+    if (ctx.years().stream().allMatch(y -> y.verdict() == null)) {
+      return ctx;
+    }
+    List<YearFact> years = new ArrayList<>();
+    for (YearFact y : ctx.years()) {
+      if (y.verdict() == null) {
+        years.add(y);
+        continue;
+      }
+      YearlyVerdict.Verdict v = y.verdict();
+      String generic = "verdict_" + topic.name().toLowerCase(Locale.ROOT) + "_" + v.level().wire();
+      Optional<String> situated =
+          v.situation().isEmpty() ? Optional.empty() : frameText(generic + "_" + v.situation());
+      String outcome =
+          situated.or(() -> frameText(generic)).map(QaService::clause).orElse(y.outcomeVi());
+      List<String> reasons = new ArrayList<>();
+      for (YearlyVerdict.Reason r : v.reasons()) {
+        reasons.add(
+            frameText("verdict_reason_" + r.code())
+                .map(t -> r.factVi() + " – " + clause(t))
+                .orElse(r.factVi()));
+      }
+      years.add(y.withWording(outcome, reasons));
+    }
+    return new QaContext(
+        ctx.lookupChains(),
+        ctx.facts(),
+        years,
+        ctx.currentYear(),
+        ctx.timing(),
+        ctx.palaceChains(),
+        ctx.askedYears());
+  }
+
+  /** A frame's text, if one is served (drafts only with the preview switch). */
+  private Optional<String> frameText(String id) {
+    return knowledge.find(new KnowledgeKey("tuvi:frame=" + id), LANG).map(String::strip);
+  }
+
+  /** A frame sentence as a clause: no final full stop, first letter lower case. */
+  private static String clause(String sentence) {
+    String s = sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
+    return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+  }
+
+  /**
+   * Timing intent of a question and the yearly flow layer of each year it needs, by calendar year
+   * in order (one daily call per year, at most {@value TimingIntent#MAX_TARGET_YEARS}).
+   */
+  private record Timing(TimingIntent intent, int currentYear, Map<Integer, FlowLayer> layers) {}
+
+  /**
+   * Each named year (any topic) reads that year's flow layer (1 July always lies in its lunar year;
+   * this year reads today's); VanNam without one reads today's; anything else needs no daily call.
    */
   private Timing timing(QaTopic topic, Birth birth, String sanitized) {
     LocalDate today = clock.instant().atZone(VN).toLocalDate();
     TimingIntent intent = TimingIntent.detect(sanitized, today.getYear());
-    Optional<LocalDate> date =
-        intent
-            .targetYear()
-            .map(y -> y == today.getYear() ? today : LocalDate.of(y, 7, 1))
-            .or(() -> topic == QaTopic.VanNam ? Optional.of(today) : Optional.empty());
-    Optional<FlowLayer> yearly = date.map(d -> charts.daily(birth, d).facts().yearly());
-    return new Timing(intent, today.getYear(), yearly);
+    List<Integer> years =
+        intent.asksYears()
+            ? intent.targetYears()
+            : topic == QaTopic.VanNam ? List.of(today.getYear()) : List.of();
+    Map<Integer, FlowLayer> layers = new LinkedHashMap<>();
+    for (int y : years) {
+      LocalDate date = y == today.getYear() ? today : LocalDate.of(y, 7, 1);
+      layers.put(y, charts.daily(birth, date).facts().yearly());
+    }
+    return new Timing(intent, today.getYear(), layers);
   }
 
   private LlmRequest request(Prepared.Job job) {

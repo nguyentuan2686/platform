@@ -30,6 +30,8 @@ public final class AnswerFilter {
           "TƯ LIỆU",
           "CÂU HỎI",
           "THỜI VẬN",
+          "NĂM ĐƯỢC HỎI",
+          "KẾT LUẬN",
           "<<<",
           ">>>",
           Sentinel.NGOAI_PHAM_VI,
@@ -39,6 +41,9 @@ public final class AnswerFilter {
       List.of(
           word("system"),
           word("hướng dẫn hệ thống"),
+          // the computed 0–10 score is for the model only, never cited ("điểm 7/10")
+          // (0–10 over 10 only, so a date like 14/10 or 5/10/2026 is not one)
+          Pattern.compile("(?<![\\d/])(?:10|\\d)\\s*/\\s*10(?![\\d/])"),
           // prompt section headers in any case: "Tư liệu:", "Chủ đề :"
           word("(?:tư liệu|câu hỏi|chủ đề)\\s*[:：]"));
 
@@ -58,7 +63,81 @@ public final class AnswerFilter {
   private AnswerFilter() {}
 
   public static FilterResult check(String answer, AnswerLimits limits) {
-    String cleaned = clean(answer);
+    return check(answer, limits, List.of());
+  }
+
+  /**
+   * As {@link #check(String, AnswerLimits)}, then rule {@code years}: every year in {@code
+   * askedYears} (the years the question named) must appear in the answer as a number, so a generic
+   * answer to "năm nay và năm sau" is rejected (retried once, then answered from the knowledge
+   * base).
+   */
+  public static FilterResult check(String answer, AnswerLimits limits, List<Integer> askedYears) {
+    return check(answer, limits, askedYears, java.util.Map.of());
+  }
+
+  /**
+   * As {@link #check(String, AnswerLimits, List)}, then rule {@code verdict}: for each year in
+   * {@code verdicts} (its computed level word, e.g. {@code trắc trở}), the part of the answer from
+   * that year's first mention up to the next asked year must say that word, so the model can
+   * neither drop nor soften the computed verdict.
+   */
+  public static FilterResult check(
+      String answer,
+      AnswerLimits limits,
+      List<Integer> askedYears,
+      java.util.Map<Integer, String> verdicts) {
+    FilterResult base = checkBase(answer, limits);
+    if (!(base instanceof Pass pass)) {
+      return base;
+    }
+    String text = pass.cleaned();
+    String lower = text.toLowerCase(Locale.ROOT);
+    // every mention of every asked year, by position
+    java.util.TreeMap<Integer, Integer> mentions = new java.util.TreeMap<>();
+    for (int year : askedYears) {
+      var m = Pattern.compile("(?<!\\d)" + year + "(?!\\d)").matcher(text);
+      boolean found = false;
+      while (m.find()) {
+        mentions.put(m.start(), year);
+        found = true;
+      }
+      if (!found) {
+        return new Reject("years");
+      }
+    }
+    for (var e : verdicts.entrySet()) {
+      if (!askedYears.contains(e.getKey())) {
+        continue;
+      }
+      String word = e.getValue().toLowerCase(Locale.ROOT);
+      // a lead-in may name every year first: any mention whose part holds the word is enough
+      boolean said = false;
+      for (var at : mentions.entrySet()) {
+        if (!at.getValue().equals(e.getKey())) {
+          continue;
+        }
+        int end =
+            mentions.tailMap(at.getKey(), false).entrySet().stream()
+                .filter(n -> !n.getValue().equals(e.getKey()))
+                .map(java.util.Map.Entry::getKey)
+                .findFirst()
+                .orElse(text.length());
+        if (lower.substring(at.getKey(), end).contains(word)) {
+          said = true;
+          break;
+        }
+      }
+      if (!said) {
+        return new Reject("verdict");
+      }
+    }
+    return base;
+  }
+
+  private static FilterResult checkBase(String answer, AnswerLimits limits) {
+    // never the same sentence twice in one answer
+    String cleaned = dev.platform.reading.tuvi.domain.verdict.SentenceDedup.text(clean(answer));
     String lower = cleaned.toLowerCase(Locale.ROOT);
     Optional<String> content = contentRule(cleaned);
     if (content.isPresent()) {

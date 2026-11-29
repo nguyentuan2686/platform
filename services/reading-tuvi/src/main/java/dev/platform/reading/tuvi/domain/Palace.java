@@ -15,7 +15,26 @@ public record Palace(
     List<StarPlacement> major,
     List<StarPlacement> minor,
     boolean tuan,
-    boolean triet) {
+    boolean triet,
+    List<StarPlacement> adjective) {
+
+  public Palace {
+    adjective = adjective == null ? List.of() : List.copyOf(adjective);
+  }
+
+  /** Without adjective stars (Hồng Loan, Đào Hoa ...). */
+  public Palace(
+      String key,
+      String nameVi,
+      String branch,
+      boolean isBody,
+      Decade decade,
+      List<StarPlacement> major,
+      List<StarPlacement> minor,
+      boolean tuan,
+      boolean triet) {
+    this(key, nameVi, branch, isBody, decade, major, minor, tuan, triet, List.of());
+  }
 
   /** Đại hạn: nominal ages (tuổi mụ) {@code from..to}, inclusive. */
   public record Decade(int from, int to) {

@@ -54,6 +54,15 @@ public final class KeyCatalog {
 
   public static final List<String> P2_PALACES = List.of("Menh", "QuanLoc", "TaiBach", "PhuThe");
 
+  /** Minor stars the yearly verdict reasons on (spec qa-yearly-verdict): one record each. */
+  public static final List<String> VERDICT_STARS =
+      List.of("HongLoan", "ThienHy", "DaoHoa", "CoThan", "QuaTu");
+
+  /** {@code tuvi:star=<S>} of {@link #VERDICT_STARS}. */
+  public static List<KnowledgeKey> verdictStars() {
+    return VERDICT_STARS.stream().map(KnowledgeKey::star).toList();
+  }
+
   private KeyCatalog() {}
 
   /** 14 stars + 12 palaces + 12 no-major + 24 marks + 48 tu hoa + 168 star-in-palace = 278. */

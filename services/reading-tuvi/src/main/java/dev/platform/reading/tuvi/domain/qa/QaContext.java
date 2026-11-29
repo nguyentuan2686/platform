@@ -2,29 +2,36 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import java.util.List;
-import java.util.Optional;
 
 /**
- * Chart-grounded context for one question: passage lookup chains, the palace facts, the yearly flow
- * fact, for timing questions the {@code THỜI VẬN} lines (calendar years only), and the current year
- * in Vietnam ({@code 0} = unknown: no {@code NĂM NAY} line). {@code palaceChains.get(i)} are the
- * lookup chains of {@code facts.get(i)} (the extractive answer groups snippets by palace); empty
- * when not built per palace.
+ * Chart-grounded context for one question: passage lookup chains, the palace facts, the flow data
+ * of each year ({@code years}: the asked years, or this year for Vận năm), for timing questions the
+ * {@code THỜI VẬN} lines (calendar years only), and the current year in Vietnam ({@code 0} =
+ * unknown: no {@code NĂM NAY} line). {@code palaceChains.get(i)} are the lookup chains of {@code
+ * facts.get(i)} (the extractive answer groups snippets by palace); empty when not built per palace.
+ * {@code askedYears}: the years the question names; the answer must speak to each of them.
  */
 public record QaContext(
     List<List<KnowledgeKey>> lookupChains,
     List<PalaceFact> facts,
-    Optional<String> yearlyFact,
+    List<YearFact> years,
     int currentYear,
     List<String> timing,
-    List<List<List<KnowledgeKey>>> palaceChains) {
+    List<List<List<KnowledgeKey>>> palaceChains,
+    List<Integer> askedYears) {
 
+  public QaContext {
+    years = List.copyOf(years);
+    askedYears = List.copyOf(askedYears);
+  }
+
+  /** No year asked. */
   public QaContext(
       List<List<KnowledgeKey>> lookupChains,
       List<PalaceFact> facts,
-      Optional<String> yearlyFact,
+      List<YearFact> years,
       int currentYear,
       List<String> timing) {
-    this(lookupChains, facts, yearlyFact, currentYear, timing, List.of());
+    this(lookupChains, facts, years, currentYear, timing, List.of(), List.of());
   }
 }

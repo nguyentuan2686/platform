@@ -59,3 +59,5 @@ number-check:
 # Directory of knowledge *.jsonl files, imported at startup (before readiness); unset = no import.
 knowledge:
   dir: ${KNOWLEDGE_DIR:}
+  # local preview only: also serve draft records so the owner can review new texts; never in k8s.
+  serve-drafts: ${KNOWLEDGE_SERVE_DRAFTS:false}

@@ -22,6 +22,63 @@ class AnswerFilterTest {
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.FREE)).isEqualTo(new Pass(SAFE));
   }
 
+  @Test
+  void every_asked_year_must_be_answered() {
+    String both =
+        "Phu Thê của con có Tử Vi. Năm 2026 (năm nay): duyên đến nhẹ nhàng. Năm 2027 (năm sau):"
+            + " con nên nói rõ lòng mình hơn.";
+    String generic = "Phu Thê của con có Tử Vi nên tình duyên khá êm, con cứ thong thả mà đón.";
+
+    assertThat(AnswerFilter.check(both, AnswerLimits.FREE, List.of(2026, 2027)))
+        .isInstanceOf(Pass.class);
+    assertThat(AnswerFilter.check(generic, AnswerLimits.FREE, List.of(2026, 2027)))
+        .isEqualTo(new Reject("years"));
+    // one year missing is enough; a year inside a longer number does not count
+    assertThat(AnswerFilter.check(both, AnswerLimits.FREE, List.of(2026, 2028)))
+        .isEqualTo(new Reject("years"));
+    assertThat(
+            AnswerFilter.check(
+                "Mã 120279 không phải năm, con nhé, ta nói vậy cho rõ ràng hơn.",
+                AnswerLimits.FREE,
+                List.of(2027)))
+        .isEqualTo(new Reject("years"));
+    // no asked year: the rule does not apply; a content rule still comes first
+    assertThat(AnswerFilter.check(generic, AnswerLimits.FREE, List.of())).isInstanceOf(Pass.class);
+    assertThat(
+            AnswerFilter.check(
+                "Năm 2026 con nên đi cúng, con nhé.", AnswerLimits.FREE, List.of(2026)))
+        .isEqualTo(new Reject("banned"));
+  }
+
+  @Test
+  void each_asked_year_must_state_its_computed_verdict() {
+    var verdicts = java.util.Map.of(2026, "trắc trở", 2027, "thuận");
+    String right =
+        "Con hỏi về tình duyên năm 2026 và năm 2027. Năm 2026 (năm nay): tình duyên của con có"
+            + " phần trắc trở, con nên kiên nhẫn. Năm 2027 (năm sau): tình duyên của con thuận,"
+            + " con dễ gặp người hợp.";
+    // the years swapped: each paragraph carries the other year's word
+    String swapped =
+        "Năm 2026 (năm nay): tình duyên của con thuận, con dễ gặp người hợp. Năm 2027 (năm sau):"
+            + " tình duyên của con có phần trắc trở, con nên kiên nhẫn.";
+    String softened =
+        "Năm 2026 (năm nay): tình duyên của con khá ổn, con cứ vui lên. Năm 2027 (năm sau): tình"
+            + " duyên của con thuận, con dễ gặp người hợp.";
+
+    assertThat(AnswerFilter.check(right, AnswerLimits.FREE, List.of(2026, 2027), verdicts))
+        .isInstanceOf(Pass.class);
+    assertThat(AnswerFilter.check(swapped, AnswerLimits.FREE, List.of(2026, 2027), verdicts))
+        .isEqualTo(new Reject("verdict"));
+    assertThat(AnswerFilter.check(softened, AnswerLimits.FREE, List.of(2026, 2027), verdicts))
+        .isEqualTo(new Reject("verdict"));
+    assertThat(AnswerFilter.contentRule("KẾT LUẬN NĂM 2026: thuận")).contains("leak");
+  }
+
+  @Test
+  void the_asked_years_header_is_a_leak() {
+    assertThat(AnswerFilter.contentRule("NĂM ĐƯỢC HỎI: 2026")).contains("leak");
+  }
+
   @ParameterizedTest(name = "{0}")
   @CsvSource(
       delimiter = '|',
@@ -53,16 +110,45 @@ class AnswerFilterTest {
   }
 
   @Test
+  void a_sentence_said_twice_is_said_once() {
+    FilterResult r =
+        AnswerFilter.check(
+            SAFE + " " + SAFE + " Con cứ bình tâm mà làm nhé.", AnswerLimits.FOLLOW_UP);
+
+    assertThat(((Pass) r).cleaned()).isEqualTo(SAFE + " Con cứ bình tâm mà làm nhé.");
+  }
+
+  @Test
+  void a_cited_score_is_a_leak_but_a_date_is_not() {
+    assertThat(AnswerFilter.contentRule("Tình duyên của con được 7/10 nhé.")).contains("leak");
+    assertThat(AnswerFilter.contentRule("Ngày 14/10 con nên nghỉ ngơi.")).isEmpty();
+    assertThat(AnswerFilter.contentRule("Từ 5/10/2026 con bận hơn.")).isEmpty();
+  }
+
+  @Test
   void length_limits_per_tier() {
     assertThat(AnswerFilter.check("Con cứ bình tâm nhé.", AnswerLimits.FREE))
         .isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.PAID)).isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.FOLLOW_UP)).isInstanceOf(Pass.class);
-    String longer = (SAFE + " ").repeat(8).strip(); // ~ 1000 chars
+    // eight different copies (a repeated sentence would be dropped), ~ 1050 chars
+    String longer =
+        String.join(
+            " ",
+            java.util.stream.IntStream.rangeClosed(1, 8)
+                .mapToObj(i -> SAFE.replace(".", " (" + i + ")."))
+                .toList());
     assertThat(AnswerFilter.check(longer, AnswerLimits.FREE)).isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(longer, AnswerLimits.FOLLOW_UP)).isInstanceOf(Pass.class);
     assertThat(AnswerFilter.check(longer, AnswerLimits.PAID)).isInstanceOf(Pass.class);
-    assertThat(AnswerFilter.check((SAFE + " ").repeat(20), AnswerLimits.PAID))
+    assertThat(
+            AnswerFilter.check(
+                String.join(
+                    " ",
+                    java.util.stream.IntStream.rangeClosed(1, 20)
+                        .mapToObj(i -> SAFE.replace(".", " (" + i + ")."))
+                        .toList()),
+                AnswerLimits.PAID))
         .isEqualTo(new Reject("length"));
     assertThat(AnswerLimits.PAID.min()).isEqualTo(150);
     assertThat(AnswerLimits.PAID.max()).isEqualTo(2000);

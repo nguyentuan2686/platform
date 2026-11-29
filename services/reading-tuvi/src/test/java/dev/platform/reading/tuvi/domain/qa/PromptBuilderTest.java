@@ -79,7 +79,7 @@ class PromptBuilderTest {
   void current_year_line_sits_between_language_and_chart() {
     QaContext ctx =
         QaContextBuilder.build(
-            chart, Optional.empty(), QaTopic.SuNghiep, "x", TimingIntent.NONE, 2026);
+            chart, java.util.Map.of(), QaTopic.SuNghiep, "x", TimingIntent.NONE, 2026);
     String user =
         lastUser(
             PromptBuilder.build(
@@ -106,7 +106,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(4);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
   }
 
   @Test
@@ -167,7 +167,7 @@ class PromptBuilderTest {
   }
 
   @Test
-  void yearly_fact_follows_the_palace_facts() {
+  void this_years_flow_is_in_thoi_van_after_the_palace_facts() {
     QaContext ctx =
         QaContextBuilder.build(
             chart, Optional.of(ChartFixture.layer("QuanLoc")), QaTopic.VanNam, "x");
@@ -175,8 +175,8 @@ class PromptBuilderTest {
         PromptBuilder.build(
             QaTopic.VanNam, "vi", List.of("a"), ctx, "năm nay sao", List.of(), PromptKind.PAID);
     String user = lastUser(p);
-    assertThat(user.indexOf("Năm nay lưu niên"))
-        .isBetween(user.indexOf("LÁ SỐ:"), user.indexOf("TƯ LIỆU:"));
+    assertThat(user.indexOf("- Năm nay: lưu niên ở cung Quan Lộc;"))
+        .isBetween(user.indexOf("THỜI VẬN:"), user.indexOf("TƯ LIỆU:"));
   }
 
   @Test
@@ -223,6 +223,68 @@ class PromptBuilderTest {
     assertThat(text).contains("tình duyên");
   }
 
+  /**
+   * Owner 2026-11-29: "Năm nay và năm sau đường tình duyên của tôi thế nào" got a generic Phu Thê
+   * answer with no word on either year. The prompt now names the asked years, gives each year's
+   * flow in THỜI VẬN, and tells the model to answer year by year.
+   */
+  @Test
+  void asked_years_are_named_and_each_years_flow_is_in_thoi_van() {
+    java.util.Map<Integer, dev.platform.reading.tuvi.domain.FlowLayer> layers =
+        new java.util.LinkedHashMap<>();
+    layers.put(
+        2026,
+        dev.platform.reading.tuvi.domain.ChartFixture.layer(
+            "PhuThe", new dev.platform.reading.tuvi.domain.FlowLayer.Mutagen("TuVi", "Quyen")));
+    layers.put(2027, dev.platform.reading.tuvi.domain.ChartFixture.layer("TaiBach"));
+    String question = "Năm nay và năm sau đường tình duyên của tôi thế nào";
+    QaContext ctx =
+        QaContextBuilder.build(
+            chart,
+            layers,
+            QaTopic.TinhDuyen,
+            QuestionNormalizer.normalize(question),
+            TimingIntent.detect(question, 2026),
+            2026);
+    Prompt p =
+        PromptBuilder.build(
+            QaTopic.TinhDuyen, "vi", List.of("a"), ctx, question, List.of(), PromptKind.FREE);
+    String user = lastUser(p);
+
+    assertThat(user).contains("NĂM NAY: 2026\nNĂM ĐƯỢC HỎI: 2026 (năm nay), 2027 (năm sau)\n");
+    assertThat(user)
+        .contains(
+            "THỜI VẬN:\n- Năm 2026 (năm nay): lưu niên ở cung Phu Thê; Tứ Hóa năm: Tử Vi Hóa"
+                + " Quyền; đại hạn ở cung Phúc Đức (2019–2028); với chuyện tình duyên: lưu niên"
+                + " vào đúng cung Phu Thê, Tử Vi Hóa Quyền vào cung Phu Thê\n"
+                + "- KẾT LUẬN NĂM 2026: thuận – tình duyên của con: thuận (điểm 8/10; lý do: ")
+        .contains(
+            "- Năm 2027 (năm sau): lưu niên ở cung Tài Bạch; đại hạn ở cung Phúc Đức"
+                + " (2019–2028); với chuyện tình duyên: Tứ Hóa năm không vào cung nào của chủ"
+                + " đề\n- KẾT LUẬN NĂM 2027: bình – tình duyên của con: bình (điểm 5/10; lý do: ");
+    // 2026: Quyền on Phu Thê +1, lưu niên on it +1, đại hạn Lộc +1, two love stars +2, Tuần/Triệt
+    // −2 = 3; 2027: Quả Tú on lưu niên Tài Bạch −1 instead of the Quyền and the lưu niên = 0
+    assertThat(PromptBuilder.askedVerdicts(p))
+        .containsExactly(java.util.Map.entry(2026, "thuận"), java.util.Map.entry(2027, "bình"));
+    assertThat(system(p)).contains("\"KẾT LUẬN NĂM <năm>\"", "giữ nguyên chữ");
+    assertThat(system(p))
+        .contains(
+            "\"NĂM ĐƯỢC HỎI\"",
+            "\"Năm 2026 (năm nay): ...\"",
+            "nhiều nhất một câu chung",
+            "Không bỏ sót năm nào",
+            "không nói chung chung");
+    assertThat(PromptBuilder.askedYears(p)).containsExactly(2026, 2027);
+  }
+
+  @Test
+  void no_asked_year_no_asked_line_and_no_years_read_back() {
+    Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
+    assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
+    assertThat(PromptBuilder.askedYears(p)).isEmpty();
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
+  }
+
   @Test
   void thoi_van_block_sits_between_la_so_and_tu_lieu_and_the_rules_cover_it() {
     QaContext base = QaContextBuilder.build(chart, Optional.empty(), QaTopic.TinhDuyen, "x");
@@ -230,7 +292,7 @@ class PromptBuilderTest {
         new QaContext(
             base.lookupChains(),
             base.facts(),
-            base.yearlyFact(),
+            base.years(),
             base.currentYear(),
             List.of("Đại hạn cung Phu Thê: năm 2031–2040", "Lưu niên <<<vào>>> cung Phu Thê"));
     Prompt p =
@@ -244,6 +306,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(4);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
   }
 }

@@ -3,6 +3,8 @@ package dev.platform.reading.tuvi.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.reading.tuvi.adapter.out.chart.ChartMapper;
+import dev.platform.reading.tuvi.application.phrasing.Phrased;
+import dev.platform.reading.tuvi.application.phrasing.PhrasingItem;
 import dev.platform.reading.tuvi.domain.Area;
 import dev.platform.reading.tuvi.domain.Chart;
 import dev.platform.reading.tuvi.domain.DailyFacts;
@@ -99,7 +101,7 @@ class ReadingServiceTest {
   void empty_store_renders_every_section_with_the_missing_frame() {
     BasicReading r = service.basic(BIRTH);
 
-    assertThat(r.sections()).hasSize(17);
+    assertThat(r.sections()).hasSize(15);
     assertThat(r.sections().getLast().id()).isEqualTo("disclaimer");
     assertThat(r.sections()).allSatisfy(s -> assertThat(s.lines()).containsExactly(MISSING));
     assertThat(r.character()).isEqualTo("LaoThienCo");
@@ -143,17 +145,17 @@ class ReadingServiceTest {
 
     assertThat(section(r, "menh").title()).isEqualTo("Cung Mệnh");
     assertThat(section(r, "PhuMau").title()).isEqualTo("Cung Phụ Mẫu");
-    assertThat(section(r, "greeting").title()).isNull();
+    assertThat(section(r, "disclaimer").title()).isNull();
     assertThat(section(r, "than").title()).isNull(); // than_title frame not in the store
   }
 
   @Test
   void unknown_placeholder_renders_empty_and_no_brace_survives() {
-    store.put("tuvi:frame=greeting", "Chào {nobody}con {oops và { lạc }");
+    store.put("tuvi:frame=disclaimer", "Chào {nobody}con {oops và { lạc }");
 
     BasicReading r = service.basic(BIRTH);
 
-    assertThat(section(r, "greeting").lines()).containsExactly("Chào con oops và  lạc ");
+    assertThat(section(r, "disclaimer").lines()).containsExactly("Chào con oops và  lạc ");
     assertThat(r.sections())
         .allSatisfy(s -> assertThat(String.join("", s.lines())).doesNotContain("{", "}"));
   }
@@ -168,19 +170,19 @@ class ReadingServiceTest {
 
     assertThat(chartCalls).isEqualTo(2);
     assertThat(findCalls).hasSize(finds);
-    assertThat(again.sections()).hasSize(17);
+    assertThat(again.sections()).hasSize(15);
   }
 
   @Test
   void a_new_knowledge_version_misses_the_cache() {
     service.basic(BIRTH);
-    store.put("tuvi:frame=greeting", "mới");
+    store.put("tuvi:frame=disclaimer", "mới");
     version = 2;
 
     BasicReading r = service.basic(BIRTH);
 
     assertThat(r.knowledgeVersion()).isEqualTo(2);
-    assertThat(section(r, "greeting").lines()).containsExactly("mới");
+    assertThat(section(r, "disclaimer").lines()).containsExactly("mới");
   }
 
   @Test
@@ -200,7 +202,7 @@ class ReadingServiceTest {
     BasicReading r = service.basic(BIRTH);
 
     assertThat(section(r, "menh").lines()).containsExactly(MISSING);
-    assertThat(r.sections()).hasSize(17);
+    assertThat(r.sections()).hasSize(15);
   }
 
   @Test
@@ -209,7 +211,102 @@ class ReadingServiceTest {
 
     BasicReading r = service.basic(BIRTH);
 
-    assertThat(r.sections()).hasSize(17);
+    assertThat(r.sections()).hasSize(15);
+  }
+
+  static final String TAI_DRAFT =
+      "Tài lộc của con về sau có phần chững lại: thuở nhỏ (khoảng 6–35 tuổi) thuận, tiền bạc khá"
+          + " dần lên, vì đại hạn 26–35 tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc; từ trung"
+          + " niên về sau (khoảng 36–85 tuổi) ở mức bình, thu chi đều đặn.";
+
+  void taiFrames() {
+    store.put("tuvi:palace=TaiBach", "INTRO");
+    store.put("tuvi:frame=lifestage_tailoc_thuan", "Tiền bạc khá dần lên.");
+    store.put("tuvi:frame=lifestage_tailoc_binh", "Thu chi đều đặn.");
+  }
+
+  @Test
+  void a_topic_palace_keeps_its_intro_first_then_one_life_conclusion_from_the_template() {
+    taiFrames();
+
+    List<String> lines = section(service.basic(BIRTH), "TaiBach").lines();
+
+    assertThat(lines.subList(0, 2)).containsExactly("INTRO", TAI_DRAFT);
+    assertThat(lines).noneMatch(l -> l.contains("Tiền vận (khoảng") || l.contains("Lý do"));
+  }
+
+  @Test
+  void the_models_wording_of_the_computed_facts_replaces_the_template_when_accepted() {
+    taiFrames();
+    List<List<PhrasingItem>> asked = new ArrayList<>();
+    ReadingService phrased =
+        new ReadingService(
+            charts,
+            knowledge,
+            cachePort,
+            items -> {
+              asked.add(items);
+              return new Phrased(Map.of("TaiBach", "Tài lộc của con thuận rồi bình."), true);
+            });
+
+    List<String> lines = section(phrased.basic(BIRTH), "TaiBach").lines();
+
+    assertThat(lines.get(1)).isEqualTo("Tài lộc của con thuận rồi bình.");
+    PhrasingItem item =
+        asked.getFirst().stream().filter(i -> i.id().equals("TaiBach")).findFirst().orElseThrow();
+    assertThat(item.draft()).isEqualTo(TAI_DRAFT);
+    assertThat(item.facts())
+        .containsExactly(
+            "tiền vận (khoảng 6–35 tuổi): 7/10, thuận",
+            "trung vận (khoảng 36–55 tuổi): 6/10, bình",
+            "hậu vận (khoảng 56–85 tuổi): 6/10, bình",
+            "cả đời: 6/10, xu hướng: về sau có phần chững lại",
+            "sự kiện lá số: đại hạn 26–35 tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc;"
+                + " Liêm Trinh Hóa Lộc ở cung Phúc Đức, đối cung của Tài Bạch");
+    assertThat(item.mustSay()).containsExactly("thuận", "bình");
+    // names of the chart the facts do not hold may not be brought in
+    assertThat(item.mustNotName()).contains("Thiên Tướng").doesNotContain("Tài Bạch", "Phúc Đức");
+  }
+
+  @Test
+  void without_a_reachable_model_the_template_shows_and_the_reading_is_not_cached() {
+    taiFrames();
+    ReadingService down =
+        new ReadingService(charts, knowledge, cachePort, items -> new Phrased(Map.of(), false));
+
+    BasicReading r = down.basic(BIRTH);
+
+    assertThat(section(r, "TaiBach").lines()).contains(TAI_DRAFT);
+    assertThat(cache).isEmpty();
+  }
+
+  @Test
+  void no_sentence_is_said_twice_in_one_reading() {
+    taiFrames();
+    store.put("tuvi:star=ThienTuong", "Thiên Tướng cho con tính ngay thẳng. Con được người tin.");
+    store.put("tuvi:palace=Menh", "Ở cung Mệnh ta đọc tính nết của con. Con được người tin.");
+
+    BasicReading r = service.basic(BIRTH);
+
+    List<String> sentences = new ArrayList<>();
+    for (BasicReading.RenderedSection s : r.sections()) {
+      for (String l : s.lines()) {
+        if (!l.equals(MISSING)) {
+          sentences.addAll(List.of(l.split("(?<=[.!?])\s+")));
+        }
+      }
+    }
+    assertThat(sentences).doesNotHaveDuplicates().contains("Con được người tin.");
+  }
+
+  @Test
+  void without_served_stage_frames_the_palace_keeps_its_intro_and_no_conclusion() {
+    store.put("tuvi:palace=TaiBach", "INTRO");
+
+    List<String> lines = section(service.basic(BIRTH), "TaiBach").lines();
+
+    assertThat(lines.getFirst()).isEqualTo("INTRO");
+    assertThat(lines).noneMatch(l -> l.contains("của con về sau") || l.contains("cả đời"));
   }
 
   @Test

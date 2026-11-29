@@ -438,7 +438,8 @@ class QaServiceTest {
 
     assertThat(charts.dailyCalls).isEqualTo(1);
     String user = provider.requests.get(0).messages().getLast().content();
-    assertThat(user).contains("Năm nay lưu niên ở cung");
+    assertThat(user)
+        .contains("NĂM ĐƯỢC HỎI: 2026 (năm nay)", "- Năm 2026 (năm nay): lưu niên ở cung");
   }
 
   private String lastUser() {
@@ -476,8 +477,128 @@ class QaServiceTest {
 
     assertThat(charts.dailyDates).containsExactly(java.time.LocalDate.of(2027, 7, 1));
     assertThat(lastUser())
-        .contains("- Năm 2027 lưu niên ở cung Quan Lộc")
-        .doesNotContain("THỜI VẬN");
+        .contains("NĂM ĐƯỢC HỎI: 2027 (năm sau)", "- Năm 2027 (năm sau): lưu niên ở cung Quan Lộc")
+        .doesNotContain("Đại hạn hiện tại");
+  }
+
+  // ---- asked years (owner 2026-11-29: "năm nay và năm sau" got a generic Phu Thê answer) ----
+
+  static final String TWO_YEARS = "Năm nay và năm sau đường tình duyên của tôi thế nào";
+  static final String NO_YEAR_ANSWER =
+      "Con hỏi về chuyện tình duyên, ta thấy cung Phu Thê có Thái Dương và Hóa Kỵ, nên chuyện"
+          + " tình cảm của con cần nhiều sự kiên nhẫn. Con cứ thong thả mà vun đắp, việc gì cũng"
+          + " có thời của nó, con nhé.";
+
+  @Test
+  void two_asked_years_read_two_flow_layers_and_both_are_in_the_prompt() {
+    ask("acc", UUID.randomUUID(), QaKind.PAID, TWO_YEARS);
+
+    assertThat(charts.dailyDates)
+        .containsExactly(java.time.LocalDate.of(2026, 11, 25), java.time.LocalDate.of(2027, 7, 1));
+    assertThat(lastUser())
+        .contains(
+            "NĂM ĐƯỢC HỎI: 2026 (năm nay), 2027 (năm sau)",
+            "- Năm 2026 (năm nay): lưu niên ở cung Quan Lộc",
+            "- Năm 2027 (năm sau): lưu niên ở cung Quan Lộc");
+  }
+
+  @Test
+  void two_digit_years_read_as_this_and_next_year() {
+    // owner 2026-11-29 on the local preview
+    ask("acc", UUID.randomUUID(), QaKind.PAID, "năm 26 với 27 tình duyên thế nào");
+
+    assertThat(charts.dailyDates)
+        .containsExactly(java.time.LocalDate.of(2026, 11, 25), java.time.LocalDate.of(2027, 7, 1));
+    assertThat(lastUser()).contains("NĂM ĐƯỢC HỎI: 2026 (năm nay), 2027 (năm sau)");
+  }
+
+  @Test
+  void a_range_reads_one_layer_per_year_at_most_three() {
+    ask("acc", UUID.randomUUID(), QaKind.PAID, "5 năm tới sự nghiệp của tôi thế nào");
+
+    assertThat(charts.dailyDates)
+        .containsExactly(
+            java.time.LocalDate.of(2026, 11, 25),
+            java.time.LocalDate.of(2027, 7, 1),
+            java.time.LocalDate.of(2028, 7, 1));
+  }
+
+  @Test
+  void no_asked_year_needs_no_daily_call_and_no_year_line() {
+    ask("acc", UUID.randomUUID(), QaKind.PAID, "Tình duyên của tôi ra sao");
+
+    assertThat(charts.dailyCalls).isZero();
+    assertThat(lastUser()).doesNotContain("NĂM ĐƯỢC HỎI", "THỜI VẬN");
+  }
+
+  @Test
+  void a_generic_answer_to_asked_years_is_retried_then_answered_year_by_year_from_the_kb(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    provider.then(NO_YEAR_ANSWER);
+    provider.then(NO_YEAR_ANSWER);
+    UUID id = UUID.randomUUID();
+
+    QaOutcome o = ask("guest", id, QaKind.FREE, TWO_YEARS);
+
+    assertThat(provider.requests).hasSize(2); // the reject was retried once
+    Answered a = (Answered) o;
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(a.text())
+        .startsWith("Con hỏi về chuyện tình duyên trong năm 2026 (năm nay) và năm 2027 (năm sau)")
+        // fixture, no Tứ Hóa in the fake layer: đại hạn Lộc +1, two love stars +2, Tuần/Triệt −2
+        .contains(
+            "\n\nNăm 2026 (năm nay): tình duyên của con: bình, vì đại hạn ở cung Phúc Đức có Liêm"
+                + " Trinh Hóa Lộc.")
+        // the same outcome again is not said twice, nor its reason
+        .contains("\n\nNăm 2027 (năm sau): vẫn bình như năm 2026.");
+    assertThat(out.getAll()).contains("rule=years").doesNotContain(TWO_YEARS);
+  }
+
+  @Test
+  void the_situation_frame_of_the_strongest_reason_words_the_year_before_the_generic_one() {
+    // fixture year: the đại hạn Hóa Lộc is the strongest reason, so the situation is "loc"
+    knowledge.frames.put(
+        "verdict_tinhduyen_binh_loc", "Tình duyên ở mức bình, nếu đã có đôi thì gắn bó hơn.");
+    knowledge.frames.put("verdict_tinhduyen_binh", "Duyên đều đều.");
+    provider.then(NO_YEAR_ANSWER);
+    provider.then(NO_YEAR_ANSWER);
+
+    Answered a = (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, TWO_YEARS);
+
+    assertThat(a.text())
+        .contains(
+            "\n\nNăm 2026 (năm nay): tình duyên ở mức bình, nếu đã có đôi thì gắn bó hơn, vì ")
+        .doesNotContain("duyên đều đều");
+  }
+
+  @Test
+  void an_answer_that_drops_or_changes_the_computed_verdict_is_retried(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    String softened =
+        "Phu Thê của con có Tử Vi. Năm 2026 (năm nay): tình duyên của con rất tốt, duyên đến"
+            + " nhanh. Năm 2027 (năm sau): con nên mở lòng hơn, duyên dễ đến qua bạn bè.";
+    provider.then(softened);
+    provider.then(softened);
+
+    Answered a = (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, TWO_YEARS);
+
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(out.getAll()).contains("rule=verdict");
+  }
+
+  @Test
+  void a_year_by_year_model_answer_passes() {
+    String answer =
+        "Phu Thê của con có Tử Vi, duyên đến chậm mà chắc. Năm 2026 (năm nay): tình duyên của con"
+            + " ở mức bình, con bận việc nên ít để ý chuyện tình cảm. Năm 2027 (năm sau): vẫn bình,"
+            + " con nên mở lòng hơn, duyên dễ đến qua bạn bè.";
+    provider.then(answer);
+
+    Answered a = (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, TWO_YEARS);
+
+    assertThat(a.source()).isEqualTo(AnswerSource.LLM);
+    assertThat(a.text()).isEqualTo(answer);
+    assertThat(provider.requests).hasSize(1);
   }
 
   @Test
@@ -492,7 +613,9 @@ class QaServiceTest {
 
     followUp(id, "Vậy sang năm thì sao");
     assertThat(charts.dailyDates.getLast()).isEqualTo(java.time.LocalDate.of(2027, 7, 1));
-    assertThat(lastUser()).contains("Năm 2027 lưu niên ở cung").doesNotContain("THỜI VẬN");
+    assertThat(lastUser())
+        .contains("- Năm 2027 (năm sau): lưu niên ở cung")
+        .doesNotContain("Đại hạn hiện tại");
   }
 
   // ---- FREE ----

@@ -23,7 +23,6 @@ class ReadingPlanTest {
   void sections_come_in_the_fixed_order() {
     assertThat(plan.stream().map(Section::id))
         .containsExactly(
-            "greeting",
             "menh",
             "than",
             "cuc",
@@ -38,7 +37,6 @@ class ReadingPlanTest {
             "TuTuc",
             "PhuThe",
             "HuynhDe",
-            "closing",
             "disclaimer");
   }
 
@@ -128,7 +126,6 @@ class ReadingPlanTest {
   @Test
   void cuc_and_frame_sections() {
     assertThat(section("cuc").lines().get(0).vars()).containsEntry("cuc", "Hỏa lục cục");
-    assertThat(keys(section("greeting").lines().get(0))).containsExactly("tuvi:frame=greeting");
     assertThat(keys(section("disclaimer").lines().get(0))).containsExactly("tuvi:frame=disclaimer");
   }
 
@@ -142,8 +139,23 @@ class ReadingPlanTest {
     assertThat(section("cuc").vars()).containsEntry("cuc", "Hỏa lục cục");
     assertThat(section("PhuMau").titleFrame()).contains("palace_title");
     assertThat(section("PhuMau").vars()).containsEntry("palace", "Phụ Mẫu");
-    assertThat(section("greeting").titleFrame()).isEmpty();
-    assertThat(section("closing").titleFrame()).isEmpty();
     assertThat(section("disclaimer").titleFrame()).isEmpty();
+  }
+
+  @Test
+  void topic_palaces_carry_their_three_life_stages_and_flag_the_generic_intro() {
+    assertThat(section("TaiBach").stages())
+        .extracting(s -> s.topic() + ":" + s.stage())
+        .containsExactly("TaiLoc:TIEN_VAN", "TaiLoc:TRUNG_VAN", "TaiLoc:HAU_VAN");
+    assertThat(section("menh").stages())
+        .allSatisfy(s -> assertThat(s.topic().name()).isEqualTo("VanNam"));
+    assertThat(section("PhuThe").stages()).hasSize(3);
+    assertThat(section("QuanLoc").stages()).hasSize(3);
+    assertThat(section("TatAch").stages()).hasSize(3);
+    assertThat(section("PhuMau").stages()).hasSize(3);
+    assertThat(section("NoBoc").stages()).isEmpty();
+    assertThat(section("cuc").stages()).isEmpty();
+    assertThat(section("TaiBach").lines().getFirst().intro()).isTrue();
+    assertThat(section("TaiBach").lines().stream().skip(1)).noneMatch(Line::intro);
   }
 }

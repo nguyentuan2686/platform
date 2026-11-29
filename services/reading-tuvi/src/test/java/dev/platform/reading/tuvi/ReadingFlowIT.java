@@ -88,23 +88,23 @@ class ReadingFlowIT {
   }
 
   @Test
-  void basic_reading_from_the_seed_has_17_sections_and_is_cached() throws Exception {
+  void basic_reading_from_the_seed_has_15_sections_and_is_cached() throws Exception {
     HttpResponse<String> res = post("/tuvi/readings/basic", BODY.formatted(""));
 
     assertThat(res.statusCode()).isEqualTo(200);
     JsonNode json = JSON.readTree(res.body());
     assertThat(json.get("knowledgeVersion").asInt()).isEqualTo(1);
-    assertThat(json.get("sections")).hasSize(17);
-    assertThat(json.get("sections").get(16).get("id").asString()).isEqualTo("disclaimer");
-    assertThat(json.get("sections").get(0).get("lines").get(0).asString())
-        .startsWith("Con đến rồi");
-    assertThat(json.get("sections").get(1).get("title").asString())
+    assertThat(json.get("sections")).hasSize(15);
+    assertThat(json.get("sections").get(14).get("id").asString()).isEqualTo("disclaimer");
+    // no greeting or closing flourish: the reading opens on Mệnh
+    assertThat(json.get("sections").get(0).get("id").asString()).isEqualTo("menh");
+    assertThat(json.get("sections").get(0).get("title").asString())
         .isEqualTo("Cung Mệnh, gốc của lá số");
     json.get("sections")
         .forEach(
             s -> s.get("lines").forEach(l -> assertThat(l.asString()).doesNotContain("{", "}")));
     // palace sections share one title frame, rendered with the palace name
-    assertThat(json.get("sections").get(4).get("title").asString()).isEqualTo("Cung Phụ Mẫu");
+    assertThat(json.get("sections").get(3).get("title").asString()).isEqualTo("Cung Phụ Mẫu");
 
     assertThat(jdbc.queryForObject("select count(*) from basic_reading_cache", Long.class))
         .isEqualTo(1);
