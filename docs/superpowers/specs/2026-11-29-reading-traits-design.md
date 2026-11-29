@@ -174,3 +174,26 @@ The owner approved the wording (Q5), so the new records ship as `status: approve
 - **Q3: global exact-sentence dedup only.** No advice trimming, and no Tuần/Triệt merge.
 - **Q4: OK.** The nạp âm lines are original copy, `source_ref` `original:napam`.
 - **Q5: OK.** The draft wording is approved. The records ship as `approved` once `KnowledgeQualityTest` is green.
+
+## 9. The nạp âm's leading trait is always said (owner decision, 2026-11-29, after the first preview)
+
+The first preview showed a summary ("dễ cả nể") next to a nạp âm line about a hot temper. The owner's rule: the summary never contradicts the nạp âm line.
+
+- **Leading trait:** each nạp âm has one, the first trait its own reading line names (`TraitTable.napAmLead`, 30 entries, listed in kb-draft §D). Sơn Đầu Hỏa's is nóng tính.
+- **Always kept:** the lead is said whatever its score, and it is never cancelled.
+- **A star trait opposite to the lead:** when the opposite tag gets 2 or more points from sources other than the nạp âm, it becomes a contrast, said as "bề ngoài con <star side> nhưng trong lòng <nạp âm side>". Below 2 points it is dropped.
+- **Slots per case:**
+
+  | Case | Strengths | Weakness | Advice |
+  |---|---|---|---|
+  | Contrast | at most one more | none (the pair holds one) | the weakness of the pair |
+  | Strength lead | the lead plus the top strength | the top weakness | that weakness's |
+  | Weakness lead | the top two strengths | the top other weakness | the lead's |
+
+  Other opposing pairs still cancel as in §2.
+- **Reasons:** the nạp âm fact is always among the at most 3 reasons; it replaces the weakest one if needed.
+- **Templates:** they now take `{s}`, one or two strengths joined as "a, lại b". `trait_summary_one` is replaced. New templates:
+  - `trait_lead_w`, `trait_lead_w_nowk`, `trait_lead_w_only`, `trait_lead_w_only_w`: "Tóm lại, con dễ {lead} nhưng là người {s}; con cũng dễ {w}. Con nên {advice}.";
+  - `trait_contrast_sw[_only]`, `trait_contrast_ws[_only]`: "Tóm lại, bề ngoài con {o} nhưng trong lòng dễ {i}…".
+- **LLM:** the phrasing item's first fact is "nét chính của mệnh nạp âm, phải giữ: <phrase>". `mustSay` holds the head word of the lead and of the contrast, so a wording that drops the nạp âm trait is rejected and the template shows.
+- **Example** (1994, Sơn Đầu Hỏa, Thiên Tướng đắc at Mệnh): "Tóm lại, con dễ nóng tính, bốc đồng nhưng là người nề nếp, giữ chữ tín, lại nhân hậu, hay giúp người; con cũng dễ cả nể, nhận việc quá sức. Con nên chậm lại vài nhịp trước khi đáp lời lúc đang bực."
