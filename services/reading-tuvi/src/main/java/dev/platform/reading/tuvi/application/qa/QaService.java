@@ -1094,9 +1094,10 @@ public class QaService {
   }
 
   /**
-   * Each verdict in the knowledge base's words: the outcome frame {@code verdict_<topic>_<level>},
-   * each reason its fact plus the frame {@code verdict_reason_<code>}. Without a served frame the
-   * computed wording stays (topic and level word, the bare fact).
+   * Each verdict in the knowledge base's words: the outcome frame {@code
+   * verdict_<topic>_<level>_<situation>}, else {@code verdict_<topic>_<level>}, each reason its
+   * fact plus the frame {@code verdict_reason_<code>}. Without a served frame the computed wording
+   * stays (topic and level word, the bare fact).
    */
   private QaContext worded(QaContext ctx, QaTopic topic) {
     if (ctx.years().stream().allMatch(y -> y.verdict() == null)) {
@@ -1109,10 +1110,11 @@ public class QaService {
         continue;
       }
       YearlyVerdict.Verdict v = y.verdict();
+      String generic = "verdict_" + topic.name().toLowerCase(Locale.ROOT) + "_" + v.level().wire();
+      Optional<String> situated =
+          v.situation().isEmpty() ? Optional.empty() : frameText(generic + "_" + v.situation());
       String outcome =
-          frameText("verdict_" + topic.name().toLowerCase(Locale.ROOT) + "_" + v.level().wire())
-              .map(QaService::clause)
-              .orElse(y.outcomeVi());
+          situated.or(() -> frameText(generic)).map(QaService::clause).orElse(y.outcomeVi());
       List<String> reasons = new ArrayList<>();
       for (YearlyVerdict.Reason r : v.reasons()) {
         reasons.add(

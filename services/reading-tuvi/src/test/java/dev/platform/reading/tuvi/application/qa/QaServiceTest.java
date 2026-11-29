@@ -552,6 +552,23 @@ class QaServiceTest {
   }
 
   @Test
+  void the_situation_frame_of_the_strongest_reason_words_the_year_before_the_generic_one() {
+    // fixture year: the đại hạn Hóa Lộc is the strongest reason, so the situation is "loc"
+    knowledge.frames.put(
+        "verdict_tinhduyen_binh_loc", "Tình duyên ở mức bình, nếu đã có đôi thì gắn bó hơn.");
+    knowledge.frames.put("verdict_tinhduyen_binh", "Duyên đều đều.");
+    provider.then(NO_YEAR_ANSWER);
+    provider.then(NO_YEAR_ANSWER);
+
+    Answered a = (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, TWO_YEARS);
+
+    assertThat(a.text())
+        .contains(
+            "\n\nNăm 2026 (năm nay): tình duyên ở mức bình, nếu đã có đôi thì gắn bó hơn. Lý do: ")
+        .doesNotContain("duyên đều đều");
+  }
+
+  @Test
   void an_answer_that_drops_or_changes_the_computed_verdict_is_retried(
       org.springframework.boot.test.system.CapturedOutput out) {
     String softened =

@@ -267,4 +267,23 @@ class YearlyVerdictTest {
     }
     assertThat(love).as("charts differ").hasSizeGreaterThan(1);
   }
+
+  @ParameterizedTest
+  @CsvSource({
+    "love_star, daohoa",
+    "ky_on_topic, ky",
+    "ky_on_tam_phuong, ky",
+    "ky_on_luu_menh, ky",
+    "decade_ky, ky",
+    "loc_on_topic, loc",
+    "decade_loc, loc",
+    "quyen_on_topic, ''",
+    "none, ''"
+  })
+  void the_situation_is_named_by_the_strongest_reason(String code, String situation) {
+    Verdict v =
+        new Verdict(2026, QaTopic.TinhDuyen, Level.BINH, 0, List.of(new Reason(code, 1, "x", "")));
+
+    assertThat(v.situation()).isEqualTo(situation);
+  }
 }

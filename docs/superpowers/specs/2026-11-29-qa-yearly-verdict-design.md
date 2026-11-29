@@ -52,3 +52,18 @@ Only `approved` records are served. A new setting `knowledge.serve-drafts` (`KNO
 
 ## 8. Review list
 Every drafted line goes into one review file for the owner (outside the repo, `C:\Claude_AI\.superpowers\qa-verdict-kb-review.md`), grouped by key, with the rule it supports.
+
+## 9. Life stages: tiền, trung, hậu vận (owner feedback 2026-11-29)
+The owner found the readings vague, with no clear conclusion. Each topic palace of the basic reading (Mệnh for vận chung, Phu Thê, Quan Lộc, Tài Bạch, Tật Ách, Phụ Mẫu) now opens with three computed conclusions, one per life stage, then its existing star lines. `LifeStageVerdict` (domain, pure) applies the section 2 table to the natal chart, with the đại hạn in place of the lưu niên:
+- **Stages:** each đại hạn goes to tiền vận when its midpoint is before 31, trung vận before 51, hậu vận otherwise. Đại hạn starting after age 82 are left out. The stage line shows its ages (e.g. "Tiền vận (khoảng 6–35 tuổi)").
+- **Every stage (natal facts):** Hóa Lộc in P +2, in the rest of TP +1; Quyền/Khoa in P +1; Kỵ in P −2, in the rest of TP −1. For tình duyên: Hồng Loan/Thiên Hỷ/Đào Hoa in TP +1 each (at most +2), and Cô Thần/Quả Tú in P −1.
+- **Each đại hạn of the stage:** on P itself +1; on a TP palace with natal Hóa Lộc +1, with Hóa Kỵ −1.
+- **Tuần/Triệt (proposed, needs the owner's OK):** Triệt on P −1 in tiền vận only, Tuần on P −1 in trung and hậu vận only, per the saying "Triệt đáo tiền vận, Tuần đáo hậu vận". The yearly table counts both in every year.
+- **Levels and reasons:** the levels are the yearly ones. A stage gets at most two reasons, strongest first; on equal weight the stage's own đại hạn facts come first. With no fact the stage says so plainly (reason `none`, level bình).
+- **Wording:** frame `tuvi:frame=lifestage_<topic>_<level>` (30 drafts), shown as "<Stage> (khoảng a–b tuổi) – <level word>: <outcome>. Lý do: <fact>; <fact>." A stage whose frame is not served (drafts outside the preview) is left out, never worded by code alone. When a stage line is shown it replaces the palace's generic introduction (`tuvi:palace=<P>`).
+
+## 10. Concrete per-year lines
+The strongest reason of a year names its situation: a love star `daohoa`, a Hóa Kỵ `ky`, a Hóa Lộc `loc`. Frame `verdict_<topic>_<level>_<situation>` is tried before `verdict_<topic>_<level>`. Drafts cover tình duyên (đào hoa, Kỵ, Lộc) and tài lộc (Lộc, Kỵ). Every tình duyên outcome speaks to both cases, "nếu đã có đôi… / nếu còn độc thân…", since the relationship status is unknown (hard check in `KnowledgeQualityTest`). Every outcome line keeps its level word, because the answer filter checks for it.
+
+## 11. No greeting or closing flourish
+The basic reading drops its `greeting` and `closing` sections (15 sections, RENDER_VERSION 3). The frames stay in the knowledge base, unused by this reading.

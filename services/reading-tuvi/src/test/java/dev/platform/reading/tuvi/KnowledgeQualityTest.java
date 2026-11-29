@@ -203,15 +203,58 @@ class KnowledgeQualityTest {
       assertThat(r.get("status").stringValue()).as(r.get("key").stringValue()).isEqualTo("draft");
     }
     assertThat(QualityRules.checkAll(verdict)).allMatch(v -> v.startsWith("rule=source_ref "));
-    // the outcome line must say its level in plain words (the filter checks for it)
+    // an outcome line (generic or for a situation) says its level in plain words (the filter
+    // checks for it); a tình duyên one speaks to both the paired and the single (status unknown)
+    java.util.regex.Pattern outcome =
+        java.util.regex.Pattern.compile(
+            "verdict_([a-z]+)_(rat_thuan|thuan|binh|trac_tro|nhieu_trac_tro)(?:_(daohoa|ky|loc))?");
     for (JsonNode r : verdict) {
-      String key = r.get("key").stringValue();
-      for (var level : dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level.values()) {
-        if (key.endsWith("_" + level.wire()) && !key.contains("_reason_")) {
-          assertThat(r.get("content").stringValue()).as(key).contains(level.wordVi());
-        }
+      String id = r.get("key").stringValue().substring("tuvi:frame=".length());
+      if (id.startsWith("verdict_reason_")) {
+        continue;
+      }
+      var m = outcome.matcher(id);
+      assertThat(m.matches()).as("outcome frame id %s", id).isTrue();
+      String content = r.get("content").stringValue();
+      var level =
+          dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level.valueOf(
+              m.group(2).toUpperCase(java.util.Locale.ROOT));
+      assertThat(content).as(id).contains(level.wordVi());
+      if (m.group(1).equals("tinhduyen")) {
+        assertThat(content).as(id).contains("nếu đã có đôi", "nếu còn độc thân");
       }
     }
+  }
+
+  /**
+   * Life-stage outcome lines (tiền, trung, hậu vận of a topic palace): one per topic × level,
+   * drafts until the owner's OK, passing the content rules.
+   */
+  @Test
+  void lifestage_frames_cover_every_topic_and_level_and_pass_the_content_rules()
+      throws IOException {
+    List<JsonNode> stage =
+        read(KNOWLEDGE.resolve("frames.vi.jsonl")).stream()
+            .filter(r -> r.get("key").stringValue().startsWith("tuvi:frame=lifestage_"))
+            .toList();
+    List<String> expected = new java.util.ArrayList<>();
+    for (var topic : dev.platform.reading.tuvi.domain.qa.QaTopic.values()) {
+      for (var level : dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level.values()) {
+        expected.add(
+            "tuvi:frame=lifestage_"
+                + topic.name().toLowerCase(java.util.Locale.ROOT)
+                + "_"
+                + level.wire());
+      }
+    }
+    assertThat(stage)
+        .extracting(r -> r.get("key").stringValue())
+        .containsExactlyInAnyOrderElementsOf(expected);
+    for (JsonNode r : stage) {
+      assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
+      assertThat(r.get("status").stringValue()).as(r.get("key").stringValue()).isEqualTo("draft");
+    }
+    assertThat(QualityRules.checkAll(stage)).allMatch(v -> v.startsWith("rule=source_ref "));
   }
 
   /**

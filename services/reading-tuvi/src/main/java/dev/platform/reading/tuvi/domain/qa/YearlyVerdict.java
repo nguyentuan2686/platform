@@ -117,6 +117,28 @@ public final class YearlyVerdict {
     public Verdict {
       reasons = List.copyOf(reasons);
     }
+
+    /**
+     * What the year is about, named by its strongest reason: {@code daohoa} (a love star), {@code
+     * ky} (a Hóa Kỵ), {@code loc} (a Hóa Lộc), else empty. It picks the outcome frame {@code
+     * verdict_<topic>_<level>_<situation>} before the generic one.
+     */
+    public String situation() {
+      if (reasons.isEmpty()) {
+        return "";
+      }
+      String code = reasons.getFirst().code();
+      if (code.equals("love_star")) {
+        return "daohoa";
+      }
+      if (code.startsWith("ky_") || code.equals("decade_ky")) {
+        return "ky";
+      }
+      if (code.startsWith("loc_") || code.equals("decade_loc")) {
+        return "loc";
+      }
+      return "";
+    }
   }
 
   /** {@code layer}: chart-svc's yearly layer of {@code year}. */
