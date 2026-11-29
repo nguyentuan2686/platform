@@ -1028,6 +1028,7 @@ components:
         account_id: {type: string, format: uuid}
         email_masked: {type: string, example: 't***@e***.com'}
         display_name: {type: string, maxLength: 60, description: "The account's own name (provider name or typed), to prefill Họ tên."}
+        username: {type: string, minLength: 3, maxLength: 30, description: "The login name of an account with a password (lowercase); the header falls back to it when display_name is empty."}
       oneOf:
         - required: [guest_id]
           properties: {kind: {const: guest}}

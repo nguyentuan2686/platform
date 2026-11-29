@@ -287,6 +287,7 @@ class ContractTest {
     when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
     when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
     when(sessions.accountDisplayName(account)).thenReturn(Optional.of("Nguyễn An"));
+    when(sessions.accountUsername(account)).thenReturn(Optional.of("nguyen.an"));
 
     JsonNode me = body(mvc.perform(get("/me").header("Authorization", "Bearer a")), 200);
     var put =
@@ -308,6 +309,7 @@ class ContractTest {
 
     assertThat(ContractSupport.componentSchema("Me").validate(me)).isEmpty();
     assertThat(me.get("display_name").asString()).isEqualTo("Nguyễn An");
+    assertThat(me.get("username").asString()).isEqualTo("nguyen.an");
     assertThat(put.getStatus()).isEqualTo(204);
     org.mockito.Mockito.verify(sessions).updateDisplayName(account, "Trần B");
     assertThat(ContractSupport.componentSchema("Problem").validate(guest)).isEmpty();

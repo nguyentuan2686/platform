@@ -26,6 +26,7 @@ export function reset() {
   accounts.clear();
   links.clear();
   credentials.clear();
+  displayNames.clear();
   lastMagicToken = null;
 }
 
@@ -132,6 +133,11 @@ function verify(req, res, body, send) {
 /** username -> { password, account_id } (password accounts; same signup bonus as a magic-link account). */
 const credentials = new Map();
 const RECOVERY = "ABCDE-FGHJK-MNPQR-STVWX";
+/** The code issued after a recovery (identity-svc rotates the code on every use). */
+const RECOVERY_NEXT = "ZYXWV-TSRQP-NMKJH-GFEDC";
+/** account_id -> Họ tên (PUT /me/display-name; GET /me returns it as display_name). */
+const displayNames = new Map();
+const codeKey = (c) => String(c ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 
 function newAccount(key) {
   const account = {
@@ -162,7 +168,7 @@ function passwordAuth(signup, req, res, body, send) {
       send(res, 409, problem(409, { reason: "username_taken" }), "application/problem+json");
       return;
     }
-    cred = { password, account_id: newAccount(`user:${username}`).account_id };
+    cred = { password, code: RECOVERY, account_id: newAccount(`user:${username}`).account_id };
     credentials.set(username, cred);
   } else if (!cred || cred.password !== password) {
     send(res, 401, problem(401), "application/problem+json");
@@ -178,6 +184,32 @@ function passwordAuth(signup, req, res, body, send) {
     expires_at: new Date(Date.now() + ACCOUNT_TTL_MS).toISOString(),
     created: signup,
     ...(signup ? { recovery_code: RECOVERY, email_verification: "none" } : {}),
+  });
+}
+
+/** "Quên mật khẩu" with the recovery code: a new password, a new session and a rotated code (401 for any mismatch). */
+function passwordRecover(req, res, body, send) {
+  const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+  const cred = credentials.get(username);
+  const password = typeof body?.new_password === "string" ? body.new_password : "";
+  if (!cred || codeKey(cred.code) !== codeKey(body?.recovery_code)) {
+    send(res, 401, problem(401), "application/problem+json");
+    return;
+  }
+  if (password.length < 10) {
+    send(res, 400, problem(400, { errors: [{ field: "new_password", message: "invalid" }] }), "application/problem+json");
+    return;
+  }
+  cred.password = password;
+  cred.code = RECOVERY_NEXT;
+  const token = newToken();
+  sessions.set(token, { kind: "account", account_id: cred.account_id, username });
+  send(res, 200, {
+    session_token: token,
+    account_id: cred.account_id,
+    expires_at: new Date(Date.now() + ACCOUNT_TTL_MS).toISOString(),
+    created: false,
+    recovery_code: cred.code,
   });
 }
 
@@ -228,6 +260,10 @@ export function handle(req, res, body, send) {
     passwordAuth(route.endsWith("signup"), req, res, body, send);
     return true;
   }
+  if (route === "POST /auth/password/recover") {
+    passwordRecover(req, res, body, send);
+    return true;
+  }
   if (route.startsWith("GET /auth/google/") || route === "POST /auth/google/callback") {
     send(res, 503, problem(503), "application/problem+json"); // Google login not configured
     return true;
@@ -247,8 +283,33 @@ export function handle(req, res, body, send) {
       send(res, 204);
       return true;
     case "GET /me":
-      send(res, 200, who);
+      send(res, 200, { ...who, display_name: who.kind === "account" ? displayNames.get(who.account_id) : undefined });
       return true;
+    case "PUT /me/display-name": {
+      if (who.kind !== "account") {
+        send(res, 403, problem(403), "application/problem+json");
+        return true;
+      }
+      const name = typeof body?.display_name === "string" ? body.display_name.trim() : "";
+      if (name) displayNames.set(who.account_id, name);
+      else displayNames.delete(who.account_id);
+      send(res, 204);
+      return true;
+    }
+    case "POST /me/password": {
+      const cred = who.kind === "account" && who.username ? credentials.get(who.username) : undefined;
+      if (!cred) {
+        send(res, 409, problem(409, { reason: "no_credential" }), "application/problem+json");
+        return true;
+      }
+      if (body?.current_password !== cred.password) {
+        send(res, 400, problem(400, { errors: [{ field: "current_password", message: "incorrect" }] }), "application/problem+json");
+        return true;
+      }
+      cred.password = String(body?.new_password ?? "");
+      send(res, 204);
+      return true;
+    }
     case "GET /me/profile": {
       const p = profiles.get(sid);
       if (p) send(res, 200, p);

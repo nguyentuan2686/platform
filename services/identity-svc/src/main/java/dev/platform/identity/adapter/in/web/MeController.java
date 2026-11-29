@@ -32,7 +32,8 @@ public class MeController {
           MeResponse.account(
               a.id(),
               sessions.accountEmail(a.id()).map(Email::masked).orElse(null),
-              sessions.accountDisplayName(a.id()).orElse(null));
+              sessions.accountDisplayName(a.id()).orElse(null),
+              sessions.accountUsername(a.id()).orElse(null));
     };
   }
 

@@ -8,6 +8,7 @@ import dev.platform.identity.domain.ClientKey;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.MagicLinkPolicy;
 import dev.platform.identity.domain.Subject;
+import dev.platform.identity.domain.Username;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -35,6 +36,7 @@ class MagicLinkUseCaseTest {
   InMemoryPorts.Mailer mailer = new InMemoryPorts.Mailer();
   InMemoryPorts.Merges merges = new InMemoryPorts.Merges();
   InMemoryPorts.Grants grants = new InMemoryPorts.Grants();
+  InMemoryPorts.Credentials credentials = new InMemoryPorts.Credentials();
   MutableClock clock = new MutableClock(T0);
   MagicLinkUseCase useCase;
   SessionUseCase sessionUseCase;
@@ -44,7 +46,7 @@ class MagicLinkUseCaseTest {
   void setUp() {
     SecureRandom random = new SecureRandom();
     useCase = useCase("http://localhost:3001");
-    sessionUseCase = new SessionUseCase(sessions, accounts, clock);
+    sessionUseCase = new SessionUseCase(sessions, accounts, clock, credentials);
     guests = new GuestUseCase(sessions, clock, random);
   }
 
@@ -356,5 +358,15 @@ class MagicLinkUseCaseTest {
   void daily_cap_below_one_is_rejected_at_startup() {
     assertThatThrownBy(() -> useCase("http://localhost:3001", 0))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void the_username_is_known_only_for_an_account_with_a_password() {
+    UUID withPassword = accounts.create(null, null, T0);
+    UUID emailOnly = accounts.create(new Email("a@example.com"), null, T0);
+    credentials.insert(withPassword, new Username("Tuan.Test"), "h:x", null, T0);
+
+    assertThat(sessionUseCase.accountUsername(withPassword)).contains("tuan.test");
+    assertThat(sessionUseCase.accountUsername(emailOnly)).isEmpty();
   }
 }

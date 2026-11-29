@@ -64,7 +64,8 @@ export async function logoutAction(): Promise<void> {
 // ---- Login methods (username/password, recovery code, email, linked providers) ----
 
 /** A form state of the account's password settings; never echoes a password. */
-export type SecurityState = (AuthFormResult & { done?: string }) | null;
+/** `value`: the Họ tên to show after the display-name form resets (saved, or typed and refused). */
+export type SecurityState = (AuthFormResult & { done?: string; value?: string }) | null;
 
 const MAX_PW = 128;
 
@@ -174,12 +175,12 @@ export async function verifyEmailAction(fd: FormData): Promise<void> {
 export async function displayNameAction(_prev: SecurityState, fd: FormData): Promise<SecurityState> {
   const token = await accountToken();
   const name = str(fd, "display_name").trim().replace(/\s+/g, " ");
-  if ([...name].length > 60) return { errors: { display_name: "Họ tên tối đa 60 ký tự." } };
+  if ([...name].length > 60) return { errors: { display_name: "Họ tên tối đa 60 ký tự." }, value: name };
   try {
     await identity.setDisplayName(token, name);
   } catch (e) {
-    if (e instanceof UpstreamValidation) return { errors: { display_name: "Họ tên chưa đúng." } };
-    return authFormError(e, "account-display-name");
+    if (e instanceof UpstreamValidation) return { errors: { display_name: "Họ tên chưa đúng." }, value: name };
+    return { ...authFormError(e, "account-display-name"), value: name };
   }
-  return { done: name ? "Đã lưu họ tên." : "Đã xóa họ tên." };
+  return { done: name ? "Đã lưu họ tên." : "Đã xóa họ tên.", value: name };
 }

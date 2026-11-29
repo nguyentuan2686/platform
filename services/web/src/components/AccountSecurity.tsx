@@ -130,15 +130,19 @@ export function EmailForm({ label }: { label: string }) {
 export function DisplayNameForm({ current }: { current: string }) {
   const [state, action, pending] = useActionState<SecurityState, FormData>(displayNameAction, null);
   const msg = state?.errors?.display_name;
+  // React resets an action form after it runs, back to defaultValue: show what was just saved (or typed and refused),
+  // not the name the page was rendered with. The key remounts the input so the new default applies.
+  const shown = state?.value ?? current;
   return (
     <form action={action} className="slip" noValidate>
       <Outcome state={state} />
       <div className="field">
         <label htmlFor="dn-name">Họ tên</label>
         <input
+          key={shown}
           id="dn-name"
           name="display_name"
-          defaultValue={current}
+          defaultValue={shown}
           autoComplete="off"
           maxLength={60}
           className="in"

@@ -14,3 +14,6 @@
 .auth-methods details { margin: 10px 0 0; }
 .auth-methods summary { cursor: pointer; color: var(--metal-soft); font-size: 14px; }
 .auth-note { margin: 10px 0 0; color: var(--paper); font-size: 14px; }
+/* The shared .copy-button is ink-on-paper for the light VietQR panel; on these dark pages ink text vanished
+   (an empty pill). Same tokens in the current and the redesigned theme. */
+.login .copy-button { color: var(--metal-soft); border-color: color-mix(in srgb, var(--metal) 55%, transparent); }

@@ -6,7 +6,7 @@ import type { Calendar, Gender } from "@/lib/types";
 export type GuestSession = { session_token: string; guest_id: string; expires_at: string };
 export type Me =
   | { kind: "guest"; guest_id: string }
-  | { kind: "account"; account_id: string; email_masked?: string; display_name?: string };
+  | { kind: "account"; account_id: string; email_masked?: string; display_name?: string; username?: string };
 export type ProfileBirth = { birth: string; zone: string; gender: Gender };
 export type ProfileRequest = { label: string; birth: ProfileBirth; calendar: Calendar };
 export type Profile = { id: string; label: string; birth: ProfileBirth; calendar: Calendar; locked: boolean };

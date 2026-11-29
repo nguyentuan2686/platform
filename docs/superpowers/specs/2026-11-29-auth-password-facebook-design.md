@@ -209,6 +209,11 @@ submit). `sessionStorage` is used nowhere.
    overwrites the edit. Nothing else is taken from a provider for the form. Password sign-ups start with none.
 3. The same holds for guest, password, Google and Facebook sessions: (1) and (2) depend only on the saved profile and
    `display_name`, never on how the user logged in.
+4. (Owner, later the same day) The header shows the account's name next to the balance chip: `display_name`, else
+   the username (`GET /me` returns `username` for an account with a password), linked to Tài khoản. Long names end in
+   an ellipsis and never wrap (14ch, 8ch below 700px). Guests and accounts with neither name show only the chip. It
+   lives inside `BalanceChip` with its own `styles/viewer.css`, so the redesign's `SiteHeader` and `layout.css` merge
+   untouched.
 
 ### Who changes what
 - This PR: identity-svc (`profile` scope, `display_name` on login, `GET /me` `display_name`, `PUT /me/display-name`,

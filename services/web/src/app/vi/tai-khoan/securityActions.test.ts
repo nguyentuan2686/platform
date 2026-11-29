@@ -128,7 +128,7 @@ describe("account login-method actions", () => {
   });
 
   it("saves, trims or clears the display name (Họ tên)", async () => {
-    expect((await displayNameAction(null, fd({ display_name: "  Nguyễn   An " })))?.done).toBe("Đã lưu họ tên.");
+    expect(await displayNameAction(null, fd({ display_name: "  Nguyễn   An " }))).toEqual({ done: "Đã lưu họ tên.", value: "Nguyễn An" });
     expect(m.setDisplayName).toHaveBeenCalledWith("acc-token", "Nguyễn An");
     expect((await displayNameAction(null, fd({ display_name: "" })))?.done).toBe("Đã xóa họ tên.");
     expect((await displayNameAction(null, fd({ display_name: "a".repeat(61) })))?.errors?.display_name).toBeTruthy();

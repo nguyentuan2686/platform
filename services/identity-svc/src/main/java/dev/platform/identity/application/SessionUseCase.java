@@ -13,12 +13,17 @@ public class SessionUseCase {
   private final SessionRepositoryPort sessions;
   private final AccountRepositoryPort accounts;
   private final Clock clock;
+  private final CredentialRepositoryPort credentials;
 
   public SessionUseCase(
-      SessionRepositoryPort sessions, AccountRepositoryPort accounts, Clock clock) {
+      SessionRepositoryPort sessions,
+      AccountRepositoryPort accounts,
+      Clock clock,
+      CredentialRepositoryPort credentials) {
     this.sessions = sessions;
     this.accounts = accounts;
     this.clock = clock;
+    this.credentials = credentials;
   }
 
   /** The subject behind a bearer token; throws when it is missing, unknown, expired or revoked. */
@@ -40,6 +45,14 @@ public class SessionUseCase {
   /** The account's display name (from a provider or typed), if any. */
   public Optional<String> accountDisplayName(UUID accountId) {
     return accounts.findDisplayName(accountId);
+  }
+
+  /**
+   * The login name of an account that has a password (the header shows it when there is no display
+   * name).
+   */
+  public Optional<String> accountUsername(UUID accountId) {
+    return credentials.findByAccount(accountId).map(c -> c.username().value());
   }
 
   /** Sets (or, when blank, clears) the display name the user typed. */

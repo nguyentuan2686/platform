@@ -412,8 +412,11 @@ class IdentityConfiguration {
 
   @Bean
   SessionUseCase sessionUseCase(
-      SessionRepositoryPort sessions, AccountRepositoryPort accounts, Clock clock) {
-    return new SessionUseCase(sessions, accounts, clock);
+      SessionRepositoryPort sessions,
+      AccountRepositoryPort accounts,
+      Clock clock,
+      CredentialRepositoryPort credentials) {
+    return new SessionUseCase(sessions, accounts, clock, credentials);
   }
 
   @Bean

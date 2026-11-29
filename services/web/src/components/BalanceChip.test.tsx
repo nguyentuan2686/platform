@@ -46,6 +46,38 @@ describe("BalanceChip", () => {
     expect(await text()).toBe("Còn 0 lượt");
   });
 
+  it("shows the account's name before the chip: display_name, else the username; long names keep a title", async () => {
+    const named = (displayName: string, username: string) => ({
+      ...account({ credits: 2, pass: null, features: [] }),
+      displayName,
+      username,
+    });
+    async function header(v: unknown) {
+      getViewer.mockResolvedValue(v);
+      const { container, unmount } = render((await BalanceChip()) as React.ReactElement);
+      const link = container.querySelector("a.header-name");
+      const out = {
+        name: link?.textContent ?? null,
+        href: link?.getAttribute("href") ?? null,
+        title: link?.getAttribute("title") ?? null,
+        chip: container.querySelector(".balance-chip")?.textContent,
+      };
+      unmount();
+      return out;
+    }
+
+    expect(await header(named("Nguyễn An", "nguyen.an"))).toEqual({
+      name: "Nguyễn An",
+      href: "/vi/tai-khoan",
+      title: "Nguyễn An",
+      chip: "Còn 2 lượt",
+    });
+    expect((await header(named("  ", "nguyen.an"))).name).toBe("nguyen.an");
+    const long = "Nguyễn Thị Phương Thảo Hoàng Bảo Ngọc";
+    expect(await header(named(long, ""))).toMatchObject({ name: long, title: long });
+    expect(await header(named("", ""))).toEqual({ name: null, href: null, title: null, chip: "Còn 2 lượt" });
+  });
+
   it("links guests and anonymous viewers to the login page", async () => {
     for (const v of [{ kind: "guest", guestId: "g", token: "t" }, { kind: "anon" }]) {
       getViewer.mockResolvedValue(v);
