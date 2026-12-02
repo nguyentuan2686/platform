@@ -153,6 +153,9 @@ html { scroll-padding-top: 12px; }
   .reading-sage { width: 46px; }
   .reading { gap: 8px; }
   .bubble { padding: 12px 11px 20px; }
+  /* The bubble reaches the screen edge here: keep the tilted seal inside it (no sideways scroll). */
+  /* Grow from the bottom-right corner, so the 2.3x stamp-in stays left of the edge too. */
+  .seal-stamp { right: 3px; transform-origin: 100% 100%; }
 }
 
 /* F1.5b: header chip, consent, legal pages, bottom tab bar */

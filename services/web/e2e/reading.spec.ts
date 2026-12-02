@@ -115,9 +115,9 @@ test("session cookie is httpOnly", async ({ page, context }) => {
   expect(sid?.path).toBe("/");
 });
 
-test("tab bar marks Lá số current on /vi/la-so", async ({ page }) => {
+test("the top menu marks Lá số current on /vi/la-so", async ({ page }) => {
   await submit(page);
-  await expect(page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Lá số" })).toHaveAttribute(
+  await expect(page.getByRole("navigation", { name: "Mục chính" }).getByRole("link", { name: "Lá số", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -130,7 +130,14 @@ for (const path of ["/vi", CHART_PATH, "/vi/chinh-sach-rieng-tu"]) {
     else await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
+    // Name the elements past the right edge, so a failure says what to fix.
+    const culprits = await page.evaluate(() =>
+      [...document.querySelectorAll("body *")]
+        .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
+        .slice(0, 8)
+        .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")} right=${Math.round(el.getBoundingClientRect().right)}`),
+    );
+    expect(overflow, culprits.join("\n")).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `e2e/out/${path.replaceAll("/", "_")}-375.png`, fullPage: false });
   });
 }

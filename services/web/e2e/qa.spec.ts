@@ -240,11 +240,12 @@ test("the ask route refuses a cross-site request and a foreign Origin", async ({
   expect(await stubCalls(READING)).not.toContain(ASK_CALL);
 });
 
-test("without a chart /vi/hoi sends the visitor to make one; the tab bar has Hỏi thầy", async ({ page }) => {
+test("without a chart /vi/hoi sends the visitor to make one; the menu marks Hỏi thầy", async ({ page }) => {
   await page.goto("/vi/hoi");
   await expect(page.getByText("Con lập lá số trước đã.").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Lập lá số" })).toHaveAttribute("href", "/vi");
-  const tab = page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: /Hỏi thầy/ });
+  // Desktop width: the top menu (the phone tab bar is hidden here).
+  const tab = page.getByRole("navigation", { name: "Mục chính" }).getByRole("link", { name: "Hỏi thầy", exact: true });
   await expect(tab).toHaveAttribute("href", "/vi/hoi");
   await expect(tab).toHaveAttribute("aria-current", "page");
   // A reading id that is not the visitor's is a 404.
