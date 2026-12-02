@@ -75,6 +75,14 @@ describe("BirthForm", () => {
     }
   });
 
+  it("sizes each segment for its placeholder, so 'phút' and 'yyyy' are never clipped", () => {
+    render(<BirthForm />);
+    for (const l of ["Ngày", "Tháng", "Năm", "Giờ", "Phút"]) {
+      const el = input(l);
+      expect(el.size, l).toBeGreaterThan(el.placeholder.length);
+    }
+  });
+
   it("posts the time as HH:mm from the two segments", () => {
     render(<BirthForm />);
     typeTime("0830");

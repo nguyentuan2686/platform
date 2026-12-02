@@ -110,8 +110,9 @@ export function SegmentedInput({
             placeholder={s.placeholder}
             inputMode="numeric"
             autoComplete="off"
-            size={s.len + 1}
-            style={{ width: `${s.len + 1.4}ch` }}
+            // Wide enough for the placeholder too ("phút" is 4 letters for a 2-digit field).
+            size={Math.max(s.len, s.placeholder.length) + 1}
+            style={{ width: `${Math.max(s.len, s.placeholder.length) + 1.4}ch` }}
             aria-invalid={invalid ? true : undefined}
             aria-describedby={describedBy}
             onChange={(e) => type(i, e.target.value)}
