@@ -3,6 +3,14 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Metadata (title, description, canonical) always in <head>. By default Next 15 streams it into
+  // <body> on dynamic pages such as /vi, where Search Console saw no canonical and kept /vi out of
+  // the index as a duplicate. Our metadata is static, so blocking on it costs nothing.
+  htmlLimitedBots: /.*/,
+  async redirects() {
+    // A routing-level 308: permanentRedirect() in the prerendered "/" page was served as a 307.
+    return [{ source: "/", destination: "/vi", permanent: true }];
+  },
   // The share card reads its fonts from disk at request time: ship them in the standalone output.
   outputFileTracingIncludes: { "/vi/chia-se/[shareId]/the.png": ["./src/fonts/**/*"] },
   async headers() {
