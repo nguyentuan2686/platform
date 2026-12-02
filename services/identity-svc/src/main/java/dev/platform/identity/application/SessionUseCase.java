@@ -3,6 +3,7 @@ package dev.platform.identity.application;
 import dev.platform.identity.domain.DisplayName;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.SessionToken;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import java.time.Clock;
 import java.util.Optional;
@@ -26,11 +27,14 @@ public class SessionUseCase {
     this.credentials = credentials;
   }
 
-  /** The subject behind a bearer token; throws when it is missing, unknown, expired or revoked. */
-  public Subject resolve(String bearer) {
+  /**
+   * The subject behind a bearer token on this site; throws when it is missing, unknown, expired,
+   * revoked or issued for the other site (the same failure as an unknown token).
+   */
+  public Subject resolve(String bearer, Site site) {
     SessionToken token = SessionToken.parse(bearer).orElseThrow(UnauthenticatedException::new);
     return sessions
-        .findActive(token.sha256(), clock.instant())
+        .findActive(token.sha256(), site, clock.instant())
         .orElseThrow(UnauthenticatedException::new);
   }
 

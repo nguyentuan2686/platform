@@ -4,6 +4,7 @@ import dev.platform.identity.domain.ClientKey;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.ShareId;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import dev.platform.identity.domain.ThrottleState;
@@ -425,6 +426,7 @@ final class InMemoryPorts {
     final List<StoredSession> stored = new ArrayList<>();
     final Map<UUID, Instant> revoked = new HashMap<>();
     final Map<UUID, UUID> mergedInto = new HashMap<>();
+    final Map<UUID, Site> guestSites = new HashMap<>();
 
     @Override
     public void markGuestMerged(UUID guestId, UUID accountId) {
@@ -432,8 +434,9 @@ final class InMemoryPorts {
     }
 
     @Override
-    public void createGuest(UUID id, Instant now) {
+    public void createGuest(UUID id, Site site, Instant now) {
       guests.add(id);
+      guestSites.put(id, site);
     }
 
     @Override
@@ -442,9 +445,10 @@ final class InMemoryPorts {
     }
 
     @Override
-    public Optional<Subject> findActive(byte[] tokenSha256, Instant now) {
+    public Optional<Subject> findActive(byte[] tokenSha256, Site site, Instant now) {
       return stored.stream()
           .filter(s -> Arrays.equals(s.tokenSha256(), tokenSha256))
+          .filter(s -> s.site() == site)
           .filter(s -> !revoked.containsKey(s.id()) && s.expiresAt().isAfter(now))
           .findFirst()
           .map(StoredSession::subject);

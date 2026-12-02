@@ -7,6 +7,7 @@ import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PasswordPolicy;
 import dev.platform.identity.domain.RecoveryCode;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import java.net.URI;
@@ -230,8 +231,8 @@ class PasswordAuthUseCaseTest {
     useCase.changePassword(account, current, PW, "mới-đủ-dài-123");
 
     assertThat(credentials.byAccount.get(account).passwordHash()).isEqualTo("h:mới-đủ-dài-123");
-    assertThat(sessions.findActive(current, T0)).isPresent();
-    assertThat(sessions.findActive(other.session().token().sha256(), T0)).isEmpty();
+    assertThat(sessions.findActive(current, Site.TUVI, T0)).isPresent();
+    assertThat(sessions.findActive(other.session().token().sha256(), Site.TUVI, T0)).isEmpty();
   }
 
   @Test

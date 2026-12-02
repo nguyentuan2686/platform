@@ -5,6 +5,7 @@ import dev.platform.identity.domain.ClientKey;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.MagicLinkPolicy;
 import dev.platform.identity.domain.SessionToken;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import java.net.URI;
 import java.time.Clock;
@@ -124,7 +125,13 @@ public class MagicLinkUseCase {
         });
     IssuedSession session =
         Sessions.issue(
-            sessions, random, new Subject.Account(account.id()), ACCOUNT_SESSION_TTL, now);
+            sessions,
+            random,
+            new Subject.Account(account.id()),
+            // Task 3: request site (accounts are still upserted on tử vi only)
+            Site.TUVI,
+            ACCOUNT_SESSION_TTL,
+            now);
     return new LoginResult(session, account.created());
   }
 }

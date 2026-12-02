@@ -7,6 +7,7 @@ import dev.platform.identity.domain.ClientAddress;
 import dev.platform.identity.domain.ClientKey;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.MagicLinkPolicy;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Username;
 import java.net.URI;
@@ -135,7 +136,7 @@ class MagicLinkUseCaseTest {
     useCase.request(new Email("a@example.com"), "vi", Optional.empty());
     LoginResult login = useCase.verify(mailer.lastToken(), Optional.empty());
 
-    Subject subject = sessionUseCase.resolve(login.session().token().value());
+    Subject subject = sessionUseCase.resolve(login.session().token().value(), Site.TUVI);
 
     assertThat(subject).isInstanceOf(Subject.Account.class);
     assertThat(sessionUseCase.accountEmail(subject.id())).contains(new Email("a@example.com"));
@@ -173,7 +174,7 @@ class MagicLinkUseCaseTest {
 
   @Test
   void verify_with_guest_merges_and_revokes_the_guest_sessions() {
-    IssuedSession guest = guests.create();
+    IssuedSession guest = guests.create(Site.TUVI);
     UUID guestId = guest.subject().id();
     useCase.request(new Email("a@example.com"), "vi", Optional.of(guestId));
 
@@ -181,13 +182,13 @@ class MagicLinkUseCaseTest {
 
     assertThat(merges.merged).hasSize(1);
     assertThat(merges.merged.get(0)).containsExactly(guestId, login.session().subject().id());
-    assertThatThrownBy(() -> sessionUseCase.resolve(guest.token().value()))
+    assertThatThrownBy(() -> sessionUseCase.resolve(guest.token().value(), Site.TUVI))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
   @Test
   void guest_remembered_at_request_time_is_merged_even_if_verify_has_no_bearer() {
-    UUID guestId = guests.create().subject().id();
+    UUID guestId = guests.create(Site.TUVI).subject().id();
     useCase.request(new Email("a@example.com"), "vi", Optional.of(guestId));
 
     LoginResult login = useCase.verify(mailer.lastToken(), Optional.empty());
@@ -205,34 +206,34 @@ class MagicLinkUseCaseTest {
 
   @Test
   void guest_sessions_last_180_days_and_expire() {
-    IssuedSession guest = guests.create();
+    IssuedSession guest = guests.create(Site.TUVI);
 
     assertThat(guest.expiresAt()).isEqualTo(T0.plus(Duration.ofDays(180)));
     assertThat(guest.subject()).isInstanceOf(Subject.Guest.class);
     assertThat(sessions.guests).containsExactly(guest.subject().id());
-    assertThat(sessionUseCase.resolve(guest.token().value())).isEqualTo(guest.subject());
+    assertThat(sessionUseCase.resolve(guest.token().value(), Site.TUVI)).isEqualTo(guest.subject());
     clock.advance(Duration.ofDays(181));
-    assertThatThrownBy(() -> sessionUseCase.resolve(guest.token().value()))
+    assertThatThrownBy(() -> sessionUseCase.resolve(guest.token().value(), Site.TUVI))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
   @Test
   void revoke_ends_the_session() {
-    IssuedSession guest = guests.create();
+    IssuedSession guest = guests.create(Site.TUVI);
 
     sessionUseCase.revoke(guest.token().value());
 
-    assertThatThrownBy(() -> sessionUseCase.resolve(guest.token().value()))
+    assertThatThrownBy(() -> sessionUseCase.resolve(guest.token().value(), Site.TUVI))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
   @Test
   void resolve_rejects_missing_or_garbage_bearer() {
-    assertThatThrownBy(() -> sessionUseCase.resolve(null))
+    assertThatThrownBy(() -> sessionUseCase.resolve(null, Site.TUVI))
         .isInstanceOf(UnauthenticatedException.class);
-    assertThatThrownBy(() -> sessionUseCase.resolve("garbage"))
+    assertThatThrownBy(() -> sessionUseCase.resolve("garbage", Site.TUVI))
         .isInstanceOf(UnauthenticatedException.class);
-    assertThatThrownBy(() -> sessionUseCase.resolve("A".repeat(43)))
+    assertThatThrownBy(() -> sessionUseCase.resolve("A".repeat(43), Site.TUVI))
         .isInstanceOf(UnauthenticatedException.class);
   }
 

@@ -4,6 +4,7 @@ import dev.platform.identity.application.LoginMethodConflictException.Reason;
 import dev.platform.identity.domain.DisplayName;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.Pkce;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -244,6 +245,8 @@ public class OidcLoginUseCase {
             sessions,
             random,
             new Subject.Account(accountId),
+            // Task 3/4/4b: request site (accounts are still looked up on tử vi only)
+            Site.TUVI,
             MagicLinkUseCase.ACCOUNT_SESSION_TTL,
             now);
     return new LoginResult(session, created);

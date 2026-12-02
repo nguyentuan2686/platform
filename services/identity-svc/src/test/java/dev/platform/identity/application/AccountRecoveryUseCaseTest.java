@@ -7,6 +7,7 @@ import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.PasswordPolicy;
 import dev.platform.identity.domain.RecoveryCode;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import dev.platform.identity.domain.Username;
@@ -80,7 +81,12 @@ class AccountRecoveryUseCaseTest {
 
   private IssuedSession session() {
     return Sessions.issue(
-        sessions, new SecureRandom(), new Subject.Account(account), Duration.ofDays(1), T0);
+        sessions,
+        new SecureRandom(),
+        new Subject.Account(account),
+        Site.TUVI,
+        Duration.ofDays(1),
+        T0);
   }
 
   @Test
@@ -94,7 +100,7 @@ class AccountRecoveryUseCaseTest {
     assertThat(r.recoveryCode()).isNotEqualTo(code);
     assertThat(credentials.byAccount.get(account).recoverySha256())
         .isEqualTo(r.recoveryCode().sha256());
-    assertThat(sessions.findActive(old.token().sha256(), T0)).isEmpty();
+    assertThat(sessions.findActive(old.token().sha256(), Site.TUVI, T0)).isEmpty();
     assertThatThrownBy(() -> recover("tuan", code.display()))
         .isInstanceOf(UnauthenticatedException.class);
   }
@@ -144,7 +150,7 @@ class AccountRecoveryUseCaseTest {
 
     assertThat(login.session().subject()).isEqualTo(new Subject.Account(account));
     assertThat(credentials.byAccount.get(account).passwordHash()).isEqualTo("h:" + NEW_PW);
-    assertThat(sessions.findActive(old.token().sha256(), T0)).isEmpty();
+    assertThat(sessions.findActive(old.token().sha256(), Site.TUVI, T0)).isEmpty();
     assertThatThrownBy(() -> useCase.resetPassword(token, NEW_PW, Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThatThrownBy(() -> useCase.resetPassword("bad", NEW_PW, Optional.empty()))

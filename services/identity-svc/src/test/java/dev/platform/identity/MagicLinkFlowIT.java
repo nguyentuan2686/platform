@@ -78,6 +78,46 @@ class MagicLinkFlowIT {
     return JsonMapper.shared().readTree(response.body());
   }
 
+  private HttpResponse<String> sendOnSite(String method, String path, String bearer, String site)
+      throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .method(method, HttpRequest.BodyPublishers.noBody())
+            .header("X-Site", site);
+    if (bearer != null) {
+      request.header("Authorization", "Bearer " + bearer);
+    }
+    return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void an_astro_guest_token_is_unknown_on_tuvi_and_a_guest_on_astro() throws Exception {
+    HttpResponse<String> created = sendOnSite("POST", "/guests", null, "astro");
+    assertThat(created.statusCode()).isEqualTo(201);
+    String token = json(created).get("session_token").asString();
+    String guestId = json(created).get("guest_id").asString();
+    assertThat(
+            jdbc.queryForObject(
+                "select site from guest where id = cast(? as uuid)", String.class, guestId))
+        .isEqualTo("astro");
+
+    HttpResponse<String> onTuvi = send("GET", "/me", token, null);
+    HttpResponse<String> unknown = send("GET", "/me", "A".repeat(43), null);
+    assertThat(onTuvi.statusCode()).isEqualTo(401);
+    assertThat(unknown.statusCode()).isEqualTo(401);
+    JsonNode tuviProblem = json(onTuvi);
+    JsonNode unknownProblem = json(unknown);
+    assertThat(tuviProblem.get("type")).isEqualTo(unknownProblem.get("type"));
+    assertThat(tuviProblem.get("title")).isEqualTo(unknownProblem.get("title"));
+    assertThat(tuviProblem.get("detail")).isEqualTo(unknownProblem.get("detail"));
+    assertThat(tuviProblem.get("status")).isEqualTo(unknownProblem.get("status"));
+
+    HttpResponse<String> onAstro = sendOnSite("GET", "/me", token, "astro");
+    assertThat(onAstro.statusCode()).isEqualTo(200);
+    assertThat(json(onAstro).get("kind").asString()).isEqualTo("guest");
+    assertThat(json(onAstro).get("guest_id").asString()).isEqualTo(guestId);
+  }
+
   @Test
   void guest_requests_a_link_verifies_it_and_becomes_an_account() throws Exception {
     HttpResponse<String> guest = send("POST", "/guests", null, null);
