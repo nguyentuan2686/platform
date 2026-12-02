@@ -213,8 +213,9 @@ class GoogleLoginFlowIT {
   @Test
   void email_account_linked_to_another_subject_is_not_taken_over() throws Exception {
     UUID existing = UUID.randomUUID();
+    jdbc.update("insert into account (id, email) values (?, 'owned@example.com')", existing);
     jdbc.update(
-        "insert into account (id, email, google_sub) values (?, 'owned@example.com', 'sub-owner')",
+        "insert into account_identity (provider, subject, account_id) values ('google', 'sub-owner', ?)",
         existing);
 
     HttpResponse<String> response = login("sub-intruder", "owned@example.com");
