@@ -124,6 +124,12 @@
 {"key":"tuvi:frame=lifestage_vannam_binh","school":"iztro-default","lang":"vi","content":"vận chung êm đềm, ít biến động, con hợp củng cố những gì đang có.","source_ref":"original:frame","status":"approved"}
 {"key":"tuvi:frame=lifestage_vannam_trac_tro","school":"iztro-default","lang":"vi","content":"vận chung còn lận đận, con phải bươn chải nhiều và kiên nhẫn.","source_ref":"original:frame","status":"approved"}
 {"key":"tuvi:frame=lifestage_vannam_nhieu_trac_tro","school":"iztro-default","lang":"vi","content":"vận chung nhiều vất vả, con nên làm chắc từng việc nhỏ và tránh mạo hiểm.","source_ref":"original:frame","status":"approved"}
+{"key":"tuvi:frame=lifestage_tailoc_vuot_han","school":"iztro-default","lang":"vi","content":"Nếu vượt qua được thì con học được cách giữ tiền, và từ đó tiền bạc vào ra có chừng mực hơn.","source_ref":"original:frame","status":"approved"}
+{"key":"tuvi:frame=lifestage_tinhduyen_vuot_han","school":"iztro-default","lang":"vi","content":"Nếu vượt qua được thì con hiểu rõ mình cần người thế nào, và tình cảm về sau bền chặt hơn.","source_ref":"original:frame","status":"approved"}
+{"key":"tuvi:frame=lifestage_sunghiep_vuot_han","school":"iztro-default","lang":"vi","content":"Nếu vượt qua được thì con có thêm vốn nghề và sự bền bỉ, đường công danh sau đó vững vàng hơn.","source_ref":"original:frame","status":"approved"}
+{"key":"tuvi:frame=lifestage_suckhoe_vuot_han","school":"iztro-default","lang":"vi","content":"Nếu vượt qua được thì con biết giữ gìn sức mình hơn, nhờ nếp sống điều độ mà thân thể bền lâu.","source_ref":"original:frame","status":"approved"}
+{"key":"tuvi:frame=lifestage_giadao_vuot_han","school":"iztro-default","lang":"vi","content":"Nếu vượt qua được thì người trong nhà hiểu nhau hơn, và con có chỗ dựa vững hơn về sau.","source_ref":"original:frame","status":"approved"}
+{"key":"tuvi:frame=lifestage_vannam_vuot_han","school":"iztro-default","lang":"vi","content":"Nếu vượt qua được thì những vất vả ấy thành vốn liếng, con đi tiếp vững vàng hơn.","source_ref":"original:frame","status":"approved"}
 {"key":"tuvi:frame=trait_quyet_doan","school":"iztro-default","lang":"vi","content":"quyết đoán, dám làm","source_ref":"original:frame","status":"approved"}
 {"key":"tuvi:frame=trait_diem_tinh","school":"iztro-default","lang":"vi","content":"điềm tĩnh, chín chắn","source_ref":"original:frame","status":"approved"}
 {"key":"tuvi:frame=trait_ngay_thang","school":"iztro-default","lang":"vi","content":"ngay thẳng, nói thật lòng","source_ref":"original:frame","status":"approved"}

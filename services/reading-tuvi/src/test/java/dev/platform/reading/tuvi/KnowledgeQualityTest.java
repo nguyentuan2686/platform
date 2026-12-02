@@ -249,6 +249,9 @@ class KnowledgeQualityTest {
                 + "_"
                 + level.wire());
       }
+      // the approved way past a heavy hạn, added after the conclusion as is
+      expected.add(
+          "tuvi:frame=lifestage_" + topic.name().toLowerCase(java.util.Locale.ROOT) + "_vuot_han");
     }
     assertThat(stage)
         .extracting(r -> r.get("key").stringValue())
@@ -258,6 +261,14 @@ class KnowledgeQualityTest {
       assertThat(r.get("status").stringValue())
           .as(r.get("key").stringValue())
           .isEqualTo("approved");
+      if (r.get("key").stringValue().endsWith("_vuot_han")) {
+        // one whole sentence that only says what follows if the hạn is overcome
+        assertThat(r.get("content").stringValue())
+            .as(r.get("key").stringValue())
+            .startsWith("Nếu vượt qua được thì ")
+            .endsWith(".")
+            .doesNotContain("tuổi");
+      }
     }
     assertThat(QualityRules.checkAll(stage)).allMatch(v -> v.startsWith("rule=source_ref "));
   }

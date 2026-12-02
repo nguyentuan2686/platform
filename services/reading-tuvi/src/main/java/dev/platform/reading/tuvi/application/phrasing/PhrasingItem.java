@@ -6,9 +6,10 @@ import java.util.Set;
 /**
  * One computed conclusion to put into natural words: {@code facts} are the only things the model
  * may say (scores, trend, chart facts, one line each), {@code draft} is the template sentence it
- * rewrites and the fallback when it fails, {@code mustSay} the level words the result keeps and
- * {@code mustNotName} the star and palace names it must not bring in (those of the chart not in the
- * facts). {@code id} is ASCII letters, digits or underscores.
+ * rewrites and the fallback when it fails, {@code mustSay} the level and hạn words the result keeps
+ * and {@code mustNotName} the star and palace names it must not bring in (those of the chart not in
+ * the facts) and the phrases it must not say (a hạn the item lacks, the way past a hạn). {@code id}
+ * is ASCII letters, digits or underscores.
  */
 public record PhrasingItem(
     String id,

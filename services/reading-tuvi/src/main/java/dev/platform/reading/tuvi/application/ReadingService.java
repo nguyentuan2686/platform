@@ -45,9 +45,11 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
    * introduction stays first, before those conclusions. 5: one life conclusion per topic palace
    * (trend, stages merged by level), no sentence twice in a reading. 6: a whole-life sentence gives
    * only a fact every stage holds. 7: main stars move the stage scores (MainStarStages). 8: Mệnh
-   * opens with the scored personality summary, its reasons and the nạp âm line.
+   * opens with the scored personality summary, its reasons and the nạp âm line. 9: life stages
+   * named tuổi trẻ, trung niên, về già (no ages), "có thể gặp hạn" nhẹ, trung bình or nặng, and the
+   * approved way past a heavy hạn.
    */
-  public static final int RENDER_VERSION = 8;
+  public static final int RENDER_VERSION = 9;
 
   /** Phrasing id prefix of a section's personality summary ({@code traits_menh}). */
   static final String TRAITS_PREFIX = "traits_";
@@ -245,10 +247,13 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
   /**
    * One sentence per topic palace from its computed life stages: the model's wording of the scores
    * and facts when it is accepted, else the template. A palace whose outcome clauses (frames {@code
-   * lifestage_<topic>_<level>}) are not served gets none, never code-only words.
+   * lifestage_<topic>_<level>}) are not served gets none, never code-only words. A stage that may
+   * meet a heavy hạn adds the topic's approved way past it (frame {@code
+   * lifestage_<topic>_vuot_han}) after the conclusion, when served.
    */
   private Conclusions conclusions(Chart chart, List<ReadingPlan.Section> plan) {
     Map<String, String> drafts = new LinkedHashMap<>();
+    Map<String, String> overcome = new HashMap<>();
     List<PhrasingItem> items = new ArrayList<>();
     Set<String> names = names(chart);
     // the personality summary: its draft is the trait template, its "vì" line stays the template
@@ -291,9 +296,16 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
         continue;
       }
       drafts.put(s.id(), draft.get());
+      // a heavy hạn closes with the approved way past it, after the wording, never inside it
+      TrajectoryTemplate.overcome(
+              t,
+              x ->
+                  find(KnowledgeKey.frame("lifestage_" + topic + "_vuot_han"))
+                      .map(f -> TemplateRenderer.render(f, Map.of())))
+          .ifPresent(o -> overcome.put(s.id(), o));
       List<String> facts = t.factLines();
       String said = String.join(" ", facts) + " " + draft.get() + " " + s.vars().get("palace");
-      Set<String> mustNot = new HashSet<>();
+      Set<String> mustNot = new HashSet<>(t.mustNotSay());
       for (String n : names) {
         if (!said.contains(n)) {
           mustNot.add(n);
@@ -305,7 +317,7 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
               TrajectoryTemplate.subject(t.topic()),
               facts,
               draft.get(),
-              t.levelWords(),
+              t.mustSay(),
               mustNot));
     }
     if (items.isEmpty()) {
@@ -321,7 +333,7 @@ public class ReadingService implements BasicReadingUseCase, TodayUseCase {
             String section = id.substring(TRAITS_PREFIX.length());
             leads.put(section, List.of(text, because.get(section)));
           } else {
-            out.put(id, text);
+            out.put(id, overcome.containsKey(id) ? text + " " + overcome.get(id) : text);
           }
         });
     return new Conclusions(out, leads, phrased.settled());
