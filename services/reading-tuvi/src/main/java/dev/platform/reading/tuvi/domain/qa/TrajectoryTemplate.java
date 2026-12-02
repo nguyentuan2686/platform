@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain.qa;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict.Stage;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Reason;
+import dev.platform.reading.tuvi.domain.verdict.Han;
 import dev.platform.reading.tuvi.domain.verdict.Trend;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -14,10 +15,11 @@ import java.util.function.Function;
 
 /**
  * The fallback conclusion of a {@link Trajectory} when the model is not used: one sentence that
- * says the trend, the stages grouped by level (a level shared by neighbouring stages is said once)
- * and at most one concrete "vì ..." fact, attached to the stage it explains. Each level is worded
- * by its outcome clause from the knowledge base; without one for a needed level there is no
- * sentence.
+ * says the trend, the stages grouped by level and hạn (shared by neighbouring stages, said once)
+ * and at most one concrete "vì ..." fact, attached to the stage it explains. Stages are called tuổi
+ * trẻ, trung niên, về già, never by their ages; a stage below bình "có thể gặp hạn" nhẹ, trung bình
+ * or nặng ({@link Han}). Each level is worded by its outcome clause from the knowledge base;
+ * without one for a needed level there is no sentence.
  */
 public final class TrajectoryTemplate {
 
@@ -54,12 +56,18 @@ public final class TrajectoryTemplate {
     List<List<Trajectory.Point>> groups = groups(t.points());
     StringBuilder sb = new StringBuilder(capitalize(subject(t.topic()))).append(" của con ");
     if (groups.size() == 1) {
-      Level level = groups.getFirst().getFirst().level();
+      Trajectory.Point only = groups.getFirst().getFirst();
+      Level level = only.level();
       Optional<String> c = clause.apply(level).map(TrajectoryTemplate::clause);
       if (c.isEmpty()) {
         return Optional.empty();
       }
-      sb.append("cả đời đều ở mức ").append(level.wordVi()).append(": ").append(c.get());
+      sb.append(
+              only.han()
+                  .map(h -> "cả đời có phần trắc trở, " + h.phraseVi())
+                  .orElse("cả đời đều ở mức " + level.wordVi()))
+          .append(": ")
+          .append(c.get());
       // a whole-life sentence gives only a fact every stage holds (a one-stage fact would mislead)
       t.sharedFact().ifPresent(r -> because(sb, r));
       return Optional.of(sb.append('.').toString());
@@ -86,12 +94,12 @@ public final class TrajectoryTemplate {
         sb.append("; ");
       }
       sb.append(label(g))
-          .append(" (khoảng ")
-          .append(g.getFirst().fromAge())
-          .append('–')
-          .append(g.getLast().toAge())
-          .append(" tuổi) ")
-          .append(level == Level.BINH ? "ở mức bình" : level.wordVi())
+          .append(' ')
+          .append(
+              g.getFirst()
+                  .han()
+                  .map(Han::phraseVi)
+                  .orElse(level == Level.BINH ? "ở mức bình" : level.wordVi()))
           .append(", ")
           .append(c.get());
       if (!placed
@@ -104,11 +112,12 @@ public final class TrajectoryTemplate {
     return Optional.of(sb.append('.').toString());
   }
 
-  /** Neighbouring stages of the same level, in order. */
+  /** Neighbouring stages of the same level and hạn, in order. */
   static List<List<Trajectory.Point>> groups(List<Trajectory.Point> points) {
     List<List<Trajectory.Point>> out = new ArrayList<>();
     for (Trajectory.Point p : points) {
-      if (!out.isEmpty() && out.getLast().getLast().level() == p.level()) {
+      Trajectory.Point last = out.isEmpty() ? null : out.getLast().getLast();
+      if (last != null && last.level() == p.level() && last.han().equals(p.han())) {
         out.getLast().add(p);
       } else {
         out.add(new ArrayList<>(List.of(p)));
@@ -121,16 +130,21 @@ public final class TrajectoryTemplate {
     Set<Stage> s = EnumSet.noneOf(Stage.class);
     g.forEach(p -> s.add(p.stage()));
     if (s.equals(EnumSet.of(Stage.TIEN_VAN, Stage.TRUNG_VAN))) {
-      return "từ nhỏ đến trung niên";
+      return "từ tuổi trẻ đến trung niên";
     }
     if (s.equals(EnumSet.of(Stage.TRUNG_VAN, Stage.HAU_VAN))) {
       return "từ trung niên về sau";
     }
-    return switch (g.getFirst().stage()) {
-      case TIEN_VAN -> "thuở nhỏ";
-      case TRUNG_VAN -> "trung niên";
-      case HAU_VAN -> "về già";
-    };
+    return g.getFirst().stage().wordVi();
+  }
+
+  /**
+   * The approved way past a heavy hạn ({@code overcome}: the topic's sentence from the knowledge
+   * base, "Nếu vượt qua được thì ..."), only when some stage may meet one; never model wording.
+   */
+  public static Optional<String> overcome(
+      Trajectory t, Function<QaTopic, Optional<String>> overcome) {
+    return t.heavyHan() ? overcome.apply(t.topic()).map(String::strip) : Optional.empty();
   }
 
   private static void because(StringBuilder sb, Reason r) {

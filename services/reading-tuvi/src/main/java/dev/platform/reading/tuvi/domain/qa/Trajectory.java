@@ -4,6 +4,7 @@ import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict.Stage;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict.StageVerdict;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Level;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict.Reason;
+import dev.platform.reading.tuvi.domain.verdict.Han;
 import dev.platform.reading.tuvi.domain.verdict.Score10;
 import dev.platform.reading.tuvi.domain.verdict.Trend;
 import java.util.ArrayList;
@@ -18,13 +19,31 @@ import java.util.Optional;
  */
 public record Trajectory(QaTopic topic, List<Point> points) {
 
-  /** One stage: its ages, level, 0–10 score and every scored fact, strongest first. */
+  /**
+   * One stage: its ages (kept for the record, never said), level, 0–10 score and every scored fact,
+   * strongest first.
+   */
   public record Point(
       Stage stage, int fromAge, int toAge, Level level, int score, List<Reason> facts) {
     public Point {
       facts = List.copyOf(facts);
     }
+
+    /** The hạn this stage may meet, from its score; empty at bình or better. */
+    public Optional<Han> han() {
+      return Han.of(score);
+    }
+
+    /**
+     * What a wording of this stage must keep: its hạn ({@code hạn khá nặng}) else its level word.
+     */
+    String mustSay() {
+      return han().map(Han::mustSayVi).orElse(level.wordVi());
+    }
   }
+
+  /** Words a wording never brings in on its own: the way past a hạn is an approved sentence. */
+  static final String OVERCOME = "vượt qua";
 
   public Trajectory {
     points = List.copyOf(points);
@@ -65,22 +84,20 @@ public record Trajectory(QaTopic topic, List<Point> points) {
   }
 
   /**
-   * What the model may say, one line each: every stage's ages, 0–10 score and level, the whole
-   * life's score and trend, and at most three chart facts (or that there is none to name).
+   * What the model may say, one line each: every stage by its name (no ages) with its 0–10 score,
+   * level and hạn, the whole life's score and trend, and at most three chart facts (or that there
+   * is none to name).
    */
   public List<String> factLines() {
     List<String> out = new ArrayList<>();
     for (Point p : points) {
       out.add(
           p.stage().wordVi()
-              + " (khoảng "
-              + p.fromAge()
-              + "–"
-              + p.toAge()
-              + " tuổi): "
+              + ": "
               + p.score()
               + "/10, "
-              + p.level().wordVi());
+              + p.level().wordVi()
+              + p.han().map(h -> ", " + h.phraseVi()).orElse(""));
     }
     out.add("cả đời: " + overall() + "/10, xu hướng: " + TrajectoryTemplate.shape(trend()));
     List<String> named =
@@ -96,9 +113,36 @@ public record Trajectory(QaTopic topic, List<Point> points) {
     return out;
   }
 
-  /** The level words of the stages, each once, in stage order: what a wording must keep. */
-  public List<String> levelWords() {
-    return points.stream().map(p -> p.level().wordVi()).distinct().toList();
+  /**
+   * What a wording must keep, each once, in stage order: a stage's hạn ({@code hạn khá nặng}) where
+   * it has one, else its level word.
+   */
+  public List<String> mustSay() {
+    return points.stream().map(Point::mustSay).distinct().toList();
+  }
+
+  /**
+   * What a wording must not say: a hạn weight no stage has ({@code gặp hạn} at all when none has
+   * one) and the way past a hạn, which only an approved sentence gives.
+   */
+  public List<String> mustNotSay() {
+    List<Han> had = points.stream().flatMap(p -> p.han().stream()).distinct().toList();
+    List<String> out = new ArrayList<>();
+    if (had.isEmpty()) {
+      out.add("gặp hạn");
+    }
+    for (Han h : Han.values()) {
+      if (!had.contains(h)) {
+        out.add(h.mustSayVi());
+      }
+    }
+    out.add(OVERCOME);
+    return out;
+  }
+
+  /** Whether some stage may meet a heavy hạn: the reading then adds the approved way past it. */
+  public boolean heavyHan() {
+    return points.stream().anyMatch(p -> p.han().filter(h -> h == Han.NANG).isPresent());
   }
 
   /** The strongest fact that every stage holds, else empty. */

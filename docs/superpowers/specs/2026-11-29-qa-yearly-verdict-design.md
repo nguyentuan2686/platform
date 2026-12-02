@@ -96,3 +96,11 @@ Tuấn approved everything ("Duyệt cả"):
 - **Drafts:** every drafted line (`verdict_*`, `lifestage_*` frames, 5 `star-minor` records) is now `approved`.
 - **Tuần/Triệt by stage (§9):** approved and recorded as oral tradition in `knowledge/tuvi/README.md`.
 - **Render:** RENDER_VERSION 7.
+
+## 14. Life stages by name, "có thể gặp hạn" by weight (owner feedback 2026-12-02)
+Tuấn found "31–37 tuổi sẽ thế này" stiff. The life conclusion now speaks of life stages, never of age spans.
+- **Stage names:** the §9 stages keep their boundaries (đại hạn midpoint before 31, before 51, the rest) and are called **tuổi trẻ**, **trung niên**, **về già**. Neighbouring stages said together: "từ tuổi trẻ đến trung niên", "từ trung niên về sau". No age or age span appears in the template, in the facts given to the model or in a đại hạn fact ("đại hạn lúc trung niên đi qua cung …"); Tuần/Triệt facts read "nặng ở tuổi trẻ" / "nặng từ trung niên".
+- **Hạn (`domain.verdict.Han`, from the stage's 0–10 score):** 4–10 (bình or better) no hạn, nothing is said about one; 3 (raw −2, trắc trở) **nhẹ**; 2 (raw −3, trắc trở) **trung bình**; 0–1 (raw ≤ −4, nhiều trắc trở) **khá nặng** (owner 2026-12-02: "hạn nặng" alone stays a fear phrase in `SafetyLexicon.FEAR`). Always said as a possibility: "trung niên có thể gặp hạn trung bình, <outcome clause>". Neighbouring stages are grouped by level and hạn, so two trắc trở stages of different weight are said apart.
+- **Heavy hạn:** after the conclusion (template or model wording) the reading adds the topic's approved sentence `tuvi:frame=lifestage_<topic>_vuot_han` ("Nếu vượt qua được thì …"), verbatim, only when some stage is khá nặng and the frame is served. The model never writes it.
+- **Model guard (`LlmPhrasing`):** must keep each stage's hạn phrase ("hạn khá nặng") or, without a hạn, its level word; must not say a hạn weight no stage has (nor "gặp hạn" when none has one), nor "vượt qua"; must cite no age ("56 tuổi", "36–55"). Prompt: name stages tuổi trẻ / trung niên / về già, "có thể gặp hạn" with the exact weight, never write the way past a hạn.
+- **Render:** RENDER_VERSION 9.

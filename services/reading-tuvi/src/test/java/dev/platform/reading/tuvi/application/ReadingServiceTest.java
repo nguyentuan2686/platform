@@ -12,6 +12,8 @@ import dev.platform.reading.tuvi.domain.DailyFacts;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.Level;
+import dev.platform.reading.tuvi.domain.Palace;
+import dev.platform.reading.tuvi.domain.StarPlacement;
 import dev.platform.reading.tuvi.domain.TodayScorer;
 import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.trait.TraitSummary;
@@ -24,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -219,9 +222,9 @@ class ReadingServiceTest {
   }
 
   static final String TAI_DRAFT =
-      "Tài lộc của con về sau có phần chững lại: thuở nhỏ (khoảng 6–35 tuổi) thuận, tiền bạc khá"
-          + " dần lên, vì đại hạn 26–35 tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc; từ trung"
-          + " niên về sau (khoảng 36–85 tuổi) ở mức bình, thu chi đều đặn.";
+      "Tài lộc của con về sau có phần chững lại: tuổi trẻ thuận, tiền bạc khá dần lên, vì đại"
+          + " hạn lúc tuổi trẻ đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc; từ trung niên về sau ở"
+          + " mức bình, thu chi đều đặn.";
 
   void taiFrames() {
     store.put("tuvi:palace=TaiBach", "INTRO");
@@ -261,15 +264,102 @@ class ReadingServiceTest {
     assertThat(item.draft()).isEqualTo(TAI_DRAFT);
     assertThat(item.facts())
         .containsExactly(
-            "tiền vận (khoảng 6–35 tuổi): 7/10, thuận",
-            "trung vận (khoảng 36–55 tuổi): 6/10, bình",
-            "hậu vận (khoảng 56–85 tuổi): 6/10, bình",
+            "tuổi trẻ: 7/10, thuận",
+            "trung niên: 6/10, bình",
+            "về già: 6/10, bình",
             "cả đời: 6/10, xu hướng: về sau có phần chững lại",
-            "sự kiện lá số: đại hạn 26–35 tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc;"
+            "sự kiện lá số: đại hạn lúc tuổi trẻ đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc;"
                 + " Liêm Trinh Hóa Lộc ở cung Phúc Đức, đối cung của Tài Bạch");
     assertThat(item.mustSay()).containsExactly("thuận", "bình");
     // names of the chart the facts do not hold may not be brought in
-    assertThat(item.mustNotName()).contains("Thiên Tướng").doesNotContain("Tài Bạch", "Phúc Đức");
+    assertThat(item.mustNotName())
+        .contains("Thiên Tướng", "gặp hạn", "hạn khá nặng", "vượt qua")
+        .doesNotContain("Tài Bạch", "Phúc Đức");
+  }
+
+  /** The fixture with Hóa Kỵ on every star of Tài Bạch and its tam phương: a heavy hạn. */
+  Chart heavyTaiLoc() {
+    Set<String> ky = Set.of("TaiBach", "Menh", "QuanLoc", "PhucDuc");
+    List<Palace> palaces = new ArrayList<>();
+    for (Palace p : chart.palaces()) {
+      palaces.add(
+          ky.contains(p.key())
+              ? new Palace(
+                  p.key(),
+                  p.nameVi(),
+                  p.branch(),
+                  p.isBody(),
+                  p.decade(),
+                  ky(p.major()),
+                  ky(p.minor()),
+                  p.tuan(),
+                  p.triet(),
+                  p.adjective())
+              : p);
+    }
+    return new Chart(
+        chart.cucNameVi(),
+        chart.thanPalace(),
+        chart.tuan(),
+        chart.triet(),
+        palaces,
+        chart.lunarBirthYear());
+  }
+
+  static List<StarPlacement> ky(List<StarPlacement> stars) {
+    return stars.stream()
+        .map(s -> new StarPlacement(s.key(), s.nameVi(), s.brightness(), "Ky"))
+        .toList();
+  }
+
+  @Test
+  void a_heavy_han_says_nang_and_closes_with_the_approved_way_past_it() {
+    chart = heavyTaiLoc();
+    store.put("tuvi:palace=TaiBach", "INTRO");
+    store.put("tuvi:frame=lifestage_tailoc_nhieu_trac_tro", "Tiền bạc hay túng thiếu.");
+    store.put(
+        "tuvi:frame=lifestage_tailoc_vuot_han", "Nếu vượt qua được thì con biết giữ của hơn.");
+    List<List<PhrasingItem>> asked = new ArrayList<>();
+    ReadingService phrased =
+        new ReadingService(
+            charts,
+            knowledge,
+            cachePort,
+            items -> {
+              asked.add(items);
+              return new Phrased(
+                  Map.of(
+                      "TaiBach", "Tài lộc của con cả đời có thể gặp hạn khá nặng, hay túng thiếu."),
+                  true);
+            });
+
+    String line = section(phrased.basic(BIRTH), "TaiBach").lines().get(1);
+
+    assertThat(line)
+        .isEqualTo(
+            "Tài lộc của con cả đời có thể gặp hạn khá nặng, hay túng thiếu. Nếu vượt qua được thì"
+                + " con biết giữ của hơn.");
+    PhrasingItem item =
+        asked.getFirst().stream().filter(i -> i.id().equals("TaiBach")).findFirst().orElseThrow();
+    assertThat(item.draft())
+        .isEqualTo(
+            "Tài lộc của con cả đời có phần trắc trở, có thể gặp hạn khá nặng: tiền bạc hay túng"
+                + " thiếu, vì Thiên Phủ Hóa Kỵ ở cung Tài Bạch.");
+    assertThat(item.mustSay()).containsExactly("hạn khá nặng");
+    assertThat(item.mustNotName()).contains("vượt qua", "hạn nhẹ").doesNotContain("hạn khá nặng");
+  }
+
+  @Test
+  void without_the_approved_way_past_a_heavy_han_the_conclusion_stands_alone() {
+    chart = heavyTaiLoc();
+    store.put("tuvi:frame=lifestage_tailoc_nhieu_trac_tro", "Tiền bạc hay túng thiếu.");
+
+    List<String> lines = section(service.basic(BIRTH), "TaiBach").lines();
+
+    assertThat(lines)
+        .contains(
+            "Tài lộc của con cả đời có phần trắc trở, có thể gặp hạn khá nặng: tiền bạc hay túng"
+                + " thiếu, vì Thiên Phủ Hóa Kỵ ở cung Tài Bạch.");
   }
 
   @Test
@@ -520,8 +610,8 @@ class ReadingServiceTest {
   }
 
   @Test
-  void render_version_is_8() {
-    assertThat(ReadingService.RENDER_VERSION).isEqualTo(8);
+  void render_version_is_9() {
+    assertThat(ReadingService.RENDER_VERSION).isEqualTo(9);
   }
 
   private static BasicReading.RenderedSection section(BasicReading r, String id) {

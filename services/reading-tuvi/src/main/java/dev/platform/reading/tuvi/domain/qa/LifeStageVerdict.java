@@ -56,11 +56,14 @@ public final class LifeStageVerdict {
 
   private LifeStageVerdict() {}
 
-  /** The three stages by the midpoint of each đại hạn: before 31, before 51, the rest. */
+  /**
+   * The three stages by the midpoint of each đại hạn: before 31, before 51, the rest. A reading
+   * calls them tuổi trẻ, trung niên and về già (tiền, trung and hậu vận), never by their ages.
+   */
   public enum Stage {
-    TIEN_VAN("tiền vận", "Tiền vận"),
-    TRUNG_VAN("trung vận", "Trung vận"),
-    HAU_VAN("hậu vận", "Hậu vận");
+    TIEN_VAN("tuổi trẻ", "Tuổi trẻ"),
+    TRUNG_VAN("trung niên", "Trung niên"),
+    HAU_VAN("về già", "Về già");
 
     private final String wordVi;
     private final String labelVi;
@@ -129,17 +132,17 @@ public final class LifeStageVerdict {
       // stage-specific facts first: on equal weight they say what sets the stage apart
       List<Reason> all = new ArrayList<>();
       for (Palace d : decades) {
-        all.addAll(decade(chart, d, p, tp));
+        all.addAll(decade(chart, d, p, tp, stage));
       }
       if (stage == Stage.TIEN_VAN && chart.inTriet(p)) {
         all.add(
             new Reason(
-                "triet_on_topic", -1, "cung " + p.nameVi() + " gặp Triệt, nặng ở tiền vận", ""));
+                "triet_on_topic", -1, "cung " + p.nameVi() + " gặp Triệt, nặng ở tuổi trẻ", ""));
       }
       if (stage != Stage.TIEN_VAN && chart.inTuan(p)) {
         all.add(
             new Reason(
-                "tuan_on_topic", -1, "cung " + p.nameVi() + " gặp Tuần, nặng từ trung vận", ""));
+                "tuan_on_topic", -1, "cung " + p.nameVi() + " gặp Tuần, nặng từ trung niên", ""));
       }
       List<Reason> stars = mainStars(p, stage);
       int starPoints = stars.stream().mapToInt(Reason::points).sum();
@@ -252,10 +255,11 @@ public final class LifeStageVerdict {
     return out;
   }
 
-  /** The facts of one đại hạn {@code d} for the topic palace {@code p}. */
-  private static List<Reason> decade(Chart chart, Palace d, Palace p, Set<String> tp) {
+  /** The facts of one đại hạn {@code d} of {@code stage} for the topic palace {@code p}. */
+  private static List<Reason> decade(Chart chart, Palace d, Palace p, Set<String> tp, Stage stage) {
     List<Reason> out = new ArrayList<>();
-    String span = "đại hạn " + d.decade().from() + "–" + d.decade().to() + " tuổi";
+    // the stage, never the age span: a reading speaks of life stages, not of ten-year windows
+    String span = "đại hạn lúc " + stage.wordVi();
     if (d.key().equals(p.key())) {
       out.add(new Reason("decade_on_topic", 1, span + " đi vào đúng cung " + p.nameVi(), ""));
     }

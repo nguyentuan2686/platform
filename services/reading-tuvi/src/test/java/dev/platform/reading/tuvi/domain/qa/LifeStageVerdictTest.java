@@ -47,7 +47,7 @@ class LifeStageVerdictTest {
             new Reason(
                 "decade_loc",
                 1,
-                "đại hạn 26–35 tuổi đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc",
+                "đại hạn lúc tuổi trẻ đi qua cung Phúc Đức có Liêm Trinh Hóa Lộc",
                 ""));
     assertThat(v.get(1).reasons())
         .containsExactly(
@@ -83,7 +83,8 @@ class LifeStageVerdictTest {
     StageVerdict trung = v.get(1);
     assertThat(trung.reasons())
         .contains(
-            new Reason("decade_on_topic", 1, "đại hạn 46–55 tuổi đi vào đúng cung Quan Lộc", ""));
+            new Reason(
+                "decade_on_topic", 1, "đại hạn lúc trung niên đi vào đúng cung Quan Lộc", ""));
   }
 
   @Test
@@ -95,7 +96,7 @@ class LifeStageVerdictTest {
     assertThat(v).extracting(StageVerdict::score).containsExactly(1, 0, 0);
     assertThat(v.get(1).reasons()).extracting(Reason::code).containsExactly("none");
     assertThat(v.get(2).reasons().getFirst().factVi())
-        .isEqualTo("hậu vận không có sao Hóa nào tác động vào cung Mệnh và tam phương của cung ấy");
+        .isEqualTo("về già không có sao Hóa nào tác động vào cung Mệnh và tam phương của cung ấy");
   }
 
   @ParameterizedTest
@@ -105,5 +106,34 @@ class LifeStageVerdictTest {
       assertThat(s.reasons()).isNotEmpty().hasSizeLessThanOrEqualTo(LifeStageVerdict.MAX_REASONS);
       assertThat(s.level()).isEqualTo(Level.of(s.score()));
     }
+  }
+
+  @ParameterizedTest
+  @EnumSource(QaTopic.class)
+  void stage_facts_name_the_life_stage_never_an_age_span(QaTopic topic) {
+    for (StageVerdict v : LifeStageVerdict.of(chart, topic)) {
+      assertThat(v.facts())
+          .extracting(Reason::factVi)
+          .noneMatch(f -> f.matches(".*\\d+\\s*(?:[–-]\\s*\\d+\\s*)?tuổi.*"));
+    }
+  }
+
+  @Test
+  void triet_and_tuan_name_the_stage_they_weigh_on() {
+    List<StageVerdict> love = LifeStageVerdict.of(chart, QaTopic.TinhDuyen);
+
+    assertThat(love.getFirst().facts())
+        .extracting(Reason::factVi)
+        .contains("cung Phu Thê gặp Triệt, nặng ở tuổi trẻ");
+    assertThat(love.get(1).facts())
+        .extracting(Reason::factVi)
+        .contains("cung Phu Thê gặp Tuần, nặng từ trung niên");
+  }
+
+  @Test
+  void the_stages_are_called_by_their_natural_names() {
+    assertThat(Stage.values())
+        .extracting(Stage::wordVi)
+        .containsExactly("tuổi trẻ", "trung niên", "về già");
   }
 }

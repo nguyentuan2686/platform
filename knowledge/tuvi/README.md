@@ -30,5 +30,8 @@ reading-tuvi computes some conclusions in code instead of reading them from a re
   Triệt, love stars).
 - Tuần/Triệt by life stage: Triệt counts only in tiền vận, Tuần only from trung vận. Source: oral
   tradition (khẩu truyền) "Triệt đáo tiền vận, Tuần đáo hậu vận". It is not found in 紫微斗數全書.
+- Life-stage wording (owner 2026-12-02, spec §14): stages are said as tuổi trẻ, trung niên, về già,
+  never with ages; a stage below bình "có thể gặp hạn" nhẹ (score 3), trung bình (2) or khá nặng (0–1);
+  a heavy hạn closes with `tuvi:frame=lifestage_<topic>_vuot_han`, original copy.
 - Main stars by life stage (`MainStarStages`, spec §13): each row cites the approved
   `tuvi:star=<S>:palace=<P>[:brightness=<B>]` record whose wording states the timing.
