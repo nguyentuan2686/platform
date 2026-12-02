@@ -75,6 +75,21 @@ describe("BirthForm", () => {
     }
   });
 
+  it("moves to the next segment at once when one fills, so fast typing never lands in the full one", () => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0); // no frame ever runs
+    try {
+      render(<BirthForm />);
+      input("Ngày").focus();
+      typeDate("1"); // key by key, as a visitor types
+      typeDate("15");
+      expect(document.activeElement).toBe(input("Tháng"));
+      // Leaving Ngày on the jump must not pad the stale "1" over the typed "15".
+      expect(segs("Ngày", "Tháng")).toEqual(["15", ""]);
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
   it("sizes each segment for its placeholder, so 'phút' and 'yyyy' are never clipped", () => {
     render(<BirthForm />);
     for (const l of ["Ngày", "Tháng", "Năm", "Giờ", "Phút"]) {

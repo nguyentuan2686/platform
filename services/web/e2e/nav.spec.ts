@@ -19,6 +19,8 @@ const EXPECTED: { label: string; path: string; h1: RegExp }[] = [
 ];
 
 test("every top-menu item opens its own page", async ({ page }) => {
+  // One chart plus 18 page loads: the 30 s default per test is too tight for that on a loaded 2-core machine.
+  test.setTimeout(120_000);
   await castChart(page);
   for (const e of EXPECTED) {
     await page.goto("/vi/kien-thuc"); // start away from every target but one

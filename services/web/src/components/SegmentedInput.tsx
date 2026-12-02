@@ -54,10 +54,12 @@ export function SegmentedInput({
       if (refs.current.includes(document.activeElement as HTMLInputElement)) focusAt(i);
     });
 
+  // The forward jump is immediate: a key typed before the next frame must land in the next segment,
+  // not in the full one (it would spill over and overwrite what the next segment already has).
   const type = (i: number, raw: string) => {
     const r = typeIntoSegments(parts, i, raw, lens, maxFirst);
     onChange(joinSegments(r.parts, sep));
-    if (r.focus !== i) focusLater(r.focus);
+    if (r.focus !== i) focusAt(r.focus);
   };
 
   const onKey = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
@@ -83,8 +85,10 @@ export function SegmentedInput({
   };
 
   // A one-digit day, month, hour or minute is padded when the visitor leaves it.
-  const pad = (i: number) => {
-    if (parts[i].length === 1 && segments[i].len === 2) {
+  // `live` is the field's own value: on a jump the blur fires mid-keystroke, before this render's
+  // `parts` hold the digit just typed, and padding the stale "1" would overwrite "15" with "01".
+  const pad = (i: number, live: string) => {
+    if (live.length === 1 && parts[i] === live && segments[i].len === 2) {
       const next = [...parts];
       next[i] = `0${parts[i]}`;
       onChange(joinSegments(next, sep));
@@ -117,8 +121,8 @@ export function SegmentedInput({
             aria-describedby={describedBy}
             onChange={(e) => type(i, e.target.value)}
             onKeyDown={(e) => onKey(i, e)}
-            onBlur={() => {
-              pad(i);
+            onBlur={(e) => {
+              pad(i, e.currentTarget.value);
               onBlur?.();
             }}
             onFocus={(e) => e.currentTarget.select()}
