@@ -1,39 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { InkLine } from "@/components/InkLine";
+import { useEffect, useRef } from "react";
 import { Seal } from "@/components/Seal";
 
-const TICK_MS = 60; // ~60 ms per word, as the F1.5a dialogue
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
-}
-
 /**
- * The streamed answer: sentences arrive while the model writes, their words ink in one by one.
- * "Hiện hết" (or reduced motion) shows everything at once; the seal is stamped when the stream is
- * done and every word is visible.
+ * The streamed answer, like a chat message: the bubble fades in once, and each sentence shows as
+ * soon as the model has written it (a soft fade, no typing and no timer between sentences). Reduced
+ * motion shows it without any fade. The seal is stamped when the stream is done.
  */
 export function InkStream({ sentences, done }: { sentences: string[]; done: boolean }) {
-  const parts = useMemo(() => sentences.map((s) => s.split(/\s+/).filter(Boolean)), [sentences]);
-  const total = useMemo(() => parts.reduce((n, w) => n + w.length, 0), [parts]);
-  const [shown, setShown] = useState(0);
-  const [all, setAll] = useState(false);
-  const reduced = useMemo(() => prefersReducedMotion(), []);
-  const everything = all || reduced;
-  const visible = everything ? total : Math.min(shown, total);
-  const caughtUp = visible >= total;
-
-  useEffect(() => {
-    if (everything || shown >= total) return;
-    const id = setInterval(() => setShown((n) => Math.min(n + 1, total)), TICK_MS);
-    return () => clearInterval(id);
-  }, [everything, shown, total]);
-
-  // Follow the newest words, until the reader scrolls away.
+  // Follow the newest sentence, until the reader scrolls away.
   const current = useRef<HTMLSpanElement | null>(null);
   const follow = useRef(true);
   useEffect(() => {
@@ -48,35 +24,23 @@ export function InkStream({ sentences, done }: { sentences: string[]; done: bool
     };
   }, []);
   useEffect(() => {
-    if (everything || caughtUp || !follow.current) return;
+    if (done || !follow.current) return;
     current.current?.scrollIntoView?.({ block: "nearest" });
-  }, [visible, everything, caughtUp]);
+  }, [sentences.length, done]);
 
-  let offset = 0;
   return (
     <div className="ink-stream">
-      <div className="bubble">
+      <div className="bubble reveal">
         <p>
-          {parts.map((words, i) => {
-            const start = offset;
-            offset += words.length;
-            const count = Math.max(0, Math.min(words.length, visible - start));
-            const isCurrent = visible >= start && visible < start + words.length;
-            return (
-              <span key={i} ref={isCurrent ? current : undefined}>
-                {i > 0 && " "}
-                <InkLine words={words} count={count} />
-              </span>
-            );
-          })}
+          {sentences.map((s, i) => (
+            <span key={i} className="ink-sentence" ref={i === sentences.length - 1 ? current : undefined}>
+              {i > 0 && " "}
+              {s.trim()}
+            </span>
+          ))}
         </p>
-        {done && caughtUp && <Seal />}
+        {done && <Seal />}
       </div>
-      {!everything && (!caughtUp || !done) && (
-        <button type="button" className="btn show-all" onClick={() => setAll(true)}>
-          Hiện hết
-        </button>
-      )}
     </div>
   );
 }

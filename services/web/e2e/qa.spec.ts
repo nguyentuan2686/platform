@@ -22,11 +22,11 @@ async function ask(page: Page, kind: Kind, question = QUESTION, topic = /Sự ng
     .click();
 }
 
-/** The whole answer is shown (the ink effect skipped), sealed and labelled. */
+/** The whole answer is shown (every sentence revealed), sealed and labelled. */
 async function finishAnswer(page: Page) {
   await expect(page.getByText(AI)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible();
-  await expect(page.locator('.ink-stream .w[data-on="false"]')).toHaveCount(0);
+  await expect(page.locator(".ink-stream .ink-sentence")).toHaveCount(3); // the stub's three sentences
 }
 
 async function noHorizontalScroll(page: Page) {
@@ -41,7 +41,7 @@ async function noHorizontalScroll(page: Page) {
   expect(scroll, `wider than the viewport: ${wide.join(", ")}`).toBeLessThanOrEqual(client);
 }
 
-test("a guest asks a free question: the answer inks in sentence by sentence, 'Hiện hết' seals it", async ({ page }) => {
+test("a guest asks a free question: the answer streams in like a chat message, then the seal", async ({ page }) => {
   const hosts: string[] = [];
   page.on("request", (r) => hosts.push(new URL(r.url()).host));
   await castChart(page);
@@ -52,11 +52,10 @@ test("a guest asks a free question: the answer inks in sentence by sentence, 'Hi
   await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 3 câu hôm nay)" })).toBeVisible();
 
   await ask(page, "free");
-  // Words ink in one by one: the first is on while the rest of the answer is still coming.
-  await expect(page.locator('.ink-stream .w[data-on="true"]').first()).toBeAttached({ timeout: 10_000 });
-  await expect(page.locator('.ink-stream .w[data-on="false"]').first()).toBeAttached();
+  // Like a chat message: sentences show as soon as they are written; there is no 'Hiện hết'.
+  await expect(page.locator(".ink-stream .ink-sentence").first()).toContainText("Cung Quan Lộc của con có Tử Vi", { timeout: 10_000 });
   await expect(page.getByText(AI)).toHaveCount(0);
-  await page.getByRole("button", { name: "Hiện hết" }).click();
+  await expect(page.getByRole("button", { name: "Hiện hết" })).toHaveCount(0);
   await finishAnswer(page);
   await expect(page.locator(".ink-stream")).toContainText("Cung Quan Lộc của con có Tử Vi");
   await expect(page.locator(".ink-stream")).toContainText("thời vận sẽ mở ra");
@@ -83,7 +82,7 @@ test("reduced motion shows the whole answer at once", async ({ page }) => {
   await page.goto("/vi/hoi");
   await ask(page, "free");
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.ink-stream .w[data-on="false"]')).toHaveCount(0);
+  await expect(page.locator(".ink-stream .ink-sentence")).toHaveCount(3); // the stub's three sentences
   await expect(page.getByRole("button", { name: "Hiện hết" })).toHaveCount(0);
 });
 
@@ -109,7 +108,6 @@ test("a paid question: answer, then a follow-up; the reading page counts what is
   await expect(page.getByText("Kèm 2 câu hỏi nối tiếp trong cùng chủ đề.")).toBeVisible();
 
   await ask(page, "paid");
-  await page.getByRole("button", { name: "Hiện hết" }).click();
   await finishAnswer(page);
   await expect(page.getByText("Còn 2 câu hỏi nối tiếp trong chủ đề này.")).toBeVisible();
 
@@ -126,7 +124,7 @@ test("a paid question: answer, then a follow-up; the reading page counts what is
   await expect(page.getByText(AI)).toBeVisible();
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible();
   // No animation on the stored answer: every word is already on.
-  await expect(page.locator(".w")).toHaveCount(0);
+  await expect(page.locator(".reveal")).toHaveCount(0);
   await expect(page.locator(".balance-chip")).toHaveText("Còn 0 lượt");
 
   // Out of credits: the paid button is gone, the way to buy is offered.
@@ -242,11 +240,12 @@ test("the ask route refuses a cross-site request and a foreign Origin", async ({
   expect(await stubCalls(READING)).not.toContain(ASK_CALL);
 });
 
-test("without a chart /vi/hoi sends the visitor to make one; the tab bar has Hỏi thầy", async ({ page }) => {
+test("without a chart /vi/hoi sends the visitor to make one; the menu marks Hỏi thầy", async ({ page }) => {
   await page.goto("/vi/hoi");
   await expect(page.getByText("Con lập lá số trước đã.").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Lập lá số" })).toHaveAttribute("href", "/vi");
-  const tab = page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: /Hỏi thầy/ });
+  // Desktop width: the top menu (the phone tab bar is hidden here).
+  const tab = page.getByRole("navigation", { name: "Mục chính" }).getByRole("link", { name: "Hỏi thầy", exact: true });
   await expect(tab).toHaveAttribute("href", "/vi/hoi");
   await expect(tab).toHaveAttribute("aria-current", "page");
   // A reading id that is not the visitor's is a 404.
@@ -259,7 +258,6 @@ test("at 375 px /vi/hoi has no horizontal scroll, before and after an answer", a
   await page.goto("/vi/hoi");
   await noHorizontalScroll(page);
   await ask(page, "free");
-  await page.getByRole("button", { name: "Hiện hết" }).click();
   await finishAnswer(page);
   await noHorizontalScroll(page);
   await page.goto("/vi/lich-su");

@@ -23,7 +23,6 @@ vi.mock("@/lib/upstream", () => ({
 
 import { cleanup, render } from "@testing-library/react";
 import Page from "@/app/vi/la-so/page";
-import { todayInVietnam } from "@/lib/today";
 import * as upstream from "@/lib/upstream";
 
 const PROFILE = {
@@ -42,32 +41,49 @@ describe("/vi/la-so", () => {
     m.getProfile.mockResolvedValue(PROFILE);
   });
 
-  it("redirects an anonymous viewer to /vi and fetches nothing", async () => {
+  it("shows its own page asking for a chart to an anonymous viewer, and fetches nothing", async () => {
     m.getViewer.mockResolvedValue({ kind: "anon" });
-    await expect(Page()).rejects.toThrow("REDIRECT:/vi");
+    const { container } = render(await Page());
+    expect(container.querySelector("h1")?.textContent).toBe("Lá số tử vi");
+    expect(container.querySelector('a[href="/vi"]')?.textContent).toBe("Lập lá số");
+    expect(m.redirect).not.toHaveBeenCalled();
     expect(m.getProfile).not.toHaveBeenCalled();
     expect(upstream.getChart).not.toHaveBeenCalled();
   });
 
-  it("redirects a viewer without a profile to /vi", async () => {
+  it("asks a viewer without a profile to make one, on its own page", async () => {
     m.getProfile.mockResolvedValue(null);
-    await expect(Page()).rejects.toThrow("REDIRECT:/vi");
+    const { container } = render(await Page());
+    expect(container.querySelector("h1")?.textContent).toBe("Lá số tử vi");
     expect(m.getProfile).toHaveBeenCalledWith("tok");
     expect(upstream.getChart).not.toHaveBeenCalled();
   });
 
-  it("fetches chart, reading and today from the profile's birth", async () => {
+  it("fetches chart and reading from the profile's birth; today has its own page", async () => {
     await Page();
     const birth = { ...PROFILE.birth, calendar: "VN" };
     expect(upstream.getChart).toHaveBeenCalledWith(birth);
     expect(upstream.getBasicReading).toHaveBeenCalledWith(birth);
-    expect(upstream.getToday).toHaveBeenCalledWith(birth, todayInVietnam());
+    expect(upstream.getToday).not.toHaveBeenCalled();
   });
 
-  it("renders the 12-palace board and the today panel anchor", async () => {
+  it("keeps the board and offers a reload when reading-tuvi is slow or down", async () => {
+    const { UpstreamError } = await import("@/lib/http");
+    vi.mocked(upstream.getBasicReading).mockRejectedValueOnce(new UpstreamError());
     const { container } = render(await Page());
-    expect(container.querySelectorAll("a.cell")).toHaveLength(12);
-    expect(container.querySelector("#hom-nay")).not.toBeNull();
+    expect(container.querySelectorAll(".split-left a.cell")).toHaveLength(12);
+    expect(container.querySelector(".reading-wait")?.textContent).toContain("đang soạn lời luận");
+    expect(container.querySelector(".reading")).toBeNull();
+  });
+
+  it("renders the board beside the reading, who it is for, and links to Hôm nay and Hỏi thầy", async () => {
+    const { container } = render(await Page());
+    expect(container.querySelectorAll(".split-left a.cell")).toHaveLength(12);
+    expect(container.querySelector(".split-right .reading")).not.toBeNull();
+    expect(container.querySelector(".subject")?.textContent).toContain("12/03/1994");
+    const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("/vi/hom-nay");
+    expect(hrefs).toContain("/vi/hoi");
   });
 });
 

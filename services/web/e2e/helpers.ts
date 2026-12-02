@@ -16,8 +16,8 @@ export async function stubCalls(base: string): Promise<string[]> {
 /** Casts a chart as a guest through the home form (lands on /vi/la-so). */
 export async function castChart(page: Page) {
   await page.goto("/vi");
-  await page.getByLabel("Ngày sinh (dương lịch)").fill("1990-01-15");
-  await page.getByLabel("Giờ sinh", { exact: true }).fill("08:30");
+  await page.getByLabel("Ngày", { exact: true }).fill("15011990");
+  await page.getByLabel("Giờ", { exact: true }).fill("0830");
   await page.getByLabel("Nam", { exact: true }).check();
   await page.getByRole("checkbox", { name: /Ta được lưu ngày giờ sinh của con/ }).check();
   await page.getByRole("button", { name: /Xin Lão Thiên Cơ xem giúp/ }).click();

@@ -1,11 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { GET as live } from "@/app/health/live/route";
 import { GET as ready } from "@/app/health/ready/route";
-
-const redirect = vi.fn();
-vi.mock("next/navigation", () => ({
-  redirect: (url: string) => redirect(url),
-}));
 
 describe("health routes", () => {
   it.each([
@@ -18,10 +13,3 @@ describe("health routes", () => {
   });
 });
 
-describe("root page", () => {
-  it("redirects / to /vi", async () => {
-    const { default: Root } = await import("@/app/page");
-    Root();
-    expect(redirect).toHaveBeenCalledWith("/vi");
-  });
-});

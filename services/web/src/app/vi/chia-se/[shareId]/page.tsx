@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import Board from "@/components/Board";
 import Dialogue from "@/components/Dialogue";
+import { PalaceGlossary } from "@/components/PalaceGlossary";
 import { cfg } from "@/lib/config";
 import { GENDER_LABELS, hourLabel } from "@/lib/labels";
 import { loadPublicShare } from "@/lib/publicShare";
@@ -50,6 +51,7 @@ export default async function SharedChartPage({ params }: Props) {
         {GENDER_LABELS[share.gender]} · {hourLabel(share.chart.hourBranch)} · năm {share.chart.yearCanChi.nameVi}
       </p>
       <Board chart={share.chart} variant="public" />
+      <PalaceGlossary sections={share.reading.sections} />
       <Dialogue sections={share.reading.sections} />
       <p className="house-ad">
         <Link href="/vi" className="btn">

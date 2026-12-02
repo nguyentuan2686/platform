@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, getShare, type ShareLink } from "@/lib/identity";
 import { shareUrl, summaryLine } from "@/lib/shareText";
 import { getViewer } from "@/lib/session";
-import { getBasicReading, getChart, getToday } from "@/lib/upstream";
-import { GENDER_LABELS, hourLabel } from "@/lib/labels";
-import { todayInVietnam } from "@/lib/today";
-import type { Birth } from "@/lib/types";
+import { getBasicReading, getChart } from "@/lib/upstream";
+import { hourLabel } from "@/lib/labels";
+import type { BasicReading, Birth } from "@/lib/types";
 import Board from "@/components/Board";
 import Dialogue from "@/components/Dialogue";
+import { NeedChart } from "@/components/NeedChart";
+import { PalaceGlossary } from "@/components/PalaceGlossary";
 import { SharePanel } from "@/components/SharePanel";
-import TodayPanel from "@/components/TodayPanel";
+import { SubjectCard } from "@/components/SubjectCard";
 
 export const dynamic = "force-dynamic";
 // The owner's chart: personal, never indexed.
@@ -28,37 +28,73 @@ async function activeShare(token: string): Promise<ShareLink | null> {
   }
 }
 
+/** The reading; a slow or down reading-tuvi (logged) leaves the chart on screen with a retry note. */
+async function readingOrNull(birth: Birth): Promise<BasicReading | null> {
+  try {
+    return await getBasicReading(birth);
+  } catch (e) {
+    degradeOrThrow(e, "basic-reading");
+    return null;
+  }
+}
+
+/**
+ * Desktop: the board, who it is for and the glossary on the left; the reading by topic on the
+ * right, scrolling inside a column as tall as the left one. Mobile: the same, stacked.
+ */
 export default async function ChartPage() {
   const viewer = await getViewer();
-  if (viewer.kind === "anon") redirect("/vi");
+  const why = "Ta cần ngày giờ sinh để an sao 12 cung cho con.";
+  if (viewer.kind === "anon") return <NeedChart title="Lá số tử vi" why={why} />;
   const profile = await getProfile(viewer.token);
-  if (!profile) redirect("/vi");
+  if (!profile) return <NeedChart title="Lá số tử vi" why={why} />;
   const birth: Birth = { ...profile.birth, calendar: profile.calendar };
   const pass = viewer.kind === "account" ? viewer.entitlements.pass : null;
   const hasPass = pass !== null && Date.parse(pass.ends_at) > Date.now();
-  const [chart, reading, today] = await Promise.all([
-    getChart(birth),
-    getBasicReading(birth),
-    getToday(birth, todayInVietnam()),
-  ]);
+  const [chart, reading] = await Promise.all([getChart(birth), readingOrNull(birth)]);
   const share = await activeShare(viewer.token);
   return (
-    <main>
-      <h1>Lá số tử vi</h1>
-      <p>
-        {GENDER_LABELS[birth.gender]} · {hourLabel(chart.hourBranch)} · năm {chart.yearCanChi.nameVi}
-      </p>
-      <Board chart={chart} />
-      <SharePanel share={share} summary={summaryLine(reading)} url={share ? shareUrl(share.share_id) : ""} />
-      <div id="hom-nay" className="anchor">
-        <TodayPanel today={today} />
-      </div>
-      {!hasPass && (
-        <p className="house-ad">
-          <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>
+    <main className="wide chart-page">
+      <div className="page-head">
+        <h1 className="h-display">Lá số tử vi</h1>
+        <p className="page-actions">
+          <Link href="/vi/hom-nay" className="tag">
+            Xem vận hôm nay
+          </Link>
+          <Link href="/vi/hoi" className="btn btn-sm">
+            Hỏi thầy về lá số này
+          </Link>
         </p>
-      )}
-      <Dialogue sections={reading.sections} />
+      </div>
+      <div className="split">
+        <div className="split-left">
+          <SubjectCard birth={profile.birth} hour={hourLabel(chart.hourBranch)} editable={!profile.locked} />
+          <Board chart={chart} />
+          {reading && (
+            <SharePanel share={share} summary={summaryLine(reading)} url={share ? shareUrl(share.share_id) : ""} />
+          )}
+          {reading && <PalaceGlossary sections={reading.sections} />}
+          {!hasPass && (
+            <p className="house-ad">
+              <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>
+            </p>
+          )}
+        </div>
+        <div className="split-right">
+          <div className="split-scroll">
+            {reading ? (
+              <Dialogue sections={reading.sections} />
+            ) : (
+              <div className="reading-wait" role="status">
+                <p>Lão Thiên Cơ đang soạn lời luận cho lá số này, mất chừng vài giây.</p>
+                <Link href="/vi/la-so" className="btn btn-sm" prefetch={false}>
+                  Tải lại để đọc lời luận
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
