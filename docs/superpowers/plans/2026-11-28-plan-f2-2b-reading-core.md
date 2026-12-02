@@ -19,7 +19,7 @@
 
 **Tech Stack:** Java 21, Spring Boot (existing), Maven multi-module, JdbcClient, Testcontainers, ArchUnit, JaCoCo.
 
-**Spec:** `docs/superpowers/specs/2026-11-28-f2-chiem-tinh-design.md` §4.2 (reading-core with plug points: kiểu khóa kho, danh sách ngôn ngữ và chủ đề, persona và prompt, bộ lọc đầu ra theo ngôn ngữ), §5 K1/K3. Conventions: `CLAUDE.md`, `.claude/skills/java-service-conventions/SKILL.md`. The repository facts this plan relies on were gathered on 2026-11-28 from main `9b27835`. If reading-tuvi changed since then, re-check the class lists below before Task 1.
+**Spec:** `docs/superpowers/specs/2026-11-28-f2-chiem-tinh-design.md` §4.2 (reading-core with plug points: kiểu khóa kho, danh sách ngôn ngữ và chủ đề, persona và prompt, bộ lọc đầu ra theo ngôn ngữ), §5 K1/K3. Conventions: `CLAUDE.md`, `.claude/skills/java-service-conventions/SKILL.md`. The repository facts this plan relies on were gathered on 2026-11-28 from main `9b27835` and **refreshed on 2026-12-02 against main `0f37c9a`** (after #84, #85, #89: Anthropic provider, LLM metrics, computed verdicts with a template fallback, extractive answers, `QuestionScope`, `answer_source`; `PROMPT_VERSION` is now 7; `QaService` is ~1270 lines). reading-tuvi changes almost weekly: re-check the class lists below against main before Task 1, and before each move task ask the main session whether another branch is editing the same reading-tuvi files (rebase first, keep the move branch short-lived).
 
 ## Global Constraints
 
@@ -27,11 +27,12 @@
   - every existing reading-tuvi test passes; only import and package lines may change;
   - `contracts/openapi/reading-tuvi.yaml` is unchanged;
   - no Flyway migration in reading-tuvi;
-  - `PromptBuilder.PROMPT_VERSION` stays `3` and prompt text is byte-identical (pinned by Task 1);
+  - `PromptBuilder.PROMPT_VERSION` stays `7` (its value on main when Task 1 runs) and prompt text is byte-identical (pinned by Task 1);
   - `scripts/smoke-reading.sh` and `scripts/smoke-qa.sh` (CI kind e2e) stay green.
 - **Moves to core**, with tests moving alongside, tests unchanged apart from package:
-  - `application/llm/*` and `adapter/out/llm/*`;
+  - `application/llm/*` (now including `LlmMetricsPort`, `PaidPricing`) and `adapter/out/llm/*` except the fake provider: `OpenAiCompatibleLlmAdapter`/`Settings`, `AnthropicLlmAdapter`/`AnthropicSettings`, `OtelLlmMetricsAdapter`;
   - `AesGcmQaCipherAdapter`;
+  - `AnswerSource`, `QaMetricsPort` and `adapter/out/metrics/OtelQaMetrics`;
   - `JdbcLlmUsage`, `JdbcQaAnswerCache`, `JdbcQaRepository`;
   - `QaJobs`;
   - the generic `application/qa/*`: `QaStore`, `QaRepositoryPort`, `QaAnswerCachePort`, `QaTextCipherPort`, `QaSettings`, `QaStatus`, `QaKind`, `RetryBackoff`, `QaRetryUseCase`, `QaRetentionUseCase`, `QaMergeUseCase`, `PromptCodec`, `IdentitySubject`, `ConsumeOutcome`, `RefundOutcome` and the generic exceptions;
@@ -41,18 +42,20 @@
   - `KnowledgeKey`, `QaTopic`, `PromptBuilder` / `PromptKind`, `QaFrames`, `QaContextBuilder` and the tử vi `domain/*`;
   - `QuestionGuard`, `AnswerFilter`, `SafetyLexicon` (Vietnamese-specific);
   - `TimingIntent`, `TimingLines`, `TopicPalaces`;
+  - `QuestionScope`, `QuestionIntent`, `ExtractiveAnswer` / `Extractive` (Vietnamese text and tử vi keys), the verdict and trait code (`domain/verdict`, `domain/trait`, `YearlyVerdict`, `LifeStageVerdict`, `MainStarStages`, `Trajectory*`, `YearFact`, `PalaceFact`) and `application/phrasing/*` (its prompt is tử vi Vietnamese);
   - `FakeLlmProvider` text (a fake provider stays per service; core keeps only the `LlmProviderPort` contract);
   - number check, controllers, `adapter/config/*`, `ChartSvcClient` / `ChartMapper`, `IdentitySvcClient`.
 - **Topic in core is a string key.** `QaRepositoryPort` and the pipeline use `String topicKey`, validated by the plugin. reading-tuvi maps `QaTopic` ↔ `name()` at its edge. DB values are identical to today because the tử vi CHECK uses the enum names.
 - **Plug points** live in `dev.platform.reading.core.application.site`:
   - `KnowledgeKeyPolicy`: `boolean valid(String key)`, `Set<String> langs()`, `Set<String> topics()`.
   - `QaSitePlugin`:
-    - `GuardResult guard(String question, String lang)`;
-    - `Prepared prepare(AskCommand cmd)`: chart lookup plus context, site-specific, may throw `UpstreamUnavailableException`;
+    - `GuardResult guard(String question, String lang)` (tử vi: `QuestionGuard`, then `QuestionScope`);
+    - `Prepared prepare(AskCommand cmd)`: chart lookup plus context (tử vi: also the computed verdicts), site-specific, may throw `UpstreamUnavailableException`;
     - `Prompt prompt(Prepared p, List<Turn> history, String lang)`;
     - `FilterResult filter(String answer, String lang)`;
     - `int promptVersion()`;
-    - `String notEnoughSentinel()`.
+    - `String notEnoughSentinel()`;
+    - `Optional<Fallback> fallback(Prepared p, String lang)`: the answer stored when no model could answer or the filter rejected it, with its `AnswerSource` (tử vi: verdict template, then extractive KB answer, then chart facts). Today's charge rules per source (an extractive or facts answer is never charged) move into the pipeline unchanged.
 
   Each `Prepared` / `AskCommand` type in core holds only generic fields (subject, topic key, question, lang, chart hash, opaque context string). The site keeps its own richer types behind the plugin. Final method names are the implementer's choice as long as these responsibilities are the seams and Task 5's tests pin them.
 - **Spring wiring stays in each service.** Core has no `@Configuration` and no auto-configuration, so reading-tuvi's `adapter/config/*` keeps building the beans.
@@ -79,8 +82,8 @@
 - Create: `services/reading-tuvi/src/test/java/dev/platform/reading/tuvi/domain/qa/{PromptBuilderCharacterizationTest, QuestionGuardCharacterizationTest, AnswerFilterCharacterizationTest, PiiScrubberTest}.java` and fixtures under `src/test/resources/characterization/`.
 
 - [ ] **Step 1:** Write tests that pin today's behaviour. They pass on the current code, because they are characterization tests:
-  - `PromptBuilder`: for 3 representative inputs (one per `PromptKind`, including a VanNam timing prompt), the exact system and user strings equal committed fixture files, `PROMPT_VERSION == 3`, and the sentinels are `KHONG_DU_TU_LIEU` and `NGOAI_PHAM_VI`.
-  - `QuestionGuard`: a table of ≥ 25 questions with the expected `RefusalReason` or pass. Include the carve-outs `"dễ bị bệnh"`, `"khi nào có con"`, and `"cúng"` vs `"cung"`.
+  - `PromptBuilder`: for 3 representative inputs (one per `PromptKind`, including a VanNam timing prompt), the exact system and user strings equal committed fixture files, `PROMPT_VERSION == 7` (or its value on main then), and the sentinels are `KHONG_DU_TU_LIEU` and `NGOAI_PHAM_VI`.
+  - `QuestionGuard` + `QuestionScope`: a table of ≥ 25 questions with the expected `RefusalReason` or pass. Include the carve-outs `"dễ bị bệnh"`, `"khi nào có con"`, and `"cúng"` vs `"cung"`.
   - `AnswerFilter`: leak literals `TƯ LIỆU` / `CÂU HỎI` are rejected, a clean answer passes, and a `SafetyLexicon` term is rejected.
   - `PiiScrubber`: emails, Vietnamese mobile formats (`09xx`, `+84`, with spaces and dots) and an address-free question unchanged.
 - [ ] **Step 2:** Generate each prompt fixture once from the current code. Review it by eye and commit it. Run `mvn -q -pl services/reading-tuvi -am verify` → PASS.
@@ -144,7 +147,7 @@
   - (c) success → consume exactly once, before the prompt port is called;
   - (d) LLM failure after retries → refund once;
   - (e) a question containing `a@b.vn` and `0912 345 678` → the prompt port receives it scrubbed;
-  - (f) an answer rejected by `filter` → stored as the safe fallback, the same as today's tử vi behaviour for filtered answers;
+  - (f) an answer rejected by `filter` → the plugin's `fallback` is stored with its `AnswerSource`, and the charge is kept or refunded exactly as today's tử vi behaviour for that source;
   - (g) free quota exhausted → the existing quota error.
 - [ ] **Step 2:** Run → FAIL.
 - [ ] **Step 3:** Implement the split. Keep each existing `QaServiceTest` case. Change only how it constructs the subject, never what it asserts.
