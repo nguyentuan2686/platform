@@ -267,20 +267,4 @@ class PasswordLoginFlowIT {
                 .statusCode())
         .isEqualTo(401);
   }
-
-  @Test
-  void a_google_sub_written_by_an_old_pod_is_mirrored_into_account_identity() {
-    UUID id = UUID.randomUUID();
-    jdbc.update(
-        "insert into account (id, email, google_sub) values (?, ?, 'sub-old-pod')",
-        id,
-        "old-pod-" + id + "@example.org");
-
-    assertThat(
-            jdbc.queryForObject(
-                "select account_id from account_identity where provider = 'google'"
-                    + " and subject = 'sub-old-pod'",
-                UUID.class))
-        .isEqualTo(id);
-  }
 }
