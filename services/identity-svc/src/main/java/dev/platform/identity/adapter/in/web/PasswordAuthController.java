@@ -10,10 +10,12 @@ import dev.platform.identity.adapter.in.web.PasswordBodies.SignupResponse;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.PasswordAuthUseCase;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import io.opentelemetry.api.OpenTelemetry;
 import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -58,7 +60,7 @@ public class PasswordAuthController {
                 request.password(),
                 request.email(),
                 request.turnstileToken(),
-                GuestBearer.of(sessions, authorization),
+                guestOf(authorization),
                 Optional.ofNullable(clientIp),
                 request.langOrDefault()));
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -86,7 +88,7 @@ public class PasswordAuthController {
                         request.username(),
                         request.password(),
                         request.turnstileToken(),
-                        GuestBearer.of(sessions, authorization),
+                        guestOf(authorization),
                         Optional.ofNullable(clientIp)))));
   }
 
@@ -105,7 +107,7 @@ public class PasswordAuthController {
                         request.recoveryCode(),
                         request.newPassword(),
                         request.turnstileToken(),
-                        GuestBearer.of(sessions, authorization),
+                        guestOf(authorization),
                         Optional.ofNullable(clientIp))));
     return RecoveredResponse.of(recovered.login(), recovered.recoveryCode().display());
   }
@@ -128,13 +130,17 @@ public class PasswordAuthController {
       @Valid @RequestBody ResetPasswordRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization) {
     return LoginSessionResponse.of(
-        recovery.resetPassword(
-            request.token(), request.newPassword(), GuestBearer.of(sessions, authorization)));
+        recovery.resetPassword(request.token(), request.newPassword(), guestOf(authorization)));
   }
 
   @PostMapping("/auth/email-verifications/verify")
   ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyRequest request) {
     recovery.verifyEmail(request.token());
     return ResponseEntity.noContent().build();
+  }
+
+  // Task 4/4b: request site. Logins still open tử vi accounts, so only a tử vi guest is merged.
+  private Optional<UUID> guestOf(String authorization) {
+    return GuestBearer.of(sessions, authorization, Site.TUVI);
   }
 }

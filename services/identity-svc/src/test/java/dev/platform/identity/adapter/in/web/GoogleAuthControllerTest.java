@@ -19,6 +19,7 @@ import dev.platform.identity.application.OidcUnavailableException;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.UnauthenticatedException;
 import dev.platform.identity.domain.SessionToken;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.net.URI;
@@ -67,7 +68,7 @@ class GoogleAuthControllerTest {
   @Test
   void authorization_with_guest_bearer_passes_the_guest() throws Exception {
     UUID guest = UUID.randomUUID();
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(guest));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(guest));
     when(oidc.start(REDIRECT, Optional.of(guest)))
         .thenReturn(new AuthorizationStart(URI.create("https://idp.example/a"), "st"));
 

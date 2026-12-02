@@ -199,6 +199,13 @@ public class IdentityExceptionHandler {
     return validation(ex.field(), ex.getMessage(), request);
   }
 
+  /** A bad {@code X-Site}: the header name and the fixed rule, never the value. */
+  @ExceptionHandler(SiteResolver.InvalidSiteException.class)
+  ResponseEntity<Object> invalidSite(SiteResolver.InvalidSiteException ex, WebRequest request)
+      throws Exception {
+    return validation(SiteResolver.HEADER, ex.getMessage(), request);
+  }
+
   @ExceptionHandler(WrongPasswordException.class)
   ResponseEntity<Object> wrongPassword(WrongPasswordException ex, WebRequest request)
       throws Exception {

@@ -4,8 +4,11 @@ import dev.platform.identity.adapter.in.web.GoogleAuthController.AuthorizationRe
 import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import io.opentelemetry.api.OpenTelemetry;
 import jakarta.validation.Valid;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,9 +40,7 @@ public class FacebookAuthController {
       @RequestParam(name = "redirect_uri", required = false) String redirectUri,
       @RequestHeader(value = "Authorization", required = false) String authorization) {
     AuthorizationStart start =
-        facebook.start(
-            GoogleAuthController.parseRedirect(redirectUri),
-            GuestBearer.of(sessions, authorization));
+        facebook.start(GoogleAuthController.parseRedirect(redirectUri), guestOf(authorization));
     return new AuthorizationResponse(start.authorizationUrl().toString(), start.state());
   }
 
@@ -50,8 +51,11 @@ public class FacebookAuthController {
     return LoginSessionResponse.of(
         logins.record(
             "facebook",
-            () ->
-                facebook.callback(
-                    request.code(), request.state(), GuestBearer.of(sessions, authorization))));
+            () -> facebook.callback(request.code(), request.state(), guestOf(authorization))));
+  }
+
+  // Task 4/4b: request site. Logins still open tử vi accounts, so only a tử vi guest is merged.
+  private Optional<UUID> guestOf(String authorization) {
+    return GuestBearer.of(sessions, authorization, Site.TUVI);
   }
 }

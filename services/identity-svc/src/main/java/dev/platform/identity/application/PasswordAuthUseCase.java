@@ -7,6 +7,7 @@ import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.PasswordPolicy;
 import dev.platform.identity.domain.RecoveryCode;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import dev.platform.identity.domain.Username;
@@ -257,6 +258,8 @@ public class PasswordAuthUseCase {
             sessions,
             random,
             new Subject.Account(accountId),
+            // Task 3/4/4b: request site (accounts are still looked up on tử vi only)
+            Site.TUVI,
             MagicLinkUseCase.ACCOUNT_SESSION_TTL,
             now);
     return new LoginResult(session, created);

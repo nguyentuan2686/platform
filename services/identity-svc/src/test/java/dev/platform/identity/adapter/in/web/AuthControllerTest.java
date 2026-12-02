@@ -20,6 +20,7 @@ import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.UnauthenticatedException;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.SessionToken;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.security.SecureRandom;
@@ -58,7 +59,7 @@ class AuthControllerTest {
   void post_guests_returns_201_with_session_token_and_guest_id() throws Exception {
     UUID id = UUID.randomUUID();
     IssuedSession session = issued(new Subject.Guest(id));
-    when(guests.create()).thenReturn(session);
+    when(guests.create(Site.TUVI)).thenReturn(session);
 
     mvc.perform(post("/guests"))
         .andExpect(status().isCreated())
@@ -115,7 +116,7 @@ class AuthControllerTest {
   @Test
   void magic_link_request_with_guest_bearer_passes_the_guest_id() throws Exception {
     UUID guestId = UUID.randomUUID();
-    when(sessions.resolve("guest-token")).thenReturn(new Subject.Guest(guestId));
+    when(sessions.resolve("guest-token", Site.TUVI)).thenReturn(new Subject.Guest(guestId));
 
     mvc.perform(
             post("/auth/magic-links")
@@ -130,7 +131,7 @@ class AuthControllerTest {
 
   @Test
   void magic_link_request_with_stale_bearer_still_succeeds_without_a_guest() throws Exception {
-    when(sessions.resolve("stale")).thenThrow(new UnauthenticatedException());
+    when(sessions.resolve("stale", Site.TUVI)).thenThrow(new UnauthenticatedException());
 
     mvc.perform(
             post("/auth/magic-links")
@@ -261,7 +262,7 @@ class AuthControllerTest {
   @Test
   void me_for_a_guest() throws Exception {
     UUID id = UUID.randomUUID();
-    when(sessions.resolve("t")).thenReturn(new Subject.Guest(id));
+    when(sessions.resolve("t", Site.TUVI)).thenReturn(new Subject.Guest(id));
 
     mvc.perform(get("/me").header("Authorization", "Bearer t"))
         .andExpect(status().isOk())
@@ -274,7 +275,7 @@ class AuthControllerTest {
   @Test
   void me_for_an_account_masks_the_email() throws Exception {
     UUID id = UUID.randomUUID();
-    when(sessions.resolve("t")).thenReturn(new Subject.Account(id));
+    when(sessions.resolve("t", Site.TUVI)).thenReturn(new Subject.Account(id));
     when(sessions.accountEmail(id)).thenReturn(Optional.of(new Email("tuan@example.com")));
 
     mvc.perform(get("/me").header("Authorization", "Bearer t"))
@@ -287,7 +288,7 @@ class AuthControllerTest {
 
   @Test
   void logout_revokes_the_current_session() throws Exception {
-    when(sessions.resolve("t")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("t", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
 
     mvc.perform(delete("/sessions/current").header("Authorization", "Bearer t"))
         .andExpect(status().isNoContent());

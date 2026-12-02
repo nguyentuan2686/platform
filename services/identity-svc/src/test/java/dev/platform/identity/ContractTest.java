@@ -64,6 +64,7 @@ import dev.platform.identity.domain.ProfileLockedException;
 import dev.platform.identity.domain.RecoveryCode;
 import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.ShareId;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Topic;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
@@ -194,7 +195,7 @@ class ContractTest {
 
   @Test
   void guest_response_matches_the_spec() throws Exception {
-    when(guests.create()).thenReturn(issued(new Subject.Guest(UUID.randomUUID())));
+    when(guests.create(Site.TUVI)).thenReturn(issued(new Subject.Guest(UUID.randomUUID())));
 
     JsonNode json = body(mvc.perform(post("/guests")), 201);
 
@@ -270,8 +271,8 @@ class ContractTest {
   @Test
   void me_responses_match_the_spec() throws Exception {
     UUID account = UUID.randomUUID();
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(account));
     when(sessions.accountEmail(account)).thenReturn(Optional.of(new Email("tuan@example.com")));
 
     JsonNode guest = body(mvc.perform(get("/me").header("Authorization", "Bearer g")), 200);
@@ -284,8 +285,8 @@ class ContractTest {
   @Test
   void display_name_is_on_me_and_editable_by_the_account_only() throws Exception {
     UUID account = UUID.randomUUID();
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
     when(sessions.accountDisplayName(account)).thenReturn(Optional.of("Nguyễn An"));
     when(sessions.accountUsername(account)).thenReturn(Optional.of("nguyen.an"));
 
@@ -317,7 +318,7 @@ class ContractTest {
 
   @Test
   void logout_is_204() throws Exception {
-    when(sessions.resolve("t")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("t", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
 
     assertThat(
             mvc.perform(delete("/sessions/current").header("Authorization", "Bearer t"))
@@ -357,7 +358,7 @@ class ContractTest {
 
   @Test
   void profile_responses_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(profiles.get(any())).thenReturn(Optional.of(profileView(true)));
     when(profiles.put(any(), eq("Me"), any(), eq(Calendar.VN))).thenReturn(profileView(false));
 
@@ -382,7 +383,7 @@ class ContractTest {
 
   @Test
   void profile_problems_match_the_spec_and_never_echo_birth_data() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(profiles.get(any())).thenReturn(Optional.empty());
     JsonNode missing =
         body(mvc.perform(get("/me/profile").header("Authorization", "Bearer a")), 404);
@@ -416,7 +417,7 @@ class ContractTest {
 
   @Test
   void delete_profile_is_204() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
 
     assertThat(
             mvc.perform(delete("/me/profile").header("Authorization", "Bearer a"))
@@ -428,7 +429,7 @@ class ContractTest {
 
   @Test
   void share_responses_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     ShareLink link = new ShareLink(ShareId.random(new SecureRandom()), EXPIRES);
     when(shares.create(any())).thenReturn(link);
     when(shares.get(any())).thenReturn(Optional.of(link));
@@ -456,7 +457,7 @@ class ContractTest {
 
   @Test
   void share_problems_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(shares.create(any())).thenThrow(new NoProfileException());
     when(shares.get(any())).thenReturn(Optional.empty());
     when(shares.resolve(any())).thenReturn(Optional.empty());
@@ -494,7 +495,7 @@ class ContractTest {
 
   @Test
   void entitlements_and_ledger_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(entitlements.view(any()))
         .thenReturn(
             new EntitlementView(
@@ -529,7 +530,7 @@ class ContractTest {
 
   @Test
   void a_guest_gets_403_on_entitlements() throws Exception {
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
     when(entitlements.view(any())).thenThrow(new ForbiddenException());
 
     JsonNode problem =
@@ -696,7 +697,7 @@ class ContractTest {
   void login_methods_and_account_security_match_the_spec() throws Exception {
     String token = SessionToken.generate(new SecureRandom()).value();
     UUID account = UUID.randomUUID();
-    when(sessions.resolve(token)).thenReturn(new Subject.Account(account));
+    when(sessions.resolve(token, Site.TUVI)).thenReturn(new Subject.Account(account));
     when(passwords.loginMethods(account))
         .thenReturn(
             new LoginMethodsView(
@@ -753,7 +754,7 @@ class ContractTest {
   @Test
   void account_security_needs_an_account_session() throws Exception {
     String guest = SessionToken.generate(new SecureRandom()).value();
-    when(sessions.resolve(guest)).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve(guest, Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
 
     JsonNode forbidden =
         body(mvc.perform(get("/me/login-methods").header("Authorization", "Bearer " + guest)), 403);
@@ -775,7 +776,7 @@ class ContractTest {
         .thenReturn(new LoginResult(issued(new Subject.Account(UUID.randomUUID())), true));
     String token = SessionToken.generate(new SecureRandom()).value();
     UUID account = UUID.randomUUID();
-    when(sessions.resolve(token)).thenReturn(new Subject.Account(account));
+    when(sessions.resolve(token, Site.TUVI)).thenReturn(new Subject.Account(account));
     when(oidc.startLink(redirect, account)).thenReturn(start);
     org.mockito.Mockito.doThrow(
             new LoginMethodConflictException(LoginMethodConflictException.Reason.LAST_LOGIN_METHOD))

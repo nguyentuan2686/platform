@@ -6,6 +6,7 @@ import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.domain.LoginProvider;
+import dev.platform.identity.domain.Site;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -45,9 +46,10 @@ public class IdentityLinkController {
   AuthorizationResponse start(
       @PathVariable("provider") String provider,
       @Valid @RequestBody LinkStartRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     OidcLoginUseCase login = of(provider);
-    AccountBearer account = AccountBearer.require(sessions, authorization);
+    AccountBearer account = AccountBearer.require(sessions, authorization, site);
     AuthorizationStart start =
         login.startLink(
             GoogleAuthController.parseRedirect(request.redirectUri()), account.accountId());
@@ -58,9 +60,10 @@ public class IdentityLinkController {
   ResponseEntity<Void> complete(
       @PathVariable("provider") String provider,
       @Valid @RequestBody GoogleCallbackRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     OidcLoginUseCase login = of(provider);
-    AccountBearer account = AccountBearer.require(sessions, authorization);
+    AccountBearer account = AccountBearer.require(sessions, authorization, site);
     login.completeLink(request.code(), request.state(), account.accountId());
     return ResponseEntity.noContent().build();
   }
@@ -68,9 +71,10 @@ public class IdentityLinkController {
   @DeleteMapping("/me/identities/{provider}")
   ResponseEntity<Void> unlink(
       @PathVariable("provider") String provider,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     OidcLoginUseCase login = of(provider);
-    login.unlink(AccountBearer.require(sessions, authorization).accountId());
+    login.unlink(AccountBearer.require(sessions, authorization, site).accountId());
     return ResponseEntity.noContent().build();
   }
 

@@ -5,6 +5,7 @@ import dev.platform.identity.application.MagicLinkOutcome;
 import dev.platform.identity.application.MagicLinkUseCase;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import dev.platform.starter.telemetry.PlatformMeter;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.metrics.LongCounter;
@@ -50,8 +51,9 @@ public class AuthController {
   }
 
   @PostMapping("/guests")
-  ResponseEntity<GuestSessionResponse> createGuest() {
-    return ResponseEntity.status(HttpStatus.CREATED).body(GuestSessionResponse.of(guests.create()));
+  ResponseEntity<GuestSessionResponse> createGuest(Site site) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(GuestSessionResponse.of(guests.create(site)));
   }
 
   /**
@@ -84,7 +86,8 @@ public class AuthController {
     return LoginSessionResponse.of(magicLinks.verify(request.token(), guestOf(authorization)));
   }
 
+  // Task 3: request site. Magic links still open tử vi accounts, so only a tử vi guest is merged.
   private Optional<UUID> guestOf(String authorization) {
-    return GuestBearer.of(sessions, authorization);
+    return GuestBearer.of(sessions, authorization, Site.TUVI);
   }
 }
