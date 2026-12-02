@@ -56,6 +56,25 @@ describe("BirthForm", () => {
     expect(segs("Ngày", "Tháng")).toEqual(["15", "0"]);
   });
 
+  it("does not pull the focus back to the date once the visitor has moved on to the time", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    try {
+      render(<BirthForm />);
+      input("Ngày").focus();
+      typeDate("15011990"); // queues a jump to Năm on the next frame
+      input("Giờ").focus(); // the visitor (or a fast filler) is already in the time field
+      frames.splice(0).forEach((cb) => cb(0));
+      expect(document.activeElement).toBe(input("Giờ"));
+      typeTime("0830");
+      frames.splice(0).forEach((cb) => cb(0));
+      expect(segs("Giờ", "Phút")).toEqual(["08", "30"]);
+      expect(segs("Ngày", "Tháng", "Năm")).toEqual(["15", "01", "1990"]);
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
   it("posts the time as HH:mm from the two segments", () => {
     render(<BirthForm />);
     typeTime("0830");

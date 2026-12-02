@@ -47,10 +47,17 @@ export function SegmentedInput({
     }
   };
 
+  // A deferred jump only moves the caret while it is still in this group: by the next frame the
+  // visitor may already be in another field, and pulling them back would drop what they type there.
+  const focusLater = (i: number) =>
+    requestAnimationFrame(() => {
+      if (refs.current.includes(document.activeElement as HTMLInputElement)) focusAt(i);
+    });
+
   const type = (i: number, raw: string) => {
     const r = typeIntoSegments(parts, i, raw, lens, maxFirst);
     onChange(joinSegments(r.parts, sep));
-    if (r.focus !== i) requestAnimationFrame(() => focusAt(r.focus));
+    if (r.focus !== i) focusLater(r.focus);
   };
 
   const onKey = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
@@ -61,7 +68,7 @@ export function SegmentedInput({
       const prev = [...parts];
       prev[i - 1] = prev[i - 1].slice(0, -1);
       onChange(joinSegments(prev, sep));
-      requestAnimationFrame(() => focusAt(i - 1));
+      focusLater(i - 1);
     } else if (e.key === "ArrowLeft" && i > 0 && atStart) {
       e.preventDefault();
       focusAt(i - 1);
