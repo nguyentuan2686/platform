@@ -16,7 +16,7 @@ describe("QaMessages", () => {
     expect(screen.getByText("Đoạn một.").tagName).toBe("P");
     expect(screen.getByText("Đoạn hai.").tagName).toBe("P");
     expect(screen.getAllByRole("img", { name: "Ấn son" })).toHaveLength(1);
-    expect(container.querySelector(".w")).toBeNull(); // static: no ink animation
+    expect(container.querySelector(".reveal")).toBeNull(); // static: no reveal animation
     expect(screen.getByText("Chỉ để tham khảo.")).toBeTruthy();
     expect(screen.getByText("Nội dung do AI biên soạn từ kho tư liệu.")).toBeTruthy();
   });

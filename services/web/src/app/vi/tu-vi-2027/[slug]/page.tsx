@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { JsonLd } from "@/components/JsonLd";
+import { Year2027Cta } from "@/components/Year2027Cta";
 import { LUNAR_NOTE, SECTION_ORDER, SECTION_TITLES, YEAR, YEAR_PATH, ZODIAC, birthYears, findZodiac, zodiacTitle } from "@/content/tuvi2027";
 import { cfg } from "@/lib/config";
 import { articleLd, breadcrumbLd, metaDescription, pageMeta } from "@/lib/seo";
@@ -55,9 +56,7 @@ export default async function ZodiacPage({ params }: Props) {
         </section>
       ))}
       <p className="house-ad">
-        <Link href="/vi" className="btn btn-ghost">
-          Lập lá số miễn phí để xem năm {YEAR} đi vào cung nào của con
-        </Link>
+        <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} đi vào cung nào của con`} />
       </p>
       <p className="updated">{LUNAR_NOTE}</p>
       <h2>Tuổi khác</h2>

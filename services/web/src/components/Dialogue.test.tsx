@@ -1,175 +1,105 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Dialogue from "@/components/Dialogue";
 import fixture from "@/test/reading-fixture.json";
-import type { BasicReading } from "@/lib/types";
+import type { BasicReading, Section } from "@/lib/types";
 
-const reading = fixture as unknown as BasicReading;
+const base = fixture as unknown as BasicReading;
+// The fixture's palaces carry only the generic line; give Phu Thê and Quan Lộc lines of their own.
+const sections: Section[] = base.sections.map((s) =>
+  s.id === "PhuThe"
+    ? { ...s, lines: [...s.lines, "Thái Dương chiếu Phu Thê: người thương thẳng thắn.", "Gặp Hóa Kỵ nên dễ hiểu lầm nhỏ."] }
+    : s.id === "QuanLoc"
+      ? { ...s, lines: [...s.lines, "Con làm việc bền bỉ."] }
+      : s,
+);
+const line = (id: string, i: number) => sections.find((s) => s.id === id)!.lines[i];
+const linesOf = (id: string) => sections.find((s) => s.id === id)?.lines ?? [];
 
-function mockMotion(reduce: boolean) {
-  window.matchMedia = vi.fn((q: string) => ({
-    matches: reduce && q.includes("prefers-reduced-motion"),
-    media: q,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
-}
-const words = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>(".w"));
+const bubble = (c: HTMLElement) => c.querySelector<HTMLElement>("#tong-quan")!;
+const text = (c: HTMLElement) => (bubble(c).textContent ?? "").replace(/\s+/g, " ");
 const seal = () => screen.queryByRole("img", { name: "Ấn son" });
-const showAll = () => screen.queryByRole("button", { name: "Hiện hết" });
+const btn = (name: RegExp | string) => screen.getByRole("button", { name });
+const chips = () => screen.queryAllByRole("button").filter((b) => b.classList.contains("topic-chip"));
 
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+afterEach(cleanup);
 
-describe("Dialogue with reduced motion", () => {
-  beforeEach(() => mockMotion(true));
-
-  it("shows every title and line at once, plus the seal and the disclaimer", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    const text = (container.textContent ?? "").replace(/\s+/g, " ");
-    for (const s of reading.sections) {
-      if (s.title) expect(text).toContain(s.title);
-      for (const l of s.lines) expect(text).toContain(l);
-    }
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
+describe("Dialogue", () => {
+  it("opens on Tổng quan: Mệnh's own lines, Thân and Cục, without the chat greeting or closing; seal and disclaimer", () => {
+    const { container } = render(<Dialogue sections={sections} />);
+    expect(btn("Tổng quan").getAttribute("aria-pressed")).toBe("true");
+    const t = text(container);
+    for (const id of ["than", "cuc"]) for (const l of linesOf(id)) expect(t).toContain(l);
+    expect(t).toContain(line("menh", 1));
+    expect(t).not.toContain(line("menh", 0)); // generic meaning: in the glossary
+    for (const id of ["greeting", "closing"]) for (const l of linesOf(id)) expect(t).not.toContain(l);
+    expect(t).not.toContain("Thái Dương chiếu Phu Thê"); // palaces are under Chi tiết
+    expect(chips()).toHaveLength(0); // no palace chips in the overview
     expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
     expect(container.querySelector("#disclaimer")?.textContent).toContain("tham khảo");
   });
 
-  it("gives sections the ids the board links to", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    const ids = ["menh", "than", "cuc", "cung-PhuMau", "cung-QuanLoc", "cung-ThienDi", "cung-HuynhDe"];
-    for (const id of ids) expect(container.querySelector(`section#${id}`), id).not.toBeNull();
-    expect(container.querySelector("#cung-Menh")).toBeNull();
+  it("Chi tiết từng cung lists the 11 palaces as chips (no Tổng quan among them) and shows one palace", () => {
+    const { container } = render(<Dialogue sections={sections} />);
+    fireEvent.click(btn("Chi tiết từng cung"));
+    expect(btn("Chi tiết từng cung").getAttribute("aria-pressed")).toBe("true");
+    expect(chips()).toHaveLength(11);
+    expect(chips().map((c) => c.textContent)).not.toContain("Tổng quan · Mệnh");
+    expect(chips().map((c) => c.textContent)).toContain("Công việc");
+    expect(chips().filter((c) => c.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+    fireEvent.click(btn("Tình duyên"));
+    const t = text(container);
+    expect(t).toContain("Tình duyên, hôn nhân (cung Phu Thê)");
+    expect(t).toContain("Gặp Hóa Kỵ nên dễ hiểu lầm nhỏ.");
+    expect(t).not.toContain(line("PhuThe", 0));
+    expect(t).not.toContain(line("than", 0));
   });
 
-  it("renders a section without a heading when its title is omitted", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    expect(container.querySelector("#greeting h2")).toBeNull();
-    expect(container.querySelector("#menh h2")?.textContent).toContain("Cung Mệnh");
+  it("returns to the last palace read when Chi tiết is picked again", () => {
+    const { container } = render(<Dialogue sections={sections} />);
+    fireEvent.click(btn("Chi tiết từng cung"));
+    fireEvent.click(btn("Công việc"));
+    fireEvent.click(btn("Tổng quan"));
+    fireEvent.click(btn("Chi tiết từng cung"));
+    expect(text(container)).toContain("Con làm việc bền bỉ.");
   });
 
-  it("puts the disclaimer after the seal", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    const s = container.querySelector(".seal-stamp")!;
-    const d = container.querySelector("#disclaimer")!;
-    expect(s.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-});
-
-describe("Dialogue animating", () => {
-  beforeEach(() => {
-    mockMotion(false);
-    vi.useFakeTimers();
-    Element.prototype.scrollIntoView = vi.fn();
-  });
-
-  it("starts hidden, reveals progressively and stamps the seal at the end", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    expect(words(container).every((w) => w.dataset.on === "false")).toBe(true);
-    expect(seal()).toBeNull();
-    expect(container.querySelector("#disclaimer")).toBeNull();
-    expect(showAll()).not.toBeNull();
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    const on = words(container).filter((w) => w.dataset.on === "true").length;
-    expect(on).toBeGreaterThan(0);
-    expect(on).toBeLessThan(words(container).length);
-    expect(seal()).toBeNull();
-
-    act(() => {
-      vi.advanceTimersByTime(10 * 60 * 1000);
-    });
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
-    expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
+  it("shows a whole topic at once, fading in the bubble only the first time it is opened", () => {
+    const { container } = render(<Dialogue sections={sections} />);
+    expect(text(container)).toContain(linesOf("cuc")[0]); // everything at once, no stepwise reveal
+    expect(bubble(container).classList.contains("reveal")).toBe(true);
+    fireEvent.click(btn("Chi tiết từng cung"));
+    fireEvent.click(btn("Tình duyên"));
+    expect(bubble(container).classList.contains("reveal")).toBe(true); // first time: fades in
+    fireEvent.click(btn("Tổng quan"));
+    expect(bubble(container).classList.contains("reveal")).toBe(false); // seen: instant
+    fireEvent.click(btn("Chi tiết từng cung"));
+    fireEvent.click(btn("Tình duyên"));
+    expect(bubble(container).classList.contains("reveal")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Hiện hết" })).toBeNull();
   });
 
-  it("Hiện hết reveals all lines and the seal immediately", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    fireEvent.click(showAll()!);
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
-    expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
-  });
-
-  it("follows the line being revealed", () => {
-    render(<Dialogue sections={reading.sections} />);
-    act(() => {
-      vi.advanceTimersByTime(3000);
-    });
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-  });
-});
-
-describe("Dialogue following", () => {
-  beforeEach(() => {
-    mockMotion(false);
-    vi.useFakeTimers();
-    Element.prototype.scrollIntoView = vi.fn();
-  });
-
-  const advance = (ms: number) =>
-    act(() => {
-      vi.advanceTimersByTime(ms);
-    });
-
-  it.each([
-    ["wheel", () => window.dispatchEvent(new Event("wheel"))],
-    ["touchmove", () => window.dispatchEvent(new Event("touchmove"))],
-    ["PageDown", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }))],
-  ])("stops following after a user %s", (_n, fire) => {
-    render(<Dialogue sections={reading.sections} />);
-    advance(3000);
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-    (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mockClear();
-    act(() => {
-      fire();
-    });
-    advance(20000);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-  });
-
-  it("keeps following after an unrelated key", () => {
-    render(<Dialogue sections={reading.sections} />);
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
-    });
-    advance(3000);
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-  });
-
-  it("reveals everything and stops following on a hash change", () => {
-    const { container } = render(<Dialogue sections={reading.sections} />);
-    advance(300);
-    act(() => {
-      window.dispatchEvent(new Event("hashchange"));
-    });
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
-    expect(seal()).not.toBeNull();
-    expect(showAll()).toBeNull();
-  });
-
-  it("reveals everything when a board link is clicked", () => {
+  it("a board cell picks its palace instead of jumping down the page, and is marked on the board", () => {
     const { container } = render(
       <div>
         <nav className="board">
           <a href="#cung-QuanLoc">Quan Lộc</a>
+          <a href="#menh">Mệnh</a>
         </nav>
-        <Dialogue sections={reading.sections} />
+        <Dialogue sections={sections} />
       </div>,
     );
-    advance(300);
-    fireEvent.click(screen.getByRole("link", { name: "Quan Lộc" }));
-    expect(words(container).every((w) => w.dataset.on === "true")).toBe(true);
-    expect(showAll()).toBeNull();
+    const cell = screen.getByRole("link", { name: "Quan Lộc" });
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    act(() => {
+      cell.dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(true);
+    expect(btn("Chi tiết từng cung").getAttribute("aria-pressed")).toBe("true");
+    expect(text(container)).toContain("Con làm việc bền bỉ.");
+    expect(cell.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("link", { name: "Mệnh" }));
+    expect(btn("Tổng quan").getAttribute("aria-pressed")).toBe("true");
+    expect(cell.getAttribute("aria-current")).toBeNull();
   });
 });

@@ -35,6 +35,11 @@ export default function PrivacyPage() {
         Chúng tôi không dùng cookie quảng cáo hay theo dõi. Cookie phiên đăng nhập chỉ để nhận ra bạn và không đọc
         được bằng mã chạy trên trình duyệt.
       </p>
+      <p>
+        Họ tên bạn nhập ở biểu mẫu lá số chỉ dùng để hiển thị: nó được lưu cùng thông tin đã nhập ngay trên trình duyệt
+        của bạn (bộ nhớ của trang web trên máy bạn), không gửi lên máy chủ. Bạn xóa nó bằng nút “Xóa thông tin trên máy
+        này” ở biểu mẫu.
+      </p>
 
       <h2>Mã hóa và lưu trữ</h2>
       <p>

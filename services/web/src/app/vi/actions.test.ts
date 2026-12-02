@@ -63,7 +63,7 @@ describe("submitBirth", () => {
     const state = await submitBirth(null, form({ date: "nope", gender: "" }));
     expect(state?.errors.date).toBeTruthy();
     expect(state?.errors.gender).toBeTruthy();
-    expect(state?.values).toEqual({ date: "nope", time: "08:30", gender: "", zone: "Asia/Ho_Chi_Minh", consent: "1" });
+    expect(state?.values).toEqual({ date: "nope", time: "08:30", gender: "", zone: "Asia/Ho_Chi_Minh", consent: "1", cal: "", leap: "" });
     expect(m.getChart).not.toHaveBeenCalled();
     expect(m.ensureSession).not.toHaveBeenCalled();
   });

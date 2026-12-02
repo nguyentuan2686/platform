@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { JsonLd } from "@/components/JsonLd";
+import { Year2027Cta } from "@/components/Year2027Cta";
 import { LUNAR_NOTE, YEAR, YEAR_INTRO, YEAR_PATH, ZODIAC } from "@/content/tuvi2027";
 import { cfg } from "@/lib/config";
 import { articleLd, breadcrumbLd, pageMeta } from "@/lib/seo";
@@ -32,9 +33,7 @@ export default function Year2027() {
         <p key={p}>{p}</p>
       ))}
       <p className="house-ad">
-        <Link href="/vi" className="btn btn-ghost">
-          Lập lá số miễn phí để xem năm {YEAR} của riêng con
-        </Link>
+        <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} của riêng con`} />
       </p>
       <h2>Chọn tuổi của con</h2>
       <ul className="zodiac-grid">

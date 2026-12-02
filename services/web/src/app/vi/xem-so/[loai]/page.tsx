@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { JsonLd } from "@/components/JsonLd";
 import { NumberCheckForm } from "@/components/NumberCheckForm";
+import { XemSoTabs } from "@/components/XemSoTabs";
 import { KINDS, XEM_SO_PATH, findKind } from "@/content/xemSo";
 import { cfg } from "@/lib/config";
 import { breadcrumbLd, pageMeta } from "@/lib/seo";
@@ -38,10 +39,11 @@ export default async function XemSoKindPage({ params }: Props) {
       <JsonLd data={breadcrumbLd(cfg().webOrigin, crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1>{k.title}</h1>
+      <XemSoTabs current={k.slug} />
+      <NumberCheckForm key={k.kind} kind={k.kind} numberLabel={k.numberLabel} placeholder={k.placeholder} />
       {k.intro.map((p) => (
         <p key={p}>{p}</p>
       ))}
-      <NumberCheckForm kind={k.kind} numberLabel={k.numberLabel} placeholder={k.placeholder} />
       <h2>Ta xem số thế nào</h2>
       {k.method.map((p) => (
         <p key={p}>{p}</p>

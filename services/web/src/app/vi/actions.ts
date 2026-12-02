@@ -7,7 +7,7 @@ import { clearSessionCookie, ensureSession, readSessionToken } from "@/lib/sessi
 import { logRefusalOrThrow } from "@/lib/degrade";
 import { getChart, UpstreamProblem, UpstreamValidation } from "@/lib/upstream";
 
-export type FormValues = { date: string; time: string; gender: string; zone: string; consent?: string };
+export type FormValues = { date: string; time: string; gender: string; zone: string; consent?: string; cal?: string; leap?: string };
 export type FormState = { errors: Partial<FormErrors>; unavailable?: boolean; values?: FormValues } | null;
 
 const DEFAULT_LABEL = "Lá số của tôi";
@@ -18,7 +18,7 @@ function submitted(fd: FormData): FormValues {
     const v = fd.get(k);
     return typeof v === "string" ? v : "";
   };
-  return { date: s("date"), time: s("time"), gender: s("gender"), zone: s("zone"), consent: s("consent") };
+  return { date: s("date"), time: s("time"), gender: s("gender"), zone: s("zone"), consent: s("consent"), cal: s("cal"), leap: s("leap") };
 }
 
 const FIELD_MAP: Record<string, keyof FormErrors> = {

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { formatNumberInput, numberForApi, numberHint } from "@/lib/numberInput";
 import { BANK_WARNING, DAILY_LIMIT_NOTE, IP_QUOTA_MESSAGE, QUOTA_MESSAGE } from "@/content/xemSo";
 
 type Kind = "sim" | "bank" | "plate";
@@ -39,6 +40,8 @@ const INVALID_TEXT: Record<string, string> = {
 export function NumberCheckForm({ kind, numberLabel, placeholder }: { kind: Kind; numberLabel: string; placeholder: string }) {
   const [state, setState] = useState<State>({ s: "idle" });
   const [quota, setQuota] = useState<Quota | null>(null);
+  const [num, setNum] = useState("");
+  const hint = numberHint(kind, num);
   const maxYear = new Date().getFullYear();
 
   useEffect(() => {
@@ -61,7 +64,7 @@ export function NumberCheckForm({ kind, numberLabel, placeholder }: { kind: Kind
     const body = {
       kind,
       ...(kind === "plate" ? { vehicle: String(f.get("vehicle") ?? "") } : {}),
-      number: String(f.get("number") ?? ""),
+      number: numberForApi(kind, num),
       birthYear: Number(f.get("birthYear")),
       beforeTet: f.get("beforeTet") === "on",
       gender: String(f.get("gender") ?? ""),
@@ -98,9 +101,20 @@ export function NumberCheckForm({ kind, numberLabel, placeholder }: { kind: Kind
   return (
     <section className="number-check">
       <form onSubmit={onSubmit} className="birth-form" aria-label="Xem số">
-        <label>
-          {numberLabel}
-          <input name="number" required inputMode={kind === "plate" ? "text" : "numeric"} autoComplete="off" placeholder={placeholder} maxLength={32} />
+        <label className="field">
+          <span className="field-label">{numberLabel}</span>
+          <input
+            name="number"
+            className="in num-in"
+            required
+            inputMode={kind === "plate" ? "text" : "numeric"}
+            autoComplete="off"
+            placeholder={placeholder}
+            maxLength={32}
+            value={num}
+            onChange={(e) => setNum(formatNumberInput(kind, e.target.value))}
+          />
+          {hint && <span className="hint">{hint}</span>}
         </label>
         {kind === "bank" && <p className="warning">{BANK_WARNING}</p>}
         {kind === "plate" && (
