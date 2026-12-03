@@ -72,7 +72,7 @@ public class RefundUseCase {
     }
     int credits =
         catalog
-            .refundableCredits(order.productCode())
+            .refundableCredits(order.site(), order.productCode())
             .orElseThrow(() -> new ConflictException("not_refundable"));
     try {
       identity.reverse(accountId, orderId, credits);
