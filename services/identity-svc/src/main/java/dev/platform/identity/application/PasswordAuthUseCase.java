@@ -119,7 +119,8 @@ public class PasswordAuthUseCase {
     LoginResult login =
         tx.execute(
             status -> {
-              UUID accountId = accounts.create(null, null, now);
+              // Task 4: request site (sign-up still opens tử vi accounts only)
+              UUID accountId = accounts.create(Site.TUVI, null, null, now);
               if (!credentials.insert(accountId, username, hash, code.sha256(), now)) {
                 throw new LoginMethodConflictException(Reason.USERNAME_TAKEN);
               }
@@ -131,7 +132,11 @@ public class PasswordAuthUseCase {
             .map(
                 e ->
                     recovery.sendVerification(
-                        login.session().subject().id(), e, c.lang(), c.clientIp()))
+                        Site.TUVI, // Task 4: request site
+                        login.session().subject().id(),
+                        e,
+                        c.lang(),
+                        c.clientIp()))
             .orElse(EmailVerification.NONE);
     return new Signup(login, code, sent);
   }
@@ -258,7 +263,7 @@ public class PasswordAuthUseCase {
             sessions,
             random,
             new Subject.Account(accountId),
-            // Task 3/4/4b: request site (accounts are still looked up on tử vi only)
+            // Task 4/4b: request site (accounts are still looked up on tử vi only)
             Site.TUVI,
             MagicLinkUseCase.ACCOUNT_SESSION_TTL,
             now);

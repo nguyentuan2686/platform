@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.LoginProvider;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Username;
 import java.net.URI;
@@ -77,7 +78,7 @@ class ProviderLinkUseCaseTest {
     assertThat(result.created()).isTrue();
     assertThat(accounts.findEmail(id)).contains(new Email("user@example.com"));
     assertThat(accounts.displayNames).containsEntry(id, "Tuấn");
-    assertThat(accounts.findByIdentity(LoginProvider.FACEBOOK, "1001")).contains(id);
+    assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001")).contains(id);
     assertThat(grants.bonuses).containsExactly(id);
     assertThat(logins.saved.get(state).provider()).isEqualTo(LoginProvider.FACEBOOK);
 
@@ -89,7 +90,7 @@ class ProviderLinkUseCaseTest {
 
   @Test
   void facebook_never_enters_an_existing_account_with_the_same_email() {
-    UUID existing = accounts.upsert(new Email("user@example.com"), T0).id();
+    UUID existing = accounts.upsert(Site.TUVI, new Email("user@example.com"), T0).id();
 
     LoginResult result =
         fb.callback("code", fb.start(REDIRECT, Optional.empty()).state(), Optional.empty());
@@ -105,7 +106,7 @@ class ProviderLinkUseCaseTest {
     assertThatThrownBy(() -> fb.callback("code", googleState, Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
 
-    UUID account = accounts.create(null, null, T0);
+    UUID account = accounts.create(Site.TUVI, null, null, T0);
     String link = fb.startLink(REDIRECT, account).state();
     assertThatThrownBy(() -> fb.callback("code", link, Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
@@ -114,13 +115,14 @@ class ProviderLinkUseCaseTest {
 
   @Test
   void a_logged_in_account_links_facebook_and_then_logs_in_with_it() {
-    UUID account = accounts.create(null, null, T0);
+    UUID account = accounts.create(Site.TUVI, null, null, T0);
     String state = fb.startLink(REDIRECT, account).state();
     assertThat(logins.saved.get(state).linkAccountId()).isEqualTo(account);
 
     fb.completeLink("code", state, account);
 
-    assertThat(accounts.findByIdentity(LoginProvider.FACEBOOK, "1001")).contains(account);
+    assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001"))
+        .contains(account);
     LoginResult login =
         fb.callback("code", fb.start(REDIRECT, Optional.empty()).state(), Optional.empty());
     assertThat(login.session().subject()).isEqualTo(new Subject.Account(account));
@@ -129,8 +131,8 @@ class ProviderLinkUseCaseTest {
 
   @Test
   void linking_needs_the_same_account_and_never_moves_an_identity() {
-    UUID a = accounts.create(null, null, T0);
-    UUID b = accounts.create(null, null, T0);
+    UUID a = accounts.create(Site.TUVI, null, null, T0);
+    UUID b = accounts.create(Site.TUVI, null, null, T0);
     String forA = fb.startLink(REDIRECT, a).state();
     assertThatThrownBy(() -> fb.completeLink("code", forA, b))
         .isInstanceOf(UnauthenticatedException.class);
@@ -141,7 +143,7 @@ class ProviderLinkUseCaseTest {
         .isInstanceOf(LoginMethodConflictException.class)
         .extracting(e -> ((LoginMethodConflictException) e).reason())
         .isEqualTo(LoginMethodConflictException.Reason.IDENTITY_IN_USE);
-    assertThat(accounts.findByIdentity(LoginProvider.FACEBOOK, "1001")).contains(a);
+    assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001")).contains(a);
 
     String again = fb.startLink(REDIRECT, a).state();
     fb.completeLink("code", again, a); // already linked to a: no-op
@@ -157,17 +159,17 @@ class ProviderLinkUseCaseTest {
 
   @Test
   void a_password_account_links_google_with_the_nonce_checked() {
-    UUID account = accounts.create(null, null, T0);
+    UUID account = accounts.create(Site.TUVI, null, null, T0);
     String state = googleNonce(gg.startLink(REDIRECT, account).state());
 
     gg.completeLink("code", state, account);
 
-    assertThat(accounts.findByIdentity(LoginProvider.GOOGLE, "g-1")).contains(account);
+    assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.GOOGLE, "g-1")).contains(account);
   }
 
   @Test
   void unlink_keeps_at_least_one_way_in() {
-    UUID account = accounts.create(null, null, T0);
+    UUID account = accounts.create(Site.TUVI, null, null, T0);
     accounts.linkIdentity(account, LoginProvider.FACEBOOK, "1001", T0);
     assertThatThrownBy(() -> fb.unlink(account))
         .isInstanceOf(LoginMethodConflictException.class)
@@ -176,7 +178,7 @@ class ProviderLinkUseCaseTest {
 
     accounts.linkIdentity(account, LoginProvider.GOOGLE, "g-1", T0);
     fb.unlink(account);
-    assertThat(accounts.findByIdentity(LoginProvider.FACEBOOK, "1001")).isEmpty();
+    assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001")).isEmpty();
 
     credentials.insert(account, new Username("tuan"), "h:x", null, T0);
     gg.unlink(account);

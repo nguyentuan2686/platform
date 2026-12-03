@@ -47,8 +47,10 @@ import dev.platform.identity.application.SessionRepositoryPort;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareRepositoryPort;
 import dev.platform.identity.application.ShareUseCase;
+import dev.platform.identity.application.SiteMailSettings;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PasswordPolicy;
+import dev.platform.identity.domain.SiteMail;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -105,9 +107,42 @@ class IdentityConfiguration {
     return new JdbcMagicLinkRepository(jdbc);
   }
 
+  /**
+   * The sender, link base and brand of each site's mails. Fails startup when an astro value is
+   * blank: astro mails must never go out from the tử vi sender or link to the tử vi site.
+   */
   @Bean
-  MailerPort mailer(JavaMailSender sender, @Value("${identity.mail.from}") String from) {
-    return new SmtpMailerAdapter(sender, from);
+  SiteMailSettings siteMailSettings(
+      @Value("${identity.web-base-url}") String webBaseUrl,
+      @Value("${identity.mail.from}") String from,
+      @Value("${identity.astro.web-base-url:}") String astroWebBaseUrl,
+      @Value("${identity.astro.mail-from:}") String astroFrom,
+      @Value("${identity.astro.brand:Star Keeper}") String astroBrand) {
+    return siteMail(webBaseUrl, from, astroWebBaseUrl, astroFrom, astroBrand);
+  }
+
+  static SiteMailSettings siteMail(
+      String webBaseUrl, String from, String astroWebBaseUrl, String astroFrom, String astroBrand) {
+    requireSet(astroWebBaseUrl, "ASTRO_WEB_BASE_URL");
+    requireSet(astroFrom, "ASTRO_MAIL_FROM");
+    requireSet(astroBrand, "ASTRO_BRAND");
+    if (astroFrom.strip().equalsIgnoreCase(from.strip())) {
+      throw new IllegalStateException("ASTRO_MAIL_FROM must differ from MAIL_FROM");
+    }
+    return new SiteMailSettings(
+        new SiteMail(from, URI.create(webBaseUrl), null),
+        new SiteMail(astroFrom.strip(), URI.create(astroWebBaseUrl.strip()), astroBrand.strip()));
+  }
+
+  private static void requireSet(String value, String env) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalStateException(env + " must be set");
+    }
+  }
+
+  @Bean
+  MailerPort mailer(JavaMailSender sender, SiteMailSettings sites) {
+    return new SmtpMailerAdapter(sender, sites);
   }
 
   /** Fails startup when PROFILE_ENC_KEY is missing or is not base64 of 32 bytes. */
@@ -351,7 +386,7 @@ class IdentityConfiguration {
       Clock clock,
       SecureRandom random,
       TransactionOperations tx,
-      @Value("${identity.web-base-url}") String webBaseUrl,
+      SiteMailSettings siteMail,
       @Value("${identity.mail.daily-cap}") int dailyCap,
       @Value("${identity.profile.enc-key:}") String encKey) {
     return new AccountRecoveryUseCase(
@@ -369,7 +404,7 @@ class IdentityConfiguration {
         new HmacClientKeyer(encKey),
         clock,
         random,
-        URI.create(webBaseUrl),
+        siteMail,
         dailyCap,
         tx);
   }
@@ -429,7 +464,7 @@ class IdentityConfiguration {
       EntitlementGrantPort grants,
       Clock clock,
       SecureRandom random,
-      @Value("${identity.web-base-url}") String webBaseUrl,
+      SiteMailSettings siteMail,
       @Value("${identity.mail.daily-cap}") int dailyCap,
       @Value("${identity.profile.enc-key:}") String encKey) {
     return new MagicLinkUseCase(
@@ -441,7 +476,7 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        URI.create(webBaseUrl),
+        siteMail,
         dailyCap,
         new HmacClientKeyer(encKey));
   }

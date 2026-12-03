@@ -7,7 +7,10 @@ import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetupTest;
 import dev.platform.identity.adapter.out.mail.SmtpMailerAdapter;
 import dev.platform.identity.application.MailDeliveryException;
+import dev.platform.identity.application.SiteMailSettings;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
+import dev.platform.identity.domain.SiteMail;
 import java.net.URI;
 import java.util.Properties;
 import org.junit.jupiter.api.AfterAll;
@@ -66,15 +69,32 @@ class SmtpAuthIT {
   @Autowired JavaMailSenderImpl sender;
 
   private static final URI LINK = URI.create("http://localhost:3001/vi/dang-nhap/xac-nhan?token=t");
+  private static final URI ASTRO_LINK = URI.create("https://astro.test/vi/login/verify?token=t");
+  private static final SiteMailSettings SITES =
+      new SiteMailSettings(
+          new SiteMail("no-reply@app.example.invalid", URI.create("http://localhost:3001"), null),
+          new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"));
 
   @Test
   void sends_with_auth_to_the_relay() throws Exception {
-    new SmtpMailerAdapter(sender, "no-reply@app.example.invalid")
-        .sendMagicLink(new Email("a@example.com"), LINK, "vi");
+    new SmtpMailerAdapter(sender, SITES)
+        .sendMagicLink(Site.TUVI, new Email("a@example.com"), LINK, "vi");
 
     assertThat(SMTP.getReceivedMessages()).hasSize(1);
     assertThat(SMTP.getReceivedMessages()[0].getAllRecipients()[0].toString())
         .isEqualTo("a@example.com");
+  }
+
+  @Test
+  void sends_the_astro_magic_link_with_its_own_sender_and_brand() throws Exception {
+    new SmtpMailerAdapter(sender, SITES)
+        .sendMagicLink(Site.ASTRO, new Email("a@example.com"), ASTRO_LINK, "vi");
+
+    assertThat(SMTP.getReceivedMessages()).hasSize(1);
+    var mail = SMTP.getReceivedMessages()[0];
+    assertThat(mail.getFrom()[0].toString()).isEqualTo("no-reply@astro.test");
+    assertThat(mail.getSubject()).isEqualTo("Đăng nhập Star Keeper");
+    assertThat(mail.getContent().toString()).contains(ASTRO_LINK.toString());
   }
 
   @Test
@@ -84,8 +104,8 @@ class SmtpAuthIT {
 
     assertThatThrownBy(
             () ->
-                new SmtpMailerAdapter(wrong, "no-reply@app.example.invalid")
-                    .sendMagicLink(new Email("a@example.com"), LINK, "vi"))
+                new SmtpMailerAdapter(wrong, SITES)
+                    .sendMagicLink(Site.TUVI, new Email("a@example.com"), LINK, "vi"))
         .isInstanceOf(MailDeliveryException.class);
   }
 
@@ -97,8 +117,8 @@ class SmtpAuthIT {
 
     assertThatThrownBy(
             () ->
-                new SmtpMailerAdapter(tls, "no-reply@app.example.invalid")
-                    .sendMagicLink(new Email("a@example.com"), LINK, "vi"))
+                new SmtpMailerAdapter(tls, SITES)
+                    .sendMagicLink(Site.TUVI, new Email("a@example.com"), LINK, "vi"))
         .isInstanceOf(MailDeliveryException.class);
   }
 

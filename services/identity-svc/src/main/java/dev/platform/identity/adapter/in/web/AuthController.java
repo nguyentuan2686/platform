@@ -66,12 +66,14 @@ public class AuthController {
   ResponseEntity<Map<String, String>> requestMagicLink(
       @Valid @RequestBody MagicLinkRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site,
       @RequestHeader(value = CLIENT_IP_HEADER, required = false) String clientIp) {
     MagicLinkOutcome outcome =
         magicLinks.request(
+            site,
             new Email(request.email()),
             request.langOrDefault(),
-            guestOf(authorization),
+            guestOf(authorization, site),
             Optional.ofNullable(clientIp));
     if (outcome == MagicLinkOutcome.CLIENT_LIMITED) {
       clientCapCounter.add(1);
@@ -82,12 +84,14 @@ public class AuthController {
   @PostMapping("/auth/magic-links/verify")
   LoginSessionResponse verify(
       @Valid @RequestBody VerifyRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    return LoginSessionResponse.of(magicLinks.verify(request.token(), guestOf(authorization)));
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
+    return LoginSessionResponse.of(
+        magicLinks.verify(site, request.token(), guestOf(authorization, site)));
   }
 
-  // Task 3: request site. Magic links still open tử vi accounts, so only a tử vi guest is merged.
-  private Optional<UUID> guestOf(String authorization) {
-    return GuestBearer.of(sessions, authorization, Site.TUVI);
+  /** Only a guest of the request site is merged (another site's guest token is no guest here). */
+  private Optional<UUID> guestOf(String authorization, Site site) {
+    return GuestBearer.of(sessions, authorization, site);
   }
 }

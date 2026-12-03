@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.Pkce;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import java.net.URI;
 import java.security.SecureRandom;
@@ -124,7 +125,7 @@ class OidcLoginUseCaseTest {
 
   @Test
   void existing_email_account_is_linked_without_a_second_account_or_bonus() {
-    UUID existing = accounts.upsert(new Email("user@example.com"), T0).id();
+    UUID existing = accounts.upsert(Site.TUVI, new Email("user@example.com"), T0).id();
     String state = begin(Optional.empty());
 
     LoginResult result = useCase.callback("c", state, Optional.empty());
@@ -138,7 +139,7 @@ class OidcLoginUseCaseTest {
 
   @Test
   void returning_google_user_is_found_by_sub_even_if_the_email_changed() {
-    UUID existing = accounts.upsert(new Email("old@example.com"), T0).id();
+    UUID existing = accounts.upsert(Site.TUVI, new Email("old@example.com"), T0).id();
     accounts.linkGoogleSub(existing, "sub-1");
     oidc.claims = claims("sub-1", "new@example.com", true, null);
     String state = begin(Optional.empty());
@@ -153,7 +154,7 @@ class OidcLoginUseCaseTest {
 
   @Test
   void email_account_already_linked_to_another_google_identity_is_not_taken_over() {
-    UUID existing = accounts.upsert(new Email("user@example.com"), T0).id();
+    UUID existing = accounts.upsert(Site.TUVI, new Email("user@example.com"), T0).id();
     accounts.linkGoogleSub(existing, "other-sub");
     String state = begin(Optional.empty());
 
@@ -165,7 +166,7 @@ class OidcLoginUseCaseTest {
 
   @Test
   void concurrent_first_login_for_the_same_subject_is_retried_once_and_finds_the_winner() {
-    UUID winner = accounts.upsert(new Email("user@example.com"), T0).id();
+    UUID winner = accounts.upsert(Site.TUVI, new Email("user@example.com"), T0).id();
     accounts.conflictOnNextLink = winner;
     String state = begin(Optional.empty());
 

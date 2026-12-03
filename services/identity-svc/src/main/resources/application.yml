@@ -50,6 +50,12 @@ identity:
     from: ${MAIL_FROM:no-reply@localhost}
     # Global cap on magic-link mails over all addresses per rolling 24 h (spam-relay guard); reached = 429.
     daily-cap: ${MAIL_DAILY_CAP:200}
+  # The astrology site's account mails (F2.2a): its link base, its own sender and the brand its mails
+  # name. Startup fails when one is set blank, or when ASTRO_MAIL_FROM equals MAIL_FROM.
+  astro:
+    web-base-url: ${ASTRO_WEB_BASE_URL:http://localhost:3002}
+    mail-from: ${ASTRO_MAIL_FROM:no-reply@astro.localhost}
+    brand: ${ASTRO_BRAND:Star Keeper}
   oidc:
     google:
       issuer: ${OIDC_GOOGLE_ISSUER:https://accounts.google.com}

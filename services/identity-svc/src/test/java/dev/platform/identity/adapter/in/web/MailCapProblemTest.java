@@ -2,6 +2,7 @@ package dev.platform.identity.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -12,6 +13,7 @@ import dev.platform.identity.application.GuestUseCase;
 import dev.platform.identity.application.MagicLinkUseCase;
 import dev.platform.identity.application.MailCapReachedException;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
@@ -69,7 +71,9 @@ class MailCapProblemTest {
   @Test
   void cap_reached_is_429_problem_and_counted() throws Exception {
     long before = capCounter();
-    doThrow(new MailCapReachedException()).when(magicLinks).request(any(), any(), any(), any());
+    doThrow(new MailCapReachedException())
+        .when(magicLinks)
+        .request(eq(Site.TUVI), any(), any(), any(), any());
 
     mvc.perform(
             post("/auth/magic-links")

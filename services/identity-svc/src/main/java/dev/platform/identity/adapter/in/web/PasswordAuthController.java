@@ -60,7 +60,7 @@ public class PasswordAuthController {
                 request.password(),
                 request.email(),
                 request.turnstileToken(),
-                guestOf(authorization),
+                guestOf(authorization, Site.TUVI), // Task 4: request site
                 Optional.ofNullable(clientIp),
                 request.langOrDefault()));
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -88,7 +88,7 @@ public class PasswordAuthController {
                         request.username(),
                         request.password(),
                         request.turnstileToken(),
-                        guestOf(authorization),
+                        guestOf(authorization, Site.TUVI), // Task 4/4b: request site
                         Optional.ofNullable(clientIp)))));
   }
 
@@ -107,7 +107,7 @@ public class PasswordAuthController {
                         request.recoveryCode(),
                         request.newPassword(),
                         request.turnstileToken(),
-                        guestOf(authorization),
+                        guestOf(authorization, Site.TUVI), // Task 4/4b: request site
                         Optional.ofNullable(clientIp))));
     return RecoveredResponse.of(recovered.login(), recovered.recoveryCode().display());
   }
@@ -116,8 +116,10 @@ public class PasswordAuthController {
   @PostMapping("/auth/password/reset-requests")
   ResponseEntity<Map<String, String>> requestReset(
       @Valid @RequestBody ResetMailRequest request,
+      Site site,
       @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
     recovery.requestReset(
+        site,
         request.login(),
         request.langOrDefault(),
         request.turnstileToken(),
@@ -128,19 +130,21 @@ public class PasswordAuthController {
   @PostMapping("/auth/password/resets")
   LoginSessionResponse reset(
       @Valid @RequestBody ResetPasswordRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     return LoginSessionResponse.of(
-        recovery.resetPassword(request.token(), request.newPassword(), guestOf(authorization)));
+        recovery.resetPassword(
+            site, request.token(), request.newPassword(), guestOf(authorization, site)));
   }
 
   @PostMapping("/auth/email-verifications/verify")
-  ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyRequest request) {
-    recovery.verifyEmail(request.token());
+  ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyRequest request, Site site) {
+    recovery.verifyEmail(site, request.token());
     return ResponseEntity.noContent().build();
   }
 
-  // Task 4/4b: request site. Logins still open tử vi accounts, so only a tử vi guest is merged.
-  private Optional<UUID> guestOf(String authorization) {
-    return GuestBearer.of(sessions, authorization, Site.TUVI);
+  /** Only a guest of the given site is merged (another site's guest token is no guest there). */
+  private Optional<UUID> guestOf(String authorization, Site site) {
+    return GuestBearer.of(sessions, authorization, site);
   }
 }
