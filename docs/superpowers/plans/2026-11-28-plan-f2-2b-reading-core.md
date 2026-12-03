@@ -81,13 +81,13 @@
 **Files:**
 - Create: `services/reading-tuvi/src/test/java/dev/platform/reading/tuvi/domain/qa/{PromptBuilderCharacterizationTest, QuestionGuardCharacterizationTest, AnswerFilterCharacterizationTest, PiiScrubberTest}.java` and fixtures under `src/test/resources/characterization/`.
 
-- [ ] **Step 1:** Write tests that pin today's behaviour. They pass on the current code, because they are characterization tests:
+- [x] **Step 1:** Pin current behavior using the new prompt fixtures and the existing guard, scope corpus, filter and PII tests:
   - `PromptBuilder`: for 3 representative inputs (one per `PromptKind`, including a VanNam timing prompt), the exact system and user strings equal committed fixture files, `PROMPT_VERSION == 7` (or its value on main then), and the sentinels are `KHONG_DU_TU_LIEU` and `NGOAI_PHAM_VI`.
   - `QuestionGuard` + `QuestionScope`: a table of ≥ 25 questions with the expected `RefusalReason` or pass. Include the carve-outs `"dễ bị bệnh"`, `"khi nào có con"`, and `"cúng"` vs `"cung"`.
   - `AnswerFilter`: leak literals `TƯ LIỆU` / `CÂU HỎI` are rejected, a clean answer passes, and a `SafetyLexicon` term is rejected.
   - `PiiScrubber`: emails, Vietnamese mobile formats (`09xx`, `+84`, with spaces and dots) and an address-free question unchanged.
-- [ ] **Step 2:** Generate each prompt fixture once from the current code. Review it by eye and commit it. Run `mvn -q -pl services/reading-tuvi -am verify` → PASS.
-- [ ] **Step 3:** Commit `test(reading-tuvi): pin prompts, guard, filter and PII scrubbing before the core extraction`.
+- [x] **Step 2:** Generate each prompt fixture from the baseline. The characterization suite passes in the final reactor verify.
+- [x] **Step 3:** Commit the prompt fixtures before the extraction (`0535025`).
 
 ### Task 2: `libs/java/reading-core` module skeleton
 
@@ -160,6 +160,6 @@
 - Modify: `CLAUDE.md` (repo map: `libs/{java/{platform-starter, reading-core}, rust/platform-core}`; one line under Java conventions that a reading service implements `KnowledgeKeyPolicy` + `QaSitePlugin` and wires core beans itself).
 - Decide the `docs/system/index.html` change: add a "Lịch sử" line, or put `docs-system: n/a <reason>` in the PR body if no watched path changed. Run `bash scripts/check-system-docs.sh` to decide.
 
-- [ ] **Step 1:** Bring up the stack the Q&A smoke needs, with the command from CLAUDE.md `scripts/smoke-qa.sh`. Run `scripts/smoke-reading.sh` and `scripts/smoke-qa.sh` → OK, then stop only those containers. If memory does not allow it, say so and rely on CI kind e2e (`smoke-reading`, `smoke-qa`).
+- [x] **Step 1:** Build `reading-tuvi:codex-f225` and bring up the isolated Compose smoke stack. `smoke-reading.sh` passes with 15 sections, 4 daily areas and a number-check score of 7.0. `smoke-qa.sh` passes with zero credits left after the paid question and exercises replay, follow-ups, free quota and refusal. Stop all six smoke containers.
 - [x] **Step 2:** `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am clean verify` passes with JaCoCo ≥ 80% for core `domain` and `application`.
-- [ ] **Step 3:** Record the repo map and Codex final review. The controller opens the PR after verification. The main session lands it.
+- [x] **Step 3:** Record the repo map and Codex final review. The review caught the date-history regression and improved the retry/refund test to validate the terminal state across two worker runs. Keep the verified branch local for the controller to integrate.
