@@ -293,7 +293,7 @@ class ReadingIT {
           exchange,
           200,
           """
-          {"timeKnown":true,"houseSystem":"whole-sign","houseFallback":"whole-sign","moonSignUncertain":false,
+          {"timeKnown":true,"houseSystem":"placidus","houseFallback":"whole-sign","moonSignUncertain":false,
            "school":"tropical;houses=whole-sign;node=true;aspects=ptolemaic-v1",
            "bodies":[{"key":"Sun","sign":"Aries","house":1},{"key":"Moon","sign":"Gemini","house":3}],
            "angles":{"asc":{"sign":"Aries"},"mc":{"sign":"Capricorn"}},"aspects":[]}

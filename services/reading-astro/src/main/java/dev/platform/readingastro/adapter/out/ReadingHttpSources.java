@@ -82,15 +82,16 @@ public final class ReadingHttpSources implements Profiles, Charts {
   @Override
   public Natal natal(Birth birth) {
     var payload = post("/astro/chart", birth);
-    String houseSystem = oneOf(payload, "houseSystem", HOUSE_SYSTEMS);
+    String requestedSystem = oneOf(payload, "houseSystem", HOUSE_SYSTEMS);
     boolean known = bool(payload, "timeKnown");
     require(known == birth.timeKnown());
     String fallback =
         payload.has("houseFallback")
             ? oneOf(payload, "houseFallback", List.of("whole-sign"))
             : null;
-    require(
-        fallback == null ? houseSystem.equals(birth.houseSystem()) : houseSystem.equals(fallback));
+    require(requestedSystem.equals(birth.houseSystem()));
+    // The engine preserves the requested system and reports the system in use separately.
+    String houseSystem = fallback == null ? requestedSystem : fallback;
     require(
         text(payload, "school")
             .equals("tropical;houses=" + houseSystem + ";node=true;aspects=ptolemaic-v1"));
