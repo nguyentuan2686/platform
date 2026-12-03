@@ -1,17 +1,12 @@
-package dev.platform.reading.tuvi.application.qa;
+package dev.platform.reading.core.application.qa;
 
-import dev.platform.reading.core.application.qa.QaKind;
-import dev.platform.reading.core.application.qa.QaReading;
-import dev.platform.reading.core.application.qa.QaRepositoryPort;
-import dev.platform.reading.core.application.qa.QaSettings;
-import dev.platform.reading.core.application.qa.RefundOutcome;
-import dev.platform.reading.core.application.qa.RetryBackoff;
-import dev.platform.reading.tuvi.application.qa.QaService.Regeneration;
+import dev.platform.reading.core.application.qa.QaRegenerationPort.Regeneration;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,20 +48,20 @@ public class QaRetryUseCase {
   static final String ALL_EXHAUSTED = "all_providers_exhausted";
 
   private final QaRepositoryPort repo;
-  private final QaService qa;
-  private final IdentityPort identity;
+  private final QaRegenerationPort regeneration;
+  private final Function<UUID, RefundOutcome> refundCredit;
   private final QaSettings settings;
   private final Clock clock;
 
   public QaRetryUseCase(
       QaRepositoryPort repo,
-      QaService qa,
-      IdentityPort identity,
+      QaRegenerationPort regeneration,
+      Function<UUID, RefundOutcome> refundCredit,
       QaSettings settings,
       Clock clock) {
     this.repo = repo;
-    this.qa = qa;
-    this.identity = identity;
+    this.regeneration = regeneration;
+    this.refundCredit = refundCredit;
     this.settings = settings;
     this.clock = clock;
   }
@@ -143,7 +138,7 @@ public class QaRetryUseCase {
     }
     Regeneration result;
     try {
-      result = qa.regenerate(id, claim);
+      result = regeneration.regenerate(id, claim);
     } catch (RuntimeException e) {
       LOG.warn("qa retry failed reading_id={} error={}", id, e.getClass().getSimpleName());
       result = new Regeneration.Failed("internal");
@@ -205,7 +200,7 @@ public class QaRetryUseCase {
   private Step refund(UUID id, UUID claim) {
     RefundOutcome outcome;
     try {
-      outcome = identity.refund(id);
+      outcome = refundCredit.apply(id);
     } catch (RuntimeException e) {
       // retried by a later run once the lease ends, with no time limit
       LOG.warn("qa refund pending reading_id={} error={}", id, e.getClass().getSimpleName());

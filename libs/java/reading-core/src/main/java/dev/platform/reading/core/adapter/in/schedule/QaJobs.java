@@ -1,7 +1,7 @@
-package dev.platform.reading.tuvi.adapter.in.schedule;
+package dev.platform.reading.core.adapter.in.schedule;
 
 import dev.platform.reading.core.application.qa.QaRetentionUseCase;
-import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
+import dev.platform.reading.core.application.qa.QaRetryUseCase;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Executors;

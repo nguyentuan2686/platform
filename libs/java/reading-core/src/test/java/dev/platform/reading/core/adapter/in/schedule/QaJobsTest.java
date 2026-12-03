@@ -1,4 +1,4 @@
-package dev.platform.reading.tuvi.adapter.in.schedule;
+package dev.platform.reading.core.adapter.in.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import dev.platform.reading.core.application.qa.QaRetentionUseCase;
-import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
+import dev.platform.reading.core.application.qa.QaRetryUseCase;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
