@@ -1,9 +1,9 @@
 package dev.platform.reading.tuvi.application.qa;
 
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.site.QaSitePlugin.Fallback;
 import dev.platform.reading.core.domain.qa.Prompt;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
-import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,11 +28,11 @@ public sealed interface Prepared {
 
   /**
    * A stored, possibly charged message waiting for the model. {@code cacheKey} is null for
-   * follow-ups (never cached). {@code extractive} is the answer compiled from the knowledge base,
+   * follow-ups (never cached). {@code fallback} is the answer compiled from the knowledge base,
    * already filtered, used when no model can answer (null for follow-ups, the retry job, or when it
-   * cannot pass the filter); never stored before it is used. {@code scope} decides what a model
-   * decline means ({@code AMBIGUOUS}: the model may rule the question out of scope). {@code
-   * toString} is redacted: the prompt holds the question.
+   * cannot pass the filter); never stored before it is used. {@code modelCanRuleOut} permits a
+   * model to decline the question as out of scope. {@code toString} is redacted: the prompt holds
+   * the question.
    */
   record Job(
       UUID readingId,
@@ -44,8 +44,8 @@ public sealed interface Prepared {
       Prompt prompt,
       List<String> usedKeys,
       String cacheKey,
-      Extractive extractive,
-      QuestionScope.Decision scope)
+      Fallback fallback,
+      boolean modelCanRuleOut)
       implements Prepared {
 
     /** Without an extractive fallback. */
@@ -70,7 +70,7 @@ public sealed interface Prepared {
           usedKeys,
           cacheKey,
           null,
-          new QuestionScope.Decision(QuestionScope.Scope.IN_SCOPE, true));
+          false);
     }
 
     public boolean followUp() {

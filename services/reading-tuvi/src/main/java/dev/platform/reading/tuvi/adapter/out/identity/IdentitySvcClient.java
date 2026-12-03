@@ -7,7 +7,6 @@ import dev.platform.reading.core.application.qa.UnauthenticatedException;
 import dev.platform.reading.tuvi.application.Birth;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
-import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
@@ -99,12 +98,12 @@ public class IdentitySvcClient implements IdentityPort {
   }
 
   @Override
-  public ConsumeOutcome consume(UUID accountId, UUID readingId, QaTopic topic) {
+  public ConsumeOutcome consume(UUID accountId, UUID readingId, String topicKey) {
     String body =
         JSON.createObjectNode()
             .put("account_id", accountId.toString())
             .put("reading_id", readingId.toString())
-            .put("topic", topic.name())
+            .put("topic", topicKey)
             .toString();
     Response res = post("/internal/credits/consume", body);
     if (res.status() == 409) {
