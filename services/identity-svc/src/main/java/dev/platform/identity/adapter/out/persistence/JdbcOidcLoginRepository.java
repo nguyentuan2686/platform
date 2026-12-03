@@ -3,6 +3,7 @@ package dev.platform.identity.adapter.out.persistence;
 import dev.platform.identity.application.OidcLoginRepositoryPort;
 import dev.platform.identity.application.PendingOidcLogin;
 import dev.platform.identity.domain.LoginProvider;
+import dev.platform.identity.domain.Site;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Optional;
@@ -21,8 +22,8 @@ public class JdbcOidcLoginRepository implements OidcLoginRepositoryPort {
   public void save(PendingOidcLogin login) {
     jdbc.sql(
             "insert into oidc_login (state, nonce, code_verifier, redirect_uri, guest_id,"
-                + " expires_at, provider, link_account_id) values (:state, :nonce, :verifier,"
-                + " :redirect, :guest, :expires, :provider, :link)")
+                + " expires_at, provider, site, link_account_id) values (:state, :nonce, :verifier,"
+                + " :redirect, :guest, :expires, :provider, :site, :link)")
         .param("state", login.state())
         .param("nonce", login.nonce())
         .param("verifier", login.codeVerifier())
@@ -30,6 +31,7 @@ public class JdbcOidcLoginRepository implements OidcLoginRepositoryPort {
         .param("guest", login.guestId(), java.sql.Types.OTHER)
         .param("expires", Timestamps.toDb(login.expiresAt()))
         .param("provider", login.provider().id())
+        .param("site", login.site().key())
         .param("link", login.linkAccountId(), java.sql.Types.OTHER)
         .update();
   }
@@ -41,7 +43,7 @@ public class JdbcOidcLoginRepository implements OidcLoginRepositoryPort {
                 + " where state = :state and provider = :provider and used_at is null"
                 + " and expires_at > :now"
                 + " returning nonce, code_verifier, redirect_uri, guest_id, expires_at,"
-                + " link_account_id")
+                + " site, link_account_id")
         .param("state", state)
         .param("provider", provider.id())
         .param("now", Timestamps.toDb(now))
@@ -55,6 +57,7 @@ public class JdbcOidcLoginRepository implements OidcLoginRepositoryPort {
                     rs.getObject("guest_id", UUID.class),
                     Timestamps.read(rs, "expires_at"),
                     provider,
+                    Site.parse(rs.getString("site")).orElseThrow(),
                     rs.getObject("link_account_id", UUID.class)))
         .optional();
   }

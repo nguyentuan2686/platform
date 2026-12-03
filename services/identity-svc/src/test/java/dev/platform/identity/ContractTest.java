@@ -222,7 +222,7 @@ class ContractTest {
   @Test
   void google_responses_match_the_spec() throws Exception {
     URI redirect = URI.create("http://localhost:3001/vi/dang-nhap/google");
-    when(oidc.start(eq(redirect), any()))
+    when(oidc.start(eq(Site.TUVI), eq(redirect), any()))
         .thenReturn(
             new AuthorizationStart(
                 URI.create("https://accounts.google.com/o/oauth2/v2/auth?x=1"),
@@ -245,7 +245,9 @@ class ContractTest {
 
   @Test
   void google_problems_match_the_spec() throws Exception {
-    org.mockito.Mockito.doThrow(new InvalidRedirectUriException()).when(oidc).start(any(), any());
+    org.mockito.Mockito.doThrow(new InvalidRedirectUriException())
+        .when(oidc)
+        .start(eq(Site.TUVI), any(), any());
     JsonNode badRedirect =
         body(
             mvc.perform(get("/auth/google/authorization").param("redirect_uri", "https://x.y/")),
@@ -255,7 +257,7 @@ class ContractTest {
         body(mvc.perform(json("/auth/google/callback", "{\"code\":\"c\",\"state\":\"s\"}")), 401);
     org.mockito.Mockito.doThrow(OidcUnavailableException.notConfigured())
         .when(oidc)
-        .start(any(), any());
+        .start(eq(Site.TUVI), any(), any());
     JsonNode disabled =
         body(
             mvc.perform(get("/auth/google/authorization").param("redirect_uri", "https://x.y/")),
@@ -773,13 +775,13 @@ class ContractTest {
         new AuthorizationStart(
             URI.create("https://www.facebook.com/v21.0/dialog/oauth?x=1"),
             SessionToken.generate(new SecureRandom()).value());
-    when(facebook.start(eq(redirect), any())).thenReturn(start);
+    when(facebook.start(eq(Site.TUVI), eq(redirect), any())).thenReturn(start);
     when(facebook.callback(eq("c"), eq("s"), any()))
         .thenReturn(new LoginResult(issued(new Subject.Account(UUID.randomUUID())), true));
     String token = SessionToken.generate(new SecureRandom()).value();
     UUID account = UUID.randomUUID();
     when(sessions.resolve(token, Site.TUVI)).thenReturn(new Subject.Account(account));
-    when(oidc.startLink(redirect, account)).thenReturn(start);
+    when(oidc.startLink(Site.TUVI, redirect, account)).thenReturn(start);
     org.mockito.Mockito.doThrow(
             new LoginMethodConflictException(LoginMethodConflictException.Reason.LAST_LOGIN_METHOD))
         .when(facebook)

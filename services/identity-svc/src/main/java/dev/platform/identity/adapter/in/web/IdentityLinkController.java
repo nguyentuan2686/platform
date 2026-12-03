@@ -52,7 +52,7 @@ public class IdentityLinkController {
     AccountBearer account = AccountBearer.require(sessions, authorization, site);
     AuthorizationStart start =
         login.startLink(
-            GoogleAuthController.parseRedirect(request.redirectUri()), account.accountId());
+            site, GoogleAuthController.parseRedirect(request.redirectUri()), account.accountId());
     return new AuthorizationResponse(start.authorizationUrl().toString(), start.state());
   }
 

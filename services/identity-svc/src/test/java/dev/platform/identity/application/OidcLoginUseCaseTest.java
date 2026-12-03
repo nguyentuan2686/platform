@@ -11,6 +11,7 @@ import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 class OidcLoginUseCaseTest {
 
   static final Instant T0 = Instant.parse("2026-11-25T10:00:00Z");
+  static final URI ASTRO_REDIRECT = URI.create("https://astro.test/vi/login/oauth");
   static final URI REDIRECT = URI.create("http://localhost:3001/vi/dang-nhap/google");
 
   InMemoryPorts.Accounts accounts = new InMemoryPorts.Accounts();
@@ -43,7 +45,7 @@ class OidcLoginUseCaseTest {
             grants,
             clock,
             new SecureRandom(),
-            Set.of(REDIRECT),
+            Map.of(Site.TUVI, Set.of(REDIRECT), Site.ASTRO, Set.of(ASTRO_REDIRECT)),
             org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             new InMemoryPorts.Credentials());
     oidc.claims = claims("sub-1", "user@example.com", true, null);
@@ -55,7 +57,7 @@ class OidcLoginUseCaseTest {
   }
 
   private String begin(Optional<UUID> guest) {
-    String state = useCase.start(REDIRECT, guest).state();
+    String state = useCase.start(Site.TUVI, REDIRECT, guest).state();
     oidc.claims =
         new IdTokenClaims(
             oidc.claims.subject(),
@@ -69,7 +71,7 @@ class OidcLoginUseCaseTest {
   void start_stores_state_nonce_and_verifier_and_sends_the_s256_challenge() {
     UUID guest = UUID.randomUUID();
 
-    AuthorizationStart start = useCase.start(REDIRECT, Optional.of(guest));
+    AuthorizationStart start = useCase.start(Site.TUVI, REDIRECT, Optional.of(guest));
 
     PendingOidcLogin saved = logins.saved.get(start.state());
     assertThat(start.state()).hasSize(43).isEqualTo(oidc.lastState);
@@ -84,7 +86,8 @@ class OidcLoginUseCaseTest {
 
   @Test
   void start_rejects_a_redirect_uri_that_is_not_allow_listed() {
-    assertThatThrownBy(() -> useCase.start(URI.create("https://evil.example/cb"), Optional.empty()))
+    assertThatThrownBy(
+            () -> useCase.start(Site.TUVI, URI.create("https://evil.example/cb"), Optional.empty()))
         .isInstanceOf(InvalidRedirectUriException.class);
     assertThat(logins.saved).isEmpty();
   }
@@ -93,7 +96,7 @@ class OidcLoginUseCaseTest {
   void start_when_google_is_not_configured_is_unavailable() {
     oidc.enabled = false;
 
-    assertThatThrownBy(() -> useCase.start(REDIRECT, Optional.empty()))
+    assertThatThrownBy(() -> useCase.start(Site.TUVI, REDIRECT, Optional.empty()))
         .isInstanceOf(OidcUnavailableException.class);
     assertThat(logins.saved).isEmpty();
   }
@@ -102,7 +105,7 @@ class OidcLoginUseCaseTest {
   void callback_when_google_is_not_configured_is_unavailable() {
     oidc.enabled = false;
 
-    assertThatThrownBy(() -> useCase.callback("c", "s", Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", "s", unused -> Optional.empty()))
         .isInstanceOf(OidcUnavailableException.class);
   }
 
@@ -110,7 +113,7 @@ class OidcLoginUseCaseTest {
   void new_user_is_created_with_the_bonus_and_linked_and_gets_a_session() {
     String state = begin(Optional.empty());
 
-    LoginResult result = useCase.callback("the-code", state, Optional.empty());
+    LoginResult result = useCase.callback("the-code", state, unused -> Optional.empty());
 
     assertThat(result.created()).isTrue();
     UUID id = accounts.byEmail.get("user@example.com");
@@ -128,7 +131,7 @@ class OidcLoginUseCaseTest {
     UUID existing = accounts.upsert(Site.TUVI, new Email("user@example.com"), T0).id();
     String state = begin(Optional.empty());
 
-    LoginResult result = useCase.callback("c", state, Optional.empty());
+    LoginResult result = useCase.callback("c", state, unused -> Optional.empty());
 
     assertThat(result.created()).isFalse();
     assertThat(result.session().subject()).isEqualTo(new Subject.Account(existing));
@@ -144,7 +147,7 @@ class OidcLoginUseCaseTest {
     oidc.claims = claims("sub-1", "new@example.com", true, null);
     String state = begin(Optional.empty());
 
-    LoginResult result = useCase.callback("c", state, Optional.empty());
+    LoginResult result = useCase.callback("c", state, unused -> Optional.empty());
 
     assertThat(result.created()).isFalse();
     assertThat(result.session().subject()).isEqualTo(new Subject.Account(existing));
@@ -158,7 +161,7 @@ class OidcLoginUseCaseTest {
     accounts.linkGoogleSub(existing, "other-sub");
     String state = begin(Optional.empty());
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(accounts.byGoogleSub).doesNotContainKey("sub-1");
     assertThat(sessions.stored).isEmpty();
@@ -170,7 +173,7 @@ class OidcLoginUseCaseTest {
     accounts.conflictOnNextLink = winner;
     String state = begin(Optional.empty());
 
-    LoginResult result = useCase.callback("c", state, Optional.empty());
+    LoginResult result = useCase.callback("c", state, unused -> Optional.empty());
 
     assertThat(result.created()).isFalse();
     assertThat(result.session().subject()).isEqualTo(new Subject.Account(winner));
@@ -182,7 +185,7 @@ class OidcLoginUseCaseTest {
     accounts.alwaysConflict = true;
     String state = begin(Optional.empty());
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
@@ -191,7 +194,7 @@ class OidcLoginUseCaseTest {
     UUID guest = UUID.randomUUID();
     String state = begin(Optional.of(guest));
 
-    LoginResult result = useCase.callback("c", state, Optional.empty());
+    LoginResult result = useCase.callback("c", state, unused -> Optional.empty());
 
     assertThat(merges.merged).hasSize(1);
     assertThat(merges.merged.get(0)[0]).isEqualTo(guest);
@@ -204,14 +207,14 @@ class OidcLoginUseCaseTest {
     UUID presented = UUID.randomUUID();
     String state = begin(Optional.of(stored));
 
-    useCase.callback("c", state, Optional.of(presented));
+    useCase.callback("c", state, unused -> Optional.of(presented));
 
     assertThat(merges.merged.get(0)[0]).isEqualTo(presented);
   }
 
   @Test
   void unknown_state_is_unauthenticated_and_nothing_is_exchanged() {
-    assertThatThrownBy(() -> useCase.callback("c", "never-issued", Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", "never-issued", unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(oidc.exchangedCodes).isEmpty();
   }
@@ -219,9 +222,9 @@ class OidcLoginUseCaseTest {
   @Test
   void state_can_only_be_used_once() {
     String state = begin(Optional.empty());
-    useCase.callback("c", state, Optional.empty());
+    useCase.callback("c", state, unused -> Optional.empty());
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(oidc.exchangedCodes).hasSize(1);
   }
@@ -230,11 +233,11 @@ class OidcLoginUseCaseTest {
   void state_is_valid_until_ten_minutes_and_not_a_second_longer() {
     String early = begin(Optional.empty());
     clock.advance(Duration.ofMinutes(10).minusSeconds(1));
-    assertThat(useCase.callback("c", early, Optional.empty()).session()).isNotNull();
+    assertThat(useCase.callback("c", early, unused -> Optional.empty()).session()).isNotNull();
 
     String late = begin(Optional.empty());
     clock.advance(Duration.ofMinutes(10).plusSeconds(1));
-    assertThatThrownBy(() -> useCase.callback("c", late, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", late, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
@@ -243,7 +246,7 @@ class OidcLoginUseCaseTest {
     oidc.claims = claims("sub-1", "user@example.com", false, null);
     String state = begin(Optional.empty());
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(accounts.byEmail).isEmpty();
     assertThat(grants.bonuses).isEmpty();
@@ -255,7 +258,7 @@ class OidcLoginUseCaseTest {
     String state = begin(Optional.empty());
     oidc.claims = claims("sub-1", "user@example.com", true, "someone-elses-nonce");
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(accounts.byEmail).isEmpty();
   }
@@ -265,7 +268,7 @@ class OidcLoginUseCaseTest {
     String state = begin(Optional.empty());
     oidc.claims = claims("sub-1", "user@example.com", true, null);
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
@@ -274,7 +277,7 @@ class OidcLoginUseCaseTest {
     String state = begin(Optional.empty());
     oidc.failure = new UnauthenticatedException();
 
-    assertThatThrownBy(() -> useCase.callback("c", state, Optional.empty()))
+    assertThatThrownBy(() -> useCase.callback("c", state, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(accounts.byEmail).isEmpty();
   }

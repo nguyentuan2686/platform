@@ -50,6 +50,7 @@ import dev.platform.identity.application.ShareUseCase;
 import dev.platform.identity.application.SiteMailSettings;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PasswordPolicy;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.SiteMail;
 import java.io.IOException;
 import java.io.InputStream;
@@ -59,6 +60,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.kafka.common.TopicPartition;
@@ -266,7 +268,8 @@ class IdentityConfiguration {
       @Value("${identity.oidc.google.issuer}") String issuer,
       @Value("${identity.oidc.google.client-id}") String clientId,
       @Value("${identity.oidc.google.client-secret}") String clientSecret,
-      @Value("${identity.oidc.google.redirect-uris}") String redirectUris) {
+      @Value("${identity.oidc.google.redirect-uris}") String redirectUris,
+      @Value("${identity.oidc.google.astro-redirect-uris}") String astroRedirectUris) {
     return new OidcLoginUseCase(
         accounts,
         sessions,
@@ -276,7 +279,7 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        redirects(redirectUris),
+        Map.of(Site.TUVI, redirects(redirectUris), Site.ASTRO, redirects(astroRedirectUris)),
         tx,
         credentials);
   }
@@ -296,7 +299,8 @@ class IdentityConfiguration {
       @Value("${identity.oidc.facebook.app-secret}") String appSecret,
       @Value("${identity.oidc.facebook.dialog-url}") String dialog,
       @Value("${identity.oidc.facebook.graph-url}") String graph,
-      @Value("${identity.oidc.facebook.redirect-uris}") String redirectUris) {
+      @Value("${identity.oidc.facebook.redirect-uris}") String redirectUris,
+      @Value("${identity.oidc.facebook.astro-redirect-uris}") String astroRedirectUris) {
     return new OidcLoginUseCase(
         accounts,
         sessions,
@@ -306,7 +310,7 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        redirects(redirectUris),
+        Map.of(Site.TUVI, redirects(redirectUris), Site.ASTRO, redirects(astroRedirectUris)),
         tx,
         credentials);
   }
