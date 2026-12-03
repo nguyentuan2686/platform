@@ -4,7 +4,7 @@
   hoặc deploy (luật trong CLAUDE.md, check cứng: scripts/check-system-docs.sh, CI job system-docs).
   Mỗi lần sửa: thêm một dòng vào mục "Lịch sử" (id="lich-su") và cập nhật data-updated ở thẻ <html>.
 -->
-<html lang="vi" data-updated="2026-11-29">
+<html lang="vi" data-updated="2026-12-03">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -300,6 +300,7 @@ sequenceDiagram
   </details>
 
   <h3 id="dang-nhap">2.2 Đăng nhập: tên + mật khẩu, Google, Facebook</h3>
+  <p>Với trang chiêm tinh, BFF gửi <code>X-Site: astro</code> cho <code>identity-svc</code>. Header vắng hoặc rỗng dùng <code>tuvi</code>. Hai trang có tài khoản, phiên, liên kết email và cấu hình redirect riêng. Hồ sơ chiêm tinh qua <code>/me/astro-profile</code> lưu dữ kiện sinh ở dạng mã hóa. Khi cộng lượt, identity đối chiếu trang của giao dịch với trang của tài khoản.</p>
   <p>Chỉ có hai cách vào: <b>tên đăng nhập + mật khẩu</b> (mục 2.2b) và <b>SSO</b> Google (Facebook khi có app Meta). Không có đăng nhập bằng link hay mã gửi qua email. Email (không bắt buộc) chỉ dùng để đặt lại mật khẩu. Các endpoint magic link cũ (<code>/auth/magic-links*</code>) vẫn còn trong identity-svc nhưng web không có route hay link nào tới chúng; sẽ xóa ở một PR sau.</p>
   <ol class="steps">
     <li>Khách (đã lập lá số, đã hỏi thầy) đăng ký hoặc đăng nhập ở <code>/vi/dang-nhap</code>. Server Action gửi kèm Bearer khách và <code>X-Client-Ip</code> (từ <code>Cf-Connecting-IP</code>).</li>
@@ -369,6 +370,7 @@ stateDiagram-v2
   <div class="note"><b>Cần kiểm tra trên prod:</b> <code>ANTHROPIC_API_KEY</code> (tùy chọn, hiện chưa dùng: Hỏi thầy chạy trên Gemini/Groq miễn phí; muốn bật Claude thì xem runbook llm-gateway §2a), <code>GROQ_API_KEY</code>, <code>GEMINI_API_KEY</code> và <code>OPENROUTER_API_KEY</code> (đã seal) là khóa tùy chọn trong <code>reading-tuvi-secrets</code>. Provider không có key sẽ bị bỏ qua. Nếu không provider nào trả lời được, câu hỏi được trả lời từ kho tư liệu (PAID hoàn lượt). Em chưa kiểm tra giá trị trên cluster.</div>
 
   <h3 id="nap-tien">2.4 Nạp tiền qua SePay / VietQR</h3>
+  <p><code>payment-svc</code> lấy giá theo trang, mã gói và loại tiền. <code>GET /products?site=astro&amp;currency=VND</code> đọc bảng giá chiêm tinh. Khi tạo đơn hoặc tính lượt cần thu hồi để hoàn tiền, service dùng trang của đơn. Danh mục chiêm tinh khởi tạo với cùng mức giá tử vi, sau đó có thể chỉnh riêng.</p>
   <div class="tbl"><table>
     <thead><tr><th>Gói</th><th>Giá</th><th>Nhận được</th></tr></thead>
     <tbody>
@@ -609,6 +611,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-12-03">2026-12-03</time><div>F2.2a: migration V8/V9 của <code>identity-svc</code> tách đăng nhập, phiên, email và hồ sơ sinh theo trang. <code>/me/astro-profile</code> dùng <code>X-Site: astro</code>, mã hóa dữ kiện sinh và có khóa sau lần luận trả phí. Migration V3 của <code>payment-svc</code> tách bảng giá theo <code>site</code>. Khi nhận giao dịch, identity chỉ cộng lượt cho tài khoản cùng trang.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Luận giải cơ bản: bỏ lời chào và lời kết (còn 15 mục). Sáu cung chủ đề có một câu kết luận cả đời (điểm 0–10 theo tiền, trung, hậu vận, có xét chính tinh), do LLM diễn đạt lại (một lời gọi mỗi bài, gói miễn phí) hoặc dùng câu mẫu khi LLM lỗi. Hỏi thầy: mỗi năm được hỏi có kết luận tính sẵn (KẾT LUẬN NĂM … kèm điểm), dùng lưu Hồng Loan, Thiên Hỷ, Đào Hoa từ chart-svc khi có, và không câu nào lặp lại. Toàn bộ câu chữ mới đã được anh duyệt.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>chart-svc: lớp lưu niên của <code>POST /tuvi/daily</code> có thêm <code>stars</code> (lưu Hồng Loan, lưu Thiên Hỷ, lưu Đào Hoa, mỗi sao kèm cung bản mệnh), an theo chi của năm; trường tùy chọn, client cũ không đổi gì.</div></li>
     <li><time datetime="2026-11-29">2026-11-29</time><div>Đăng nhập bằng tên + mật khẩu (Argon2id, mã khôi phục, khóa tạm theo tên và IP), Facebook login (tắt đến khi có app Meta) và liên kết Google/Facebook trong Tài khoản. Migration V7 (<code>account.email</code> NULL được, <code>account_credential</code>, <code>account_identity</code> thay <code>google_sub</code>, <code>account_token</code>, <code>auth_throttle</code>); API mới <code>/auth/password/*</code>, <code>/auth/facebook/*</code>, <code>/auth/email-verifications/verify</code>, <code>/me/login-methods</code>, <code>/me/password</code>, <code>/me/credential</code>, <code>/me/recovery-code</code>, <code>/me/email</code>, <code>/me/identities/*</code>; route web <code>/api/auth/facebook</code>, <code>/api/auth/link/[provider]</code>; Secret tùy chọn mới <code>identity-svc-auth-secrets</code> (TURNSTILE_SECRET?, FACEBOOK_APP_SECRET?, chưa seal); env web <code>FACEBOOK_LOGIN</code>, <code>EMAIL_RESET</code> (prod 0 khi chưa có SMTP: ẩn ô email và link đặt lại), <code>TURNSTILE_SITE_KEY</code>; trang <code>/vi/xoa-du-lieu</code>. Google thêm scope <code>profile</code>: tên Google/Facebook điền vào <code>account.display_name</code> (chỉ khi trống), <code>GET /me</code> có <code>display_name</code>, sửa qua <code>PUT /me/display-name</code> (ô Họ tên ở Tài khoản); đó là nguồn duy nhất được điền sẵn Họ tên. <code>GET /me</code> có thêm <code>username</code>; đầu trang hiện tên người dùng cạnh số lượt (<code>display_name</code>, trống thì <code>username</code>, dài thì rút gọn bằng dấu …; khách không hiện tên). Bỏ hẳn đăng nhập bằng link qua email khỏi web (trang <code>/vi/dang-nhap/xac-nhan</code>, form và cờ <code>EMAIL_LOGIN</code>); email chỉ để đặt lại mật khẩu. Bouncy Castle 1.87 (CVE).</div></li>

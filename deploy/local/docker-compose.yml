@@ -199,13 +199,18 @@ services:
       # base64 of the 32-byte test phrase "local-test-profile-key-012345678"
       PROFILE_ENC_KEY: ${PROFILE_ENC_KEY:-bG9jYWwtdGVzdC1wcm9maWxlLWtleS0wMTIzNDU2Nzg=}
       WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3001}
+      ASTRO_WEB_BASE_URL: ${ASTRO_WEB_BASE_URL:-http://localhost:3002}
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
       MAIL_FROM: ${MAIL_FROM:-no-reply@localhost}
+      ASTRO_MAIL_FROM: ${ASTRO_MAIL_FROM:-no-reply@astro.localhost}
+      ASTRO_BRAND: ${ASTRO_BRAND:-Star Keeper}
       # Google login stays off locally (empty client id).
       OIDC_GOOGLE_CLIENT_ID: ${OIDC_GOOGLE_CLIENT_ID:-}
       OIDC_GOOGLE_CLIENT_SECRET: ${OIDC_GOOGLE_CLIENT_SECRET:-}
       OIDC_REDIRECT_URIS: ${OIDC_REDIRECT_URIS:-}
+      ASTRO_OIDC_REDIRECT_URIS: ${ASTRO_OIDC_REDIRECT_URIS:-http://localhost:3002/api/auth/google/callback}
+      ASTRO_OIDC_FACEBOOK_REDIRECT_URIS: ${ASTRO_OIDC_FACEBOOK_REDIRECT_URIS:-}
       # Facebook login and the Turnstile bot check stay off locally (empty app id / secret: skipped with a WARN).
       OIDC_FACEBOOK_APP_ID: ${OIDC_FACEBOOK_APP_ID:-}
       FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}

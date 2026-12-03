@@ -31,6 +31,11 @@ spec:
             - {name: DB_URL, value: "jdbc:postgresql://postgres.data.svc.cluster.local:5432/identity"}
             - {name: KAFKA_BOOTSTRAP_SERVERS, value: "redpanda.data.svc.cluster.local:9092"}
             # WEB_BASE_URL, MAIL_HOST, MAIL_PORT and MAIL_FROM are set per overlay.
+            - {name: ASTRO_WEB_BASE_URL, value: "https://astro.invalid"}
+            - {name: ASTRO_MAIL_FROM, value: "no-reply@astro.invalid"}
+            - {name: ASTRO_BRAND, value: "Star Keeper"}
+            - {name: ASTRO_OIDC_REDIRECT_URIS, value: ""}
+            - {name: ASTRO_OIDC_FACEBOOK_REDIRECT_URIS, value: ""}
             # Google login stays off until a client id is configured.
             - {name: OIDC_GOOGLE_CLIENT_ID, value: ""}
             - {name: OIDC_REDIRECT_URIS, value: ""}
