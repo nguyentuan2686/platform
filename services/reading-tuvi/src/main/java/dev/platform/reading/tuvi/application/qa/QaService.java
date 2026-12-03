@@ -12,13 +12,19 @@ import dev.platform.reading.core.application.qa.ConsumeOutcome;
 import dev.platform.reading.core.application.qa.FreeQuota;
 import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.core.application.qa.PromptCodec;
+import dev.platform.reading.core.application.qa.QaAnswerCachePort;
 import dev.platform.reading.core.application.qa.QaConflictException;
 import dev.platform.reading.core.application.qa.QaInvalidRequestException;
 import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaMetricsPort;
 import dev.platform.reading.core.application.qa.QaNotFoundException;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.StoredMessage;
 import dev.platform.reading.core.application.qa.QaSettings;
 import dev.platform.reading.core.application.qa.QaStatus;
+import dev.platform.reading.core.application.qa.QaStore;
 import dev.platform.reading.core.application.qa.QaTextCipherPort;
 import dev.platform.reading.core.application.qa.RefundOutcome;
 import dev.platform.reading.core.application.qa.RetryBackoff;
@@ -38,8 +44,6 @@ import dev.platform.reading.tuvi.application.qa.QaOutcome.Answered;
 import dev.platform.reading.tuvi.application.qa.QaOutcome.Busy;
 import dev.platform.reading.tuvi.application.qa.QaOutcome.Queued;
 import dev.platform.reading.tuvi.application.qa.QaOutcome.Refused;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.StoredMessage;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
@@ -225,7 +229,7 @@ public class QaService {
             id,
             subject,
             cmd.kind(),
-            cmd.topic(),
+            cmd.topic().name(),
             LANG,
             chart.chartHash(),
             QaStatus.PENDING,
@@ -329,6 +333,7 @@ public class QaService {
     if (!r.subjectId().equals(subject.id())) {
       throw new QaConflictException("reading_conflict");
     }
+    QaTopic topic = QaTopic.valueOf(r.topicKey());
     int left = followUpsLeft(r, repo.countFollowUps(r.id()));
     // a knowledge-base answer was delivered: it replays as such whatever its refund did since
     if (r.extractive()) {
@@ -336,7 +341,7 @@ public class QaService {
       return new Prepared.Immediate(
           r.id(),
           r.kind(),
-          r.topic(),
+          topic,
           0,
           storedAnswer(r, 0, cipher.decrypt(aad(r.id(), 0), first.answerEnc()), 0));
     }
@@ -346,13 +351,12 @@ public class QaService {
             StoredMessage first = repo.messages(r.id()).getFirst();
             yield storedAnswer(r, 0, cipher.decrypt(aad(r.id(), 0), first.answerEnc()), left);
           }
-          case REFUSED ->
-              refusedOutcome(r.id(), RefusalReason.valueOf(r.refusalReason()), r.topic());
+          case REFUSED -> refusedOutcome(r.id(), RefusalReason.valueOf(r.refusalReason()), topic);
           case RETRYING, REFUND_PENDING -> new Queued(r.id(), r.retryUntil(), frames.queued());
           case REFUNDED, FAILED -> throw new QaConflictException("reading_refunded");
           case PENDING -> throw new QaConflictException("reading_in_progress");
         };
-    return new Prepared.Immediate(r.id(), r.kind(), r.topic(), left, outcome);
+    return new Prepared.Immediate(r.id(), r.kind(), topic, left, outcome);
   }
 
   private Prepared refuse(
@@ -363,7 +367,7 @@ public class QaService {
             id,
             subject,
             cmd.kind(),
-            cmd.topic(),
+            cmd.topic().name(),
             LANG,
             "",
             QaStatus.REFUSED,
@@ -410,21 +414,22 @@ public class QaService {
     if (used >= MAX_FOLLOW_UPS) {
       throw new QaConflictException("follow_ups_exhausted");
     }
+    QaTopic topic = QaTopic.valueOf(reading.topicKey());
     if (guard instanceof GuardResult.Refused refused) {
       LOG.info("qa follow-up refused reading_id={} reason={}", reading.id(), refused.reason());
       return new Prepared.Immediate(
           reading.id(),
           reading.kind(),
-          reading.topic(),
+          topic,
           MAX_FOLLOW_UPS - used,
-          refusedOutcome(reading.id(), refused.reason(), reading.topic()));
+          refusedOutcome(reading.id(), refused.reason(), topic));
     }
     String sanitized = ((GuardResult.Ok) guard).sanitized();
     String question = QuestionNormalizer.clean(cmd.question());
     Birth birth =
         identity.profile(cmd.bearer()).orElseThrow(() -> new QaConflictException("no_profile"));
     ChartResult chart = charts.chart(birth);
-    Timing timing = timing(reading.topic(), birth, sanitized);
+    Timing timing = timing(topic, birth, sanitized);
 
     Instant now = clock.instant();
     UUID id = reading.id();
@@ -448,13 +453,12 @@ public class QaService {
                     cipher.decrypt(aad(id, m.seq()), m.answerEnc())));
           }
         }
-        Built built =
-            build(chart, timing, reading.topic(), sanitized, history, PromptKind.FOLLOW_UP);
+        Built built = build(chart, timing, topic, sanitized, history, PromptKind.FOLLOW_UP);
         LOG.info("qa follow-up accepted reading_id={} seq={}", id, reserved.seq());
         yield new Prepared.Job(
             id,
             reading.kind(),
-            reading.topic(),
+            topic,
             MAX_FOLLOW_UPS - reserved.seq(),
             reserved.seq(),
             now,
@@ -476,7 +480,7 @@ public class QaService {
     return new Prepared.Immediate(
         reading.id(),
         reading.kind(),
-        reading.topic(),
+        QaTopic.valueOf(reading.topicKey()),
         left,
         new Answered(
             reading.id(),
@@ -697,7 +701,15 @@ public class QaService {
     int followUps = r.kind() == QaKind.PAID ? MAX_FOLLOW_UPS : 0;
     Prepared.Job job =
         new Prepared.Job(
-            readingId, r.kind(), r.topic(), followUps, 0, r.createdAt(), prompt, List.of(), null);
+            readingId,
+            r.kind(),
+            QaTopic.valueOf(r.topicKey()),
+            followUps,
+            0,
+            r.createdAt(),
+            prompt,
+            List.of(),
+            null);
     return switch (attempt(job)) {
       case Attempt.Text text -> {
         if (!store.answerClaimed(
@@ -855,7 +867,9 @@ public class QaService {
     }
     QaReading r = reading.get();
     return switch (r.status()) {
-      case REFUSED -> refusedOutcome(id, RefusalReason.valueOf(r.refusalReason()), r.topic());
+      case REFUSED ->
+          refusedOutcome(
+              id, RefusalReason.valueOf(r.refusalReason()), QaTopic.valueOf(r.topicKey()));
       case RETRYING, REFUND_PENDING, PENDING -> new Queued(id, r.retryUntil(), frames.queued());
       default -> new Busy(frames.busy());
     };
@@ -871,7 +885,7 @@ public class QaService {
                 new ReadingSummary(
                     l.reading().id(),
                     l.reading().kind(),
-                    l.reading().topic(),
+                    QaTopic.valueOf(l.reading().topicKey()),
                     shownStatus(l.reading()),
                     l.reading().createdAt(),
                     followUpsLeft(l.reading(), l.followUps())))
@@ -908,7 +922,7 @@ public class QaService {
     return new ReadingDetail(
         r.id(),
         r.kind(),
-        r.topic(),
+        QaTopic.valueOf(r.topicKey()),
         shownStatus(r),
         r.createdAt(),
         r.retryUntil(),

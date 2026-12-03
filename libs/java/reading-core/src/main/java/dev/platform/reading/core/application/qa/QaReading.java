@@ -1,10 +1,5 @@
-package dev.platform.reading.tuvi.application.qa;
+package dev.platform.reading.core.application.qa;
 
-import dev.platform.reading.core.application.qa.AnswerSource;
-import dev.platform.reading.core.application.qa.IdentitySubject;
-import dev.platform.reading.core.application.qa.QaKind;
-import dev.platform.reading.core.application.qa.QaStatus;
-import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,7 +14,7 @@ public record QaReading(
     String subjectKind,
     UUID subjectId,
     QaKind kind,
-    QaTopic topic,
+    String topicKey,
     String lang,
     String chartHash,
     QaStatus status,
@@ -68,7 +63,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,
@@ -89,7 +84,7 @@ public record QaReading(
       UUID id,
       IdentitySubject subject,
       QaKind kind,
-      QaTopic topic,
+      String topicKey,
       String lang,
       String chartHash,
       QaStatus status,
@@ -100,7 +95,7 @@ public record QaReading(
         subject.kind(),
         subject.id(),
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,
@@ -122,7 +117,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         s,
@@ -144,7 +139,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,
@@ -166,7 +161,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,
@@ -188,7 +183,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,
@@ -210,7 +205,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         QaStatus.RETRYING,
@@ -232,7 +227,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,
@@ -254,7 +249,7 @@ public record QaReading(
         subjectKind,
         subjectId,
         kind,
-        topic,
+        topicKey,
         lang,
         chartHash,
         status,

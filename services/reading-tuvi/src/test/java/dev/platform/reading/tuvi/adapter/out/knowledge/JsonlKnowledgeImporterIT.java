@@ -162,6 +162,20 @@ class JsonlKnowledgeImporterIT {
   }
 
   @Test
+  void rejects_an_astrology_record_with_the_existing_tuvi_key_error() throws IOException {
+    write(
+        "astro.jsonl",
+        """
+        {"key":"astro:planet=Venus:sign=Taurus","school":"tropical-v1","lang":"en","topic":"love","content":"Fixture.","source_ref":"test","status":"approved"}
+        """);
+
+    assertThatThrownBy(() -> importer.importDir(tmp))
+        .isInstanceOf(KnowledgeImportException.class)
+        .hasMessage("astro.jsonl:1: invalid knowledge key");
+    assertThat(count()).isZero();
+  }
+
+  @Test
   void nested_directories_are_imported_and_errors_carry_the_relative_path() throws IOException {
     Files.createDirectories(tmp.resolve("doctrine"));
     write("doctrine/x.vi.jsonl", line("tuvi:frame=missing", "chưa có"));

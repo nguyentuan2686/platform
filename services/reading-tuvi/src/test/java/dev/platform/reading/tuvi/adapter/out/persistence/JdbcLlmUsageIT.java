@@ -2,6 +2,7 @@ package dev.platform.reading.tuvi.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.adapter.out.persistence.JdbcLlmUsage;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;

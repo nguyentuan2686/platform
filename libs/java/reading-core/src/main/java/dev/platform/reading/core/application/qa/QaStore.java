@@ -1,13 +1,7 @@
-package dev.platform.reading.tuvi.application.qa;
+package dev.platform.reading.core.application.qa;
 
-import dev.platform.reading.core.application.qa.AnswerSource;
-import dev.platform.reading.core.application.qa.QaConflictException;
-import dev.platform.reading.core.application.qa.QaKind;
-import dev.platform.reading.core.application.qa.QaNotFoundException;
-import dev.platform.reading.core.application.qa.QaSettings;
-import dev.platform.reading.core.application.qa.QaStatus;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.StoredMessage;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.StoredMessage;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -16,8 +10,8 @@ import java.util.function.IntFunction;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The multi-statement database steps of {@link QaService}, each in its own transaction. Never calls
- * another service, so no HTTP call ever runs inside a transaction.
+ * The multi-statement Q&A database steps, each in its own transaction. Never calls another service,
+ * so no HTTP call ever runs inside a transaction.
  */
 public class QaStore {
 

@@ -8,7 +8,10 @@ import dev.platform.reading.core.application.llm.LlmUsagePort;
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.ConsumeOutcome;
 import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.QaAnswerCachePort;
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
 import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.core.application.qa.QaTextCipherPort;
 import dev.platform.reading.core.application.qa.RefundOutcome;
@@ -717,7 +720,7 @@ final class QaFakes {
                   "account",
                   accountId,
                   r.kind(),
-                  r.topic(),
+                  r.topicKey(),
                   r.lang(),
                   r.chartHash(),
                   r.status(),
@@ -752,7 +755,7 @@ final class QaFakes {
           r.subjectKind(),
           r.subjectId(),
           r.kind(),
-          r.topic(),
+          r.topicKey(),
           r.lang(),
           r.chartHash(),
           r.status(),

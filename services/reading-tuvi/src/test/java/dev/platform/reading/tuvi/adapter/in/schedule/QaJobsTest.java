@@ -7,7 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-import dev.platform.reading.tuvi.application.qa.QaRetentionUseCase;
+import dev.platform.reading.core.application.qa.QaRetentionUseCase;
 import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
 import java.time.Clock;
 import java.time.Duration;
