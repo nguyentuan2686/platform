@@ -1,6 +1,7 @@
 package dev.platform.identity.adapter.in.messaging;
 
 import dev.platform.identity.application.PaymentGrantUseCase;
+import dev.platform.identity.domain.Site;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,8 +52,14 @@ public class PaymentSucceededListener {
     if (productCode == null) {
       throw new InvalidEventException("Missing product_code");
     }
+    // V1 events from before site separation belong to the original tử vi site.
+    Site site =
+        data.get("site") == null
+            ? Site.TUVI
+            : Site.parse(text(data, "site"))
+                .orElseThrow(() -> new InvalidEventException("Invalid site"));
     try {
-      grants.grant(eventId, orderId, accountId, productCode);
+      grants.grant(eventId, orderId, accountId, productCode, site);
     } catch (RuntimeException e) {
       // Ids and the exception type only: never the payload.
       log.warn(

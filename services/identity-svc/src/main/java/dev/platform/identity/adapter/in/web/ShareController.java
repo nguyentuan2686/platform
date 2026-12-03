@@ -3,6 +3,7 @@ package dev.platform.identity.adapter.in.web;
 import dev.platform.identity.application.ProfileNotFoundException;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareUseCase;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,23 +27,23 @@ public class ShareController {
 
   @PutMapping("/me/profile/share")
   ShareResponse create(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    return ShareResponse.of(shares.create(subject(authorization)));
+      @RequestHeader(value = "Authorization", required = false) String authorization, Site site) {
+    return ShareResponse.of(shares.create(subject(authorization, site)));
   }
 
   @GetMapping("/me/profile/share")
   ShareResponse get(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization, Site site) {
     return shares
-        .get(subject(authorization))
+        .get(subject(authorization, site))
         .map(ShareResponse::of)
         .orElseThrow(ProfileNotFoundException::new);
   }
 
   @DeleteMapping("/me/profile/share")
   ResponseEntity<Void> revoke(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    shares.revoke(subject(authorization));
+      @RequestHeader(value = "Authorization", required = false) String authorization, Site site) {
+    shares.revoke(subject(authorization, site));
     return ResponseEntity.noContent().build();
   }
 
@@ -55,7 +56,7 @@ public class ShareController {
         .orElseThrow(ProfileNotFoundException::new);
   }
 
-  private Subject subject(String authorization) {
-    return sessions.resolve(Bearer.require(authorization));
+  private Subject subject(String authorization, Site site) {
+    return sessions.resolve(Bearer.require(authorization), site);
   }
 }

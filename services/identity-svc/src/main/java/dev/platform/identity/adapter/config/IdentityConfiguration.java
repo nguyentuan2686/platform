@@ -9,6 +9,7 @@ import dev.platform.identity.adapter.out.oidc.FacebookOauthAdapter;
 import dev.platform.identity.adapter.out.oidc.NimbusOidcAdapter;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountTokenRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcAstroProfileRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcCredentialRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcLedgerRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcMagicLinkRepository;
@@ -23,6 +24,9 @@ import dev.platform.identity.application.AccountNotFoundException;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
 import dev.platform.identity.application.AccountTokenRepositoryPort;
+import dev.platform.identity.application.AstroBirthCipherPort;
+import dev.platform.identity.application.AstroProfileRepositoryPort;
+import dev.platform.identity.application.AstroProfileUseCase;
 import dev.platform.identity.application.AuthThrottles;
 import dev.platform.identity.application.BirthCipherPort;
 import dev.platform.identity.application.CredentialRepositoryPort;
@@ -47,8 +51,11 @@ import dev.platform.identity.application.SessionRepositoryPort;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareRepositoryPort;
 import dev.platform.identity.application.ShareUseCase;
+import dev.platform.identity.application.SiteMailSettings;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PasswordPolicy;
+import dev.platform.identity.domain.Site;
+import dev.platform.identity.domain.SiteMail;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -57,6 +64,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.kafka.common.TopicPartition;
@@ -105,14 +113,47 @@ class IdentityConfiguration {
     return new JdbcMagicLinkRepository(jdbc);
   }
 
+  /**
+   * The sender, link base and brand of each site's mails. Fails startup when an astro value is
+   * blank: astro mails must never go out from the tử vi sender or link to the tử vi site.
+   */
   @Bean
-  MailerPort mailer(JavaMailSender sender, @Value("${identity.mail.from}") String from) {
-    return new SmtpMailerAdapter(sender, from);
+  SiteMailSettings siteMailSettings(
+      @Value("${identity.web-base-url}") String webBaseUrl,
+      @Value("${identity.mail.from}") String from,
+      @Value("${identity.astro.web-base-url:}") String astroWebBaseUrl,
+      @Value("${identity.astro.mail-from:}") String astroFrom,
+      @Value("${identity.astro.brand:Star Keeper}") String astroBrand) {
+    return siteMail(webBaseUrl, from, astroWebBaseUrl, astroFrom, astroBrand);
+  }
+
+  static SiteMailSettings siteMail(
+      String webBaseUrl, String from, String astroWebBaseUrl, String astroFrom, String astroBrand) {
+    requireSet(astroWebBaseUrl, "ASTRO_WEB_BASE_URL");
+    requireSet(astroFrom, "ASTRO_MAIL_FROM");
+    requireSet(astroBrand, "ASTRO_BRAND");
+    if (astroFrom.strip().equalsIgnoreCase(from.strip())) {
+      throw new IllegalStateException("ASTRO_MAIL_FROM must differ from MAIL_FROM");
+    }
+    return new SiteMailSettings(
+        new SiteMail(from, URI.create(webBaseUrl), null),
+        new SiteMail(astroFrom.strip(), URI.create(astroWebBaseUrl.strip()), astroBrand.strip()));
+  }
+
+  private static void requireSet(String value, String env) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalStateException(env + " must be set");
+    }
+  }
+
+  @Bean
+  MailerPort mailer(JavaMailSender sender, SiteMailSettings sites) {
+    return new SmtpMailerAdapter(sender, sites);
   }
 
   /** Fails startup when PROFILE_ENC_KEY is missing or is not base64 of 32 bytes. */
   @Bean
-  BirthCipherPort birthCipher(
+  AesGcmBirthCipherAdapter birthCipher(
       @Value("${identity.profile.enc-key:}") String key, SecureRandom random) {
     return new AesGcmBirthCipherAdapter(key, random);
   }
@@ -122,7 +163,6 @@ class IdentityConfiguration {
     return new JdbcProfileRepository(jdbc);
   }
 
-  /** Also the {@code AccountMergePort}: the guest-to-account merge is the profile move. */
   @Bean
   ProfileUseCase profileUseCase(
       ProfileRepositoryPort profiles,
@@ -131,6 +171,34 @@ class IdentityConfiguration {
       Clock clock,
       TransactionOperations tx) {
     return new ProfileUseCase(profiles, sessions, cipher, clock, tx);
+  }
+
+  @Bean
+  AstroProfileRepositoryPort astroProfileRepository(JdbcClient jdbc) {
+    return new JdbcAstroProfileRepository(jdbc);
+  }
+
+  @Bean
+  AstroProfileUseCase astroProfileUseCase(
+      AstroProfileRepositoryPort profiles,
+      ProfileRepositoryPort accountLock,
+      SessionRepositoryPort sessions,
+      AstroBirthCipherPort cipher,
+      Clock clock,
+      TransactionOperations tx) {
+    return new AstroProfileUseCase(profiles, accountLock, sessions, cipher, clock, tx);
+  }
+
+  @Bean
+  AccountMergePort accountMerge(
+      AccountRepositoryPort accounts, ProfileUseCase tuvi, AstroProfileUseCase astro) {
+    return (guestId, accountId) -> {
+      Site site = accounts.siteOf(accountId).orElseThrow(AccountNotFoundException::new);
+      switch (site) {
+        case ASTRO -> astro.mergeGuest(guestId, accountId);
+        case TUVI -> tuvi.mergeGuest(guestId, accountId);
+      }
+    };
   }
 
   @Bean
@@ -156,8 +224,12 @@ class IdentityConfiguration {
   /** Also the {@code EntitlementGrantPort}: the one-time signup bonus is a ledger entry. */
   @Bean
   EntitlementUseCase entitlementUseCase(
-      LedgerPort ledger, ProfileRepositoryPort profiles, Clock clock, TransactionOperations tx) {
-    return new EntitlementUseCase(ledger, profiles, clock, tx);
+      LedgerPort ledger,
+      ProfileRepositoryPort profiles,
+      AstroProfileRepositoryPort astroProfiles,
+      Clock clock,
+      TransactionOperations tx) {
+    return new EntitlementUseCase(ledger, profiles, astroProfiles, clock, tx);
   }
 
   @Bean
@@ -231,7 +303,8 @@ class IdentityConfiguration {
       @Value("${identity.oidc.google.issuer}") String issuer,
       @Value("${identity.oidc.google.client-id}") String clientId,
       @Value("${identity.oidc.google.client-secret}") String clientSecret,
-      @Value("${identity.oidc.google.redirect-uris}") String redirectUris) {
+      @Value("${identity.oidc.google.redirect-uris}") String redirectUris,
+      @Value("${identity.oidc.google.astro-redirect-uris}") String astroRedirectUris) {
     return new OidcLoginUseCase(
         accounts,
         sessions,
@@ -241,7 +314,7 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        redirects(redirectUris),
+        Map.of(Site.TUVI, redirects(redirectUris), Site.ASTRO, redirects(astroRedirectUris)),
         tx,
         credentials);
   }
@@ -261,7 +334,8 @@ class IdentityConfiguration {
       @Value("${identity.oidc.facebook.app-secret}") String appSecret,
       @Value("${identity.oidc.facebook.dialog-url}") String dialog,
       @Value("${identity.oidc.facebook.graph-url}") String graph,
-      @Value("${identity.oidc.facebook.redirect-uris}") String redirectUris) {
+      @Value("${identity.oidc.facebook.redirect-uris}") String redirectUris,
+      @Value("${identity.oidc.facebook.astro-redirect-uris}") String astroRedirectUris) {
     return new OidcLoginUseCase(
         accounts,
         sessions,
@@ -271,7 +345,7 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        redirects(redirectUris),
+        Map.of(Site.TUVI, redirects(redirectUris), Site.ASTRO, redirects(astroRedirectUris)),
         tx,
         credentials);
   }
@@ -351,7 +425,7 @@ class IdentityConfiguration {
       Clock clock,
       SecureRandom random,
       TransactionOperations tx,
-      @Value("${identity.web-base-url}") String webBaseUrl,
+      SiteMailSettings siteMail,
       @Value("${identity.mail.daily-cap}") int dailyCap,
       @Value("${identity.profile.enc-key:}") String encKey) {
     return new AccountRecoveryUseCase(
@@ -369,7 +443,7 @@ class IdentityConfiguration {
         new HmacClientKeyer(encKey),
         clock,
         random,
-        URI.create(webBaseUrl),
+        siteMail,
         dailyCap,
         tx);
   }
@@ -429,7 +503,7 @@ class IdentityConfiguration {
       EntitlementGrantPort grants,
       Clock clock,
       SecureRandom random,
-      @Value("${identity.web-base-url}") String webBaseUrl,
+      SiteMailSettings siteMail,
       @Value("${identity.mail.daily-cap}") int dailyCap,
       @Value("${identity.profile.enc-key:}") String encKey) {
     return new MagicLinkUseCase(
@@ -441,7 +515,7 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        URI.create(webBaseUrl),
+        siteMail,
         dailyCap,
         new HmacClientKeyer(encKey));
   }

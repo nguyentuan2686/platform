@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import dev.platform.identity.adapter.in.web.AccountSecurityController;
+import dev.platform.identity.adapter.in.web.AstroProfileController;
 import dev.platform.identity.adapter.in.web.AuthController;
 import dev.platform.identity.adapter.in.web.EntitlementController;
 import dev.platform.identity.adapter.in.web.FacebookAuthController;
@@ -23,6 +24,7 @@ import dev.platform.identity.adapter.in.web.ProfileController;
 import dev.platform.identity.adapter.in.web.ShareController;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
+import dev.platform.identity.application.AstroProfileUseCase;
 import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.ConsumeResult;
 import dev.platform.identity.application.ConsumptionNotFoundException;
@@ -33,6 +35,7 @@ import dev.platform.identity.application.EntitlementView;
 import dev.platform.identity.application.ForbiddenException;
 import dev.platform.identity.application.GuestUseCase;
 import dev.platform.identity.application.HumanCheckFailedException;
+import dev.platform.identity.application.InvalidCreditTopicException;
 import dev.platform.identity.application.InvalidRedirectUriException;
 import dev.platform.identity.application.IssuedSession;
 import dev.platform.identity.application.LedgerEntryView;
@@ -64,8 +67,8 @@ import dev.platform.identity.domain.ProfileLockedException;
 import dev.platform.identity.domain.RecoveryCode;
 import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.ShareId;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
-import dev.platform.identity.domain.Topic;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.net.URI;
 import java.security.SecureRandom;
@@ -96,6 +99,7 @@ import tools.jackson.databind.json.JsonMapper;
   MeController.class,
   GoogleAuthController.class,
   ProfileController.class,
+  AstroProfileController.class,
   ShareController.class,
   EntitlementController.class,
   InternalCreditController.class,
@@ -119,6 +123,7 @@ class ContractTest {
   OidcLoginUseCase oidc;
 
   @MockitoBean ProfileUseCase profiles;
+  @MockitoBean AstroProfileUseCase astroProfiles;
   @MockitoBean ShareUseCase shares;
   @MockitoBean EntitlementUseCase entitlements;
 
@@ -147,6 +152,9 @@ class ContractTest {
         continue; // actuator group, not a controller mapping
       }
       for (String method : paths.get(path).propertyNames()) {
+        if (method.equals("parameters")) {
+          continue; // Parameters shared by the operations are path metadata.
+        }
         declared.add(method.toUpperCase(Locale.ROOT) + " " + path);
       }
     }
@@ -162,6 +170,9 @@ class ContractTest {
             "GET /me/profile",
             "PUT /me/profile",
             "DELETE /me/profile",
+            "GET /me/astro-profile",
+            "PUT /me/astro-profile",
+            "DELETE /me/astro-profile",
             "PUT /me/profile/share",
             "GET /me/profile/share",
             "DELETE /me/profile/share",
@@ -194,7 +205,7 @@ class ContractTest {
 
   @Test
   void guest_response_matches_the_spec() throws Exception {
-    when(guests.create()).thenReturn(issued(new Subject.Guest(UUID.randomUUID())));
+    when(guests.create(Site.TUVI)).thenReturn(issued(new Subject.Guest(UUID.randomUUID())));
 
     JsonNode json = body(mvc.perform(post("/guests")), 201);
 
@@ -210,7 +221,7 @@ class ContractTest {
 
   @Test
   void login_response_matches_the_spec() throws Exception {
-    when(magicLinks.verify(eq("tok"), any()))
+    when(magicLinks.verify(eq(Site.TUVI), eq("tok"), any()))
         .thenReturn(new LoginResult(issued(new Subject.Account(UUID.randomUUID())), false));
 
     JsonNode json = body(mvc.perform(json("/auth/magic-links/verify", "{\"token\":\"tok\"}")), 200);
@@ -221,7 +232,7 @@ class ContractTest {
   @Test
   void google_responses_match_the_spec() throws Exception {
     URI redirect = URI.create("http://localhost:3001/vi/dang-nhap/google");
-    when(oidc.start(eq(redirect), any()))
+    when(oidc.start(eq(Site.TUVI), eq(redirect), any()))
         .thenReturn(
             new AuthorizationStart(
                 URI.create("https://accounts.google.com/o/oauth2/v2/auth?x=1"),
@@ -244,7 +255,9 @@ class ContractTest {
 
   @Test
   void google_problems_match_the_spec() throws Exception {
-    org.mockito.Mockito.doThrow(new InvalidRedirectUriException()).when(oidc).start(any(), any());
+    org.mockito.Mockito.doThrow(new InvalidRedirectUriException())
+        .when(oidc)
+        .start(eq(Site.TUVI), any(), any());
     JsonNode badRedirect =
         body(
             mvc.perform(get("/auth/google/authorization").param("redirect_uri", "https://x.y/")),
@@ -254,7 +267,7 @@ class ContractTest {
         body(mvc.perform(json("/auth/google/callback", "{\"code\":\"c\",\"state\":\"s\"}")), 401);
     org.mockito.Mockito.doThrow(OidcUnavailableException.notConfigured())
         .when(oidc)
-        .start(any(), any());
+        .start(eq(Site.TUVI), any(), any());
     JsonNode disabled =
         body(
             mvc.perform(get("/auth/google/authorization").param("redirect_uri", "https://x.y/")),
@@ -270,8 +283,8 @@ class ContractTest {
   @Test
   void me_responses_match_the_spec() throws Exception {
     UUID account = UUID.randomUUID();
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(account));
     when(sessions.accountEmail(account)).thenReturn(Optional.of(new Email("tuan@example.com")));
 
     JsonNode guest = body(mvc.perform(get("/me").header("Authorization", "Bearer g")), 200);
@@ -284,8 +297,8 @@ class ContractTest {
   @Test
   void display_name_is_on_me_and_editable_by_the_account_only() throws Exception {
     UUID account = UUID.randomUUID();
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(account));
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
     when(sessions.accountDisplayName(account)).thenReturn(Optional.of("Nguyễn An"));
     when(sessions.accountUsername(account)).thenReturn(Optional.of("nguyen.an"));
 
@@ -317,7 +330,7 @@ class ContractTest {
 
   @Test
   void logout_is_204() throws Exception {
-    when(sessions.resolve("t")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("t", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
 
     assertThat(
             mvc.perform(delete("/sessions/current").header("Authorization", "Bearer t"))
@@ -331,7 +344,8 @@ class ContractTest {
   void problems_match_the_spec() throws Exception {
     JsonNode unauthenticated = body(mvc.perform(get("/me")), 401);
     JsonNode invalid = body(mvc.perform(json("/auth/magic-links", "{\"email\":\"x\"}")), 400);
-    when(magicLinks.verify(eq("bad"), any())).thenThrow(new UnauthenticatedException());
+    when(magicLinks.verify(eq(Site.TUVI), eq("bad"), any()))
+        .thenThrow(new UnauthenticatedException());
     JsonNode badToken =
         body(mvc.perform(json("/auth/magic-links/verify", "{\"token\":\"bad\"}")), 401);
 
@@ -357,7 +371,7 @@ class ContractTest {
 
   @Test
   void profile_responses_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(profiles.get(any())).thenReturn(Optional.of(profileView(true)));
     when(profiles.put(any(), eq("Me"), any(), eq(Calendar.VN))).thenReturn(profileView(false));
 
@@ -382,7 +396,7 @@ class ContractTest {
 
   @Test
   void profile_problems_match_the_spec_and_never_echo_birth_data() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(profiles.get(any())).thenReturn(Optional.empty());
     JsonNode missing =
         body(mvc.perform(get("/me/profile").header("Authorization", "Bearer a")), 404);
@@ -416,7 +430,7 @@ class ContractTest {
 
   @Test
   void delete_profile_is_204() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
 
     assertThat(
             mvc.perform(delete("/me/profile").header("Authorization", "Bearer a"))
@@ -428,7 +442,7 @@ class ContractTest {
 
   @Test
   void share_responses_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     ShareLink link = new ShareLink(ShareId.random(new SecureRandom()), EXPIRES);
     when(shares.create(any())).thenReturn(link);
     when(shares.get(any())).thenReturn(Optional.of(link));
@@ -456,7 +470,7 @@ class ContractTest {
 
   @Test
   void share_problems_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(shares.create(any())).thenThrow(new NoProfileException());
     when(shares.get(any())).thenReturn(Optional.empty());
     when(shares.resolve(any())).thenReturn(Optional.empty());
@@ -494,7 +508,7 @@ class ContractTest {
 
   @Test
   void entitlements_and_ledger_match_the_spec() throws Exception {
-    when(sessions.resolve("a")).thenReturn(new Subject.Account(UUID.randomUUID()));
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
     when(entitlements.view(any()))
         .thenReturn(
             new EntitlementView(
@@ -529,7 +543,7 @@ class ContractTest {
 
   @Test
   void a_guest_gets_403_on_entitlements() throws Exception {
-    when(sessions.resolve("g")).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
     when(entitlements.view(any())).thenThrow(new ForbiddenException());
 
     JsonNode problem =
@@ -543,7 +557,7 @@ class ContractTest {
 
   @Test
   void internal_credit_operations_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), eq(READING), eq(Topic.TaiLoc)))
+    when(entitlements.consume(any(), eq(READING), eq("TaiLoc")))
         .thenReturn(new ConsumeResult(CreditSource.CREDIT, 3));
 
     JsonNode consumed = body(mvc.perform(json("/internal/credits/consume", CONSUME_BODY)), 200);
@@ -572,6 +586,9 @@ class ContractTest {
   void internal_credit_problems_match_the_spec() throws Exception {
     when(entitlements.consume(any(), any(), any()))
         .thenThrow(new CreditConflictException("no_credits"));
+    org.mockito.Mockito.doThrow(new InvalidCreditTopicException())
+        .when(entitlements)
+        .consume(any(), any(), eq("Nope"));
     org.mockito.Mockito.doThrow(new ConsumptionNotFoundException())
         .when(entitlements)
         .refund(any());
@@ -608,7 +625,7 @@ class ContractTest {
         .thenReturn(new PasswordAuthUseCase.Signup(login, code, EmailVerification.NOT_SENT));
     when(passwords.login(any())).thenReturn(login);
     when(recovery.recover(any())).thenReturn(new AccountRecoveryUseCase.Recovered(login, code));
-    when(recovery.resetPassword(any(), any(), any())).thenReturn(login);
+    when(recovery.resetPassword(eq(Site.TUVI), any(), any(), any())).thenReturn(login);
 
     JsonNode signup =
         body(
@@ -656,7 +673,7 @@ class ContractTest {
     when(recovery.recover(any())).thenThrow(new HumanCheckFailedException());
     org.mockito.Mockito.doThrow(new CredentialValidationException("new_password", "too short"))
         .when(recovery)
-        .resetPassword(any(), any(), any());
+        .resetPassword(eq(Site.TUVI), any(), any(), any());
 
     var throttledResponse =
         mvc.perform(json("/auth/password/login", "{\"username\":\"tuan\",\"password\":\"x\"}"))
@@ -696,7 +713,7 @@ class ContractTest {
   void login_methods_and_account_security_match_the_spec() throws Exception {
     String token = SessionToken.generate(new SecureRandom()).value();
     UUID account = UUID.randomUUID();
-    when(sessions.resolve(token)).thenReturn(new Subject.Account(account));
+    when(sessions.resolve(token, Site.TUVI)).thenReturn(new Subject.Account(account));
     when(passwords.loginMethods(account))
         .thenReturn(
             new LoginMethodsView(
@@ -710,7 +727,8 @@ class ContractTest {
     RecoveryCode code = RecoveryCode.generate(new SecureRandom());
     when(passwords.regenerateRecoveryCode(eq(account), any())).thenReturn(code);
     when(passwords.addCredential(eq(account), any(), any())).thenReturn(code);
-    when(recovery.changeEmail(eq(account), any(), any(), any())).thenReturn(EmailVerification.SENT);
+    when(recovery.changeEmail(eq(Site.TUVI), eq(account), any(), any(), any()))
+        .thenReturn(EmailVerification.SENT);
 
     JsonNode methods =
         body(mvc.perform(get("/me/login-methods").header("Authorization", "Bearer " + token)), 200);
@@ -753,7 +771,7 @@ class ContractTest {
   @Test
   void account_security_needs_an_account_session() throws Exception {
     String guest = SessionToken.generate(new SecureRandom()).value();
-    when(sessions.resolve(guest)).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(sessions.resolve(guest, Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
 
     JsonNode forbidden =
         body(mvc.perform(get("/me/login-methods").header("Authorization", "Bearer " + guest)), 403);
@@ -770,13 +788,13 @@ class ContractTest {
         new AuthorizationStart(
             URI.create("https://www.facebook.com/v21.0/dialog/oauth?x=1"),
             SessionToken.generate(new SecureRandom()).value());
-    when(facebook.start(eq(redirect), any())).thenReturn(start);
+    when(facebook.start(eq(Site.TUVI), eq(redirect), any())).thenReturn(start);
     when(facebook.callback(eq("c"), eq("s"), any()))
         .thenReturn(new LoginResult(issued(new Subject.Account(UUID.randomUUID())), true));
     String token = SessionToken.generate(new SecureRandom()).value();
     UUID account = UUID.randomUUID();
-    when(sessions.resolve(token)).thenReturn(new Subject.Account(account));
-    when(oidc.startLink(redirect, account)).thenReturn(start);
+    when(sessions.resolve(token, Site.TUVI)).thenReturn(new Subject.Account(account));
+    when(oidc.startLink(Site.TUVI, redirect, account)).thenReturn(start);
     org.mockito.Mockito.doThrow(
             new LoginMethodConflictException(LoginMethodConflictException.Reason.LAST_LOGIN_METHOD))
         .when(facebook)

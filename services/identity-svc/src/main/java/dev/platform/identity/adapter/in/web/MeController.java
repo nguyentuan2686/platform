@@ -3,6 +3,7 @@ package dev.platform.identity.adapter.in.web;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -24,8 +25,9 @@ public class MeController {
   }
 
   @GetMapping("/me")
-  MeResponse me(@RequestHeader(value = "Authorization", required = false) String authorization) {
-    Subject subject = sessions.resolve(Bearer.require(authorization));
+  MeResponse me(
+      @RequestHeader(value = "Authorization", required = false) String authorization, Site site) {
+    Subject subject = sessions.resolve(Bearer.require(authorization), site);
     return switch (subject) {
       case Subject.Guest g -> MeResponse.guest(g.id());
       case Subject.Account a ->
@@ -53,17 +55,18 @@ public class MeController {
   @PutMapping("/me/display-name")
   ResponseEntity<Void> displayName(
       @Valid @RequestBody DisplayNameRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     sessions.updateDisplayName(
-        AccountBearer.require(sessions, authorization).accountId(), request.displayName());
+        AccountBearer.require(sessions, authorization, site).accountId(), request.displayName());
     return ResponseEntity.noContent().build();
   }
 
   @DeleteMapping("/sessions/current")
   ResponseEntity<Void> logout(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization, Site site) {
     String token = Bearer.require(authorization);
-    sessions.resolve(token);
+    sessions.resolve(token, site);
     sessions.revoke(token);
     return ResponseEntity.noContent().build();
   }

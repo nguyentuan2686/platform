@@ -10,10 +10,12 @@ import dev.platform.identity.adapter.in.web.PasswordBodies.SignupResponse;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.PasswordAuthUseCase;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import io.opentelemetry.api.OpenTelemetry;
 import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,15 +52,17 @@ public class PasswordAuthController {
   ResponseEntity<SignupResponse> signup(
       @Valid @RequestBody SignupRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
+      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp,
+      Site site) {
     PasswordAuthUseCase.Signup signup =
         passwords.signup(
             new PasswordAuthUseCase.SignupCommand(
+                site,
                 request.username(),
                 request.password(),
                 request.email(),
                 request.turnstileToken(),
-                GuestBearer.of(sessions, authorization),
+                guestOf(authorization, site),
                 Optional.ofNullable(clientIp),
                 request.langOrDefault()));
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -76,17 +80,19 @@ public class PasswordAuthController {
   LoginSessionResponse login(
       @Valid @RequestBody LoginRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
+      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp,
+      Site site) {
     return LoginSessionResponse.of(
         logins.record(
             "password",
             () ->
                 passwords.login(
                     new PasswordAuthUseCase.LoginCommand(
+                        site,
                         request.username(),
                         request.password(),
                         request.turnstileToken(),
-                        GuestBearer.of(sessions, authorization),
+                        guestOf(authorization, site),
                         Optional.ofNullable(clientIp)))));
   }
 
@@ -94,18 +100,20 @@ public class PasswordAuthController {
   RecoveredResponse recover(
       @Valid @RequestBody RecoverRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
+      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp,
+      Site site) {
     AccountRecoveryUseCase.Recovered recovered =
         logins.record(
             "recovery_code",
             () ->
                 recovery.recover(
                     new AccountRecoveryUseCase.RecoverCommand(
+                        site,
                         request.username(),
                         request.recoveryCode(),
                         request.newPassword(),
                         request.turnstileToken(),
-                        GuestBearer.of(sessions, authorization),
+                        guestOf(authorization, site),
                         Optional.ofNullable(clientIp))));
     return RecoveredResponse.of(recovered.login(), recovered.recoveryCode().display());
   }
@@ -114,8 +122,10 @@ public class PasswordAuthController {
   @PostMapping("/auth/password/reset-requests")
   ResponseEntity<Map<String, String>> requestReset(
       @Valid @RequestBody ResetMailRequest request,
+      Site site,
       @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
     recovery.requestReset(
+        site,
         request.login(),
         request.langOrDefault(),
         request.turnstileToken(),
@@ -126,15 +136,21 @@ public class PasswordAuthController {
   @PostMapping("/auth/password/resets")
   LoginSessionResponse reset(
       @Valid @RequestBody ResetPasswordRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     return LoginSessionResponse.of(
         recovery.resetPassword(
-            request.token(), request.newPassword(), GuestBearer.of(sessions, authorization)));
+            site, request.token(), request.newPassword(), guestOf(authorization, site)));
   }
 
   @PostMapping("/auth/email-verifications/verify")
-  ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyRequest request) {
-    recovery.verifyEmail(request.token());
+  ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyRequest request, Site site) {
+    recovery.verifyEmail(site, request.token());
     return ResponseEntity.noContent().build();
+  }
+
+  /** Only a guest of the given site is merged (another site's guest token is no guest there). */
+  private Optional<UUID> guestOf(String authorization, Site site) {
+    return GuestBearer.of(sessions, authorization, site);
   }
 }

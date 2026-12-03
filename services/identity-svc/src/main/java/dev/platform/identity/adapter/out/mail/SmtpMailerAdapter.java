@@ -2,7 +2,10 @@ package dev.platform.identity.adapter.out.mail;
 
 import dev.platform.identity.application.MailDeliveryException;
 import dev.platform.identity.application.MailerPort;
+import dev.platform.identity.application.SiteMailSettings;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
+import dev.platform.identity.domain.SiteMail;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.net.URI;
@@ -12,72 +15,53 @@ import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
-/** Sends account mails as plain-text Vietnamese. Never logs the address or the link. */
+/**
+ * Sends account mails as plain text, from the site's sender with the site's texts ({@link
+ * MailTemplates}). Never logs the address or the link.
+ */
 public class SmtpMailerAdapter implements MailerPort {
 
   private static final Logger log = LoggerFactory.getLogger(SmtpMailerAdapter.class);
 
-  static final String SUBJECT = "Đăng nhập xem tử vi";
-  static final String VERIFY_SUBJECT = "Xác minh email - xem tử vi";
-  static final String RESET_SUBJECT = "Đặt lại mật khẩu - xem tử vi";
-
   private final JavaMailSender sender;
-  private final String from;
+  private final SiteMailSettings sites;
 
-  public SmtpMailerAdapter(JavaMailSender sender, String from) {
+  public SmtpMailerAdapter(JavaMailSender sender, SiteMailSettings sites) {
     this.sender = sender;
-    this.from = from;
+    this.sites = sites;
   }
 
   @Override
-  public void sendMagicLink(Email to, URI link, String lang) {
-    send(
-        to,
-        SUBJECT,
-        "Nhấn vào liên kết để đăng nhập: "
-            + link
-            + "\n\nLưu ý: liên kết dùng một lần, hết hạn sau 15 phút.\n",
-        "magic link");
+  public void sendMagicLink(Site site, Email to, URI link, String lang) {
+    send(site, to, SiteMail.Kind.MAGIC_LINK, link, lang, "magic link");
   }
 
   @Override
-  public void sendEmailVerification(Email to, URI link, String lang) {
-    send(
-        to,
-        VERIFY_SUBJECT,
-        "Nhấn vào liên kết để xác minh email cho tài khoản xem tử vi: "
-            + link
-            + "\n\nLiên kết dùng một lần, hết hạn sau 24 giờ. Nếu con không tạo tài khoản,"
-            + " hãy bỏ qua thư này.\n",
-        "verification");
+  public void sendEmailVerification(Site site, Email to, URI link, String lang) {
+    send(site, to, SiteMail.Kind.VERIFY_EMAIL, link, lang, "verification");
   }
 
   @Override
-  public void sendPasswordReset(Email to, URI link, String lang) {
-    send(
-        to,
-        RESET_SUBJECT,
-        "Nhấn vào liên kết để đặt lại mật khẩu: "
-            + link
-            + "\n\nLiên kết dùng một lần, hết hạn sau 30 phút. Nếu con không yêu cầu,"
-            + " hãy bỏ qua thư này: mật khẩu cũ vẫn giữ nguyên.\n",
-        "password reset");
+  public void sendPasswordReset(Site site, Email to, URI link, String lang) {
+    send(site, to, SiteMail.Kind.PASSWORD_RESET, link, lang, "password reset");
   }
 
-  private void send(Email to, String subject, String body, String kind) {
+  private void send(Site site, Email to, SiteMail.Kind kind, URI link, String lang, String label) {
+    SiteMail settings = sites.of(site);
+    MailTemplates.Mail mail = MailTemplates.render(site, kind, lang, settings.brand(), link);
     try {
       MimeMessage message = sender.createMimeMessage();
       MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
-      helper.setFrom(from);
+      helper.setFrom(settings.from());
       helper.setTo(to.value());
-      helper.setSubject(subject);
-      helper.setText(body, false);
+      helper.setSubject(mail.subject());
+      helper.setText(mail.body(), false);
       sender.send(message);
     } catch (MessagingException | MailException e) {
       // The exception message embeds the address, so neither it nor the cause is kept.
-      log.warn("{} mail failed: {}", kind, e.getClass().getSimpleName());
+      log.warn("{} mail failed (site {}): {}", label, site.key(), e.getClass().getSimpleName());
       throw new MailDeliveryException();
     }
-    log.info("{} mail sent", kind);
+    log.info("{} mail sent (site {})", label, site.key());
   }
 }

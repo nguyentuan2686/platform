@@ -44,17 +44,20 @@ class RefundUseCaseTest {
   final PriceCatalogPort catalog =
       new PriceCatalogPort() {
         @Override
-        public Optional<Money> price(String productCode, String currency) {
+        public Optional<Money> price(String site, String productCode, String currency) {
           return Optional.empty();
         }
 
         @Override
-        public List<CatalogEntry> list(String currency) {
+        public List<CatalogEntry> list(String site, String currency) {
           return List.of();
         }
 
         @Override
-        public Optional<Integer> refundableCredits(String productCode) {
+        public Optional<Integer> refundableCredits(String site, String productCode) {
+          if (site.equals("astro") && productCode.equals("CREDIT_5")) {
+            return Optional.of(3);
+          }
           return Optional.ofNullable(Map.of("CREDIT_5", 5, "CREDIT_1", 1).get(productCode));
         }
       };
@@ -101,12 +104,16 @@ class RefundUseCaseTest {
           TransactionOperations.withoutTransaction());
 
   Order paidOrder(String product, Provider provider, String amount, String currency) {
+    return paidOrder("tuvi", product, provider, amount, currency);
+  }
+
+  Order paidOrder(String site, String product, Provider provider, String amount, String currency) {
     Order order =
         Order.create(
             UUID.randomUUID(),
-            new OrderCode("TV8K2QAB"),
+            new OrderCode(site.equals("astro") ? "CT8K2QAB" : "TV8K2QAB"),
             ACCOUNT,
-            "tuvi",
+            site,
             product,
             null,
             Money.of(amount, currency),
@@ -191,6 +198,16 @@ class RefundUseCaseTest {
     assertThat(order.status()).isEqualTo(OrderStatus.REFUND_REQUESTED);
     assertThat(reversals).containsExactly(ACCOUNT + "|" + order.id() + "|5");
     assertThat(paypalRefunds).isEmpty();
+  }
+
+  @Test
+  void an_astro_refund_uses_credits_from_its_own_catalog() {
+    Order order = paidOrder("astro", "CREDIT_5", Provider.SEPAY, "119000", "VND");
+
+    var result = useCase.request(order.id(), ACCOUNT);
+
+    assertThat(result.request().status()).isEqualTo(RefundStatus.OPEN);
+    assertThat(reversals).containsExactly(ACCOUNT + "|" + order.id() + "|3");
   }
 
   @Test

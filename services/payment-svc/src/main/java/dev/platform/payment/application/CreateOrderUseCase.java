@@ -68,7 +68,7 @@ public class CreateOrderUseCase {
     }
     Money price =
         catalog
-            .price(command.productCode(), command.currency())
+            .price(command.site(), command.productCode(), command.currency())
             .orElseThrow(() -> new OrderValidationException("product_code", "unknown product"));
     if (provider == Provider.SEPAY && !vietQr.isConfigured()) {
       throw new PaymentNotConfiguredException();

@@ -101,12 +101,12 @@ class OrderQueriesTest {
     PriceCatalogPort port =
         new PriceCatalogPort() {
           @Override
-          public Optional<Money> price(String productCode, String currency) {
+          public Optional<Money> price(String site, String productCode, String currency) {
             return Optional.empty();
           }
 
           @Override
-          public List<CatalogEntry> list(String currency) {
+          public List<CatalogEntry> list(String site, String currency) {
             return List.of(new CatalogEntry("CREDIT_1", Money.of("29000", currency)));
           }
         };

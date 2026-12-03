@@ -4,6 +4,7 @@ import dev.platform.identity.adapter.in.web.GoogleAuthController.AuthorizationRe
 import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import io.opentelemetry.api.OpenTelemetry;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,11 +36,13 @@ public class FacebookAuthController {
   @GetMapping("/auth/facebook/authorization")
   AuthorizationResponse authorization(
       @RequestParam(name = "redirect_uri", required = false) String redirectUri,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     AuthorizationStart start =
         facebook.start(
+            site,
             GoogleAuthController.parseRedirect(redirectUri),
-            GuestBearer.of(sessions, authorization));
+            GuestBearer.of(sessions, authorization, site));
     return new AuthorizationResponse(start.authorizationUrl().toString(), start.state());
   }
 
@@ -52,6 +55,8 @@ public class FacebookAuthController {
             "facebook",
             () ->
                 facebook.callback(
-                    request.code(), request.state(), GuestBearer.of(sessions, authorization))));
+                    request.code(),
+                    request.state(),
+                    site -> GuestBearer.of(sessions, authorization, site))));
   }
 }

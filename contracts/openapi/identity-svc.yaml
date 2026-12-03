@@ -28,6 +28,8 @@ paths:
         '200':
           description: The service can take traffic (database reachable).
   /guests:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: createGuest
       summary: Start an anonymous guest session (180 days).
@@ -38,6 +40,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/GuestSession'}
   /auth/magic-links:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: requestMagicLink
       summary: Email a one-time login link (valid 15 minutes, max 3 per email per 15 minutes).
@@ -90,6 +94,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /auth/magic-links/verify:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: verifyMagicLink
       summary: Redeem a login link and open a 30-day account session.
@@ -120,6 +126,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /auth/google/authorization:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: googleAuthorization
       summary: Start Google login (OIDC authorization code with PKCE S256).
@@ -154,6 +162,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /auth/google/callback:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: googleCallback
       summary: Complete Google login and open a 30-day account session.
@@ -193,6 +203,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /auth/facebook/authorization:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: facebookAuthorization
       summary: Start Facebook login (OAuth 2.0 authorization code).
@@ -226,6 +238,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /auth/facebook/callback:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: facebookCallback
       summary: Complete Facebook login and open a 30-day account session.
@@ -256,6 +270,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /auth/password/signup:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: passwordSignup
       summary: Create an account with a username and password.
@@ -285,6 +301,8 @@ paths:
         '429': {$ref: '#/components/responses/Throttled'}
         '503': {$ref: '#/components/responses/Busy'}
   /auth/password/login:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: passwordLogin
       summary: Log in with a username and password.
@@ -313,6 +331,8 @@ paths:
         '429': {$ref: '#/components/responses/Throttled'}
         '503': {$ref: '#/components/responses/Busy'}
   /auth/password/recover:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: passwordRecover
       summary: Set a new password with the recovery code; the code is replaced by a new one.
@@ -339,6 +359,8 @@ paths:
         '429': {$ref: '#/components/responses/Throttled'}
         '503': {$ref: '#/components/responses/Busy'}
   /auth/password/reset-requests:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: passwordResetRequest
       summary: Mail a reset link to the verified email of a password account.
@@ -362,6 +384,8 @@ paths:
         '429': {$ref: '#/components/responses/Throttled'}
         '503': {$ref: '#/components/responses/Busy'}
   /auth/password/resets:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: passwordReset
       summary: Set a new password from a reset link (single use, 30 minutes).
@@ -385,6 +409,8 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '503': {$ref: '#/components/responses/Busy'}
   /auth/email-verifications/verify:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: verifyEmail
       summary: Redeem an email verification link (single use, 24 hours).
@@ -400,6 +426,8 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '409': {$ref: '#/components/responses/Conflict'}
   /me/login-methods:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: loginMethods
       summary: The ways into the logged-in account.
@@ -415,6 +443,8 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /me/password:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: changePassword
       summary: Change the password; every other session of the account is revoked.
@@ -435,6 +465,8 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/Throttled'}
   /me/credential:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: addCredential
       summary: Add a username and password to an account that logs in with Google or Facebook.
@@ -457,6 +489,8 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
   /me/recovery-code:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: regenerateRecoveryCode
       summary: Replace the recovery code (the old one stops working).
@@ -480,6 +514,8 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/Throttled'}
   /me/email:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     put:
       operationId: changeEmail
       summary: Set the email of a password account; it becomes usable once verified.
@@ -504,6 +540,8 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
   /me/identities/{provider}/authorization:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: startIdentityLink
       summary: Start linking Google or Facebook to the logged-in account.
@@ -533,6 +571,8 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/Busy'}
   /me/identities/{provider}/callback:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     post:
       operationId: completeIdentityLink
       summary: Complete a link; only with the session of the account that started it.
@@ -559,6 +599,8 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Busy'}
   /me/identities/{provider}:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     delete:
       operationId: unlinkIdentity
       summary: Remove a provider; refused (409 `last_login_method`) when it is the last way in.
@@ -575,6 +617,8 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /me:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: me
       summary: Who the bearer token belongs to.
@@ -593,6 +637,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /me/profile:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: getProfile
       summary: The caller's chart profile (one per guest or account).
@@ -661,7 +707,57 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /me/astro-profile:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+    get:
+      operationId: getAstroProfile
+      summary: Return the caller's astrology profile.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      responses:
+        '200':
+          description: The owner's decrypted profile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AstroProfile'}
+        '401': {description: No valid astrology session.}
+        '404': {description: No profile or the request site is tuvi.}
+    put:
+      operationId: putAstroProfile
+      summary: Save the caller's astrology profile.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AstroProfileRequest'}
+      responses:
+        '200':
+          description: The saved profile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AstroProfile'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {description: No valid astrology session.}
+        '404': {description: The request site is tuvi.}
+        '409': {description: The requested chart facts differ from the locked birth.}
+    delete:
+      operationId: deleteAstroProfile
+      summary: Delete the caller's astrology profile while keeping the account birth lock.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      responses:
+        '204': {description: Deleted or absent.}
+        '401': {description: No valid astrology session.}
+        '404': {description: The request site is tuvi.}
   /me/profile/share:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     put:
       operationId: putProfileShare
       summary: Create the public share link of the caller's profile (idempotent; returns the active one).
@@ -721,6 +817,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /shares/{share_id}:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: getShare
       summary: Resolve a share id to the decrypted profile birth data (service-to-service; the web reduces it to the public fields).
@@ -744,6 +842,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /me/entitlements:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: getEntitlements
       summary: The account's credits, active pass and unlocked features (guest bearer is 403).
@@ -767,6 +867,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /me/ledger:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     get:
       operationId: getLedger
       summary: The last 50 ledger entries, newest first.
@@ -871,6 +973,8 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /me/display-name:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     put:
       operationId: setDisplayName
       summary: Set the account's own name (Họ tên); blank clears it.
@@ -895,6 +999,8 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /sessions/current:
+    parameters:
+      - $ref: '#/components/parameters/Site'
     delete:
       operationId: logout
       summary: Revoke the session the bearer token belongs to.
@@ -923,6 +1029,12 @@ components:
       scheme: bearer
       description: Optional guest session whose data is merged on login.
   parameters:
+    Site:
+      name: X-Site
+      in: header
+      required: false
+      description: The product site. Omitted or empty uses tuvi.
+      schema: {type: string, enum: [tuvi, astro], default: tuvi}
     ClientIp:
       name: X-Client-Ip
       in: header
@@ -1060,6 +1172,35 @@ components:
           required: [birth, zone, gender]
         calendar: {type: string, enum: [VN, CN]}
         locked: {type: boolean, description: True when the account's birth data can no longer change.}
+    AstroBirth:
+      type: object
+      additionalProperties: false
+      required: [birth, zone, lat, lon, placeLabel, timeKnown]
+      properties:
+        birth: {type: string, pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'}
+        zone: {type: string, description: IANA time zone.}
+        lat: {type: number, minimum: -90, maximum: 90}
+        lon: {type: number, minimum: -180, maximum: 180}
+        placeLabel: {type: string, minLength: 1, maxLength: 80}
+        timeKnown: {type: boolean}
+    AstroProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [label, birth]
+      properties:
+        label: {type: string, minLength: 1, maxLength: 40}
+        birth: {$ref: '#/components/schemas/AstroBirth'}
+        houseSystem: {type: string, enum: [placidus, whole-sign, equal], default: placidus}
+    AstroProfile:
+      type: object
+      additionalProperties: false
+      required: [id, label, birth, houseSystem, birthLocked]
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string, minLength: 1, maxLength: 40}
+        birth: {$ref: '#/components/schemas/AstroBirth'}
+        houseSystem: {type: string, enum: [placidus, whole-sign, equal]}
+        birthLocked: {type: boolean}
     ShareLink:
       type: object
       required: [share_id, created_at]
@@ -1097,7 +1238,7 @@ components:
         delta: {type: integer}
         source: {type: string, enum: [CREDIT, PASS]}
         reason: {type: string, enum: [signup_bonus, purchase, consume, refund, reversal]}
-        topic: {type: [string, 'null'], enum: [TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, VanNam, null]}
+        topic: {type: [string, 'null'], enum: [TinhCach, TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, VanNam, null]}
         created_at: {type: string, format: date-time}
     ConsumeRequest:
       type: object
@@ -1105,7 +1246,11 @@ components:
       properties:
         account_id: {type: string, format: uuid}
         reading_id: {type: string, format: uuid}
-        topic: {type: string, enum: [TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, VanNam]}
+        topic:
+          type: string
+          description: >-
+            Tử vi accounts accept TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, and VanNam.
+            Astrology accounts also accept TinhCach.
     ConsumeResult:
       type: object
       required: [source, credits_left]

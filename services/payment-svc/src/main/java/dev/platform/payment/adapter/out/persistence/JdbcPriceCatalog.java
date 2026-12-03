@@ -16,10 +16,11 @@ public class JdbcPriceCatalog implements PriceCatalogPort {
   }
 
   @Override
-  public Optional<Money> price(String productCode, String currency) {
+  public Optional<Money> price(String site, String productCode, String currency) {
     return jdbc.sql(
             "select amount from price"
-                + " where product_code = :code and currency = :currency and active")
+                + " where site = :site and product_code = :code and currency = :currency and active")
+        .param("site", site)
         .param("code", productCode)
         .param("currency", currency)
         .query((rs, n) -> new Money(rs.getBigDecimal("amount"), currency))
@@ -27,20 +28,22 @@ public class JdbcPriceCatalog implements PriceCatalogPort {
   }
 
   @Override
-  public Optional<Integer> refundableCredits(String productCode) {
+  public Optional<Integer> refundableCredits(String site, String productCode) {
     return jdbc.sql(
-            "select refundable_credits from price where product_code = :code"
+            "select refundable_credits from price where site = :site and product_code = :code"
                 + " and refundable_credits is not null order by currency limit 1")
+        .param("site", site)
         .param("code", productCode)
         .query(Integer.class)
         .optional();
   }
 
   @Override
-  public List<CatalogEntry> list(String currency) {
+  public List<CatalogEntry> list(String site, String currency) {
     return jdbc.sql(
-            "select product_code, amount from price where currency = :currency and active"
+            "select product_code, amount from price where site = :site and currency = :currency and active"
                 + " order by amount, product_code")
+        .param("site", site)
         .param("currency", currency)
         .query(
             (rs, n) ->

@@ -4,6 +4,7 @@ import dev.platform.identity.application.LoginMethodConflictException.Reason;
 import dev.platform.identity.domain.DisplayName;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.Pkce;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -11,9 +12,11 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -34,7 +37,7 @@ public class OidcLoginUseCase {
   private final EntitlementGrantPort grants;
   private final Clock clock;
   private final RandomGenerator random;
-  private final Set<URI> allowedRedirects;
+  private final Map<Site, Set<URI>> allowedRedirects;
   private final TransactionOperations tx;
   private final CredentialRepositoryPort credentials;
 
@@ -47,7 +50,7 @@ public class OidcLoginUseCase {
       EntitlementGrantPort grants,
       Clock clock,
       RandomGenerator random,
-      Set<URI> allowedRedirects,
+      Map<Site, Set<URI>> allowedRedirects,
       TransactionOperations tx,
       CredentialRepositoryPort credentials) {
     this.accounts = accounts;
@@ -58,7 +61,7 @@ public class OidcLoginUseCase {
     this.grants = grants;
     this.clock = clock;
     this.random = random;
-    this.allowedRedirects = Set.copyOf(allowedRedirects);
+    this.allowedRedirects = Map.copyOf(allowedRedirects);
     this.tx = tx;
     this.credentials = credentials;
   }
@@ -76,18 +79,19 @@ public class OidcLoginUseCase {
    * contacted (discovery) before, and the state saved in a short transaction after, never inside
    * one.
    */
-  public AuthorizationStart start(URI redirectUri, Optional<UUID> guestId) {
-    return begin(redirectUri, guestId.orElse(null), null);
+  public AuthorizationStart start(Site site, URI redirectUri, Optional<UUID> guestId) {
+    return begin(site, redirectUri, guestId.orElse(null), null);
   }
 
   /** Like {@link #start} for a logged-in account that adds this provider as a way in. */
-  public AuthorizationStart startLink(URI redirectUri, UUID accountId) {
-    return begin(redirectUri, null, accountId);
+  public AuthorizationStart startLink(Site site, URI redirectUri, UUID accountId) {
+    return begin(site, redirectUri, null, accountId);
   }
 
-  private AuthorizationStart begin(URI redirectUri, UUID guestId, UUID linkAccountId) {
+  private AuthorizationStart begin(Site site, URI redirectUri, UUID guestId, UUID linkAccountId) {
     requireEnabled();
-    if (redirectUri == null || !allowedRedirects.contains(redirectUri)) {
+    if (redirectUri == null
+        || !allowedRedirects.getOrDefault(site, Set.of()).contains(redirectUri)) {
       throw new InvalidRedirectUriException();
     }
     Instant now = clock.instant();
@@ -104,6 +108,7 @@ public class OidcLoginUseCase {
             guestId,
             now.plus(STATE_TTL),
             oidc.provider(),
+            site,
             linkAccountId);
     tx.executeWithoutResult(status -> logins.save(pending));
     return new AuthorizationStart(url, state);
@@ -115,7 +120,8 @@ public class OidcLoginUseCase {
    * exchange the code and validate the answer with no transaction; (3) find, create or link the
    * account and issue the session in one short transaction.
    */
-  public LoginResult callback(String code, String state, Optional<UUID> guestId) {
+  public LoginResult callback(
+      String code, String state, Function<Site, Optional<UUID>> guestForSite) {
     requireEnabled();
     Instant now = clock.instant();
     PendingOidcLogin login = consume(state, now);
@@ -123,6 +129,7 @@ public class OidcLoginUseCase {
       throw new UnauthenticatedException(); // a link state never logs in
     }
     IdTokenClaims claims = verifiedClaims(code, login);
+    Optional<UUID> guestId = guestForSite.apply(login.site());
     try {
       return tx.execute(status -> signIn(claims, login, guestId, now));
     } catch (AccountConflictException first) {
@@ -144,12 +151,13 @@ public class OidcLoginUseCase {
     requireEnabled();
     Instant now = clock.instant();
     PendingOidcLogin login = consume(state, now);
-    if (!accountId.equals(login.linkAccountId())) {
+    if (!accountId.equals(login.linkAccountId())
+        || accounts.siteOf(accountId).filter(login.site()::equals).isEmpty()) {
       throw new UnauthenticatedException();
     }
     IdTokenClaims claims = verifiedClaims(code, login);
     try {
-      tx.executeWithoutResult(status -> link(accountId, claims.subject(), now));
+      tx.executeWithoutResult(status -> link(login.site(), accountId, claims.subject(), now));
     } catch (AccountConflictException e) {
       throw new LoginMethodConflictException(Reason.IDENTITY_IN_USE);
     }
@@ -171,8 +179,8 @@ public class OidcLoginUseCase {
         });
   }
 
-  private void link(UUID accountId, String subject, Instant now) {
-    Optional<UUID> owner = accounts.findByIdentity(oidc.provider(), subject);
+  private void link(Site site, UUID accountId, String subject, Instant now) {
+    Optional<UUID> owner = accounts.findByIdentity(site, oidc.provider(), subject);
     if (owner.isPresent()) {
       if (owner.get().equals(accountId)) {
         return; // already linked to this very account
@@ -204,11 +212,12 @@ public class OidcLoginUseCase {
       IdTokenClaims claims, PendingOidcLogin login, Optional<UUID> guestId, Instant now) {
     UUID accountId;
     boolean created = false;
-    Optional<UUID> bySubject = accounts.findByIdentity(oidc.provider(), claims.subject());
+    Site site = login.site();
+    Optional<UUID> bySubject = accounts.findByIdentity(site, oidc.provider(), claims.subject());
     if (bySubject.isPresent()) {
       accountId = bySubject.get();
     } else if (oidc.matchesAccountsByEmail()) {
-      AccountRepositoryPort.Upserted upserted = accounts.upsert(claims.email(), now);
+      AccountRepositoryPort.Upserted upserted = accounts.upsert(site, claims.email(), now);
       if (!accounts.linkIdentity(upserted.id(), oidc.provider(), claims.subject(), now)) {
         // The email's account already belongs to another identity of this provider: never take
         // it over.
@@ -219,7 +228,8 @@ public class OidcLoginUseCase {
     } else {
       // Never matched by email (decision 5): a new account, which keeps the email only if free.
       accountId =
-          accounts.create(claims.emailVerified() ? claims.email() : null, displayName(claims), now);
+          accounts.create(
+              site, claims.emailVerified() ? claims.email() : null, displayName(claims), now);
       if (!accounts.linkIdentity(accountId, oidc.provider(), claims.subject(), now)) {
         throw new AccountConflictException();
       }
@@ -244,6 +254,7 @@ public class OidcLoginUseCase {
             sessions,
             random,
             new Subject.Account(accountId),
+            site,
             MagicLinkUseCase.ACCOUNT_SESSION_TTL,
             now);
     return new LoginResult(session, created);

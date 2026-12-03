@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.springframework.transaction.support.TransactionOperations;
 
 /** The one chart profile a guest or account owns, and its move onto an account at login. */
-public class ProfileUseCase implements AccountMergePort {
+public class ProfileUseCase {
 
   private final ProfileRepositoryPort profiles;
   private final SessionRepositoryPort sessions;
@@ -65,7 +65,6 @@ public class ProfileUseCase implements AccountMergePort {
   }
 
   /** The guest profile moves to the account if it has none; otherwise it is dropped. */
-  @Override
   public void mergeGuest(UUID guestId, UUID accountId) {
     tx.executeWithoutResult(
         status -> {

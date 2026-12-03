@@ -1,0 +1,25 @@
+# F2.5 — Web chiêm tinh và ra mắt
+
+Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28-f2-chiem-tinh-design.md). Có thể dựng preview từ hợp đồng chart hiện có và fixtures của các service. Tích hợp thật sau khi các hợp đồng identity, payment, reading và Q&A ổn định. Tên miền và gửi mail thật thuộc bước ra mắt.
+
+## 1. App và ngôn ngữ
+
+- [ ] Tạo `services/web-astro` theo phiên bản Next.js và cách tự host font của web hiện hữu. Dùng `next-intl` với `vi`, `en`, `zh-Hant`, thêm bảng slug và `ENABLED_LOCALES=vi` lúc ra mắt. URL locale đã chỉ định có ưu tiên. Với URL gốc áp dụng thứ tự cookie, quốc gia IP, `Accept-Language`, rồi `vi`. Kiểm tra locale tắt, đổi ngôn ngữ, crawler và đường dẫn trực tiếp.
+- [ ] Dùng bảng màu đêm, viền đồng và giao diện Người Giữ Sao theo thiết kế đã duyệt. Tự host Great Vibes, Cormorant Garamond và Spectral. Kiểm tra tương phản, bàn phím, trình đọc màn hình và `prefers-reduced-motion`. Chụp preview desktop/mobile để Tuấn duyệt trước khi push thay đổi UI.
+
+## 2. Lập bản đồ sao, luận giải và tài khoản
+
+- [ ] Đóng gói GeoNames `cities15000` cùng lát tên thay thế cho ba locale ở phía server, kèm attribution. Test tìm bỏ dấu, nhiều thành phố trùng tên, zone và giới hạn kết quả `/api/places`. Form lưu ngày giờ, trạng thái biết giờ, nơi sinh và hệ nhà theo hợp đồng identity. Hiển thị lỗi DST và các trường hợp giờ chưa biết hoặc dùng Whole Sign dự phòng.
+- [ ] Vẽ vòng natal SVG từ dữ kiện chart, kèm bảng dữ kiện đọc được bằng bàn phím/trình đọc màn hình. Tích hợp luận cơ bản, Hôm nay, hỏi đáp SSE và trạng thái trống/lỗi. Xác nhận màu sắc, chia cột và cỡ chữ trên điện thoại với preview trước khi phát hành.
+- [ ] Nối BFF tới identity/payment/Q&A theo `astro` với session riêng, luồng đăng nhập, hồ sơ, xác minh email, reset mật khẩu, lịch sử hỏi đáp và mua lượt. Đối chiếu đường dẫn email đã chốt trong F2.2a. Kiểm tra người dùng cùng email trên hai site có tài khoản và số lượt riêng. Kiểm tra QR/đơn hàng bằng simulator local. Áp dụng quy tắc hiện hữu cho Origin/CSRF, share và dữ liệu sinh.
+
+## 3. Nội dung và SEO
+
+- [ ] Tạo trang tĩnh về 12 cung, 10 hành tinh, 12 nhà và các góc chiếu. Dùng URL bản địa hóa, canonical/hreflang cho locale bật, sitemap/robots, JSON-LD và ảnh chia sẻ. Kiểm tra route riêng tư và URL share theo chính sách trong spec.
+- [ ] Tạo trang chiêm tinh theo ngày, tuần, tháng cho 12 cung và trang năm theo §4.6. Chốt dữ liệu transit dùng cho trang công khai qua engine trước khi triển khai. Nội dung dựng từ dữ kiện và kho. Kiểm tra cache qua ranh giới ngày và `lastmod` khớp kỳ dữ liệu đang phục vụ.
+- [ ] Thêm CI cho ngân sách Lighthouse và kiểm tra metadata ở HTML trả về. Khi có Search Console, bổ sung workflow tuần đọc số liệu và tạo issue cho trang nhiều impression nhưng CTR thấp hoặc đứng hạng 5–20, theo §4.6. Cấu hình secret theo workflow hiện có của repo.
+
+## 4. Xem trước và go-live
+
+- [ ] Chạy lint, typecheck, unit test, build, bundle check, Playwright stub lẫn smoke tích hợp. Trình bày preview và kết quả để Tuấn duyệt thay đổi UI. Hoàn tất OpenAPI, Compose, Kustomize e2e, system docs và `ci-gate`.
+- [ ] Sau khi chủ dự án chốt brand/domain và thiết lập DNS, tunnel hostname, SPF/DKIM, SMTP và Search Console, nối `ASTRO_DOMAIN`, cấu hình mail/OAuth của trang và ingress riêng. Thực hiện deploy có giám sát và kiểm tra từ ngoài đối với health, form, checkout, callback, mail thật, sitemap. Chốt bằng smoke của cả chiêm tinh và tử vi.

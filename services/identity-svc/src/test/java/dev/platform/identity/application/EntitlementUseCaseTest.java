@@ -2,14 +2,18 @@ package dev.platform.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import dev.platform.identity.domain.Calendar;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.PassKind;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Topic;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ class EntitlementUseCaseTest {
 
   InMemoryLedger ledger = new InMemoryLedger();
   InMemoryPorts.Profiles profiles = new InMemoryPorts.Profiles();
+  AstroProfileRepositoryPort astroProfiles = mock(AstroProfileRepositoryPort.class);
   MagicLinkUseCaseTest.MutableClock clock = new MagicLinkUseCaseTest.MutableClock(START);
   EntitlementUseCase useCase;
   PaymentGrantUseCase payments;
@@ -30,7 +35,7 @@ class EntitlementUseCaseTest {
   @BeforeEach
   void setUp() {
     TransactionOperations tx = TransactionOperations.withoutTransaction();
-    useCase = new EntitlementUseCase(ledger, profiles, clock, tx);
+    useCase = new EntitlementUseCase(ledger, profiles, astroProfiles, clock, tx);
     payments = new PaymentGrantUseCase(ledger, ledger, clock, tx);
     account = ledger.newAccount();
   }
@@ -43,7 +48,7 @@ class EntitlementUseCaseTest {
   }
 
   private void buy(String product) {
-    payments.grant(UUID.randomUUID(), UUID.randomUUID(), account, product);
+    payments.grant(UUID.randomUUID(), UUID.randomUUID(), account, product, Site.TUVI);
   }
 
   private int credits() {
@@ -54,6 +59,25 @@ class EntitlementUseCaseTest {
     assertThat(thrown)
         .isInstanceOfSatisfying(
             CreditConflictException.class, e -> assertThat(e.reason()).isEqualTo(reason));
+  }
+
+  @Test
+  void topics_are_validated_by_the_site_of_the_account_being_charged() {
+    UUID astro = ledger.newAccount(Site.ASTRO);
+    when(astroProfiles.find(new Subject.Account(astro)))
+        .thenReturn(
+            Optional.of(
+                new AstroProfileRepositoryPort.Stored(
+                    UUID.randomUUID(), "Me", new byte[] {1}, 1, "equal")));
+    payments.grant(UUID.randomUUID(), UUID.randomUUID(), astro, "CREDIT_5", Site.ASTRO);
+
+    assertThat(useCase.consume(astro, UUID.randomUUID(), "TinhCach").creditsLeft()).isEqualTo(4);
+    assertThat(useCase.consume(astro, UUID.randomUUID(), "VanNam").creditsLeft()).isEqualTo(3);
+    assertThatThrownBy(() -> useCase.consume(astro, UUID.randomUUID(), "made-up"))
+        .isInstanceOf(InvalidCreditTopicException.class);
+    assertThatThrownBy(() -> useCase.consume(account, UUID.randomUUID(), "TinhCach"))
+        .isInstanceOf(InvalidCreditTopicException.class);
+    assertThat(ledger.birthLocked).doesNotContainKey(account);
   }
 
   @Test
@@ -76,12 +100,12 @@ class EntitlementUseCaseTest {
     UUID reading = UUID.randomUUID();
     assertReason(
         org.assertj.core.api.Assertions.catchThrowable(
-            () -> useCase.consume(account, reading, Topic.TaiLoc)),
+            () -> useCase.consume(account, reading, Topic.TaiLoc.name())),
         "no_profile");
     withProfile(account);
 
-    ConsumeResult first = useCase.consume(account, reading, Topic.TaiLoc);
-    ConsumeResult again = useCase.consume(account, reading, Topic.TaiLoc);
+    ConsumeResult first = useCase.consume(account, reading, Topic.TaiLoc.name());
+    ConsumeResult again = useCase.consume(account, reading, Topic.TaiLoc.name());
 
     assertThat(first).isEqualTo(new ConsumeResult(CreditSource.CREDIT, 4));
     assertThat(again).isEqualTo(first);
@@ -95,7 +119,7 @@ class EntitlementUseCaseTest {
 
     assertReason(
         org.assertj.core.api.Assertions.catchThrowable(
-            () -> useCase.consume(account, UUID.randomUUID(), Topic.SucKhoe)),
+            () -> useCase.consume(account, UUID.randomUUID(), Topic.SucKhoe.name())),
         "no_credits");
     assertThat(ledger.birthLocked).isEmpty();
   }
@@ -105,12 +129,12 @@ class EntitlementUseCaseTest {
     buy("CREDIT_1");
     withProfile(account);
     UUID reading = UUID.randomUUID();
-    useCase.consume(account, reading, Topic.TaiLoc);
+    useCase.consume(account, reading, Topic.TaiLoc.name());
     UUID other = ledger.newAccount();
 
     assertReason(
         org.assertj.core.api.Assertions.catchThrowable(
-            () -> useCase.consume(other, reading, Topic.TaiLoc)),
+            () -> useCase.consume(other, reading, Topic.TaiLoc.name())),
         "reading_conflict");
   }
 
@@ -121,7 +145,7 @@ class EntitlementUseCaseTest {
     withProfile(account);
     UUID reading = UUID.randomUUID();
 
-    ConsumeResult result = useCase.consume(account, reading, Topic.TinhDuyen);
+    ConsumeResult result = useCase.consume(account, reading, Topic.TinhDuyen.name());
     assertThat(result).isEqualTo(new ConsumeResult(CreditSource.PASS, 1));
     assertThat(useCase.view(new Subject.Account(account)).pass().questionsLeft()).isEqualTo(1);
 
@@ -137,7 +161,7 @@ class EntitlementUseCaseTest {
     buy("CREDIT_1");
     withProfile(account);
     UUID reading = UUID.randomUUID();
-    useCase.consume(account, reading, Topic.GiaDao);
+    useCase.consume(account, reading, Topic.GiaDao.name());
     assertThat(credits()).isZero();
 
     useCase.refund(reading);
@@ -152,16 +176,17 @@ class EntitlementUseCaseTest {
     buy("CREDIT_1");
     withProfile(account);
     UUID reading = UUID.randomUUID();
-    useCase.consume(account, reading, Topic.TaiLoc);
+    useCase.consume(account, reading, Topic.TaiLoc.name());
     useCase.refund(reading);
 
     assertReason(
         org.assertj.core.api.Assertions.catchThrowable(
-            () -> useCase.consume(account, reading, Topic.TaiLoc)),
+            () -> useCase.consume(account, reading, Topic.TaiLoc.name())),
         "reading_refunded");
     assertThat(credits()).isEqualTo(1);
     // A new reading id is charged normally.
-    assertThat(useCase.consume(account, UUID.randomUUID(), Topic.TaiLoc).creditsLeft()).isZero();
+    assertThat(useCase.consume(account, UUID.randomUUID(), Topic.TaiLoc.name()).creditsLeft())
+        .isZero();
   }
 
   @Test
@@ -175,16 +200,16 @@ class EntitlementUseCaseTest {
     assertThat(view.features()).containsExactly("daily_detail", "yearly_reading");
 
     for (int i = 0; i < 30; i++) {
-      assertThat(useCase.consume(account, UUID.randomUUID(), Topic.VanNam).source())
+      assertThat(useCase.consume(account, UUID.randomUUID(), Topic.VanNam.name()).source())
           .isEqualTo(CreditSource.PASS);
     }
     assertReason(
         org.assertj.core.api.Assertions.catchThrowable(
-            () -> useCase.consume(account, UUID.randomUUID(), Topic.VanNam)),
+            () -> useCase.consume(account, UUID.randomUUID(), Topic.VanNam.name())),
         "daily_cap");
 
     clock.advance(Duration.ofHours(14)); // past midnight in Vietnam (UTC+7)
-    assertThat(useCase.consume(account, UUID.randomUUID(), Topic.VanNam).source())
+    assertThat(useCase.consume(account, UUID.randomUUID(), Topic.VanNam.name()).source())
         .isEqualTo(CreditSource.PASS);
   }
 
@@ -215,16 +240,16 @@ class EntitlementUseCaseTest {
   @Test
   void reversal_is_idempotent_and_refused_when_the_credits_are_spent() {
     UUID order = UUID.randomUUID();
-    payments.grant(UUID.randomUUID(), order, account, "CREDIT_5");
+    payments.grant(UUID.randomUUID(), order, account, "CREDIT_5", Site.TUVI);
 
     useCase.reverse(account, order, 5);
     useCase.reverse(account, order, 5);
     assertThat(credits()).isZero();
 
     UUID order2 = UUID.randomUUID();
-    payments.grant(UUID.randomUUID(), order2, account, "CREDIT_1");
+    payments.grant(UUID.randomUUID(), order2, account, "CREDIT_1", Site.TUVI);
     withProfile(account);
-    useCase.consume(account, UUID.randomUUID(), Topic.TaiLoc);
+    useCase.consume(account, UUID.randomUUID(), Topic.TaiLoc.name());
     assertReason(
         org.assertj.core.api.Assertions.catchThrowable(() -> useCase.reverse(account, order2, 1)),
         "insufficient_credits");
@@ -236,26 +261,29 @@ class EntitlementUseCaseTest {
     UUID event = UUID.randomUUID();
     UUID order = UUID.randomUUID();
 
-    payments.grant(event, order, account, "CREDIT_5");
-    payments.grant(event, order, account, "CREDIT_5");
-    payments.grant(UUID.randomUUID(), order, account, "CREDIT_5");
+    payments.grant(event, order, account, "CREDIT_5", Site.TUVI);
+    payments.grant(event, order, account, "CREDIT_5", Site.TUVI);
+    payments.grant(UUID.randomUUID(), order, account, "CREDIT_5", Site.TUVI);
 
     assertThat(credits()).isEqualTo(5);
 
     UUID passOrder = UUID.randomUUID();
-    payments.grant(UUID.randomUUID(), passOrder, account, "PASS_MONTH");
-    payments.grant(UUID.randomUUID(), passOrder, account, "PASS_MONTH");
+    payments.grant(UUID.randomUUID(), passOrder, account, "PASS_MONTH", Site.TUVI);
+    payments.grant(UUID.randomUUID(), passOrder, account, "PASS_MONTH", Site.TUVI);
     assertThat(ledger.passes).hasSize(1);
   }
 
   @Test
   void payment_for_an_unknown_product_or_account_fails() {
     assertThatThrownBy(
-            () -> payments.grant(UUID.randomUUID(), UUID.randomUUID(), account, "CREDIT_9"))
+            () ->
+                payments.grant(
+                    UUID.randomUUID(), UUID.randomUUID(), account, "CREDIT_9", Site.TUVI))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () ->
-                payments.grant(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "CREDIT_1"))
+                payments.grant(
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "CREDIT_1", Site.TUVI))
         .isInstanceOf(AccountNotFoundException.class);
   }
 

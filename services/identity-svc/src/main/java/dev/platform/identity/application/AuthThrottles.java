@@ -3,6 +3,7 @@ package dev.platform.identity.application;
 import dev.platform.identity.domain.ClientAddress;
 import dev.platform.identity.domain.ClientKey;
 import dev.platform.identity.domain.LoginThrottlePolicy;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.ThrottleScope;
 import java.time.Clock;
 import java.util.Locale;
@@ -35,7 +36,7 @@ public final class AuthThrottles {
   }
 
   /** The key of a typed username (any shape, so unknown and malformed names count too). */
-  Optional<ClientKey> userKey(String typed) {
+  Optional<ClientKey> userKey(Site site, String typed) {
     if (typed == null) {
       return Optional.empty();
     }
@@ -44,7 +45,9 @@ public final class AuthThrottles {
       return Optional.empty();
     }
     return Optional.of(
-        keyer.key("user:" + (name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name)));
+        keyer.key(
+            (site == Site.TUVI ? "user:" : "user:astro:")
+                + (name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name)));
   }
 
   /** The key of the client address; empty when it is not an IP literal. */

@@ -1,7 +1,9 @@
 package dev.platform.identity.adapter.out.crypto;
 
+import dev.platform.identity.application.AstroBirthCipherPort;
 import dev.platform.identity.application.BirthCipherPort;
 import dev.platform.identity.application.ProfileCipherException;
+import dev.platform.identity.domain.AstroBirth;
 import dev.platform.identity.domain.BirthData;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +20,7 @@ import javax.crypto.spec.SecretKeySpec;
  * AES-256-GCM. Layout: 12-byte random nonce, then ciphertext and 128-bit tag. The profile id is the
  * associated data, so a ciphertext cannot be moved to another profile.
  */
-public class AesGcmBirthCipherAdapter implements BirthCipherPort {
+public class AesGcmBirthCipherAdapter implements BirthCipherPort, AstroBirthCipherPort {
 
   static final int KEY_ID = 1;
   private static final int KEY_BYTES = 32;
@@ -52,15 +54,34 @@ public class AesGcmBirthCipherAdapter implements BirthCipherPort {
 
   @Override
   public byte[] encrypt(UUID profileId, BirthData birth) {
-    byte[] nonce = new byte[NONCE_BYTES];
-    random.nextBytes(nonce);
     byte[] plain =
         (birth.birth() + SEPARATOR + birth.zone() + SEPARATOR + birth.gender())
             .getBytes(StandardCharsets.UTF_8);
+    return seal(aad(profileId), plain);
+  }
+
+  @Override
+  public byte[] encryptAstro(UUID profileId, AstroBirth birth) {
+    byte[] plain =
+        String.join(
+                String.valueOf(SEPARATOR),
+                birth.birth(),
+                birth.zone(),
+                birth.lat().toString(),
+                birth.lon().toString(),
+                birth.timeKnown().toString(),
+                birth.placeLabel())
+            .getBytes(StandardCharsets.UTF_8);
+    return seal(astroAad(profileId), plain);
+  }
+
+  private byte[] seal(byte[] associatedData, byte[] plain) {
+    byte[] nonce = new byte[NONCE_BYTES];
+    random.nextBytes(nonce);
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-      cipher.updateAAD(aad(profileId));
+      cipher.updateAAD(associatedData);
       byte[] sealed = cipher.doFinal(plain);
       return ByteBuffer.allocate(NONCE_BYTES + sealed.length).put(nonce).put(sealed).array();
     } catch (GeneralSecurityException e) {
@@ -72,23 +93,55 @@ public class AesGcmBirthCipherAdapter implements BirthCipherPort {
 
   @Override
   public BirthData decrypt(UUID profileId, byte[] sealed) {
+    byte[] plain = open(aad(profileId), sealed);
+    try {
+      String[] parts =
+          new String(plain, StandardCharsets.UTF_8).split(String.valueOf(SEPARATOR), 3);
+      return new BirthData(parts[0], parts[1], parts[2]);
+    } catch (RuntimeException e) {
+      throw new ProfileCipherException("Could not decrypt profile data", null);
+    } finally {
+      Arrays.fill(plain, (byte) 0);
+    }
+  }
+
+  @Override
+  public AstroBirth decryptAstro(UUID profileId, byte[] sealed) {
+    byte[] plain = open(astroAad(profileId), sealed);
+    try {
+      String[] parts =
+          new String(plain, StandardCharsets.UTF_8).split(String.valueOf(SEPARATOR), 6);
+      return new AstroBirth(
+          parts[0],
+          parts[1],
+          Double.parseDouble(parts[2]),
+          Double.parseDouble(parts[3]),
+          parts[5],
+          Boolean.valueOf(parts[4]));
+    } catch (RuntimeException e) {
+      throw new ProfileCipherException("Could not decrypt profile data", null);
+    } finally {
+      Arrays.fill(plain, (byte) 0);
+    }
+  }
+
+  private byte[] open(byte[] associatedData, byte[] sealed) {
     if (sealed == null || sealed.length <= NONCE_BYTES) {
       throw new ProfileCipherException("Could not decrypt profile data", null);
     }
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, sealed, 0, NONCE_BYTES));
-      cipher.updateAAD(aad(profileId));
-      byte[] plain = cipher.doFinal(sealed, NONCE_BYTES, sealed.length - NONCE_BYTES);
-      try {
-        String[] parts = new String(plain, StandardCharsets.UTF_8).split(String.valueOf(SEPARATOR));
-        return new BirthData(parts[0], parts[1], parts[2]);
-      } finally {
-        Arrays.fill(plain, (byte) 0);
-      }
+      cipher.updateAAD(associatedData);
+      return cipher.doFinal(sealed, NONCE_BYTES, sealed.length - NONCE_BYTES);
     } catch (GeneralSecurityException | RuntimeException e) {
       throw new ProfileCipherException("Could not decrypt profile data", null);
     }
+  }
+
+  private static byte[] astroAad(UUID profileId) {
+    // Keep the original tử vi AAD unchanged so already-stored profiles still decrypt.
+    return ByteBuffer.allocate(17).put(aad(profileId)).put((byte) 1).array();
   }
 
   private static byte[] aad(UUID profileId) {
