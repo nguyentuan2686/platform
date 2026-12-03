@@ -1,6 +1,8 @@
 package dev.platform.reading.tuvi.application.qa;
 
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
 import dev.platform.reading.core.application.qa.QaSettings;
 import dev.platform.reading.core.application.qa.RefundOutcome;
 import dev.platform.reading.core.application.qa.RetryBackoff;

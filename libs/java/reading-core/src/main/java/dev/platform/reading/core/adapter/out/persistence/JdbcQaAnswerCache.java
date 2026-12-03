@@ -1,12 +1,10 @@
-package dev.platform.reading.tuvi.adapter.out.persistence;
+package dev.platform.reading.core.adapter.out.persistence;
 
-import dev.platform.reading.tuvi.application.qa.QaAnswerCachePort;
+import dev.platform.reading.core.application.qa.QaAnswerCachePort;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Repository;
 
 /** {@code qa_answer_cache}: encrypted first answers; the first entry for a key wins. */
-@Repository
 public class JdbcQaAnswerCache implements QaAnswerCachePort {
 
   private final JdbcTemplate jdbc;

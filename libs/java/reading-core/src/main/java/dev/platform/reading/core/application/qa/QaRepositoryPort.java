@@ -1,6 +1,5 @@
-package dev.platform.reading.tuvi.application.qa;
+package dev.platform.reading.core.application.qa;
 
-import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.domain.qa.RefusalReason;
 import java.time.Duration;
 import java.time.Instant;

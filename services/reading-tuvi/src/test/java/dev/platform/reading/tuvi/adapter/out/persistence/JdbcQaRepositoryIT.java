@@ -3,13 +3,14 @@ package dev.platform.reading.tuvi.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.adapter.out.persistence.JdbcQaRepository;
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.core.domain.qa.RefusalReason;
-import dev.platform.reading.tuvi.application.qa.QaReading;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.time.Instant;
 import java.util.List;
@@ -53,7 +54,15 @@ class JdbcQaRepositoryIT {
     UUID id = UUID.randomUUID();
     repo.insert(
         QaReading.create(
-            id, subject, QaKind.PAID, QaTopic.TaiLoc, "vi", "h", QaStatus.PENDING, null, NOW),
+            id,
+            subject,
+            QaKind.PAID,
+            QaTopic.TaiLoc.name(),
+            "vi",
+            "h",
+            QaStatus.PENDING,
+            null,
+            NOW),
         new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
     if (status != QaStatus.PENDING) {
       jdbc.update("update qa_reading set status = ? where id = ?", status.name(), id);
@@ -189,7 +198,15 @@ class JdbcQaRepositoryIT {
       UUID id = UUID.randomUUID();
       repo.insert(
           QaReading.create(
-              id, subject, QaKind.FREE, QaTopic.TaiLoc, "vi", "c", QaStatus.PENDING, null, NOW),
+              id,
+              subject,
+              QaKind.FREE,
+              QaTopic.TaiLoc.name(),
+              "vi",
+              "c",
+              QaStatus.PENDING,
+              null,
+              NOW),
           new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
       if (source != AnswerSource.FACTS) {
         repo.markModelCalled(id); // the llm answer, and a model decline shown as extractive
@@ -267,7 +284,7 @@ class JdbcQaRepositoryIT {
     UUID id = UUID.randomUUID();
     repo.insert(
         QaReading.create(
-            id, subject, QaKind.FREE, QaTopic.TaiLoc, "vi", chartHash, status, null, NOW),
+            id, subject, QaKind.FREE, QaTopic.TaiLoc.name(), "vi", chartHash, status, null, NOW),
         new NewMessage(0, id, new byte[] {1}, null));
     return id;
   }
@@ -385,7 +402,7 @@ class JdbcQaRepositoryIT {
     UUID id = UUID.randomUUID();
     repo.insert(
         QaReading.create(
-            id, subject, kind, QaTopic.TaiLoc, "vi", "h", QaStatus.PENDING, null, created),
+            id, subject, kind, QaTopic.TaiLoc.name(), "vi", "h", QaStatus.PENDING, null, created),
         new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
     jdbc.update("update qa_reading set status = ? where id = ?", status.name(), id);
     return id;

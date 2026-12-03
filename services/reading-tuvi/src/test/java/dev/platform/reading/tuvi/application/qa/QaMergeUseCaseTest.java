@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaMergeUseCase;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.tuvi.application.qa.QaFakes.MemoryRepository;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.time.Instant;
 import java.util.UUID;
@@ -28,7 +30,7 @@ class QaMergeUseCaseTest {
             id,
             new IdentitySubject(kind, subject),
             QaKind.FREE,
-            QaTopic.SuNghiep,
+            QaTopic.SuNghiep.name(),
             "vi",
             "h",
             status,

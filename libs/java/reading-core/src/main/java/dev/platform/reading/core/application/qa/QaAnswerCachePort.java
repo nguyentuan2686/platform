@@ -1,4 +1,4 @@
-package dev.platform.reading.tuvi.application.qa;
+package dev.platform.reading.core.application.qa;
 
 import java.util.Optional;
 

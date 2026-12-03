@@ -1,4 +1,4 @@
-package dev.platform.reading.tuvi.adapter.out.persistence;
+package dev.platform.reading.core.adapter.out.persistence;
 
 import dev.platform.reading.core.application.llm.LlmUsagePort;
 import java.sql.Timestamp;
@@ -7,10 +7,8 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Repository;
 
 /** {@code llm_usage} (per provider and UTC day) and {@code llm_provider_state}. */
-@Repository
 public class JdbcLlmUsage implements LlmUsagePort {
 
   private final JdbcTemplate jdbc;

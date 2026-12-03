@@ -1,12 +1,11 @@
-package dev.platform.reading.tuvi.adapter.out.persistence;
+package dev.platform.reading.core.adapter.out.persistence;
 
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
 import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.core.domain.qa.RefusalReason;
-import dev.platform.reading.tuvi.application.qa.QaReading;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
-import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -20,10 +19,8 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.stereotype.Repository;
 
 /** {@code qa_reading} and {@code qa_message}; joins the caller's transaction when there is one. */
-@Repository
 public class JdbcQaRepository implements QaRepositoryPort {
 
   private static final String READING_COLUMNS =
@@ -68,7 +65,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
               rs.getString("subject_kind"),
               rs.getObject("subject_id", UUID.class),
               QaKind.valueOf(rs.getString("kind")),
-              QaTopic.valueOf(rs.getString("topic")),
+              rs.getString("topic"),
               rs.getString("lang"),
               rs.getString("chart_hash"),
               QaStatus.valueOf(rs.getString("status")),
@@ -116,7 +113,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
             r.subjectKind(),
             r.subjectId(),
             r.kind().name(),
-            r.topic().name(),
+            r.topicKey(),
             r.lang(),
             r.chartHash(),
             r.status().name(),
