@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://platform.dev/contracts/knowledge/astro-record.schema.json",
+  "title": "Astrology knowledge record",
+  "description": "One JSON object per line of knowledge/astro. Records are keyed by key, school, and language.",
+  "type": "object",
+  "required": [
+    "key",
+    "school",
+    "lang",
+    "content",
+    "source_ref",
+    "status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "type": "string",
+      "anyOf": [
+        {
+          "pattern": "^astro:planet=(Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|NorthNode):(sign=(Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)|house=([1-9]|1[0-2]))$"
+        },
+        {
+          "pattern": "^astro:angle=(Asc|MC):sign=(Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)$"
+        },
+        {
+          "pattern": "^astro:aspect=(Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|NorthNode|Asc|MC)-(conjunction|opposition|trine|square|sextile)-(Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|NorthNode|Asc|MC)$"
+        },
+        {
+          "pattern": "^astro:transit:moon:(sign=(Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)|house=([1-9]|1[0-2])|phase=(new|waxing-crescent|first-quarter|waxing-gibbous|full|waning-gibbous|last-quarter|waning-crescent))$"
+        },
+        {
+          "pattern": "^astro:transit:aspect=(Sun|Moon|Mercury|Venus|Mars)-(conjunction|opposition|trine|square|sextile)-(Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|NorthNode|Asc|MC)$"
+        },
+        {
+          "pattern": "^astro:frame=[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "school": {
+      "const": "tropical-v1"
+    },
+    "lang": {
+      "enum": [
+        "vi",
+        "en",
+        "zh-Hant"
+      ]
+    },
+    "topic": {
+      "type": "string",
+      "pattern": "^[a-z]+(-[a-z0-9]+)*$"
+    },
+    "content": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "source_ref": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "approved",
+        "hidden"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "key": {
+        "pattern": "^astro:frame="
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "source_ref": {
+        "const": "original:frame"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "source_ref": {
+        "pattern": "^[a-z][a-z0-9-]+#p[1-9][0-9]*(-[1-9][0-9]*)?$"
+      }
+    }
+  }
+}

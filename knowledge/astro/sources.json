@@ -1,0 +1,23 @@
+{
+  "leo-astrology-for-all-1899": {
+    "author": "Alan Leo",
+    "author_death_year": 1917,
+    "title": "Astrology for All",
+    "edition": "English, L. N. Fowler & Co., 1899",
+    "archive_url": "https://archive.org/details/astrologyforall00leogoog",
+    "scan_url": "https://iapsop.com/ssoc/1899__leo___astrology_for_all.pdf",
+    "locators": [
+      { "chapter": "III", "printed_start_page": 9, "scope": "The Sun and the zodiac" },
+      { "chapter": "IV–XV", "printed_start_page": 11, "scope": "Descriptions of the twelve signs" },
+      { "chapter": "XVII", "printed_start_page": 53, "scope": "The Moon and the zodiac" }
+    ],
+    "license_basis": {
+      "text": "The original English 1899 text. The Internet Archive catalogue marks this scan NOT_IN_COPYRIGHT for the US. Alan Leo died in 1917, which is outside the lifetime-plus-50-year term for an authored literary work under Article 27(2)(b) of the Vietnamese IP law as amended in 2009.",
+      "evidence": [
+        "https://archive.org/details/astrologyforall00leogoog",
+        "https://wellcomecollection.org/works/kab9bkvm",
+        "https://www.wipo.int/wipolex/en/legislation/details/6566"
+      ]
+    }
+  }
+}
