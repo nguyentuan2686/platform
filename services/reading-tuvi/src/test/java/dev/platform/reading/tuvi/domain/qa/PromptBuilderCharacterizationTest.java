@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain.qa;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.QuestionNormalizer;
 import dev.platform.reading.core.domain.qa.Sentinel;
 import dev.platform.reading.core.domain.qa.Turn;
 import dev.platform.reading.tuvi.domain.ChartFixture;

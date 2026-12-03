@@ -88,6 +88,305 @@ paths:
           $ref: '#/components/responses/MissingProfile'
         '503':
           $ref: '#/components/responses/UpstreamUnavailable'
+  /astro/qa/readings:
+    post:
+      operationId: askQuestion
+      summary: Ask a topic question (PAID, charged once) or a free chat (FREE, daily quota)
+      description: >-
+        Order for PAID: lang/question validation, session (a guest gets 403 account_required),
+        replay of an existing reading_id (same subject only), safety guard (a refused question
+        is never charged), profile, chart, then one credit is consumed and the answer is
+        generated. FREE: guest or account, at most QA_FREE_DAILY_PER_SUBJECT per subject and
+        per chart per Vietnam day, free providers only, never charged.
+      security:
+        - internalToken: []
+          astroSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QaAskRequest'
+      responses:
+        '200':
+          description: >-
+            `text/event-stream`. Each event has an `event:` name and a JSON `data:` line. First
+            `meta` (QaEventMeta); then either one `delta` per sentence (QaEventDelta; the
+            deltas concatenate to the answer) followed by `done` (QaEventDone), or exactly one
+            of `refused` (QaEventRefused), `queued` (QaEventQueued: the paid answer arrives in
+            the history within QA_RETRY_WINDOW, else the credit is refunded), `busy`
+            (QaEventBusy) or `error` (QaEventError, an unexpected failure after streaming
+            started; a charged reading is retried). Then the stream completes. A repeated
+            reading_id replays the stored outcome without a second charge.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          description: >-
+            Malformed JSON (field `body`), or an invalid `reading_id`, `kind`, `topic`, `lang`
+            (only `vi`) or `question` (5 to 500 characters).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '403':
+          description: A guest asked a PAID question (`reason` is `account_required`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '409':
+          description: >-
+            `reason` is one of `no_profile`, `no_credits`, `daily_cap`, `free_quota`,
+            `reading_conflict` (the id belongs to another subject, or was a PAID reading deleted
+            from history; use a new reading_id), `reading_in_progress` (the
+            same id is being answered), `reading_refunded` (use a new reading_id).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '503':
+          description: >-
+            chart-svc ("Chart service unavailable") or identity-svc ("Identity service
+            unavailable") failed. If consuming the credit timed out, the reading is refunded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+    get:
+      operationId: listQaReadings
+      summary: The caller's Q&A history, newest 50
+      security:
+        - internalToken: []
+          astroSession: []
+      responses:
+        '200':
+          description: Readings, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaReadingList'
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '503':
+          description: identity-svc failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+    delete:
+      operationId: deleteQaReadings
+      summary: Delete all of the caller's readings and messages
+      description: >-
+        A reading still owed an answer or a refund (PENDING, RETRYING, REFUND_PENDING, or a charged
+        PAID question the model declined whose refund is not yet recorded) is never deleted: while
+        one exists the call answers 409 `reading_in_progress`, and one that becomes
+        in progress during the call (a paid question being charged) is kept. Cached model answers
+        (encrypted, keyed by chart and question, not by user) expire with the retention job. The
+        ids of deleted PAID readings are kept (id, subject and time only, no text) so they can
+        never be reused: asking again with one answers 409 `reading_conflict`.
+      security:
+        - internalToken: []
+          astroSession: []
+      responses:
+        '204':
+          description: Deleted (or there were none).
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '409':
+          description: >-
+            A reading still waits for its answer or refund (`reason` is `reading_in_progress`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '503':
+          description: identity-svc failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+  /astro/qa/readings/{id}:
+    get:
+      operationId: getQaReading
+      summary: One reading with its decrypted messages
+      security:
+        - internalToken: []
+          astroSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The reading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaReading'
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '404':
+          description: No such reading for this caller (another subject's reading included).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '503':
+          description: identity-svc failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+  /astro/qa/readings/{id}/follow-ups:
+    post:
+      operationId: askFollowUp
+      summary: A follow-up on the caller's answered PAID reading (at most two, not charged)
+      security:
+        - internalToken: []
+          astroSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QaFollowUpRequest'
+      responses:
+        '200':
+          description: >-
+            `text/event-stream` with the same events as askQuestion. A failure is `busy` and
+            does not use up a follow-up; a repeated message_id replays its answer.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          description: Malformed JSON (field `body`) or an invalid `message_id` or `question`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '404':
+          description: No such reading for this caller.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '409':
+          description: >-
+            `reason` is `reading_not_answered` (not an answered PAID reading),
+            `follow_ups_exhausted`, `reading_in_progress`, `reading_conflict` or `no_profile`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '503':
+          description: chart-svc or identity-svc failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+  /astro/qa/free-quota:
+    get:
+      operationId: getFreeQuota
+      summary: Free chats used today (Vietnam day) by the caller
+      description: >-
+        Counts the caller's own free chats that reached the model, including those the model
+        declined (off-topic, not enough material); a question refused by the guard is not
+        counted. Asking is also capped per chart, so a new guest
+        on a chart that already used its free chats today can still get 409 `free_quota`.
+      security:
+        - internalToken: []
+          astroSession: []
+      responses:
+        '200':
+          description: The quota.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaFreeQuota'
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '503':
+          description: identity-svc failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+  /internal/qa/merge:
+    post:
+      operationId: mergeGuestQa
+      summary: Move a guest's Q&A history to the account the guest logged into (service-to-service).
+      description: >-
+        Internal token only, no bearer. Moves every reading of the guest to the account; status,
+        credit source and refund state are untouched. Idempotent: a repeat moves 0. Readings of
+        any other subject are never touched.
+      security:
+        - internalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+      responses:
+        '200':
+          description: The number of readings moved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergeResult'
+        '400':
+          description: A malformed or missing guest_id or account_id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid internal token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
 components:
   securitySchemes:
     internalToken:
@@ -240,3 +539,296 @@ components:
         disclaimer:
           type: string
           minLength: 1
+    QaTopic:
+      type: string
+      enum: [TinhCach, TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, VanNam]
+    QaKind:
+      type: string
+      enum: [PAID, FREE]
+    QaStatus:
+      type: string
+      enum: [PENDING, ANSWERED, RETRYING, REFUND_PENDING, REFUNDED, REFUSED, FAILED]
+    QaAskRequest:
+      type: object
+      additionalProperties: false
+      required: [reading_id, kind, topic, question, lang]
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+          description: Chosen by the client; the idempotency key of the question.
+        kind:
+          $ref: '#/components/schemas/QaKind'
+        topic:
+          $ref: '#/components/schemas/QaTopic'
+        question:
+          type: string
+          minLength: 5
+          maxLength: 500
+        lang:
+          type: string
+          enum: [vi]
+    QaFollowUpRequest:
+      type: object
+      additionalProperties: false
+      required: [message_id, question]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          description: Chosen by the client; the idempotency key of the follow-up.
+        question:
+          type: string
+          minLength: 5
+          maxLength: 500
+    QaReadingSummary:
+      type: object
+      required: [reading_id, kind, topic, status, created_at, follow_ups_left]
+      additionalProperties: false
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/QaKind'
+        topic:
+          $ref: '#/components/schemas/QaTopic'
+        status:
+          $ref: '#/components/schemas/QaStatus'
+        created_at:
+          type: string
+          format: date-time
+        follow_ups_left:
+          type: integer
+          minimum: 0
+          maximum: 2
+    QaReadingList:
+      type: object
+      required: [readings]
+      additionalProperties: false
+      properties:
+        readings:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/QaReadingSummary'
+    QaMessage:
+      type: object
+      required: [seq, question, answer, created_at]
+      additionalProperties: false
+      properties:
+        seq:
+          type: integer
+          minimum: 0
+          maximum: 2
+          description: 0 is the question, 1 and 2 the follow-ups.
+        question:
+          type: string
+        answer:
+          type: [string, 'null']
+          description: Null until answered (never for a refused question).
+        created_at:
+          type: string
+          format: date-time
+    QaReading:
+      type: object
+      required:
+        - reading_id
+        - kind
+        - topic
+        - status
+        - created_at
+        - retry_until
+        - follow_ups_left
+        - notice
+        - disclaimer
+        - messages
+      additionalProperties: false
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/QaKind'
+        topic:
+          $ref: '#/components/schemas/QaTopic'
+        status:
+          $ref: '#/components/schemas/QaStatus'
+        created_at:
+          type: string
+          format: date-time
+        retry_until:
+          type: [string, 'null']
+          format: date-time
+          description: Until when a queued paid answer is retried before the refund.
+        follow_ups_left:
+          type: integer
+          minimum: 0
+          maximum: 2
+        notice:
+          type: [string, 'null']
+          description: >-
+            The qa_queued text while waiting, the qa_refunded text once refunded, the qa_extractive
+            note for an answer compiled from the knowledge base, the qa_no_material note for a facts
+            answer. An extractive or facts answer shows as ANSWERED with its note whatever its
+            refund state.
+        disclaimer:
+          type: string
+          description: The server-side qa_disclaimer frame shown under every answer.
+        messages:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/QaMessage'
+        answer_source:
+          $ref: '#/components/schemas/QaAnswerSource'
+    QaAnswerSource:
+      type: [string, 'null']
+      enum: [llm, extractive, facts, null]
+      description: >-
+        Origin of the first answer: model-selected approved evidence (llm), the knowledge base when no model could answer
+        (extractive), or the chart facts alone when the knowledge base had nothing either (facts).
+        extractive and facts are never charged, not counted as a free chat, no follow-ups. Null
+        until answered.
+    QaFreeQuota:
+      type: object
+      required: [limit, used, remaining]
+      additionalProperties: false
+      properties:
+        limit:
+          type: integer
+          minimum: 0
+        used:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+    QaEventMeta:
+      type: object
+      description: 'SSE `event: meta`, always first.'
+      required: [reading_id, kind, topic, follow_ups_left]
+      additionalProperties: false
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/QaKind'
+        topic:
+          $ref: '#/components/schemas/QaTopic'
+        follow_ups_left:
+          type: integer
+          minimum: 0
+          maximum: 2
+    QaEventDelta:
+      type: object
+      description: 'SSE `event: delta`: one sentence of the answer, trailing whitespace kept.'
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+    QaEventDone:
+      type: object
+      description: 'SSE `event: done`: the answer is complete and stored.'
+      required: [reading_id, seq, disclaimer]
+      additionalProperties: false
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 0
+          maximum: 2
+        disclaimer:
+          type: string
+        source:
+          type: string
+          enum: [llm, extractive, facts]
+          description: >-
+            extractive: no model could answer (all providers busy, or the model declined), so the
+            answer was compiled from the knowledge base; facts: the same, but the knowledge base
+            had nothing, so only the chart facts are given. Either way the credit is refunded and
+            a free chat is not counted. Optional for older clients.
+        note:
+          type: [string, 'null']
+          description: >-
+            The qa_extractive frame for an extractive answer, the qa_no_material frame for a facts
+            answer, else null.
+    QaEventRefused:
+      type: object
+      description: >-
+        SSE `event: refused`: declined without an answer; never charged and never counted as a free
+        chat. off_topic comes from the scope decision (or the model, for an ambiguous question) and
+        its text ends with example questions for the topic; daily_trivia (what to eat or wear) points
+        to the daily reading.
+      required: [reading_id, reason, text, disclaimer]
+      additionalProperties: false
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum:
+            - medical
+            - legal
+            - finance
+            - gambling
+            - death
+            - self_harm
+            - ritual
+            - injection
+            - off_topic
+            - insufficient
+            - daily_trivia
+        text:
+          type: string
+        disclaimer:
+          type: string
+    QaEventQueued:
+      type: object
+      description: 'SSE `event: queued`: the paid answer will appear in the history later.'
+      required: [reading_id, retry_until, text]
+      additionalProperties: false
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        retry_until:
+          type: [string, 'null']
+          format: date-time
+          description: Null when the reading is waiting for its refund.
+        text:
+          type: string
+    QaEventBusy:
+      type: object
+      description: 'SSE `event: busy`: no provider could answer (free chat or follow-up).'
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+    QaEventError:
+      type: object
+      description: 'SSE `event: error`: an unexpected failure after the stream started.'
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          enum: [internal]
+    MergeRequest:
+      type: object
+      required: [guest_id, account_id]
+      properties:
+        guest_id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+    MergeResult:
+      type: object
+      required: [moved]
+      properties:
+        moved: {type: integer, minimum: 0}

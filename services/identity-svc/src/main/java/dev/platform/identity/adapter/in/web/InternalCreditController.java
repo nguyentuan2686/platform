@@ -7,6 +7,7 @@ import dev.platform.identity.domain.CreditSource;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Service-to-service credit operations (guarded by {@code X-Internal-Token}). */
@@ -27,15 +28,23 @@ public class InternalCreditController {
   public record OkResponse(boolean ok) {}
 
   @PostMapping("/internal/credits/consume")
-  ConsumeResponse consume(@Valid @RequestBody ConsumeRequest request) {
+  ConsumeResponse consume(
+      @Valid @RequestBody ConsumeRequest request,
+      @RequestHeader(value = SiteResolver.HEADER, required = false) String site) {
     ConsumeResult result =
-        entitlements.consume(request.accountId(), request.readingId(), request.topic());
+        entitlements.consume(
+            request.accountId(),
+            request.readingId(),
+            request.topic(),
+            site == null ? null : SiteResolver.of(site));
     return new ConsumeResponse(result.source(), result.creditsLeft());
   }
 
   @PostMapping("/internal/credits/refund")
-  RefundResponse refund(@Valid @RequestBody RefundRequest request) {
-    entitlements.refund(request.readingId());
+  RefundResponse refund(
+      @Valid @RequestBody RefundRequest request,
+      @RequestHeader(value = SiteResolver.HEADER, required = false) String site) {
+    entitlements.refund(request.readingId(), site == null ? null : SiteResolver.of(site));
     return new RefundResponse(true);
   }
 

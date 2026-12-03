@@ -452,6 +452,13 @@ sequenceDiagram
   </ol>
   <p>Docker Compose và lớp phủ Kubernetes e2e dùng kho đóng gói theo image. Flyway tạo bảng
     trong database <code>reading_astro</code>. Readiness chờ nhập xong kho và kiểm tra kết nối database.</p>
+  <h3>Hỏi đáp Người Giữ Sao</h3>
+  <p><code>/astro/qa</code> dùng phiên chiêm tinh và phát kết quả qua SSE.
+    <code>reading-core</code> quản lý hạn mức miễn phí, lịch sử mã hóa, idempotency, thử lại và hoàn lượt.
+    Identity nhận <code>X-Site: astro</code> khi kiểm tra phiên, trừ hay hoàn lượt.</p>
+  <p>Service lọc câu hỏi tại chỗ rồi tìm bản ghi đã duyệt khớp dữ kiện lá số.
+    Model nhận nhãn chủ đề và các mục đã chọn. Service kiểm tra mã trả về và ghép câu hiển thị từ
+    đúng mục đã duyệt. Câu hỏi gốc và dữ liệu sinh được xử lý trong nội bộ.</p>
 </section>
 
 <section id="deploy">
@@ -631,6 +638,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-12-03">2026-12-03</time><div>F2.4: thêm Hỏi đáp Người Giữ Sao tại <code>/astro/qa</code>, các bảng lịch sử và hạn mức, cùng kiểm tra trang cho trừ và hoàn lượt trong <code>identity-svc</code>.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.3: nhánh tích hợp thêm service <code>reading-astro</code>, database riêng và kiểm tra kho trong CI. Hai endpoint dùng hồ sơ chiêm tinh trong identity-svc, dữ kiện astro-chart-svc và các bản ghi tiếng Việt đã duyệt.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.3: chuẩn bị kho tiếng Việt theo schema <code>astro-record.schema.json</code> và hợp đồng <code>reading-astro.yaml</code> cho luận cơ bản và Hôm nay. Hợp đồng lấy hồ sơ sinh qua identity-svc và dữ kiện qua astro-chart-svc. Việc kết nối service chờ các nhánh đọc chung và hồ sơ chiêm tinh vào main.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.2a: migration V8/V9 của <code>identity-svc</code> tách đăng nhập, phiên, email và hồ sơ sinh theo trang. <code>/me/astro-profile</code> dùng <code>X-Site: astro</code>, mã hóa dữ kiện sinh và có khóa sau lần luận trả phí. Migration V3 của <code>payment-svc</code> tách bảng giá theo <code>site</code>. Khi nhận giao dịch, identity chỉ cộng lượt cho tài khoản cùng trang.</div></li>

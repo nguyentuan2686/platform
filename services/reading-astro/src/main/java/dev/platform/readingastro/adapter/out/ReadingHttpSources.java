@@ -5,6 +5,11 @@ import static dev.platform.readingastro.application.ReadingSources.Failure.Kind.
 import static dev.platform.readingastro.application.ReadingSources.Failure.Kind.UNAUTHORIZED;
 import static dev.platform.readingastro.application.ReadingSources.Failure.Kind.UNAVAILABLE;
 
+import dev.platform.reading.core.application.qa.ConsumeOutcome;
+import dev.platform.reading.core.application.qa.IdentityPort;
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.RefundOutcome;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
 import dev.platform.readingastro.application.ReadingSources.Birth;
 import dev.platform.readingastro.application.ReadingSources.Charts;
 import dev.platform.readingastro.application.ReadingSources.Failure;
@@ -27,12 +32,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-public final class ReadingHttpSources implements Profiles, Charts {
+public final class ReadingHttpSources implements Profiles, Charts, IdentityPort {
   private static final Duration TIMEOUT = Duration.ofSeconds(3);
   private static final List<String> HOUSE_SYSTEMS = List.of("placidus", "whole-sign", "equal");
   private static final Set<String> OTHER_POINTS = Set.of("Asc", "MC", "Pluto", "Chiron");
@@ -54,9 +60,7 @@ public final class ReadingHttpSources implements Profiles, Charts {
   public Birth load(String authorization) {
     var response =
         send(
-            request(identity.resolve("/me/astro-profile"))
-                .header("X-Internal-Token", internalToken)
-                .header("X-Site", "astro")
+            identityRequest("/me/astro-profile")
                 .header("Authorization", authorization)
                 .GET()
                 .build());
@@ -77,6 +81,64 @@ public final class ReadingHttpSources implements Profiles, Charts {
             oneOf(payload, "houseSystem", HOUSE_SYSTEMS));
       }
     }
+  }
+
+  @Override
+  public IdentitySubject whoAmI(String bearer) {
+    var response =
+        send(identityRequest("/me").header("Authorization", "Bearer " + bearer).GET().build());
+    if (response.statusCode() == 401 || response.statusCode() == 403) {
+      throw new UnauthenticatedException();
+    }
+    var payload = body(response);
+    String kind = oneOf(payload, "kind", List.of("guest", "account"));
+    try {
+      return new IdentitySubject(kind, UUID.fromString(text(payload, kind + "_id")));
+    } catch (IllegalArgumentException failure) {
+      throw new Failure(UNAVAILABLE);
+    }
+  }
+
+  @Override
+  public ConsumeOutcome consume(UUID accountId, UUID readingId, String topicKey) {
+    var response =
+        credit(
+            "/internal/credits/consume",
+            Map.of(
+                "account_id",
+                accountId.toString(),
+                "reading_id",
+                readingId.toString(),
+                "topic",
+                topicKey));
+    if (response.statusCode() == 409) {
+      return new ConsumeOutcome.Refused(text(parseBody(response), "reason"));
+    }
+    return new ConsumeOutcome.Charged(text(body(response), "source"));
+  }
+
+  @Override
+  public RefundOutcome refund(UUID readingId) {
+    var response = credit("/internal/credits/refund", Map.of("reading_id", readingId.toString()));
+    if (response.statusCode() == 404) {
+      return RefundOutcome.NOT_CHARGED;
+    }
+    body(response);
+    return RefundOutcome.REFUNDED;
+  }
+
+  private HttpRequest.Builder identityRequest(String path) {
+    return request(identity.resolve(path))
+        .header("X-Internal-Token", internalToken)
+        .header("X-Site", "astro");
+  }
+
+  private HttpResponse<String> credit(String path, Map<String, String> payload) {
+    return send(
+        identityRequest(path)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)))
+            .build());
   }
 
   @Override
@@ -174,6 +236,10 @@ public final class ReadingHttpSources implements Profiles, Charts {
 
   private JsonNode body(HttpResponse<String> response) {
     require(response.statusCode() == 200);
+    return parseBody(response);
+  }
+
+  private JsonNode parseBody(HttpResponse<String> response) {
     try {
       var result = json.readTree(response.body());
       require(result != null && result.isObject());

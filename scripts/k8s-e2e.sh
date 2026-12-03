@@ -97,6 +97,7 @@ run smoke-reading-astro http://localhost:8087 http://localhost:8084
 run smoke-reading http://localhost:8083 http://localhost:8084
 run smoke-identity-payment http://localhost:8084 http://localhost:8085 http://localhost:8025 http://localhost:3001
 run smoke-qa http://localhost:8084 http://localhost:8083 http://localhost:8025
+run smoke-astro-qa http://localhost:8084 http://localhost:8087 http://localhost:8025
 run smoke-web http://localhost:3001
 run e2e-observability http://localhost:9090 http://localhost:3200 http://localhost:3100 http://localhost:3000
 # webhook-auth: payment-svc's own SePay check (the only authentication of the public /webhooks/sepay route) refuses a

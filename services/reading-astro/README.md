@@ -27,3 +27,15 @@ container, chạy từ gốc repo hoặc đặt `KNOWLEDGE_DIR` trỏ đến th�
 Ví dụ từ smoke local với hồ sơ chưa có giờ sinh, ngày 2026-03-09 ở
 `Asia/Ho_Chi_Minh`. Phản hồi Hôm nay có `moon.houseBasis = "solar"` và mục
 `moon-ingress` ghi “Mặt Trăng đi vào cung Nhân Mã lúc 22:36 theo giờ địa phương.”
+
+## Hỏi đáp Người Giữ Sao
+
+`QA_ENABLED=true` bật `/astro/qa`. `QA_ENC_KEY` là khóa riêng dạng base64 của
+32 byte. Compose và e2e dùng khóa kiểm thử và `QA_PROVIDER=fake`.
+Chạy `bash scripts/smoke-astro-qa.sh` với stack local, gồm Mailpit.
+
+Môi trường kết nối provider OpenAI-compatible cần `QA_PROVIDER=openai`,
+`QA_OPENAI_BASE_URL`, `QA_OPENAI_API_KEY`, `QA_OPENAI_MODEL` và các biến ngân
+sách `QA_MONTHLY_BUDGET_USD`, `QA_INPUT_USD_PER_MTOK`, `QA_OUTPUT_USD_PER_MTOK`.
+Model chọn một mã tư liệu trong các mục khớp lá số. Service tự ghép câu từ
+dữ kiện đã tính và nội dung đã duyệt.

@@ -347,6 +347,10 @@ services:
       IDENTITY_SVC_URL: http://identity-svc:8084
       ASTRO_CHART_SVC_URL: http://astro-chart-svc:8086
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-test-internal-token}
+      QA_ENABLED: "true"
+      QA_PROVIDER: ${ASTRO_QA_PROVIDER:-fake}
+      QA_FAKE_MODE: ${ASTRO_QA_FAKE_MODE:-ok}
+      QA_ENC_KEY: ${ASTRO_QA_ENC_KEY:-bG9jYWwtdGVzdC1hc3Ryby1xYS0wMTIzNDU2Nzg5MDE=}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       JAVA_TOOL_OPTIONS: "-javaagent:/otel/opentelemetry-javaagent.jar -XX:MaxRAMPercentage=60"

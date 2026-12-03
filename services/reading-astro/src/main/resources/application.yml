@@ -28,5 +28,11 @@ astro-chart-svc:
 knowledge:
   dir: ${KNOWLEDGE_DIR:knowledge/astro}
 
+qa:
+  enabled: ${QA_ENABLED:false}
+  enc-key: ${QA_ENC_KEY:}
+  provider: ${QA_PROVIDER:none}
+  jobs-enabled: ${QA_JOBS_ENABLED:true}
+
 # Health probes (/health/live, /health/ready), JSON logs and Problem Details come from platform-starter.
 # OTLP export is configured by the OpenTelemetry agent from OTEL_EXPORTER_OTLP_ENDPOINT.

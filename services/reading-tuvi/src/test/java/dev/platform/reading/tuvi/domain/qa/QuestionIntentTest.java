@@ -2,6 +2,7 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.QuestionNormalizer;
 import org.junit.jupiter.api.Test;
 
 class QuestionIntentTest {

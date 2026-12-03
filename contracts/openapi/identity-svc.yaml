@@ -901,6 +901,8 @@ paths:
       description: >-
         For reading-svc. The account needs a chart profile. The first success locks the account's
         birth data. A repeated reading_id answers the same 200 without a second charge.
+      parameters:
+        - $ref: '#/components/parameters/CreditSite'
       requestBody:
         required: true
         content:
@@ -931,6 +933,8 @@ paths:
     post:
       operationId: refundCredit
       summary: Return the unit spent for a reading to the source it came from. Repeats are no-ops.
+      parameters:
+        - $ref: '#/components/parameters/CreditSite'
       requestBody:
         required: true
         content:
@@ -1029,6 +1033,12 @@ components:
       scheme: bearer
       description: Optional guest session whose data is merged on login.
   parameters:
+    CreditSite:
+      name: X-Site
+      in: header
+      required: false
+      description: If supplied, the account or original consumption must belong to this product site.
+      schema: {type: string, enum: [tuvi, astro]}
     Site:
       name: X-Site
       in: header

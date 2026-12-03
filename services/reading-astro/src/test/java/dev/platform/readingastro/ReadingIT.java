@@ -19,6 +19,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,6 +42,8 @@ class ReadingIT {
   private static final JsonMapper JSON = JsonMapper.shared();
   private static final String INTERNAL = "reading-astro-integration-test";
   private static final Path CORPUS = Path.of("../../knowledge/astro").toAbsolutePath().normalize();
+  private static final ConcurrentHashMap<UUID, Integer> CONSUMES = new ConcurrentHashMap<>();
+  private static final ConcurrentHashMap<UUID, Integer> REFUNDS = new ConcurrentHashMap<>();
   private static final HttpServer UPSTREAM = startUpstream();
 
   @LocalServerPort int port;
@@ -56,6 +60,10 @@ class ReadingIT {
     registry.add("astro-chart-svc.url", ReadingIT::upstreamUrl);
     registry.add("platform.internal-token", () -> INTERNAL);
     registry.add("knowledge.dir", CORPUS::toString);
+    registry.add("qa.enabled", () -> true);
+    registry.add("qa.provider", () -> "fake");
+    registry.add("qa.enc-key", () -> "bG9jYWwtdGVzdC1hc3Ryby1xYS0wMTIzNDU2Nzg5MDE=");
+    registry.add("qa.jobs-enabled", () -> false);
   }
 
   @AfterAll
@@ -186,6 +194,114 @@ class ReadingIT {
         "select content from knowledge where key = ? and lang = 'vi'", String.class, key);
   }
 
+  @Test
+  void qa_streams_grounded_answers_and_replays_a_paid_id_once() throws Exception {
+    UUID id = UUID.randomUUID();
+    String question = "Mặt Trời trong bản đồ sao của tôi nói gì?";
+    String payload = qaPayload(id, "PAID", "TinhCach", question);
+    var first = qa("POST", "/astro/qa/readings", payload, "paid");
+    assertThat(first.statusCode()).isEqualTo(200);
+    assertThat(first.headers().firstValue("content-type").orElse(""))
+        .startsWith("text/event-stream");
+    assertThat(first.body())
+        .contains("event:meta", "event:delta", "event:done", "Bạch Dương", "\"source\":\"llm\"")
+        .doesNotContain("private-fixture", "1990-04-02");
+    var replay = qa("POST", "/astro/qa/readings", payload, "paid");
+    assertThat(replay.body()).isEqualTo(first.body());
+    assertThat(CONSUMES.get(id)).isEqualTo(1);
+
+    String followUp =
+        "{\"message_id\":\""
+            + UUID.randomUUID()
+            + "\",\"question\":\"Giải thích thêm giúp tôi nhé\"}";
+    assertThat(qa("POST", "/astro/qa/readings/" + id + "/follow-ups", followUp, "paid").body())
+        .contains("event:done", "\"seq\":1");
+    var detail = qa("GET", "/astro/qa/readings/" + id, "", "paid");
+    assertThat(detail.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(detail.body()).path("messages").size()).isEqualTo(2);
+    assertThat(qa("GET", "/astro/qa/readings/" + id, "", "known").statusCode()).isEqualTo(404);
+    assertThat(
+            jdbc.queryForObject(
+                "select position(?::bytea in question_enc) from qa_message where reading_id = ? and seq = 0",
+                Integer.class,
+                question.getBytes(StandardCharsets.UTF_8),
+                id))
+        .isZero();
+  }
+
+  @Test
+  void qa_refuses_outside_scope_and_enforces_site_profile_and_credits() throws Exception {
+    UUID id = UUID.randomUUID();
+    String paid = qaPayload(id, "PAID", "TinhCach", "Mặt Trời trong bản đồ sao nói gì?");
+    problem(qa("POST", "/astro/qa/readings", paid, "tuvi"), 401);
+    problem(qa("POST", "/astro/qa/readings", paid, "known"), 403);
+    problem(
+        qa(
+            "POST",
+            "/astro/qa/readings",
+            qaPayload(id, "FREE", "TinhCach", "Mặt Trời trong bản đồ sao nói gì?"),
+            "missing"),
+        409);
+    var noCredits =
+        qa(
+            "POST",
+            "/astro/qa/readings",
+            qaPayload(id, "PAID", "GiaDao", "Gia đạo trong bản đồ sao nói gì?"),
+            "paid");
+    problem(noCredits, 409);
+    assertThat(JSON.readTree(noCredits.body()).path("reason").asString()).isEqualTo("no_credits");
+    var refused =
+        qa(
+            "POST",
+            "/astro/qa/readings",
+            qaPayload(id, "PAID", "TinhCach", "Pluto trong bản đồ sao nói gì?"),
+            "paid");
+    assertThat(refused.body()).contains("event:refused", "\"reason\":\"insufficient\"");
+    assertThat(CONSUMES).doesNotContainKey(id);
+  }
+
+  @Test
+  void qa_refunds_once_when_the_model_has_no_approved_material() throws Exception {
+    UUID id = UUID.randomUUID();
+    String payload = qaPayload(id, "PAID", "TinhDuyen", "Sao Kim trong bản đồ sao nói gì?");
+    var response = qa("POST", "/astro/qa/readings", payload, "paid");
+    assertThat(response.body()).contains("event:refused", "\"reason\":\"insufficient\"");
+    assertThat(qa("POST", "/astro/qa/readings", payload, "paid").body())
+        .contains("event:refused", "\"reason\":\"insufficient\"");
+    assertThat(CONSUMES.get(id)).isEqualTo(1);
+    assertThat(REFUNDS.get(id)).isEqualTo(1);
+  }
+
+  private static String qaPayload(UUID id, String kind, String topic, String question) {
+    return JSON.createObjectNode()
+        .put("reading_id", id.toString())
+        .put("kind", kind)
+        .put("topic", topic)
+        .put("question", question)
+        .put("lang", "vi")
+        .toString();
+  }
+
+  private HttpResponse<String> qa(String method, String path, String payload, String bearer)
+      throws Exception {
+    var request =
+        request(path)
+            .header("X-Internal-Token", INTERNAL)
+            .header("Authorization", "Bearer " + bearer);
+    if (!payload.isEmpty()) {
+      request.header("Content-Type", "application/json");
+    }
+    return HTTP.send(
+        request
+            .method(
+                method,
+                payload.isEmpty()
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(payload))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
   private static ArrayList<String> sectionIds(JsonNode response) {
     var result = new ArrayList<String>();
     response.path("sections").forEach(section -> result.add(section.path("id").asString()));
@@ -224,7 +340,10 @@ class ReadingIT {
   private static HttpServer startUpstream() {
     try {
       HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.createContext("/me", ReadingIT::session);
       server.createContext("/me/astro-profile", ReadingIT::profile);
+      server.createContext("/internal/credits/consume", ReadingIT::consume);
+      server.createContext("/internal/credits/refund", ReadingIT::refund);
       server.createContext("/astro/chart", ReadingIT::chart);
       server.createContext("/astro/transits", ReadingIT::transits);
       server.start();
@@ -260,7 +379,7 @@ class ReadingIT {
           exchange.close();
         }
       }
-      case "Bearer known", "Bearer unknown", "Bearer engine-invalid" ->
+      case "Bearer known", "Bearer unknown", "Bearer engine-invalid", "Bearer paid" ->
           respond(
               exchange,
               200,
@@ -275,6 +394,53 @@ class ReadingIT {
                           : "placidus"));
       default -> respond(exchange, 500, "{}");
     }
+  }
+
+  private static void session(HttpExchange exchange) throws IOException {
+    var authorization = exchange.getRequestHeaders().getFirst("Authorization");
+    if (!scoped(exchange) || "Bearer tuvi".equals(authorization)) {
+      respond(exchange, 401, "{}");
+    } else if ("Bearer paid".equals(authorization)) {
+      respond(
+          exchange,
+          200,
+          "{\"kind\":\"account\",\"account_id\":\"65f61011-2eef-4cca-8bd2-2150f1be55a0\"}");
+    } else {
+      respond(
+          exchange,
+          200,
+          "{\"kind\":\"guest\",\"guest_id\":\"c48fd9da-63ff-4c1f-901d-cc42eb2a380c\"}");
+    }
+  }
+
+  private static void consume(HttpExchange exchange) throws IOException {
+    if (!scoped(exchange)) {
+      respond(exchange, 401, "{}");
+      return;
+    }
+    var body = JSON.readTree(exchange.getRequestBody());
+    if ("GiaDao".equals(body.path("topic").asString())) {
+      respond(exchange, 409, "{\"reason\":\"no_credits\"}");
+      return;
+    }
+    CONSUMES.merge(UUID.fromString(body.path("reading_id").asString()), 1, Integer::sum);
+    respond(exchange, 200, "{\"source\":\"CREDIT\"}");
+  }
+
+  private static void refund(HttpExchange exchange) throws IOException {
+    if (!scoped(exchange)) {
+      respond(exchange, 401, "{}");
+      return;
+    }
+    var body = JSON.readTree(exchange.getRequestBody());
+    REFUNDS.merge(UUID.fromString(body.path("reading_id").asString()), 1, Integer::sum);
+    respond(exchange, 200, "{\"refunded\":true}");
+  }
+
+  private static boolean scoped(HttpExchange exchange) {
+    var headers = exchange.getRequestHeaders();
+    return "astro".equals(headers.getFirst("X-Site"))
+        && INTERNAL.equals(headers.getFirst("X-Internal-Token"));
   }
 
   private static void chart(HttpExchange exchange) throws IOException {

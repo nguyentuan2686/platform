@@ -1,6 +1,5 @@
-package dev.platform.reading.tuvi.domain.qa;
+package dev.platform.reading.core.domain.qa;
 
-import dev.platform.reading.tuvi.domain.SafetyLexicon;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Map;

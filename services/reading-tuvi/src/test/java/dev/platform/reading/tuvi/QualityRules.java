@@ -3,7 +3,7 @@ package dev.platform.reading.tuvi;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
-import dev.platform.reading.tuvi.domain.SafetyLexicon;
+import dev.platform.reading.core.domain.qa.SafetyLexicon;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
