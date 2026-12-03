@@ -1,5 +1,9 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.time.Instant;
 import java.util.UUID;

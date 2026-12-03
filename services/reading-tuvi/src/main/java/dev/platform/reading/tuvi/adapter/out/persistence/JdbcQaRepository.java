@@ -1,12 +1,12 @@
 package dev.platform.reading.tuvi.adapter.out.persistence;
 
-import dev.platform.reading.tuvi.application.qa.AnswerSource;
-import dev.platform.reading.tuvi.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaStatus;
+import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.application.qa.QaReading;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
-import dev.platform.reading.tuvi.application.qa.QaStatus;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
-import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;

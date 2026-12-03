@@ -2,6 +2,8 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.AnswerLimits;
+import dev.platform.reading.core.domain.qa.FilterResult;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

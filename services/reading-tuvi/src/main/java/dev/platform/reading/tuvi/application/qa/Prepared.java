@@ -1,6 +1,7 @@
 package dev.platform.reading.tuvi.application.qa;
 
-import dev.platform.reading.tuvi.domain.qa.Prompt;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.domain.qa.Prompt;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import java.time.Instant;

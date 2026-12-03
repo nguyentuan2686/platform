@@ -3,9 +3,9 @@ package dev.platform.reading.tuvi.application.number;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
-import dev.platform.reading.tuvi.application.qa.IdentitySubject;
-import dev.platform.reading.tuvi.application.qa.UnauthenticatedException;
 import dev.platform.reading.tuvi.domain.number.Gender;
 import dev.platform.reading.tuvi.domain.number.InvalidNumberException;
 import dev.platform.reading.tuvi.domain.number.NumberKind;

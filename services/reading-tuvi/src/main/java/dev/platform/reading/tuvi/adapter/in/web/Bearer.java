@@ -1,6 +1,6 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
-import dev.platform.reading.tuvi.application.qa.UnauthenticatedException;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
 
 /** Extracts the session token from an {@code Authorization: Bearer <token>} header. */
 final class Bearer {

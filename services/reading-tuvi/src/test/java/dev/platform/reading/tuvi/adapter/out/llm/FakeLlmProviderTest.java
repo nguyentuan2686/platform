@@ -92,9 +92,9 @@ class FakeLlmProviderTest {
     assertThat(
             dev.platform.reading.tuvi.domain.qa.AnswerFilter.check(
                 out.text(),
-                dev.platform.reading.tuvi.domain.qa.AnswerLimits.FREE,
+                dev.platform.reading.core.domain.qa.AnswerLimits.FREE,
                 java.util.List.of(2026, 2027)))
-        .isInstanceOf(dev.platform.reading.tuvi.domain.qa.FilterResult.Pass.class);
+        .isInstanceOf(dev.platform.reading.core.domain.qa.FilterResult.Pass.class);
   }
 
   @Test
@@ -116,10 +116,10 @@ class FakeLlmProviderTest {
     assertThat(
             dev.platform.reading.tuvi.domain.qa.AnswerFilter.check(
                 out.text(),
-                dev.platform.reading.tuvi.domain.qa.AnswerLimits.FREE,
+                dev.platform.reading.core.domain.qa.AnswerLimits.FREE,
                 java.util.List.of(2026),
                 java.util.Map.of(2026, "trắc trở")))
-        .isInstanceOf(dev.platform.reading.tuvi.domain.qa.FilterResult.Pass.class);
+        .isInstanceOf(dev.platform.reading.core.domain.qa.FilterResult.Pass.class);
   }
 
   @Test

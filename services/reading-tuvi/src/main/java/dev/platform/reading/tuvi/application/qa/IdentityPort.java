@@ -1,5 +1,9 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.qa.ConsumeOutcome;
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.RefundOutcome;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
 import dev.platform.reading.tuvi.application.Birth;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;

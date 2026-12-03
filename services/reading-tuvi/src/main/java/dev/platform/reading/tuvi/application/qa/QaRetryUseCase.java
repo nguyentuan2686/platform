@@ -1,5 +1,9 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.RefundOutcome;
+import dev.platform.reading.core.application.qa.RetryBackoff;
 import dev.platform.reading.tuvi.application.qa.QaService.Regeneration;
 import java.time.Clock;
 import java.time.Duration;

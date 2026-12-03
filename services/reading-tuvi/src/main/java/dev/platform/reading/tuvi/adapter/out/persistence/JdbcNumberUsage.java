@@ -1,9 +1,9 @@
 package dev.platform.reading.tuvi.adapter.out.persistence;
 
+import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.tuvi.application.number.NumberQuota;
 import dev.platform.reading.tuvi.application.number.NumberQuotaExceededException;
 import dev.platform.reading.tuvi.application.number.NumberUsagePort;
-import dev.platform.reading.tuvi.application.qa.IdentitySubject;
 import java.time.LocalDate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;

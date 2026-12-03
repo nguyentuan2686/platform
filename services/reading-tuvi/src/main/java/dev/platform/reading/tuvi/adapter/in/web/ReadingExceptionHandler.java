@@ -1,13 +1,13 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
+import dev.platform.reading.core.application.qa.AccountRequiredException;
+import dev.platform.reading.core.application.qa.QaConflictException;
+import dev.platform.reading.core.application.qa.QaInvalidRequestException;
+import dev.platform.reading.core.application.qa.QaNotFoundException;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.UpstreamValidationException;
 import dev.platform.reading.tuvi.application.number.NumberQuotaExceededException;
-import dev.platform.reading.tuvi.application.qa.AccountRequiredException;
-import dev.platform.reading.tuvi.application.qa.QaConflictException;
-import dev.platform.reading.tuvi.application.qa.QaInvalidRequestException;
-import dev.platform.reading.tuvi.application.qa.QaNotFoundException;
-import dev.platform.reading.tuvi.application.qa.UnauthenticatedException;
 import dev.platform.reading.tuvi.domain.number.InvalidNumberException;
 import dev.platform.starter.web.PlatformProblemHandler;
 import java.net.URI;
