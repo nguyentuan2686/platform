@@ -40,6 +40,7 @@ jobs:
       payment: ${{ steps.filter.outputs.payment }}
       web: ${{ steps.filter.outputs.web }}
       astro_chart_svc: ${{ steps.filter.outputs.astro_chart_svc }}
+      reading_astro: ${{ steps.filter.outputs.reading_astro }}
       # new-service: ci-outputs (scripts/new-service.sh inserts above this line)
       scaffold: ${{ steps.filter.outputs.scaffold }}
       k8s: ${{ steps.filter.outputs.k8s }}
@@ -107,6 +108,13 @@ jobs:
               - 'deny.toml'
               - '.cargo/**'
               - 'contracts/openapi/astro-chart-svc.yaml'
+            reading_astro:
+              - 'services/reading-astro/**'
+              - 'contracts/openapi/reading-astro.yaml'
+              - 'contracts/knowledge/astro-record.schema.json'
+              - 'knowledge/astro/**'
+              - 'tools/astro-knowledge/**'
+              - 'libs/java/**'
             # new-service: ci-filters (scripts/new-service.sh inserts above this line)
             scaffold:
               - 'templates/**'
@@ -272,7 +280,36 @@ jobs:
       dockerfile: services/astro-chart-svc/Dockerfile
       publish: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
+  reading-astro:
+    needs: changes
+    if: needs.changes.outputs.reading_astro == 'true' || needs.changes.outputs.root == 'true' || inputs.publish_all
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_java-service.yml
+    with:
+      module: services/reading-astro
+      image: reading-astro
+      publish: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+
   # new-service: ci-jobs (scripts/new-service.sh inserts service jobs above this line)
+  astro-knowledge:
+    needs: changes
+    if: needs.changes.outputs.reading_astro == 'true' || needs.changes.outputs.root == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/astro-knowledge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run validate
+
   # Scaffolding (templates/ + scripts/new-service.sh): renders a Java and a Rust demo service into this checkout only
   # (never committed), also on the prod path (--prod, no pull check), and runs the real gates on them: mvn verify
   # (Spotless, ArchUnit, JaCoCo), cargo fmt/clippy/test with --locked (proves the generated Cargo.lock entry) and
@@ -482,6 +519,8 @@ jobs:
       - payment-svc
       - web
       - astro-chart-svc
+      - reading-astro
+      - astro-knowledge
       # new-service: ci-gate-needs (scripts/new-service.sh inserts above this line)
       - scaffold
       - k8s-manifests

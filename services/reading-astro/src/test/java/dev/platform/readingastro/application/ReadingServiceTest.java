@@ -1,0 +1,100 @@
+package dev.platform.readingastro.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.platform.readingastro.domain.AstroFacts.*;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class ReadingServiceTest {
+  private static final Map<String, String> KNOWLEDGE =
+      Map.of(
+          "astro:frame=missing_knowledge", "Thiếu nội dung.",
+          "astro:planet=Sun:sign=Aries", "Mặt Trời Bạch Dương.",
+          "astro:aspect=Moon-square-Sun", "Góc vuông.",
+          "astro:transit:aspect=Venus-trine-Moon", "Sao Kim.",
+          "astro:transit:moon:phase=full", "Trăng tròn.");
+
+  private final ReadingService service =
+      new ReadingService(key -> Optional.ofNullable(KNOWLEDGE.get(key)));
+
+  @Test
+  void uncertain_moon_and_unknown_time_hide_dependent_interpretations() {
+    var reading =
+        service.basic(
+            new Natal(
+                false,
+                true,
+                "placidus",
+                null,
+                List.of(
+                    new Body("Sun", "Aries", null),
+                    new Body("Moon", "Gemini", null),
+                    new Body("Pluto", "Aries", null)),
+                null,
+                null,
+                List.of(new Aspect("Sun", "Moon", "square"))));
+
+    assertThat(reading.sections())
+        .extracting(ReadingService.Section::id)
+        .containsExactly("opening", "sun", "planets", "aspects");
+    assertThat(reading.notices())
+        .extracting(ReadingService.Notice::code)
+        .containsExactly("unknown-birth-time", "moon-sign-uncertain");
+    assertThat(reading.sections())
+        .extracting(ReadingService.Section::text)
+        .contains("Mặt Trời Bạch Dương.")
+        .doesNotContain("Góc vuông.");
+  }
+
+  @Test
+  void natal_order_is_canonical_and_fallback_does_not_lose_available_text() {
+    var reading =
+        service.basic(
+            new Natal(
+                true,
+                false,
+                "whole-sign",
+                "whole-sign",
+                List.of(new Body("Sun", "Aries", 1), new Body("Moon", "Gemini", 3)),
+                "Aries",
+                "Capricorn",
+                List.of(
+                    new Aspect("Sun", "Moon", "square"),
+                    new Aspect("Moon", "Sun", "square"),
+                    new Aspect("Sun", "Jupiter", "trine"))));
+
+    assertThat(reading.houseFallback()).isEqualTo("whole-sign");
+    assertThat(reading.sections())
+        .extracting(ReadingService.Section::id)
+        .containsExactly("opening", "sun", "moon", "planets", "angles", "houses", "aspects");
+    assertThat(reading.sections().getLast())
+        .isEqualTo(
+            new ReadingService.Section("aspects", "limited", "Góc vuông.\n\nThiếu nội dung."));
+  }
+
+  @Test
+  void daily_preserves_transit_direction_and_uses_solar_notice_and_local_ingress() {
+    var reading =
+        service.today(
+            LocalDate.of(2026, 12, 3),
+            "Asia/Ho_Chi_Minh",
+            new Transits(
+                new Moon("Gemini", 12.5, 4, "solar", "full"),
+                new Ingress("16:25", "Cancer"),
+                List.of(new Aspect("Venus", "Moon", "trine"))));
+
+    assertThat(reading.sections())
+        .extracting(ReadingService.Section::id)
+        .containsExactly(
+            "opening", "moon-phase", "moon-sign", "moon-house", "moon-ingress", "transit-aspects");
+    assertThat(reading.sections().get(4).text()).contains("16:25", "Cự Giải");
+    assertThat(reading.sections().getLast().text()).isEqualTo("Sao Kim.");
+    assertThat(reading.notices())
+        .extracting(ReadingService.Notice::code)
+        .containsExactly("solar-house");
+  }
+}

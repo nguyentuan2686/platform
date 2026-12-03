@@ -9,4 +9,8 @@ public interface KnowledgeKeyPolicy {
   Set<String> langs();
 
   Set<String> topics();
+
+  default boolean validTopic(String topic) {
+    return topics().contains(topic);
+  }
 }

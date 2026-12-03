@@ -12,6 +12,7 @@ resources:
   - ../../base/payment-svc
   - ../../base/web
   - ../../base/astro-chart-svc
+  - ../../base/reading-astro
   # new-service: e2e-resources (scripts/new-service.sh inserts above this line)
   - mailpit.yaml
   - minio.yaml
@@ -38,6 +39,7 @@ images:
   - {name: ghcr.io/nguyentuan2686/payment-svc, newName: payment-svc, newTag: e2e}
   - {name: ghcr.io/nguyentuan2686/web, newName: web, newTag: e2e}
   - {name: ghcr.io/nguyentuan2686/astro-chart-svc, newName: astro-chart-svc, newTag: e2e}
+  - {name: ghcr.io/nguyentuan2686/reading-astro, newName: reading-astro, newTag: e2e}
   # new-service: e2e-images (scripts/new-service.sh inserts above this line)
 generatorOptions:
   disableNameSuffixHash: true
@@ -45,6 +47,7 @@ secretGenerator:
   - {name: order-svc-secrets, namespace: apps, envs: [secrets/order-svc-secrets.env]}
   - {name: notify-svc-secrets, namespace: apps, envs: [secrets/notify-svc-secrets.env]}
   - {name: reading-tuvi-secrets, namespace: apps, envs: [secrets/reading-tuvi-secrets.env]}
+  - {name: reading-astro-secrets, namespace: apps, envs: [secrets/reading-astro-secrets.env]}
   - {name: identity-svc-secrets, namespace: apps, envs: [secrets/identity-svc-secrets.env]}
   - {name: identity-svc-auth-secrets, namespace: apps, envs: [secrets/identity-svc-auth-secrets.env]} # optional in prod
   - {name: payment-svc-secrets, namespace: apps, envs: [secrets/payment-svc-secrets.env]}

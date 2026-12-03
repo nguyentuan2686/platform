@@ -118,6 +118,7 @@ ol.hist time { font-family: var(--f-mono); font-size: 13px; color: var(--muted);
         <li><a href="#nap-tien">2.4 Nạp tiền SePay</a></li>
         <li><a href="#xem-so">2.5 Xem số hợp mệnh</a></li>
         <li><a href="#chia-se">2.6 Chia sẻ lá số</a></li>
+        <li><a href="#luong-doc-chiem-tinh">2.7 Luận chiêm tinh cơ bản và Hôm nay</a></li>
       </ol>
     </li>
     <li><a href="#deploy">3. Code đến prod</a>
@@ -434,6 +435,25 @@ sequenceDiagram
 </section>
 
 <!-- 3 -->
+<section id="luong-doc-chiem-tinh">
+  <h2><span class="no">2.7</span>Luận chiêm tinh cơ bản và Hôm nay</h2>
+  <p><code>reading-astro</code> (8087) nhận yêu cầu nội bộ theo hợp đồng
+    <a href="../../contracts/openapi/reading-astro.yaml">reading-astro.yaml</a>.
+    <code>POST /astro/readings/basic</code> nhận <code>lang</code>.
+    <code>POST /astro/readings/today</code> nhận thêm <code>date</code> và <code>viewerZone</code>.
+    Cả hai cần token nội bộ và phiên thuộc trang chiêm tinh.</p>
+  <ol>
+    <li><code>identity-svc /me/astro-profile</code> tìm hồ sơ đã lưu theo phiên và <code>X-Site: astro</code>.
+      Yêu cầu hợp lệ nhưng chưa có hồ sơ trả <code>409</code>.</li>
+    <li><code>astro-chart-svc</code> tính lại dữ kiện qua <code>/astro/chart</code> hoặc <code>/astro/transits</code>.
+      Khi thiếu giờ sinh, luận ngày dùng nhà tính từ cung Mặt Trời và kèm mã <code>solar-house</code>.</li>
+    <li><code>reading-astro</code> dùng bản ghi <code>approved</code> của kho <code>tropical-v1</code> từ PostgreSQL.
+      Mục còn thiếu lời luận có trạng thái <code>limited</code>. Đầu ra chỉ có thông tin dùng để hiển thị.</li>
+  </ol>
+  <p>Docker Compose và lớp phủ Kubernetes e2e dùng kho đóng gói theo image. Flyway tạo bảng
+    trong database <code>reading_astro</code>. Readiness chờ nhập xong kho và kiểm tra kết nối database.</p>
+</section>
+
 <section id="deploy">
   <h2><span class="no">3</span>Từ code đến prod</h2>
   <p class="sub">Không ai SSH vào server để deploy. Mọi thay đổi đi qua Git.</p>
@@ -611,6 +631,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-12-03">2026-12-03</time><div>F2.3: nhánh tích hợp thêm service <code>reading-astro</code>, database riêng và kiểm tra kho trong CI. Hai endpoint dùng hồ sơ chiêm tinh trong identity-svc, dữ kiện astro-chart-svc và các bản ghi tiếng Việt đã duyệt.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.3: chuẩn bị kho tiếng Việt theo schema <code>astro-record.schema.json</code> và hợp đồng <code>reading-astro.yaml</code> cho luận cơ bản và Hôm nay. Hợp đồng lấy hồ sơ sinh qua identity-svc và dữ kiện qua astro-chart-svc. Việc kết nối service chờ các nhánh đọc chung và hồ sơ chiêm tinh vào main.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.2a: migration V8/V9 của <code>identity-svc</code> tách đăng nhập, phiên, email và hồ sơ sinh theo trang. <code>/me/astro-profile</code> dùng <code>X-Site: astro</code>, mã hóa dữ kiện sinh và có khóa sau lần luận trả phí. Migration V3 của <code>payment-svc</code> tách bảng giá theo <code>site</code>. Khi nhận giao dịch, identity chỉ cộng lượt cho tài khoản cùng trang.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.2b: <code>reading-core</code> chứa LLM gateway, bộ nhập kho JSONL và luồng Q&amp;A dùng chung cho lưu câu hỏi, trừ lượt, thử lại và hoàn lượt. <code>reading-tuvi</code> cung cấp quy tắc kho, dữ kiện lá số, prompt và bộ lọc. Fixture so sánh từng ký tự của prompt. Hai smoke test luận giải và Hỏi Thầy đã qua trên stack Docker cục bộ.</div></li>

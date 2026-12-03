@@ -1,4 +1,4 @@
-# Local dev stack. Infra only by default; add `--profile app` to also run the services (order-svc, notify-svc, chart-svc, reading-tuvi, identity-svc, payment-svc, mailpit, web).
+# Local dev stack. Infra only by default; add `--profile app` for the app services, including the astrology chart and reading services.
 name: platform-local
 services:
   postgres:
@@ -323,6 +323,36 @@ services:
     ports:
       - "127.0.0.1:${ASTRO_CHART_SVC_PORT:-8086}:8086"
     mem_limit: 64m
+
+  reading-astro:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: services/reading-astro/Dockerfile
+    image: reading-astro:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity-svc:
+        condition: service_started
+      astro-chart-svc:
+        condition: service_started
+      lgtm:
+        condition: service_started
+    environment:
+      PORT: "8087"
+      DB_URL: jdbc:postgresql://postgres:5432/reading_astro
+      DB_USER: reading_astro
+      DB_PASSWORD: reading_astro
+      IDENTITY_SVC_URL: http://identity-svc:8084
+      ASTRO_CHART_SVC_URL: http://astro-chart-svc:8086
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-test-internal-token}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      JAVA_TOOL_OPTIONS: "-javaagent:/otel/opentelemetry-javaagent.jar -XX:MaxRAMPercentage=60"
+    ports:
+      - "127.0.0.1:${READING_ASTRO_PORT:-8087}:8087"
+    mem_limit: 512m
 
   # new-service: compose (scripts/new-service.sh inserts services above this line)
 
