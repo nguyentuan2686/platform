@@ -19,6 +19,7 @@ import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaMetricsPort;
 import dev.platform.reading.core.application.qa.QaNotFoundException;
 import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRegenerationPort.Regeneration;
 import dev.platform.reading.core.application.qa.QaRepositoryPort;
 import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.core.application.qa.QaRepositoryPort.StoredMessage;
@@ -661,31 +662,12 @@ public class QaService {
 
   // ---------------------------------------------------------------- retry job
 
-  /** What one retry-job attempt did; the retry use case does the status bookkeeping. */
-  sealed interface Regeneration {
-
-    /** Answered and stored ({@code RETRYING -> ANSWERED}). */
-    record Answered(String provider) implements Regeneration {}
-
-    /** The model declined: the credit is refunded. */
-    record Declined(RefusalReason reason, String provider) implements Regeneration {}
-
-    /** The model failed again; {@code code} is the error code. */
-    record Failed(String code) implements Regeneration {}
-
-    /** No stored prompt: the question can never be retried, so it is refunded. */
-    record NoPrompt() implements Regeneration {}
-
-    /** The reading is gone or no longer {@code RETRYING}: nothing to do. */
-    record Settled() implements Regeneration {}
-  }
-
   /**
    * One more model attempt for a {@code RETRYING} reading, from its stored encrypted prompt (no
    * bearer, birth data or chart call needed). The answer is stored only while the job still holds
    * {@code claim}. Never charges or refunds.
    */
-  Regeneration regenerate(UUID readingId, UUID claim) {
+  public Regeneration regenerate(UUID readingId, UUID claim) {
     Optional<QaReading> found = repo.find(readingId).filter(r -> r.status() == QaStatus.RETRYING);
     if (found.isEmpty()) {
       return new Regeneration.Settled();

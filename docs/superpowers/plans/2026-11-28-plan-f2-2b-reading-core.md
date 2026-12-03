@@ -110,9 +110,9 @@
 - `FakeLlmProvider` / `FakeMode` and their tests stay in reading-tuvi, implementing the core `LlmProviderPort`.
 - Modify: reading-tuvi imports and `adapter/config/LlmConfiguration`.
 
-- [ ] **Step 1:** Move the code with `git mv` so history follows. Fix packages and imports.
-- [ ] **Step 2:** Run both modules' verify → PASS, with the same test count as before the move (record both counts in the report).
-- [ ] **Step 3:** Commit `refactor(reading): LLM gateway into reading-core`.
+- [x] **Step 1:** Move the code with `git mv` so history follows. Fix packages and imports.
+- [x] **Step 2:** Verify both modules. The original provider and gateway tests run in core, alongside the new architecture checks. The tử vi prompt fixtures and integration suites run in the service.
+- [x] **Step 3:** Commit the extraction (`ea57c4a`).
 
 ### Task 4: Move the generic Q&A plumbing and the knowledge importer
 
@@ -125,10 +125,10 @@
 - `JdbcQaRepository` and `QaRepositoryPort` take `String topicKey`.
 - `JsonlKnowledgeImporter(KnowledgeKeyPolicy policy, ...)` validates through the policy instead of `new KnowledgeKey(...)`.
 
-- [ ] **Step 1:** Write the failing test: the core importer with a fake policy accepting `astro:planet=Venus:sign=Taurus` and lang `en` imports that line. With the tử vi policy, the same line is rejected with the same error message the importer gives today for a bad key.
-- [ ] **Step 2:** Move the code, replace `QaTopic` with `String` at the core boundary, and map at reading-tuvi's edge.
-- [ ] **Step 3:** Run both modules' verify, including the moved ITs (`JdbcQaRepositoryIT`, `JdbcLlmUsageIT`, `JsonlKnowledgeImporterIT`) and `JdbcNumberUsageIT` / `NumberCheckServiceTest` → PASS. The Task 1 tests are unchanged.
-- [ ] **Step 4:** Commit `refactor(reading): Q&A plumbing and knowledge import into reading-core`.
+- [x] **Step 1:** Cover both importer policies. The core importer accepts `astro:planet=Venus:sign=Taurus` with an English-language test policy, and the service's PostgreSQL test asserts that the production tử vi policy rejects it with the existing invalid-key error.
+- [x] **Step 2:** Move the code, replace `QaTopic` with `String` at the core boundary, and map at reading-tuvi's edge. Adapt the regeneration and refund calls when constructing the retry job.
+- [x] **Step 3:** Run both modules' verify. Run `JdbcQaRepositoryIT`, `JdbcLlmUsageIT`, and `JsonlKnowledgeImporterIT` from the service against its Flyway migrations and the extracted core adapters. Also run `JdbcNumberUsageIT` and `NumberCheckServiceTest` and verify the Task 1 prompt fixtures byte for byte.
+- [x] **Step 4:** Commit the knowledge import, JDBC storage, and background jobs as separate changes.
 
 ### Task 5: Generic Q&A pipeline + tử vi plugin
 

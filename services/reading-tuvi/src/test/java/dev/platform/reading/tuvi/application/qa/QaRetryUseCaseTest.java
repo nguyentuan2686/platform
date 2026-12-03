@@ -12,6 +12,7 @@ import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaReading;
 import dev.platform.reading.core.application.qa.QaRepositoryPort;
 import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
+import dev.platform.reading.core.application.qa.QaRetryUseCase;
 import dev.platform.reading.core.application.qa.QaSettings;
 import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.core.application.qa.QaStore;
@@ -78,7 +79,7 @@ class QaRetryUseCaseTest {
             new QaFrames(knowledge),
             clock,
             settings);
-    retry = new QaRetryUseCase(repo, qa, identity, settings, clock);
+    retry = new QaRetryUseCase(repo, qa::regenerate, identity::refund, settings, clock);
   }
 
   void failModel() {
@@ -317,7 +318,7 @@ class QaRetryUseCaseTest {
             new QaFrames(knowledge),
             clock,
             slow);
-    retry = new QaRetryUseCase(repo, service, identity, slow, clock);
+    retry = new QaRetryUseCase(repo, service::regenerate, identity::refund, slow, clock);
     identity.consume =
         () -> {
           throw new UpstreamUnavailableException("identity");
@@ -438,7 +439,7 @@ class QaRetryUseCaseTest {
   void a_claimed_row_is_not_claimed_again_within_its_lease() {
     UUID id = retrying();
     Instant at = T0.plus(Duration.ofMinutes(5));
-    Instant lease = at.plus(QaRetryUseCase.CLAIM_LEASE);
+    Instant lease = at.plus(Duration.ofMinutes(10));
 
     Optional<QaReading> first = repo.claimNextDue(at, lease, UUID.randomUUID());
     Optional<QaReading> second = repo.claimNextDue(at, lease, UUID.randomUUID());
