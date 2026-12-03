@@ -1,6 +1,8 @@
 package dev.platform.reading.tuvi.domain.qa;
 
-import dev.platform.reading.tuvi.domain.qa.Prompt.Msg;
+import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.Prompt.Msg;
+import dev.platform.reading.core.domain.qa.Turn;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;

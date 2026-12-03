@@ -2,9 +2,13 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.AnswerLimits;
+import dev.platform.reading.core.domain.qa.FilterResult;
+import dev.platform.reading.core.domain.qa.FilterResult.Pass;
+import dev.platform.reading.core.domain.qa.FilterResult.Reject;
+import dev.platform.reading.core.domain.qa.RefusalReason;
+import dev.platform.reading.core.domain.qa.Sentinel;
 import dev.platform.reading.tuvi.domain.SafetyLexicon;
-import dev.platform.reading.tuvi.domain.qa.FilterResult.Pass;
-import dev.platform.reading.tuvi.domain.qa.FilterResult.Reject;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

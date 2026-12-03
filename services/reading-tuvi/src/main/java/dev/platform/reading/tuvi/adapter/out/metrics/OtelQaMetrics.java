@@ -1,7 +1,7 @@
 package dev.platform.reading.tuvi.adapter.out.metrics;
 
-import dev.platform.reading.tuvi.application.qa.AnswerSource;
-import dev.platform.reading.tuvi.application.qa.QaMetricsPort;
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.QaMetricsPort;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;

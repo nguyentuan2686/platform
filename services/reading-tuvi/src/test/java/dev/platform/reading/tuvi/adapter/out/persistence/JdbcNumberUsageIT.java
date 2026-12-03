@@ -3,9 +3,9 @@ package dev.platform.reading.tuvi.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.tuvi.application.number.NumberQuota;
 import dev.platform.reading.tuvi.application.number.NumberQuotaExceededException;
-import dev.platform.reading.tuvi.application.qa.IdentitySubject;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;

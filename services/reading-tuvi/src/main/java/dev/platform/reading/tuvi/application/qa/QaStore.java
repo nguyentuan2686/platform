@@ -1,5 +1,11 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.QaConflictException;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaNotFoundException;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.StoredMessage;
 import java.time.Instant;

@@ -2,6 +2,9 @@ package dev.platform.reading.tuvi.application.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaStatus;
 import dev.platform.reading.tuvi.application.qa.QaFakes.MemoryRepository;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;

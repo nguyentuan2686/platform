@@ -12,14 +12,14 @@ import static org.mockito.Mockito.verify;
 
 import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
 import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.RefundOutcome;
 import dev.platform.reading.tuvi.adapter.in.schedule.QaJobs;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
 import dev.platform.reading.tuvi.application.qa.QaRetentionUseCase;
 import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
 import dev.platform.reading.tuvi.application.qa.QaService;
-import dev.platform.reading.tuvi.application.qa.QaSettings;
-import dev.platform.reading.tuvi.application.qa.RefundOutcome;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;

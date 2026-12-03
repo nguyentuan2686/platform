@@ -3,7 +3,7 @@ package dev.platform.reading.tuvi.adapter.out.metrics;
 import static io.opentelemetry.sdk.testing.assertj.OpenTelemetryAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.platform.reading.tuvi.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;

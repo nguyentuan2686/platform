@@ -2,6 +2,9 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.Sentinel;
+import dev.platform.reading.core.domain.qa.Turn;
 import dev.platform.reading.tuvi.domain.ChartFixture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 class PromptBuilderCharacterizationTest {
@@ -29,7 +33,8 @@ class PromptBuilderCharacterizationTest {
         "paid-timing",
         QaTopic.VanNam,
         "Năm nay và năm sau có thuận không?",
-        Map.of(2026, ChartFixture.layer("QuanLoc"), 2027, ChartFixture.layer("TaiBach")),
+        new TreeMap<>(
+            Map.of(2026, ChartFixture.layer("QuanLoc"), 2027, ChartFixture.layer("TaiBach"))),
         List.of(),
         PromptKind.PAID);
     snapshot(

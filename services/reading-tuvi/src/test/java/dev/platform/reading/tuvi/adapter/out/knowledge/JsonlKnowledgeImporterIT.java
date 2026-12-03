@@ -3,6 +3,9 @@ package dev.platform.reading.tuvi.adapter.out.knowledge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.adapter.out.knowledge.ImportResult;
+import dev.platform.reading.core.adapter.out.knowledge.JsonlKnowledgeImporter;
+import dev.platform.reading.core.adapter.out.knowledge.KnowledgeImportException;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import java.io.IOException;

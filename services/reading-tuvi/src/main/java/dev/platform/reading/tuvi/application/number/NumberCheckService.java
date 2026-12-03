@@ -1,7 +1,7 @@
 package dev.platform.reading.tuvi.application.number;
 
+import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
-import dev.platform.reading.tuvi.application.qa.IdentitySubject;
 import dev.platform.reading.tuvi.domain.number.NumberInput;
 import dev.platform.reading.tuvi.domain.number.NumberReadingPlan;
 import dev.platform.reading.tuvi.domain.number.NumberScore;

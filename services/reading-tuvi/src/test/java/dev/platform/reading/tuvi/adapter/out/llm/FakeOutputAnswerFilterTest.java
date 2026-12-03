@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.platform.reading.core.application.llm.LlmMessage;
 import dev.platform.reading.core.application.llm.LlmRequest;
 import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.reading.core.domain.qa.AnswerLimits;
+import dev.platform.reading.core.domain.qa.FilterResult.Pass;
+import dev.platform.reading.core.domain.qa.FilterResult.Reject;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
-import dev.platform.reading.tuvi.domain.qa.AnswerLimits;
-import dev.platform.reading.tuvi.domain.qa.FilterResult.Pass;
-import dev.platform.reading.tuvi.domain.qa.FilterResult.Reject;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

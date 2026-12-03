@@ -1,9 +1,9 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import dev.platform.reading.core.application.qa.QaInvalidRequestException;
+import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.tuvi.application.qa.AskCommand;
-import dev.platform.reading.tuvi.application.qa.QaInvalidRequestException;
-import dev.platform.reading.tuvi.application.qa.QaKind;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.util.UUID;
 

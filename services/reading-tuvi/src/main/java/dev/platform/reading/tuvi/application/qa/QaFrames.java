@@ -1,9 +1,9 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
-import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

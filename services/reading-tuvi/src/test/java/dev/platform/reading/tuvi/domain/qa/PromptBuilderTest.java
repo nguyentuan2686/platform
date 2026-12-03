@@ -2,10 +2,13 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.GuardResult;
+import dev.platform.reading.core.domain.qa.GuardResult.Ok;
+import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.Prompt.Msg;
+import dev.platform.reading.core.domain.qa.Turn;
 import dev.platform.reading.tuvi.domain.Chart;
 import dev.platform.reading.tuvi.domain.ChartFixture;
-import dev.platform.reading.tuvi.domain.qa.GuardResult.Ok;
-import dev.platform.reading.tuvi.domain.qa.Prompt.Msg;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
