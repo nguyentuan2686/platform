@@ -94,6 +94,7 @@ public class AccountSecurityController {
             new EmailVerificationResponse(
                 recovery
                     .changeEmail(
+                        site,
                         account.accountId(),
                         request.email(),
                         request.langOrDefault(),

@@ -44,7 +44,7 @@ class NoPiiInLogsIT {
     @Bean
     @Primary
     dev.platform.identity.application.MailerPort recordingMailer() {
-      return (to, link, lang) -> HttpIdentity.LINKS.add(link);
+      return (site, to, link, lang) -> HttpIdentity.LINKS.add(link);
     }
   }
 

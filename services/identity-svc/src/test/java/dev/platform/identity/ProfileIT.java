@@ -47,7 +47,7 @@ class ProfileIT {
     @Bean
     @Primary
     dev.platform.identity.application.MailerPort recordingMailer() {
-      return (to, link, lang) -> LINKS.add(link);
+      return (site, to, link, lang) -> LINKS.add(link);
     }
   }
 

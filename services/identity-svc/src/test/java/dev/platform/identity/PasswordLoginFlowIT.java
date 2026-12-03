@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.identity.application.MailerPort;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.support.HttpIdentity;
 import java.net.URI;
 import java.net.http.HttpResponse;
@@ -61,17 +62,17 @@ class PasswordLoginFlowIT {
     MailerPort recordingMailer() {
       return new MailerPort() {
         @Override
-        public void sendMagicLink(Email to, URI link, String lang) {
+        public void sendMagicLink(Site site, Email to, URI link, String lang) {
           HttpIdentity.LINKS.add(link);
         }
 
         @Override
-        public void sendEmailVerification(Email to, URI link, String lang) {
+        public void sendEmailVerification(Site site, Email to, URI link, String lang) {
           VERIFY.add(link);
         }
 
         @Override
-        public void sendPasswordReset(Email to, URI link, String lang) {
+        public void sendPasswordReset(Site site, Email to, URI link, String lang) {
           RESET.add(link);
         }
       };

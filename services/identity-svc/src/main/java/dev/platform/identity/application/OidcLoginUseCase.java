@@ -173,7 +173,8 @@ public class OidcLoginUseCase {
   }
 
   private void link(UUID accountId, String subject, Instant now) {
-    Optional<UUID> owner = accounts.findByIdentity(oidc.provider(), subject);
+    // Task 4: request site (provider links still match tử vi identities only)
+    Optional<UUID> owner = accounts.findByIdentity(Site.TUVI, oidc.provider(), subject);
     if (owner.isPresent()) {
       if (owner.get().equals(accountId)) {
         return; // already linked to this very account
@@ -205,11 +206,13 @@ public class OidcLoginUseCase {
       IdTokenClaims claims, PendingOidcLogin login, Optional<UUID> guestId, Instant now) {
     UUID accountId;
     boolean created = false;
-    Optional<UUID> bySubject = accounts.findByIdentity(oidc.provider(), claims.subject());
+    // Task 4: request site (provider logins still open tử vi accounts only)
+    Optional<UUID> bySubject =
+        accounts.findByIdentity(Site.TUVI, oidc.provider(), claims.subject());
     if (bySubject.isPresent()) {
       accountId = bySubject.get();
     } else if (oidc.matchesAccountsByEmail()) {
-      AccountRepositoryPort.Upserted upserted = accounts.upsert(claims.email(), now);
+      AccountRepositoryPort.Upserted upserted = accounts.upsert(Site.TUVI, claims.email(), now);
       if (!accounts.linkIdentity(upserted.id(), oidc.provider(), claims.subject(), now)) {
         // The email's account already belongs to another identity of this provider: never take
         // it over.
@@ -220,7 +223,8 @@ public class OidcLoginUseCase {
     } else {
       // Never matched by email (decision 5): a new account, which keeps the email only if free.
       accountId =
-          accounts.create(claims.emailVerified() ? claims.email() : null, displayName(claims), now);
+          accounts.create(
+              Site.TUVI, claims.emailVerified() ? claims.email() : null, displayName(claims), now);
       if (!accounts.linkIdentity(accountId, oidc.provider(), claims.subject(), now)) {
         throw new AccountConflictException();
       }
@@ -245,7 +249,7 @@ public class OidcLoginUseCase {
             sessions,
             random,
             new Subject.Account(accountId),
-            // Task 3/4/4b: request site (accounts are still looked up on tử vi only)
+            // Task 4/4b: request site (accounts are still looked up on tử vi only)
             Site.TUVI,
             MagicLinkUseCase.ACCOUNT_SESSION_TTL,
             now);

@@ -10,7 +10,6 @@ import dev.platform.identity.domain.RecoveryCode;
 import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
-import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,7 +60,7 @@ class PasswordAuthUseCaseTest {
             new InMemoryPorts.Keyer(),
             clock,
             new SecureRandom(),
-            URI.create("http://localhost:3001/"),
+            InMemoryPorts.siteMail("http://localhost:3001/"),
             200,
             tx);
     useCase =
@@ -237,14 +236,14 @@ class PasswordAuthUseCaseTest {
 
   @Test
   void a_provider_account_adds_a_credential_once() {
-    UUID account = accounts.create(null, null, T0);
+    UUID account = accounts.create(Site.TUVI, null, null, T0);
 
     RecoveryCode code = useCase.addCredential(account, "fbuser", PW);
 
     assertThat(credentials.byAccount.get(account).recoverySha256()).isEqualTo(code.sha256());
     assertThatThrownBy(() -> useCase.addCredential(account, "fbuser2", PW))
         .isInstanceOf(LoginMethodConflictException.class);
-    UUID another = accounts.create(null, null, T0);
+    UUID another = accounts.create(Site.TUVI, null, null, T0);
     assertThatThrownBy(() -> useCase.addCredential(another, "FBUSER", PW))
         .isInstanceOf(LoginMethodConflictException.class)
         .extracting(e -> ((LoginMethodConflictException) e).reason())
@@ -262,7 +261,7 @@ class PasswordAuthUseCaseTest {
 
     assertThat(fresh).isNotEqualTo(s.recoveryCode());
     assertThat(credentials.byAccount.get(account).recoverySha256()).isEqualTo(fresh.sha256());
-    UUID noCredential = accounts.create(null, null, T0);
+    UUID noCredential = accounts.create(Site.TUVI, null, null, T0);
     assertThatThrownBy(() -> useCase.regenerateRecoveryCode(noCredential, PW))
         .isInstanceOf(LoginMethodConflictException.class);
   }

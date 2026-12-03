@@ -211,7 +211,7 @@ class ContractTest {
 
   @Test
   void login_response_matches_the_spec() throws Exception {
-    when(magicLinks.verify(eq("tok"), any()))
+    when(magicLinks.verify(eq(Site.TUVI), eq("tok"), any()))
         .thenReturn(new LoginResult(issued(new Subject.Account(UUID.randomUUID())), false));
 
     JsonNode json = body(mvc.perform(json("/auth/magic-links/verify", "{\"token\":\"tok\"}")), 200);
@@ -332,7 +332,8 @@ class ContractTest {
   void problems_match_the_spec() throws Exception {
     JsonNode unauthenticated = body(mvc.perform(get("/me")), 401);
     JsonNode invalid = body(mvc.perform(json("/auth/magic-links", "{\"email\":\"x\"}")), 400);
-    when(magicLinks.verify(eq("bad"), any())).thenThrow(new UnauthenticatedException());
+    when(magicLinks.verify(eq(Site.TUVI), eq("bad"), any()))
+        .thenThrow(new UnauthenticatedException());
     JsonNode badToken =
         body(mvc.perform(json("/auth/magic-links/verify", "{\"token\":\"bad\"}")), 401);
 
@@ -609,7 +610,7 @@ class ContractTest {
         .thenReturn(new PasswordAuthUseCase.Signup(login, code, EmailVerification.NOT_SENT));
     when(passwords.login(any())).thenReturn(login);
     when(recovery.recover(any())).thenReturn(new AccountRecoveryUseCase.Recovered(login, code));
-    when(recovery.resetPassword(any(), any(), any())).thenReturn(login);
+    when(recovery.resetPassword(eq(Site.TUVI), any(), any(), any())).thenReturn(login);
 
     JsonNode signup =
         body(
@@ -657,7 +658,7 @@ class ContractTest {
     when(recovery.recover(any())).thenThrow(new HumanCheckFailedException());
     org.mockito.Mockito.doThrow(new CredentialValidationException("new_password", "too short"))
         .when(recovery)
-        .resetPassword(any(), any(), any());
+        .resetPassword(eq(Site.TUVI), any(), any(), any());
 
     var throttledResponse =
         mvc.perform(json("/auth/password/login", "{\"username\":\"tuan\",\"password\":\"x\"}"))
@@ -711,7 +712,8 @@ class ContractTest {
     RecoveryCode code = RecoveryCode.generate(new SecureRandom());
     when(passwords.regenerateRecoveryCode(eq(account), any())).thenReturn(code);
     when(passwords.addCredential(eq(account), any(), any())).thenReturn(code);
-    when(recovery.changeEmail(eq(account), any(), any(), any())).thenReturn(EmailVerification.SENT);
+    when(recovery.changeEmail(eq(Site.TUVI), eq(account), any(), any(), any()))
+        .thenReturn(EmailVerification.SENT);
 
     JsonNode methods =
         body(mvc.perform(get("/me/login-methods").header("Authorization", "Bearer " + token)), 200);

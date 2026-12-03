@@ -5,6 +5,7 @@ import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.ShareId;
 import dev.platform.identity.domain.Site;
+import dev.platform.identity.domain.SiteMail;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import dev.platform.identity.domain.ThrottleState;
@@ -28,37 +29,68 @@ final class InMemoryPorts {
 
   private InMemoryPorts() {}
 
+  /** Mail settings for the application tests: tử vi at {@code tuviBase}, astro at astro.test. */
+  static SiteMailSettings siteMail(String tuviBase) {
+    return new SiteMailSettings(
+        new SiteMail("no-reply@localhost", URI.create(tuviBase), null),
+        new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"));
+  }
+
   static final class Accounts implements AccountRepositoryPort {
+    /** Tử vi emails (astro ones are in {@link #astroByEmail}). */
     final Map<String, UUID> byEmail = new HashMap<>();
+
+    final Map<String, UUID> astroByEmail = new HashMap<>();
     final Set<UUID> all = new HashSet<>();
+    final Map<UUID, Site> sites = new HashMap<>();
     final Map<UUID, String> displayNames = new HashMap<>();
+
+    /** Tử vi identities (astro ones are in {@link #astroIdentities}). */
     final Map<LoginProvider, Map<String, UUID>> identities = new EnumMap<>(LoginProvider.class);
+
+    final Map<LoginProvider, Map<String, UUID>> astroIdentities =
+        new EnumMap<>(LoginProvider.class);
     final Map<String, UUID> byGoogleSub = subjects(LoginProvider.GOOGLE);
     UUID conflictOnNextLink;
     boolean alwaysConflict;
 
     Map<String, UUID> subjects(LoginProvider provider) {
-      return identities.computeIfAbsent(provider, p -> new HashMap<>());
+      return subjects(Site.TUVI, provider);
+    }
+
+    Map<String, UUID> subjects(Site site, LoginProvider provider) {
+      return (site == Site.TUVI ? identities : astroIdentities)
+          .computeIfAbsent(provider, p -> new HashMap<>());
+    }
+
+    Map<String, UUID> emails(Site site) {
+      return site == Site.TUVI ? byEmail : astroByEmail;
+    }
+
+    private Site site(UUID accountId) {
+      return sites.getOrDefault(accountId, Site.TUVI);
     }
 
     @Override
-    public Upserted upsert(Email email, Instant now) {
-      UUID existing = byEmail.get(email.value());
+    public Upserted upsert(Site site, Email email, Instant now) {
+      UUID existing = emails(site).get(email.value());
       if (existing != null) {
         return new Upserted(existing, false);
       }
       UUID id = UUID.randomUUID();
-      byEmail.put(email.value(), id);
+      emails(site).put(email.value(), id);
       all.add(id);
+      sites.put(id, site);
       return new Upserted(id, true);
     }
 
     @Override
-    public UUID create(Email email, String displayName, Instant now) {
+    public UUID create(Site site, Email email, String displayName, Instant now) {
       UUID id = UUID.randomUUID();
       all.add(id);
-      if (email != null && !byEmail.containsKey(email.value())) {
-        byEmail.put(email.value(), id);
+      sites.put(id, site);
+      if (email != null && !emails(site).containsKey(email.value())) {
+        emails(site).put(email.value(), id);
       }
       if (displayName != null) {
         displayNames.put(id, displayName);
@@ -67,8 +99,13 @@ final class InMemoryPorts {
     }
 
     @Override
+    public Optional<Site> siteOf(UUID accountId) {
+      return all.contains(accountId) ? Optional.of(site(accountId)) : Optional.empty();
+    }
+
+    @Override
     public Optional<Email> findEmail(UUID accountId) {
-      return byEmail.entrySet().stream()
+      return emails(site(accountId)).entrySet().stream()
           .filter(e -> e.getValue().equals(accountId))
           .findFirst()
           .map(e -> new Email(e.getKey()));
@@ -94,24 +131,25 @@ final class InMemoryPorts {
     }
 
     @Override
-    public Optional<UUID> findByEmail(Email email) {
-      return Optional.ofNullable(byEmail.get(email.value()));
+    public Optional<UUID> findByEmail(Site site, Email email) {
+      return Optional.ofNullable(emails(site).get(email.value()));
     }
 
     @Override
     public boolean setEmail(UUID accountId, Email email) {
-      UUID holder = byEmail.get(email.value());
+      Map<String, UUID> emails = emails(site(accountId));
+      UUID holder = emails.get(email.value());
       if (holder != null && !holder.equals(accountId)) {
         return false;
       }
-      byEmail.values().removeIf(accountId::equals);
-      byEmail.put(email.value(), accountId);
+      emails.values().removeIf(accountId::equals);
+      emails.put(email.value(), accountId);
       return true;
     }
 
     @Override
-    public Optional<UUID> findByIdentity(LoginProvider provider, String subject) {
-      return Optional.ofNullable(subjects(provider).get(subject));
+    public Optional<UUID> findByIdentity(Site site, LoginProvider provider, String subject) {
+      return Optional.ofNullable(subjects(site, provider).get(subject));
     }
 
     /** Test helper kept from before account_identity. */
@@ -125,7 +163,7 @@ final class InMemoryPorts {
       if (alwaysConflict) {
         throw new AccountConflictException();
       }
-      Map<String, UUID> subjects = subjects(provider);
+      Map<String, UUID> subjects = subjects(site(accountId), provider);
       if (conflictOnNextLink != null) {
         subjects.put(subject, conflictOnNextLink);
         conflictOnNextLink = null;
@@ -140,18 +178,19 @@ final class InMemoryPorts {
 
     @Override
     public boolean unlinkIdentity(UUID accountId, LoginProvider provider) {
-      return subjects(provider).values().removeIf(accountId::equals);
+      return subjects(site(accountId), provider).values().removeIf(accountId::equals);
     }
 
     @Override
     public List<LinkedIdentity> identities(UUID accountId) {
       List<LinkedIdentity> out = new ArrayList<>();
-      identities.forEach(
-          (provider, subjects) -> {
-            if (subjects.containsValue(accountId)) {
-              out.add(new LinkedIdentity(provider, Instant.EPOCH));
-            }
-          });
+      (site(accountId) == Site.TUVI ? identities : astroIdentities)
+          .forEach(
+              (provider, subjects) -> {
+                if (subjects.containsValue(accountId)) {
+                  out.add(new LinkedIdentity(provider, Instant.EPOCH));
+                }
+              });
       return out;
     }
   }
@@ -482,7 +521,7 @@ final class InMemoryPorts {
     final Set<UUID> used = new HashSet<>();
 
     @Override
-    public void lock(Email email) {}
+    public void lock(Site site, Email email) {}
 
     @Override
     public void save(PendingMagicLink link) {
@@ -490,9 +529,10 @@ final class InMemoryPorts {
     }
 
     @Override
-    public List<Instant> requestTimesSince(Email email, Instant since) {
+    public List<Instant> requestTimesSince(Site site, Email email, Instant since) {
       return saved.stream()
-          .filter(l -> l.email().equals(email) && l.createdAt().isAfter(since))
+          .filter(l -> l.site() == site && l.email().equals(email))
+          .filter(l -> l.createdAt().isAfter(since))
           .map(PendingMagicLink::createdAt)
           .toList();
     }
@@ -510,9 +550,9 @@ final class InMemoryPorts {
     }
 
     @Override
-    public Optional<ConsumedMagicLink> consume(byte[] tokenSha256, Instant now) {
+    public Optional<ConsumedMagicLink> consume(byte[] tokenSha256, Site site, Instant now) {
       return saved.stream()
-          .filter(l -> Arrays.equals(l.tokenSha256(), tokenSha256))
+          .filter(l -> Arrays.equals(l.tokenSha256(), tokenSha256) && l.site() == site)
           .filter(l -> !used.contains(l.id()) && l.expiresAt().isAfter(now))
           .findFirst()
           .map(
@@ -524,7 +564,7 @@ final class InMemoryPorts {
   }
 
   static final class Mailer implements MailerPort {
-    record Sent(Email to, URI link, String lang) {}
+    record Sent(Site site, Email to, URI link, String lang) {}
 
     final List<Sent> sent = new ArrayList<>();
     final List<Sent> verifications = new ArrayList<>();
@@ -532,19 +572,19 @@ final class InMemoryPorts {
     boolean fail;
 
     @Override
-    public void sendEmailVerification(Email to, URI link, String lang) {
+    public void sendEmailVerification(Site site, Email to, URI link, String lang) {
       if (fail) {
         throw new MailDeliveryException();
       }
-      verifications.add(new Sent(to, link, lang));
+      verifications.add(new Sent(site, to, link, lang));
     }
 
     @Override
-    public void sendPasswordReset(Email to, URI link, String lang) {
+    public void sendPasswordReset(Site site, Email to, URI link, String lang) {
       if (fail) {
         throw new MailDeliveryException();
       }
-      resets.add(new Sent(to, link, lang));
+      resets.add(new Sent(site, to, link, lang));
     }
 
     static String tokenOf(Sent mail) {
@@ -552,8 +592,8 @@ final class InMemoryPorts {
     }
 
     @Override
-    public void sendMagicLink(Email to, URI link, String lang) {
-      sent.add(new Sent(to, link, lang));
+    public void sendMagicLink(Site site, Email to, URI link, String lang) {
+      sent.add(new Sent(site, to, link, lang));
     }
 
     /** The raw token from the most recent mail's link. */
