@@ -56,7 +56,7 @@ class GoogleAuthControllerTest {
 
   @Test
   void authorization_returns_the_url_and_state() throws Exception {
-    when(oidc.start(REDIRECT, Optional.empty()))
+    when(oidc.start(Site.TUVI, REDIRECT, Optional.empty()))
         .thenReturn(new AuthorizationStart(URI.create("https://idp.example/a?x=1"), "st"));
 
     mvc.perform(get("/auth/google/authorization").param("redirect_uri", REDIRECT.toString()))
@@ -69,7 +69,7 @@ class GoogleAuthControllerTest {
   void authorization_with_guest_bearer_passes_the_guest() throws Exception {
     UUID guest = UUID.randomUUID();
     when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(guest));
-    when(oidc.start(REDIRECT, Optional.of(guest)))
+    when(oidc.start(Site.TUVI, REDIRECT, Optional.of(guest)))
         .thenReturn(new AuthorizationStart(URI.create("https://idp.example/a"), "st"));
 
     mvc.perform(
@@ -78,13 +78,13 @@ class GoogleAuthControllerTest {
                 .header("Authorization", "Bearer g"))
         .andExpect(status().isOk());
 
-    verify(oidc).start(REDIRECT, Optional.of(guest));
+    verify(oidc).start(Site.TUVI, REDIRECT, Optional.of(guest));
   }
 
   @Test
   void authorization_with_a_redirect_uri_that_is_not_allowed_is_400_on_redirect_uri()
       throws Exception {
-    when(oidc.start(any(), any())).thenThrow(new InvalidRedirectUriException());
+    when(oidc.start(eq(Site.TUVI), any(), any())).thenThrow(new InvalidRedirectUriException());
 
     mvc.perform(get("/auth/google/authorization").param("redirect_uri", "https://evil.example/"))
         .andExpect(status().isBadRequest())
@@ -110,7 +110,8 @@ class GoogleAuthControllerTest {
 
   @Test
   void google_not_configured_is_503_upstream_unavailable() throws Exception {
-    when(oidc.start(any(), any())).thenThrow(OidcUnavailableException.notConfigured());
+    when(oidc.start(eq(Site.TUVI), any(), any()))
+        .thenThrow(OidcUnavailableException.notConfigured());
 
     mvc.perform(get("/auth/google/authorization").param("redirect_uri", REDIRECT.toString()))
         .andExpect(status().isServiceUnavailable())

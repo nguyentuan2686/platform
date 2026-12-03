@@ -9,8 +9,6 @@ import dev.platform.identity.domain.Site;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.Optional;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,8 +32,11 @@ public class GoogleAuthController {
   @GetMapping("/auth/google/authorization")
   AuthorizationResponse authorization(
       @RequestParam(name = "redirect_uri", required = false) String redirectUri,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    AuthorizationStart start = google.start(parseRedirect(redirectUri), guestOf(authorization));
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
+    AuthorizationStart start =
+        google.start(
+            site, parseRedirect(redirectUri), GuestBearer.of(sessions, authorization, site));
     return new AuthorizationResponse(start.authorizationUrl().toString(), start.state());
   }
 
@@ -44,7 +45,10 @@ public class GoogleAuthController {
       @Valid @RequestBody GoogleCallbackRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization) {
     return LoginSessionResponse.of(
-        google.callback(request.code(), request.state(), guestOf(authorization)));
+        google.callback(
+            request.code(),
+            request.state(),
+            site -> GuestBearer.of(sessions, authorization, site)));
   }
 
   static URI parseRedirect(String raw) {
@@ -65,10 +69,5 @@ public class GoogleAuthController {
     public String toString() {
       return "AuthorizationResponse[redacted]";
     }
-  }
-
-  // Task 4/4b: request site. Logins still open tử vi accounts, so only a tử vi guest is merged.
-  private Optional<UUID> guestOf(String authorization) {
-    return GuestBearer.of(sessions, authorization, Site.TUVI);
   }
 }

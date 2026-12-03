@@ -11,6 +11,7 @@ import dev.platform.identity.domain.Username;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionOperations;
 class ProviderLinkUseCaseTest {
 
   static final Instant T0 = Instant.parse("2026-11-29T10:00:00Z");
+  static final URI ASTRO_REDIRECT = URI.create("https://astro.test/vi/login/oauth");
   static final URI REDIRECT = URI.create("http://localhost:3001/vi/dang-nhap/facebook");
 
   InMemoryPorts.Accounts accounts = new InMemoryPorts.Accounts();
@@ -56,7 +58,7 @@ class ProviderLinkUseCaseTest {
         grants,
         clock,
         new SecureRandom(),
-        Set.of(REDIRECT),
+        Map.of(Site.TUVI, Set.of(REDIRECT), Site.ASTRO, Set.of(ASTRO_REDIRECT)),
         TransactionOperations.withoutTransaction(),
         credentials);
   }
@@ -69,10 +71,36 @@ class ProviderLinkUseCaseTest {
   }
 
   @Test
-  void first_facebook_login_creates_an_account_with_the_free_email_and_name() {
-    String state = fb.start(REDIRECT, Optional.empty()).state();
+  void the_same_facebook_subject_gets_separate_accounts_on_the_two_sites() {
+    String tuviState = fb.start(Site.TUVI, REDIRECT, Optional.empty()).state();
+    String astroState = fb.start(Site.ASTRO, ASTRO_REDIRECT, Optional.empty()).state();
 
-    LoginResult result = fb.callback("code", state, Optional.empty());
+    UUID tuvi = fb.callback("code", tuviState, unused -> Optional.empty()).session().subject().id();
+    UUID astro =
+        fb.callback("code", astroState, unused -> Optional.empty()).session().subject().id();
+
+    assertThat(astro).isNotEqualTo(tuvi);
+    assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001")).contains(tuvi);
+    assertThat(accounts.findByIdentity(Site.ASTRO, LoginProvider.FACEBOOK, "1001")).contains(astro);
+  }
+
+  @Test
+  void an_astro_account_cannot_complete_a_tuvi_link() {
+    UUID tuvi = accounts.create(Site.TUVI, null, null, T0);
+    UUID astro = accounts.create(Site.ASTRO, null, null, T0);
+    String state = fb.startLink(Site.TUVI, REDIRECT, tuvi).state();
+
+    assertThatThrownBy(() -> fb.completeLink("code", state, astro))
+        .isInstanceOf(UnauthenticatedException.class);
+    assertThat(accounts.identities(astro)).isEmpty();
+    assertThat(accounts.identities(tuvi)).isEmpty();
+  }
+
+  @Test
+  void first_facebook_login_creates_an_account_with_the_free_email_and_name() {
+    String state = fb.start(Site.TUVI, REDIRECT, Optional.empty()).state();
+
+    LoginResult result = fb.callback("code", state, unused -> Optional.empty());
 
     UUID id = result.session().subject().id();
     assertThat(result.created()).isTrue();
@@ -83,7 +111,10 @@ class ProviderLinkUseCaseTest {
     assertThat(logins.saved.get(state).provider()).isEqualTo(LoginProvider.FACEBOOK);
 
     LoginResult again =
-        fb.callback("code", fb.start(REDIRECT, Optional.empty()).state(), Optional.empty());
+        fb.callback(
+            "code",
+            fb.start(Site.TUVI, REDIRECT, Optional.empty()).state(),
+            unused -> Optional.empty());
     assertThat(again.created()).isFalse();
     assertThat(again.session().subject()).isEqualTo(new Subject.Account(id));
   }
@@ -93,7 +124,10 @@ class ProviderLinkUseCaseTest {
     UUID existing = accounts.upsert(Site.TUVI, new Email("user@example.com"), T0).id();
 
     LoginResult result =
-        fb.callback("code", fb.start(REDIRECT, Optional.empty()).state(), Optional.empty());
+        fb.callback(
+            "code",
+            fb.start(Site.TUVI, REDIRECT, Optional.empty()).state(),
+            unused -> Optional.empty());
 
     assertThat(result.session().subject().id()).isNotEqualTo(existing);
     assertThat(accounts.findEmail(result.session().subject().id())).isEmpty();
@@ -102,13 +136,13 @@ class ProviderLinkUseCaseTest {
 
   @Test
   void a_state_of_another_provider_or_a_link_state_never_logs_in() {
-    String googleState = gg.start(REDIRECT, Optional.empty()).state();
-    assertThatThrownBy(() -> fb.callback("code", googleState, Optional.empty()))
+    String googleState = gg.start(Site.TUVI, REDIRECT, Optional.empty()).state();
+    assertThatThrownBy(() -> fb.callback("code", googleState, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
 
     UUID account = accounts.create(Site.TUVI, null, null, T0);
-    String link = fb.startLink(REDIRECT, account).state();
-    assertThatThrownBy(() -> fb.callback("code", link, Optional.empty()))
+    String link = fb.startLink(Site.TUVI, REDIRECT, account).state();
+    assertThatThrownBy(() -> fb.callback("code", link, unused -> Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
     assertThat(sessions.stored).isEmpty();
   }
@@ -116,7 +150,7 @@ class ProviderLinkUseCaseTest {
   @Test
   void a_logged_in_account_links_facebook_and_then_logs_in_with_it() {
     UUID account = accounts.create(Site.TUVI, null, null, T0);
-    String state = fb.startLink(REDIRECT, account).state();
+    String state = fb.startLink(Site.TUVI, REDIRECT, account).state();
     assertThat(logins.saved.get(state).linkAccountId()).isEqualTo(account);
 
     fb.completeLink("code", state, account);
@@ -124,7 +158,10 @@ class ProviderLinkUseCaseTest {
     assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001"))
         .contains(account);
     LoginResult login =
-        fb.callback("code", fb.start(REDIRECT, Optional.empty()).state(), Optional.empty());
+        fb.callback(
+            "code",
+            fb.start(Site.TUVI, REDIRECT, Optional.empty()).state(),
+            unused -> Optional.empty());
     assertThat(login.session().subject()).isEqualTo(new Subject.Account(account));
     assertThat(grants.bonuses).isEmpty();
   }
@@ -133,24 +170,24 @@ class ProviderLinkUseCaseTest {
   void linking_needs_the_same_account_and_never_moves_an_identity() {
     UUID a = accounts.create(Site.TUVI, null, null, T0);
     UUID b = accounts.create(Site.TUVI, null, null, T0);
-    String forA = fb.startLink(REDIRECT, a).state();
+    String forA = fb.startLink(Site.TUVI, REDIRECT, a).state();
     assertThatThrownBy(() -> fb.completeLink("code", forA, b))
         .isInstanceOf(UnauthenticatedException.class);
 
     accounts.linkIdentity(a, LoginProvider.FACEBOOK, "1001", T0);
-    String forB = fb.startLink(REDIRECT, b).state();
+    String forB = fb.startLink(Site.TUVI, REDIRECT, b).state();
     assertThatThrownBy(() -> fb.completeLink("code", forB, b))
         .isInstanceOf(LoginMethodConflictException.class)
         .extracting(e -> ((LoginMethodConflictException) e).reason())
         .isEqualTo(LoginMethodConflictException.Reason.IDENTITY_IN_USE);
     assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001")).contains(a);
 
-    String again = fb.startLink(REDIRECT, a).state();
+    String again = fb.startLink(Site.TUVI, REDIRECT, a).state();
     fb.completeLink("code", again, a); // already linked to a: no-op
 
     accounts.linkIdentity(b, LoginProvider.FACEBOOK, "other", T0);
     facebook.claims = new IdTokenClaims("2002", null, false, null, null);
-    String third = fb.startLink(REDIRECT, b).state();
+    String third = fb.startLink(Site.TUVI, REDIRECT, b).state();
     assertThatThrownBy(() -> fb.completeLink("code", third, b))
         .isInstanceOf(LoginMethodConflictException.class)
         .extracting(e -> ((LoginMethodConflictException) e).reason())
@@ -160,7 +197,7 @@ class ProviderLinkUseCaseTest {
   @Test
   void a_password_account_links_google_with_the_nonce_checked() {
     UUID account = accounts.create(Site.TUVI, null, null, T0);
-    String state = googleNonce(gg.startLink(REDIRECT, account).state());
+    String state = googleNonce(gg.startLink(Site.TUVI, REDIRECT, account).state());
 
     gg.completeLink("code", state, account);
 
@@ -190,7 +227,7 @@ class ProviderLinkUseCaseTest {
     facebook.enabled = false;
     assertThat(fb.enabled()).isFalse();
     assertThat(fb.provider()).isEqualTo(LoginProvider.FACEBOOK);
-    assertThatThrownBy(() -> fb.start(REDIRECT, Optional.empty()))
+    assertThatThrownBy(() -> fb.start(Site.TUVI, REDIRECT, Optional.empty()))
         .isInstanceOf(OidcUnavailableException.class)
         .hasMessage("Facebook login is not configured");
   }
@@ -199,19 +236,19 @@ class ProviderLinkUseCaseTest {
   void a_google_name_fills_an_empty_display_name_but_never_replaces_one() {
     google.claims =
         new IdTokenClaims("g-2", new Email("named@example.com"), true, null, "  Nguyễn   An ");
-    String state = googleNonce(gg.start(REDIRECT, Optional.empty()).state());
+    String state = googleNonce(gg.start(Site.TUVI, REDIRECT, Optional.empty()).state());
     google.claims =
         new IdTokenClaims(
             "g-2", new Email("named@example.com"), true, google.claims.nonce(), "  Nguyễn   An ");
-    UUID id = gg.callback("code", state, Optional.empty()).session().subject().id();
+    UUID id = gg.callback("code", state, unused -> Optional.empty()).session().subject().id();
     assertThat(accounts.displayNames).containsEntry(id, "Nguyễn An");
 
     accounts.setDisplayName(id, "Tên tự đặt");
-    String again = gg.start(REDIRECT, Optional.empty()).state();
+    String again = gg.start(Site.TUVI, REDIRECT, Optional.empty()).state();
     google.claims =
         new IdTokenClaims(
             "g-2", new Email("named@example.com"), true, logins.saved.get(again).nonce(), "Other");
-    gg.callback("code", again, Optional.empty());
+    gg.callback("code", again, unused -> Optional.empty());
     assertThat(accounts.displayNames).containsEntry(id, "Tên tự đặt");
   }
 
@@ -220,7 +257,10 @@ class ProviderLinkUseCaseTest {
     facebook.claims = new IdTokenClaims("3003", null, false, null, "ữ".repeat(80));
 
     LoginResult result =
-        fb.callback("code", fb.start(REDIRECT, Optional.empty()).state(), Optional.empty());
+        fb.callback(
+            "code",
+            fb.start(Site.TUVI, REDIRECT, Optional.empty()).state(),
+            unused -> Optional.empty());
 
     assertThat(accounts.displayNames.get(result.session().subject().id())).hasSize(60);
   }
