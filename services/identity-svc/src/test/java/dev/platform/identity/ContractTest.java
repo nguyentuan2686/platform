@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import dev.platform.identity.adapter.in.web.AccountSecurityController;
+import dev.platform.identity.adapter.in.web.AstroProfileController;
 import dev.platform.identity.adapter.in.web.AuthController;
 import dev.platform.identity.adapter.in.web.EntitlementController;
 import dev.platform.identity.adapter.in.web.FacebookAuthController;
@@ -23,6 +24,7 @@ import dev.platform.identity.adapter.in.web.ProfileController;
 import dev.platform.identity.adapter.in.web.ShareController;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
+import dev.platform.identity.application.AstroProfileUseCase;
 import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.ConsumeResult;
 import dev.platform.identity.application.ConsumptionNotFoundException;
@@ -33,6 +35,7 @@ import dev.platform.identity.application.EntitlementView;
 import dev.platform.identity.application.ForbiddenException;
 import dev.platform.identity.application.GuestUseCase;
 import dev.platform.identity.application.HumanCheckFailedException;
+import dev.platform.identity.application.InvalidCreditTopicException;
 import dev.platform.identity.application.InvalidRedirectUriException;
 import dev.platform.identity.application.IssuedSession;
 import dev.platform.identity.application.LedgerEntryView;
@@ -66,7 +69,6 @@ import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.ShareId;
 import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
-import dev.platform.identity.domain.Topic;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.net.URI;
 import java.security.SecureRandom;
@@ -97,6 +99,7 @@ import tools.jackson.databind.json.JsonMapper;
   MeController.class,
   GoogleAuthController.class,
   ProfileController.class,
+  AstroProfileController.class,
   ShareController.class,
   EntitlementController.class,
   InternalCreditController.class,
@@ -120,6 +123,7 @@ class ContractTest {
   OidcLoginUseCase oidc;
 
   @MockitoBean ProfileUseCase profiles;
+  @MockitoBean AstroProfileUseCase astroProfiles;
   @MockitoBean ShareUseCase shares;
   @MockitoBean EntitlementUseCase entitlements;
 
@@ -148,6 +152,9 @@ class ContractTest {
         continue; // actuator group, not a controller mapping
       }
       for (String method : paths.get(path).propertyNames()) {
+        if (method.equals("parameters")) {
+          continue; // Parameters shared by the operations are path metadata.
+        }
         declared.add(method.toUpperCase(Locale.ROOT) + " " + path);
       }
     }
@@ -163,6 +170,9 @@ class ContractTest {
             "GET /me/profile",
             "PUT /me/profile",
             "DELETE /me/profile",
+            "GET /me/astro-profile",
+            "PUT /me/astro-profile",
+            "DELETE /me/astro-profile",
             "PUT /me/profile/share",
             "GET /me/profile/share",
             "DELETE /me/profile/share",
@@ -547,7 +557,7 @@ class ContractTest {
 
   @Test
   void internal_credit_operations_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), eq(READING), eq(Topic.TaiLoc)))
+    when(entitlements.consume(any(), eq(READING), eq("TaiLoc")))
         .thenReturn(new ConsumeResult(CreditSource.CREDIT, 3));
 
     JsonNode consumed = body(mvc.perform(json("/internal/credits/consume", CONSUME_BODY)), 200);
@@ -576,6 +586,9 @@ class ContractTest {
   void internal_credit_problems_match_the_spec() throws Exception {
     when(entitlements.consume(any(), any(), any()))
         .thenThrow(new CreditConflictException("no_credits"));
+    org.mockito.Mockito.doThrow(new InvalidCreditTopicException())
+        .when(entitlements)
+        .consume(any(), any(), eq("Nope"));
     org.mockito.Mockito.doThrow(new ConsumptionNotFoundException())
         .when(entitlements)
         .refund(any());

@@ -1,15 +1,18 @@
 package dev.platform.identity.application;
 
+import dev.platform.identity.domain.AstroTopic;
 import dev.platform.identity.domain.ConsumeDecision;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.Entitlements;
 import dev.platform.identity.domain.PassKind;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Topic;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.transaction.support.TransactionOperations;
@@ -25,13 +28,19 @@ public class EntitlementUseCase implements EntitlementGrantPort {
 
   private final LedgerPort ledger;
   private final ProfileRepositoryPort profiles;
+  private final AstroProfileRepositoryPort astroProfiles;
   private final Clock clock;
   private final TransactionOperations tx;
 
   public EntitlementUseCase(
-      LedgerPort ledger, ProfileRepositoryPort profiles, Clock clock, TransactionOperations tx) {
+      LedgerPort ledger,
+      ProfileRepositoryPort profiles,
+      AstroProfileRepositoryPort astroProfiles,
+      Clock clock,
+      TransactionOperations tx) {
     this.ledger = ledger;
     this.profiles = profiles;
+    this.astroProfiles = astroProfiles;
     this.clock = clock;
     this.tx = tx;
   }
@@ -41,7 +50,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   public void signupBonus(UUID accountId) {
     tx.executeWithoutResult(
         status -> {
-          if (!ledger.lockAccount(accountId)) {
+          if (ledger.lockAccount(accountId).isEmpty()) {
             throw new AccountNotFoundException();
           }
           ledger.append(
@@ -86,11 +95,13 @@ public class EntitlementUseCase implements EntitlementGrantPort {
    * Spends one unit for the reading; a repeated reading id answers the same result without a second
    * charge. Needs a chart profile; the first success locks the account's birth data.
    */
-  public ConsumeResult consume(UUID accountId, UUID readingId, Topic topic) {
+  public ConsumeResult consume(UUID accountId, UUID readingId, String topic) {
     return tx.execute(
         status -> {
-          if (!ledger.lockAccount(accountId)) {
-            throw new AccountNotFoundException();
+          Site site = ledger.lockAccount(accountId).orElseThrow(AccountNotFoundException::new);
+          Enum<?>[] topics = site == Site.ASTRO ? AstroTopic.values() : Topic.values();
+          if (Arrays.stream(topics).noneMatch(value -> value.name().equals(topic))) {
+            throw new InvalidCreditTopicException();
           }
           Instant now = clock.instant();
           var existing = ledger.find("consume", readingId.toString());
@@ -104,7 +115,12 @@ public class EntitlementUseCase implements EntitlementGrantPort {
             }
             return new ConsumeResult(existing.get().source(), load(accountId, now).credits());
           }
-          if (profiles.find(new Subject.Account(accountId)).isEmpty()) {
+          Subject.Account owner = new Subject.Account(accountId);
+          boolean hasProfile =
+              site == Site.ASTRO
+                  ? astroProfiles.find(owner).isPresent()
+                  : profiles.find(owner).isPresent();
+          if (!hasProfile) {
             throw new CreditConflictException("no_profile");
           }
           Entitlements e = load(accountId, now);
@@ -121,7 +137,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
                           use.passId(),
                           "consume",
                           readingId.toString(),
-                          topic.name(),
+                          topic,
                           now));
               if (!written) {
                 throw new CreditConflictException("reading_conflict");
@@ -160,7 +176,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   public void reverse(UUID accountId, UUID orderId, int credits) {
     tx.executeWithoutResult(
         status -> {
-          if (!ledger.lockAccount(accountId)) {
+          if (ledger.lockAccount(accountId).isEmpty()) {
             throw new AccountNotFoundException();
           }
           if (ledger.find("reversal", orderId.toString()).isPresent()) {

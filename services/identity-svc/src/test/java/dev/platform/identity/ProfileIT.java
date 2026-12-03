@@ -61,6 +61,11 @@ class ProfileIT {
 
   private HttpResponse<String> send(String method, String path, String bearer, String body)
       throws Exception {
+    return send(method, path, bearer, body, null);
+  }
+
+  private HttpResponse<String> send(
+      String method, String path, String bearer, String body, String site) throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
@@ -71,6 +76,9 @@ class ProfileIT {
                     : HttpRequest.BodyPublishers.ofString(body));
     if (bearer != null) {
       request.header("Authorization", "Bearer " + bearer);
+    }
+    if (site != null) {
+      request.header("X-Site", site);
     }
     return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
@@ -90,6 +98,67 @@ class ProfileIT {
     String token = query.substring(query.indexOf("token=") + "token=".length());
     return json(
         send("POST", "/auth/magic-links/verify", guestBearer, "{\"token\":\"" + token + "\"}"));
+  }
+
+  @Test
+  void astro_profile_is_private_encrypted_and_keeps_its_birth_after_the_lock() throws Exception {
+    String route = "/me/astro-profile";
+    String payload =
+        """
+        {"label":"Tôi","birth":{"birth":"1994-03-12T05:30","zone":"Asia/Ho_Chi_Minh",
+        "lat":10.77,"lon":106.7,"placeLabel":"TP. Hồ Chí Minh","timeKnown":true},"houseSystem":"equal"}
+        """;
+    String guest =
+        json(send("POST", "/guests", null, null, "astro")).get("session_token").asString();
+    assertThat(send("GET", route, guest, null).statusCode()).isEqualTo(404);
+    assertThat(send("PUT", route, guest, payload, "astro").statusCode()).isEqualTo(200);
+    var fetched = send("GET", route, guest, null, "astro");
+    assertThat(fetched.statusCode()).isEqualTo(200);
+    var profile = json(fetched);
+    assertThat(profile.get("birth").get("lat").asDouble()).isEqualTo(10.77);
+    assertThat(profile.get("houseSystem").asString()).isEqualTo("equal");
+    byte[] encrypted =
+        jdbc.queryForObject(
+            "select birth_enc from astro_profile where id = ?::uuid",
+            byte[].class,
+            profile.get("id").asString());
+    assertThat(new String(encrypted, java.nio.charset.StandardCharsets.ISO_8859_1))
+        .doesNotContain("Asia/Ho_Chi_Minh", "10.77", "106.7");
+
+    assertThat(
+            send(
+                    "POST",
+                    "/auth/magic-links",
+                    guest,
+                    "{\"email\":\"astro-profile@example.test\"}",
+                    "astro")
+                .statusCode())
+        .isEqualTo(202);
+    String token = LINKS.getLast().getRawQuery().substring("token=".length());
+    var response =
+        send("POST", "/auth/magic-links/verify", guest, "{\"token\":\"" + token + "\"}", "astro");
+    assertThat(response.statusCode()).isEqualTo(200);
+    var login = json(response);
+    String account = login.get("session_token").asString();
+    assertThat(json(send("GET", route, account, null, "astro")).get("id"))
+        .isEqualTo(profile.get("id"));
+    assertThat(send("GET", route, guest, null, "astro").statusCode()).isEqualTo(401);
+    jdbc.update(
+        "update account set birth_locked_at = now() where id = ?::uuid",
+        login.get("account_id").asString());
+
+    assertThat(send("PUT", route, account, payload.replace("10.77", "12.0"), "astro").statusCode())
+        .isEqualTo(409);
+    var updated =
+        send(
+            "PUT",
+            route,
+            account,
+            payload.replace("Tôi", "Hồ sơ").replace("equal", "placidus"),
+            "astro");
+    assertThat(updated.statusCode()).isEqualTo(200);
+    assertThat(json(updated).get("birthLocked").asBoolean()).isTrue();
+    assertThat(send("DELETE", route, account, null, "astro").statusCode()).isEqualTo(204);
   }
 
   @Test

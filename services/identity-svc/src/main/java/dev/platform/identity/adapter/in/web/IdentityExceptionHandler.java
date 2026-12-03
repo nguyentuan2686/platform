@@ -6,6 +6,7 @@ import dev.platform.identity.application.ConsumptionNotFoundException;
 import dev.platform.identity.application.CreditConflictException;
 import dev.platform.identity.application.ForbiddenException;
 import dev.platform.identity.application.HumanCheckFailedException;
+import dev.platform.identity.application.InvalidCreditTopicException;
 import dev.platform.identity.application.InvalidRedirectUriException;
 import dev.platform.identity.application.LoginMethodConflictException;
 import dev.platform.identity.application.MailCapReachedException;
@@ -210,6 +211,12 @@ public class IdentityExceptionHandler {
   ResponseEntity<Object> wrongPassword(WrongPasswordException ex, WebRequest request)
       throws Exception {
     return validation("current_password", "current_password is incorrect", request);
+  }
+
+  @ExceptionHandler(InvalidCreditTopicException.class)
+  ResponseEntity<Object> invalidCreditTopic(InvalidCreditTopicException ex, WebRequest request)
+      throws Exception {
+    return validation("topic", ex.getMessage(), request);
   }
 
   @ExceptionHandler(LoginMethodConflictException.class)

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.platform.identity.application.ProfileCipherException;
+import dev.platform.identity.domain.AstroBirth;
 import dev.platform.identity.domain.BirthData;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -26,6 +27,21 @@ class AesGcmBirthCipherAdapterTest {
     UUID id = UUID.randomUUID();
 
     assertThat(cipher.decrypt(id, cipher.encrypt(id, BIRTH))).isEqualTo(BIRTH);
+  }
+
+  @Test
+  void astro_ciphertext_round_trips_and_cannot_be_used_as_tuvi_ciphertext() {
+    UUID id = UUID.randomUUID();
+    AstroBirth birth =
+        new AstroBirth(
+            "1994-03-12T05:30", "Asia/Ho_Chi_Minh", 10.77, 106.7, "TP. Hồ Chí Minh", true);
+    byte[] sealed = cipher.encryptAstro(id, birth);
+    assertThat(cipher.decryptAstro(id, sealed)).isEqualTo(birth);
+    assertThatThrownBy(() -> cipher.decryptAstro(UUID.randomUUID(), sealed))
+        .isInstanceOf(ProfileCipherException.class);
+    assertThatThrownBy(() -> cipher.decrypt(id, sealed)).isInstanceOf(ProfileCipherException.class);
+    assertThatThrownBy(() -> cipher.decryptAstro(id, cipher.encrypt(id, BIRTH)))
+        .isInstanceOf(ProfileCipherException.class);
   }
 
   @Test
