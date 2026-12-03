@@ -188,9 +188,11 @@ components:
           type: boolean
         houseSystem:
           $ref: './astro-chart-svc.yaml#/components/schemas/HouseSystem'
+          description: Effective house system used for the reading, including when Placidus falls back.
         houseFallback:
           type: string
           const: whole-sign
+          description: Present when the engine used Whole Sign because the requested system was undefined.
         sections:
           type: array
           items:

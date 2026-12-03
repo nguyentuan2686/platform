@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.readingastro.domain.AstroFacts.*;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,5 +97,42 @@ class ReadingServiceTest {
     assertThat(reading.notices())
         .extracting(ReadingService.Notice::code)
         .containsExactly("solar-house");
+  }
+
+  @Test
+  void excluded_points_never_reach_knowledge_lookup() {
+    var keys = new ArrayList<String>();
+    var tracked =
+        new ReadingService(
+            key -> {
+              keys.add(key);
+              return Optional.empty();
+            });
+    tracked.basic(
+        new Natal(
+            true,
+            false,
+            "placidus",
+            null,
+            List.of(
+                new Body("Sun", "Aries", 1),
+                new Body("Moon", "Gemini", 3),
+                new Body("Pluto", "Aries", 1),
+                new Body("Chiron", "Gemini", 3)),
+            "Aries",
+            "Capricorn",
+            List.of(new Aspect("Pluto", "Sun", "square"), new Aspect("Chiron", "Moon", "trine"))));
+    tracked.today(
+        LocalDate.of(2026, 12, 3),
+        "UTC",
+        new Transits(
+            new Moon("Gemini", 12.5, 4, "natal", "full"),
+            null,
+            List.of(
+                new Aspect("Mars", "Pluto", "trine"), new Aspect("Venus", "Chiron", "square"))));
+
+    assertThat(keys)
+        .contains("astro:planet=Sun:sign=Aries")
+        .noneMatch(key -> key.contains("Pluto") || key.contains("Chiron"));
   }
 }

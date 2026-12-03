@@ -23,3 +23,7 @@ SQL
 
 Image chứa `knowledge/astro` và nhập JSONL lúc khởi động. Khi phát triển ngoài
 container, chạy từ gốc repo hoặc đặt `KNOWLEDGE_DIR` trỏ đến thư mục đó.
+
+Ví dụ từ smoke local với hồ sơ chưa có giờ sinh, ngày 2026-03-09 ở
+`Asia/Ho_Chi_Minh`. Phản hồi Hôm nay có `moon.houseBasis = "solar"` và mục
+`moon-ingress` ghi “Mặt Trăng đi vào cung Nhân Mã lúc 22:36 theo giờ địa phương.”
