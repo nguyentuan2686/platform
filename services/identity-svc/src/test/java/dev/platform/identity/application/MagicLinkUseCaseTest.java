@@ -434,7 +434,7 @@ class MagicLinkUseCaseTest {
   void the_username_is_known_only_for_an_account_with_a_password() {
     UUID withPassword = accounts.create(Site.TUVI, null, null, T0);
     UUID emailOnly = accounts.create(Site.TUVI, new Email("a@example.com"), null, T0);
-    credentials.insert(withPassword, new Username("Tuan.Test"), "h:x", null, T0);
+    credentials.insert(Site.TUVI, withPassword, new Username("Tuan.Test"), "h:x", null, T0);
 
     assertThat(sessionUseCase.accountUsername(withPassword)).contains("tuan.test");
     assertThat(sessionUseCase.accountUsername(emailOnly)).isEmpty();

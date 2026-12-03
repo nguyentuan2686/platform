@@ -82,12 +82,46 @@ class PasswordAuthUseCaseTest {
 
   private PasswordAuthUseCase.Signup signup(String username, String email, Optional<UUID> guest) {
     return useCase.signup(
-        new PasswordAuthUseCase.SignupCommand(username, PW, email, "tok", guest, IP, "vi"));
+        new PasswordAuthUseCase.SignupCommand(
+            Site.TUVI, username, PW, email, "tok", guest, IP, "vi"));
   }
 
   private LoginResult login(String username, String password) {
     return useCase.login(
-        new PasswordAuthUseCase.LoginCommand(username, password, "tok", Optional.empty(), IP));
+        new PasswordAuthUseCase.LoginCommand(
+            Site.TUVI, username, password, "tok", Optional.empty(), IP));
+  }
+
+  @Test
+  void the_same_username_can_sign_up_and_log_in_separately_on_each_site() {
+    var tuvi = signup("both", null, Optional.empty());
+    var astro =
+        useCase.signup(
+            new PasswordAuthUseCase.SignupCommand(
+                Site.ASTRO, "both", "mật-khẩu-sao-2026", null, "tok", Optional.empty(), IP, "vi"));
+    UUID tuviId = tuvi.login().session().subject().id();
+    UUID astroId = astro.login().session().subject().id();
+    assertThat(astroId).isNotEqualTo(tuviId);
+    assertThat(grants.bonuses).containsExactly(tuviId, astroId);
+
+    for (int attempt = 0; attempt < ThrottleScope.LOGIN_USER.threshold(); attempt++) {
+      assertThatThrownBy(() -> login("both", "wrong-password"))
+          .isInstanceOf(UnauthenticatedException.class);
+    }
+    assertThatThrownBy(() -> login("both", PW)).isInstanceOf(ThrottledException.class);
+    assertThatThrownBy(
+            () ->
+                useCase.login(
+                    new PasswordAuthUseCase.LoginCommand(
+                        Site.ASTRO, "both", PW, "tok", Optional.empty(), IP)))
+        .isInstanceOf(UnauthenticatedException.class);
+    var login =
+        useCase.login(
+            new PasswordAuthUseCase.LoginCommand(
+                Site.ASTRO, "both", "mật-khẩu-sao-2026", "tok", Optional.empty(), IP));
+    assertThat(login.session().subject().id()).isEqualTo(astroId);
+    assertThat(sessions.findActive(login.session().token().sha256(), Site.ASTRO, T0)).isPresent();
+    assertThat(sessions.findActive(login.session().token().sha256(), Site.TUVI, T0)).isEmpty();
   }
 
   @Test
@@ -152,7 +186,14 @@ class PasswordAuthUseCaseTest {
             () ->
                 useCase.signup(
                     new PasswordAuthUseCase.SignupCommand(
-                        "other", "password123", null, "tok", Optional.empty(), IP, "vi")))
+                        Site.TUVI,
+                        "other",
+                        "password123",
+                        null,
+                        "tok",
+                        Optional.empty(),
+                        IP,
+                        "vi")))
         .isInstanceOf(CredentialValidationException.class);
     human.reject = true;
     assertThatThrownBy(() -> signup("other", null, Optional.empty()))
@@ -177,7 +218,8 @@ class PasswordAuthUseCaseTest {
 
     LoginResult result =
         useCase.login(
-            new PasswordAuthUseCase.LoginCommand(" Tuan ", PW, "tok", Optional.of(guest), IP));
+            new PasswordAuthUseCase.LoginCommand(
+                Site.TUVI, " Tuan ", PW, "tok", Optional.of(guest), IP));
 
     assertThat(result.created()).isFalse();
     assertThat(result.session().subject()).isEqualTo(new Subject.Account(account));

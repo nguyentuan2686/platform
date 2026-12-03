@@ -52,15 +52,17 @@ public class PasswordAuthController {
   ResponseEntity<SignupResponse> signup(
       @Valid @RequestBody SignupRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
+      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp,
+      Site site) {
     PasswordAuthUseCase.Signup signup =
         passwords.signup(
             new PasswordAuthUseCase.SignupCommand(
+                site,
                 request.username(),
                 request.password(),
                 request.email(),
                 request.turnstileToken(),
-                guestOf(authorization, Site.TUVI), // Task 4: request site
+                guestOf(authorization, site),
                 Optional.ofNullable(clientIp),
                 request.langOrDefault()));
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -78,17 +80,19 @@ public class PasswordAuthController {
   LoginSessionResponse login(
       @Valid @RequestBody LoginRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
+      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp,
+      Site site) {
     return LoginSessionResponse.of(
         logins.record(
             "password",
             () ->
                 passwords.login(
                     new PasswordAuthUseCase.LoginCommand(
+                        site,
                         request.username(),
                         request.password(),
                         request.turnstileToken(),
-                        guestOf(authorization, Site.TUVI), // Task 4/4b: request site
+                        guestOf(authorization, site),
                         Optional.ofNullable(clientIp)))));
   }
 
@@ -96,18 +100,20 @@ public class PasswordAuthController {
   RecoveredResponse recover(
       @Valid @RequestBody RecoverRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
+      @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp,
+      Site site) {
     AccountRecoveryUseCase.Recovered recovered =
         logins.record(
             "recovery_code",
             () ->
                 recovery.recover(
                     new AccountRecoveryUseCase.RecoverCommand(
+                        site,
                         request.username(),
                         request.recoveryCode(),
                         request.newPassword(),
                         request.turnstileToken(),
-                        guestOf(authorization, Site.TUVI), // Task 4/4b: request site
+                        guestOf(authorization, site),
                         Optional.ofNullable(clientIp))));
     return RecoveredResponse.of(recovered.login(), recovered.recoveryCode().display());
   }

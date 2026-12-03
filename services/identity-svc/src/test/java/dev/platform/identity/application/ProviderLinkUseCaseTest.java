@@ -217,7 +217,7 @@ class ProviderLinkUseCaseTest {
     fb.unlink(account);
     assertThat(accounts.findByIdentity(Site.TUVI, LoginProvider.FACEBOOK, "1001")).isEmpty();
 
-    credentials.insert(account, new Username("tuan"), "h:x", null, T0);
+    credentials.insert(Site.TUVI, account, new Username("tuan"), "h:x", null, T0);
     gg.unlink(account);
     assertThat(accounts.identities(account)).isEmpty();
   }
