@@ -7,15 +7,65 @@
     "archive_url": "https://archive.org/details/astrologyforall00leogoog",
     "scan_url": "https://iapsop.com/ssoc/1899__leo___astrology_for_all.pdf",
     "locators": [
-      { "chapter": "III", "printed_start_page": 9, "scope": "The Sun and the zodiac" },
-      { "chapter": "IV–XV", "printed_start_page": 11, "scope": "Descriptions of the twelve signs" },
-      { "chapter": "XVII", "printed_start_page": 53, "scope": "The Moon and the zodiac" }
+      { "chapter": "III", "printed_start_page": 9, "printed_end_page": 11, "scope": "The Sun and the zodiac" },
+      { "chapter": "IV–XV", "printed_start_page": 11, "printed_end_page": 42, "scope": "Descriptions of the twelve signs" },
+      { "chapter": "XVII", "printed_start_page": 53, "printed_end_page": 60, "scope": "The Moon and the zodiac" }
     ],
     "license_basis": {
       "text": "The original English 1899 text. The Internet Archive catalogue marks this scan NOT_IN_COPYRIGHT for the US. Alan Leo died in 1917, which is outside the lifetime-plus-50-year term for an authored literary work under Article 27(2)(b) of the Vietnamese IP law as amended in 2009.",
       "evidence": [
         "https://archive.org/details/astrologyforall00leogoog",
         "https://wellcomecollection.org/works/kab9bkvm",
+        "https://www.wipo.int/wipolex/en/legislation/details/6566"
+      ]
+    }
+  },
+  "leo-judge-nativity-1928": {
+    "author": "Alan Leo",
+    "author_death_year": 1917,
+    "title": "How to Judge a Nativity",
+    "edition": "Fourth English edition, Modern Astrology Office, London, 1928",
+    "archive_url": "https://archive.org/details/howtojudgenativi00leoa",
+    "scan_url": "https://archive.org/details/howtojudgenativi00leoa/mode/2up",
+    "locators": [
+      { "chapter": "I", "printed_start_page": 1, "printed_end_page": 11, "scope": "The twelve houses" },
+      { "chapter": "IV", "printed_start_page": 49, "printed_end_page": 62, "scope": "Planetary conjunctions, oppositions, squares, trines and sextiles" },
+      { "chapter": "VI", "printed_start_page": 92, "printed_end_page": 104, "scope": "Rising signs from Aries through Pisces" },
+      { "chapter": "VII", "printed_start_page": 131, "printed_end_page": 135, "scope": "Solar aspects" },
+      { "section": "The Sixth House", "printed_start_page": 180, "printed_end_page": 181, "scope": "Sun in the sixth house" },
+      { "section": "The Seventh House", "printed_start_page": 187, "printed_end_page": 188, "scope": "Sun in the seventh house" },
+      { "section": "The Tenth House", "printed_start_page": 211, "printed_end_page": 212, "scope": "Sun in the tenth house" },
+      { "section": "The Eleventh House", "printed_start_page": 228, "printed_end_page": 229, "scope": "Sun in the eleventh house" },
+      { "section": "The Twelfth House", "printed_start_page": 229, "printed_end_page": 230, "scope": "Sun in the twelfth house" },
+      { "chapter": "XX", "printed_start_page": 281, "printed_end_page": 282, "scope": "Mercury in the twelve signs" },
+      { "chapter": "XXII", "printed_start_page": 308, "printed_end_page": 309, "scope": "The Moon in the twelve houses" }
+    ],
+    "license_basis": {
+      "text": "Original English text from the fourth edition printed in 1928 and credited to Alan Leo. The catalogue uses the original English chapters and no modern translation or edition. The U.S. maximum term for a published pre-1978 book is 95 years from publication. The credited author died in 1917, outside the Vietnamese term for authored literary works under Article 27(2)(b) as amended in 2009.",
+      "evidence": [
+        "https://archive.org/details/howtojudgenativi00leoa",
+        "https://www.copyright.gov/circs/circ15a.pdf",
+        "https://wellcomecollection.org/works/kab9bkvm",
+        "https://www.wipo.int/wipolex/en/legislation/details/6566"
+      ]
+    }
+  },
+  "collins-book-of-stars-1920": {
+    "author": "A. Frederick Collins",
+    "author_death_year": 1952,
+    "title": "The Book of Stars",
+    "edition": "English, D. Appleton and Company, New York and London, 1920",
+    "archive_url": "https://www.gutenberg.org/ebooks/67234",
+    "scan_url": "https://www.gutenberg.org/files/67234/67234-h/67234-h.htm",
+    "locators": [
+      { "section": "The Phases of the Moon", "printed_start_page": 95, "printed_end_page": 98, "scope": "The progression of observable Moon phases, with Figures 108–110" }
+    ],
+    "license_basis": {
+      "text": "The scanned edition identifies U.S. publication in 1920, outside the U.S. copyright term. The credited author's 1952 death is outside the Vietnamese lifetime-plus-50-year term for authored literary works under Article 27(2)(b) as amended in 2009. Only the factual phase descriptions are paraphrased.",
+      "evidence": [
+        "https://www.gutenberg.org/ebooks/67234",
+        "https://www.loc.gov/resource/gdcmassbookdig.bookofstars00coll/",
+        "https://www.copyright.gov/circs/circ15a.pdf",
         "https://www.wipo.int/wipolex/en/legislation/details/6566"
       ]
     }
