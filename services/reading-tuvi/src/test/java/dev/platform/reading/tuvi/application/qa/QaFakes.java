@@ -1,16 +1,16 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.llm.LlmCompletion;
+import dev.platform.reading.core.application.llm.LlmProviderPort;
+import dev.platform.reading.core.application.llm.LlmRequest;
+import dev.platform.reading.core.application.llm.LlmUnavailableException;
+import dev.platform.reading.core.application.llm.LlmUsagePort;
 import dev.platform.reading.tuvi.application.Birth;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.ChartResult;
 import dev.platform.reading.tuvi.application.DailyResult;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmCompletion;
-import dev.platform.reading.tuvi.application.llm.LlmProviderPort;
-import dev.platform.reading.tuvi.application.llm.LlmRequest;
-import dev.platform.reading.tuvi.application.llm.LlmUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmUsagePort;
 import dev.platform.reading.tuvi.domain.Chart;
 import dev.platform.reading.tuvi.domain.ChartFixture;
 import dev.platform.reading.tuvi.domain.DailyFacts;

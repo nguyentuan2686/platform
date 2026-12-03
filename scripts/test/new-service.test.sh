@@ -138,7 +138,7 @@ java_renders_and_registers() {
   for f in order-svc reading-tuvi identity-svc payment-svc demo-java; do
     once "$c" 'COPY services/demo-java/pom.xml services/demo-java/' "services/$f/Dockerfile"
   done
-  for m in libs/java/platform-starter services/order-svc services/reading-tuvi services/identity-svc services/payment-svc; do
+  for m in libs/java/platform-starter libs/java/reading-core services/order-svc services/reading-tuvi services/identity-svc services/payment-svc; do
     once "$c" "COPY $m/pom.xml $m/" services/demo-java/Dockerfile
   done
   ! grep -q demo-java "$scr/Cargo.toml" "$scr/Cargo.lock" || fail "$c" "java registered in Cargo.toml/Cargo.lock"

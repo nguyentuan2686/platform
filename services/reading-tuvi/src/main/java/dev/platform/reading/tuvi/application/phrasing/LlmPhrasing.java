@@ -1,9 +1,9 @@
 package dev.platform.reading.tuvi.application.phrasing;
 
-import dev.platform.reading.tuvi.application.llm.LlmCompletion;
-import dev.platform.reading.tuvi.application.llm.LlmMessage;
-import dev.platform.reading.tuvi.application.llm.LlmRequest;
-import dev.platform.reading.tuvi.application.llm.LlmTier;
+import dev.platform.reading.core.application.llm.LlmCompletion;
+import dev.platform.reading.core.application.llm.LlmMessage;
+import dev.platform.reading.core.application.llm.LlmRequest;
+import dev.platform.reading.core.application.llm.LlmTier;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.verdict.SentenceDedup;
 import java.util.HashMap;

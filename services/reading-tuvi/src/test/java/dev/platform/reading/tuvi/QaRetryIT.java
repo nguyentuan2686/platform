@@ -10,10 +10,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
+import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.adapter.in.schedule.QaJobs;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
 import dev.platform.reading.tuvi.application.qa.QaRetentionUseCase;
 import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;

@@ -17,6 +17,11 @@
   <dependencies>
     <dependency>
       <groupId>dev.platform</groupId>
+      <artifactId>reading-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>dev.platform</groupId>
       <artifactId>platform-starter</artifactId>
       <version>${project.version}</version>
     </dependency>
