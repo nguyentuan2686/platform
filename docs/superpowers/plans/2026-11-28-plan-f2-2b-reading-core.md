@@ -95,10 +95,10 @@
 - Create: `libs/java/reading-core/pom.xml` (parent `platform-parent`, `relativePath ../../../pom.xml`, deps as needed by the moved code: spring-jdbc, jackson, platform-starter, all `optional` where Spring; test deps junit, assertj, testcontainers-postgresql, archunit), `src/test/java/dev/platform/reading/core/ArchitectureTest.java` (+ non-vacuity fixture like reading-tuvi's `ArchitectureRulesTest`).
 - Modify: root `pom.xml` (`<module>libs/java/reading-core</module>` after platform-starter); the 4 Java Dockerfiles + `templates/java-service/Dockerfile` (COPY + cleanup); `services/reading-tuvi/pom.xml` (dependency on `reading-core`).
 
-- [ ] **Step 1:** Add the module with one placeholder class, `dev.platform.reading.core.domain.package-info.java`. Write the ArchUnit test, which must fail on its fixture and pass on core.
-- [ ] **Step 2:** Run `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am verify` → PASS. Run `bash scripts/test/new-service.test.sh` → ok, so the template pins still match.
-- [ ] **Step 3:** Build the reading-tuvi image once locally (`docker compose -f deploy/local/docker-compose.yml build reading-tuvi`) to prove the Dockerfile COPY works. Run it in the background; it is slow on this machine.
-- [ ] **Step 4:** Commit `build: reading-core library module`.
+- [x] **Step 1:** Add the module and verify the ArchUnit rules against core and a deliberately invalid domain fixture.
+- [x] **Step 2:** Run `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am clean verify` and `bash scripts/test/new-service.test.sh`.
+- [x] **Step 3:** Build the reading-tuvi Dockerfile with the root context. The local image `reading-tuvi:codex-f22b` contains `/app/lib/reading-core-0.1.0-SNAPSHOT.jar`.
+- [x] **Step 4:** Commit the module with the initial gateway extraction (`ea57c4a`).
 
 ### Task 3: Move the LLM gateway
 
