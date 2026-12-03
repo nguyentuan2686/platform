@@ -9,6 +9,7 @@ import dev.platform.identity.adapter.out.oidc.FacebookOauthAdapter;
 import dev.platform.identity.adapter.out.oidc.NimbusOidcAdapter;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountTokenRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcAstroProfileRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcCredentialRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcLedgerRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcMagicLinkRepository;
@@ -23,6 +24,9 @@ import dev.platform.identity.application.AccountNotFoundException;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
 import dev.platform.identity.application.AccountTokenRepositoryPort;
+import dev.platform.identity.application.AstroBirthCipherPort;
+import dev.platform.identity.application.AstroProfileRepositoryPort;
+import dev.platform.identity.application.AstroProfileUseCase;
 import dev.platform.identity.application.AuthThrottles;
 import dev.platform.identity.application.BirthCipherPort;
 import dev.platform.identity.application.CredentialRepositoryPort;
@@ -149,7 +153,7 @@ class IdentityConfiguration {
 
   /** Fails startup when PROFILE_ENC_KEY is missing or is not base64 of 32 bytes. */
   @Bean
-  BirthCipherPort birthCipher(
+  AesGcmBirthCipherAdapter birthCipher(
       @Value("${identity.profile.enc-key:}") String key, SecureRandom random) {
     return new AesGcmBirthCipherAdapter(key, random);
   }
@@ -159,7 +163,6 @@ class IdentityConfiguration {
     return new JdbcProfileRepository(jdbc);
   }
 
-  /** Also the {@code AccountMergePort}: the guest-to-account merge is the profile move. */
   @Bean
   ProfileUseCase profileUseCase(
       ProfileRepositoryPort profiles,
@@ -168,6 +171,34 @@ class IdentityConfiguration {
       Clock clock,
       TransactionOperations tx) {
     return new ProfileUseCase(profiles, sessions, cipher, clock, tx);
+  }
+
+  @Bean
+  AstroProfileRepositoryPort astroProfileRepository(JdbcClient jdbc) {
+    return new JdbcAstroProfileRepository(jdbc);
+  }
+
+  @Bean
+  AstroProfileUseCase astroProfileUseCase(
+      AstroProfileRepositoryPort profiles,
+      ProfileRepositoryPort accountLock,
+      SessionRepositoryPort sessions,
+      AstroBirthCipherPort cipher,
+      Clock clock,
+      TransactionOperations tx) {
+    return new AstroProfileUseCase(profiles, accountLock, sessions, cipher, clock, tx);
+  }
+
+  @Bean
+  AccountMergePort accountMerge(
+      AccountRepositoryPort accounts, ProfileUseCase tuvi, AstroProfileUseCase astro) {
+    return (guestId, accountId) -> {
+      Site site = accounts.siteOf(accountId).orElseThrow(AccountNotFoundException::new);
+      switch (site) {
+        case ASTRO -> astro.mergeGuest(guestId, accountId);
+        case TUVI -> tuvi.mergeGuest(guestId, accountId);
+      }
+    };
   }
 
   @Bean
@@ -193,8 +224,12 @@ class IdentityConfiguration {
   /** Also the {@code EntitlementGrantPort}: the one-time signup bonus is a ledger entry. */
   @Bean
   EntitlementUseCase entitlementUseCase(
-      LedgerPort ledger, ProfileRepositoryPort profiles, Clock clock, TransactionOperations tx) {
-    return new EntitlementUseCase(ledger, profiles, clock, tx);
+      LedgerPort ledger,
+      ProfileRepositoryPort profiles,
+      AstroProfileRepositoryPort astroProfiles,
+      Clock clock,
+      TransactionOperations tx) {
+    return new EntitlementUseCase(ledger, profiles, astroProfiles, clock, tx);
   }
 
   @Bean

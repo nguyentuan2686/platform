@@ -5,6 +5,7 @@ import dev.platform.identity.application.ProcessedEventPort;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.Entitlements;
 import dev.platform.identity.domain.PassKind;
+import dev.platform.identity.domain.Site;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
@@ -25,12 +26,12 @@ public class JdbcLedgerRepository implements LedgerPort, ProcessedEventPort {
   }
 
   @Override
-  public boolean lockAccount(UUID accountId) {
-    return jdbc.sql("select 1 from account where id = :id for update")
+  public Optional<Site> lockAccount(UUID accountId) {
+    return jdbc.sql("select site from account where id = :id for update")
         .param("id", accountId)
-        .query(Integer.class)
+        .query(String.class)
         .optional()
-        .isPresent();
+        .map(site -> Site.parse(site).orElseThrow());
   }
 
   @Override

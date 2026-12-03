@@ -262,6 +262,34 @@ class PaymentSucceededListenerIT {
   }
 
   @Test
+  void an_old_event_without_site_credits_tuvi() throws Exception {
+    Login login = account();
+    ObjectNode legacy = event(UUID.randomUUID(), UUID.randomUUID(), login.accountId(), "CREDIT_1");
+    ((ObjectNode) legacy.get("data")).remove("site");
+    send(legacy.toString(), login.accountId().toString());
+    awaitCredits(login, 2);
+  }
+
+  @Test
+  void an_astro_event_credits_an_astro_account() throws Exception {
+    UUID id = UUID.randomUUID();
+    jdbc.update("insert into account (id, site) values (?, 'astro')", id);
+    ObjectNode purchase = event(UUID.randomUUID(), UUID.randomUUID(), id, "CREDIT_5");
+    ((ObjectNode) purchase.get("data")).put("site", "astro");
+    publish(purchase);
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(
+            () ->
+                assertThat(
+                        jdbc.queryForObject(
+                            "select coalesce(sum(delta), 0) from credit_ledger where account_id = ?",
+                            Integer.class,
+                            id))
+                    .isEqualTo(5));
+  }
+
+  @Test
   void unknown_product_unknown_account_and_bad_envelope_go_to_the_dead_letter_topic()
       throws Exception {
     Login login = account();
@@ -271,6 +299,10 @@ class PaymentSucceededListenerIT {
         event(UUID.randomUUID(), badProductOrder, login.accountId(), "CREDIT_9");
     ObjectNode unknownAccount =
         event(UUID.randomUUID(), unknownAccountOrder, UUID.randomUUID(), "CREDIT_1");
+    UUID wrongSiteOrder = UUID.randomUUID();
+    ObjectNode wrongSite = event(UUID.randomUUID(), wrongSiteOrder, login.accountId(), "CREDIT_5");
+    ((ObjectNode) wrongSite.get("data")).put("site", "astro");
+    publish(wrongSite);
     String garbage = "{\"not\":\"an envelope " + UUID.randomUUID() + "\"}";
 
     send(badProduct.toString(), login.accountId().toString());
@@ -296,6 +328,7 @@ class PaymentSucceededListenerIT {
                 assertThat(seen)
                     .anyMatch(v -> v.contains(badProductOrder.toString()))
                     .anyMatch(v -> v.contains(unknownAccountOrder.toString()))
+                    .anyMatch(v -> v.contains(wrongSiteOrder.toString()))
                     .anyMatch(v -> v.contains("an envelope"));
               });
     }
@@ -303,10 +336,11 @@ class PaymentSucceededListenerIT {
     assertThat(credits(login)).isEqualTo(1);
     assertThat(
             jdbc.queryForObject(
-                "select count(*) from credit_ledger where ref in (?, ?)",
+                "select count(*) from credit_ledger where ref in (?, ?, ?)",
                 Integer.class,
                 badProductOrder.toString(),
-                unknownAccountOrder.toString()))
+                unknownAccountOrder.toString(),
+                wrongSiteOrder.toString()))
         .isZero();
   }
 }

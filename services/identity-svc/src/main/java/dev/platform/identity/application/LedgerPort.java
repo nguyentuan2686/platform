@@ -3,6 +3,7 @@ package dev.platform.identity.application;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.Entitlements;
 import dev.platform.identity.domain.PassKind;
+import dev.platform.identity.domain.Site;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -11,8 +12,11 @@ import java.util.UUID;
 /** The credit ledger and passes. Every method joins the caller's transaction. */
 public interface LedgerPort {
 
-  /** Takes the per-account row lock that serialises every balance change; false if no account. */
-  boolean lockAccount(UUID accountId);
+  /**
+   * Takes the per-account row lock that serialises balance changes, returning its site if the
+   * account exists.
+   */
+  Optional<Site> lockAccount(UUID accountId);
 
   Entitlements load(UUID accountId, Instant todayStart);
 

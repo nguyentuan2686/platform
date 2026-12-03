@@ -2,9 +2,12 @@ package dev.platform.identity.application;
 
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.ProductGrant;
+import dev.platform.identity.domain.Site;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -12,6 +15,8 @@ import org.springframework.transaction.support.TransactionOperations;
  * payment with a new event id grants once).
  */
 public class PaymentGrantUseCase {
+
+  private static final Logger log = LoggerFactory.getLogger(PaymentGrantUseCase.class);
 
   private final LedgerPort ledger;
   private final ProcessedEventPort processed;
@@ -27,19 +32,28 @@ public class PaymentGrantUseCase {
   }
 
   /**
-   * Throws {@link IllegalArgumentException} for an unknown product and {@link
+   * Throws {@link IllegalArgumentException} for an unknown product or a site mismatch, and {@link
    * AccountNotFoundException} for an unknown account; both roll back so the event can go to the
    * dead-letter topic without leaving a processed marker.
    */
-  public void grant(UUID eventId, UUID orderId, UUID accountId, String productCode) {
+  public void grant(
+      UUID eventId, UUID orderId, UUID accountId, String productCode, Site eventSite) {
     ProductGrant grant = ProductGrant.of(productCode);
     tx.executeWithoutResult(
         status -> {
           if (!processed.markProcessed(eventId)) {
             return;
           }
-          if (!ledger.lockAccount(accountId)) {
-            throw new AccountNotFoundException();
+          Site accountSite =
+              ledger.lockAccount(accountId).orElseThrow(AccountNotFoundException::new);
+          if (eventSite != accountSite) {
+            log.error(
+                "PaymentSucceeded site mismatch order_id={} account_id={} event_site={} account_site={}",
+                orderId,
+                accountId,
+                eventSite.key(),
+                accountSite.key());
+            throw new IllegalArgumentException("Payment site does not match account site");
           }
           Instant now = clock.instant();
           switch (grant) {
