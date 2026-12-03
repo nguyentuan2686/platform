@@ -264,9 +264,9 @@ Mỗi plan là một PR hoặc một loạt PR, test độc lập:
    - payment giá theo site.
 
    Tử vi không đổi hành vi; smoke tử vi phải xanh.
-3. **F2.3 — kho chiêm tinh (vi) + reading-astro**: luận cơ bản và "Hôm nay" không LLM, khung lời Người Giữ Sao.
-4. **F2.4 — Q&A chiêm tinh**: prompt và persona, bộ lọc đầu ra tiếng Việt cho giọng "ta/bạn", eval 150 câu.
-5. **F2.5 — web-astro + go-live**:
+3. [**F2.3 — kho chiêm tinh (vi) + reading-astro**](../plans/2026-12-03-plan-f2-3-reading-astro.md): luận cơ bản và "Hôm nay" không LLM, khung lời Người Giữ Sao.
+4. [**F2.4 — Q&A chiêm tinh**](../plans/2026-12-03-plan-f2-4-astro-qa.md): prompt và persona, bộ lọc đầu ra tiếng Việt cho giọng "ta/bạn", eval 150 câu.
+5. [**F2.5 — web-astro + go-live**](../plans/2026-12-03-plan-f2-5-web-astro.md):
    - i18n, theme, vòng natal, nơi sinh, mua lượt, trang kiến thức SEO;
    - `ASTRO_DOMAIN`, ingress, tunnel hostname.
 

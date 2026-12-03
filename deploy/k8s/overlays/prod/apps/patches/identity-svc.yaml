@@ -9,6 +9,9 @@ spec:
         - name: identity-svc
           env:
             - {name: WEB_BASE_URL, value: "https://app.example.invalid"}
+            # F2.5 supplies the hostname and sender after the astrology site is ready for launch.
+            - {name: ASTRO_WEB_BASE_URL, value: "https://astro.invalid"}
+            - {name: ASTRO_MAIL_FROM, value: "no-reply@astro.invalid"}
             # The SMTP relay (go-live: docs/runbooks/go-live.md §5): a real provider on the submission port. Login with
             # MAIL_USERNAME/MAIL_PASSWORD from identity-svc-secrets; STARTTLS is required, so credentials never go
             # over plaintext (no TLS offered = the mail fails, 503). 5 s connect/read/write timeouts (application.yml).
