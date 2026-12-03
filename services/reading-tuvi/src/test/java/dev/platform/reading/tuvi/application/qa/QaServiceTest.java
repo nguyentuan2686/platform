@@ -828,6 +828,23 @@ class QaServiceTest {
   }
 
   @Test
+  void follow_up_preserves_dates_in_the_prior_filtered_answer() {
+    UUID id = UUID.randomUUID();
+    String datedAnswer = GOOD + " Con có thể lấy ngày 5/10/2026 làm mốc để nhìn lại.";
+    provider.fallback = () -> datedAnswer;
+    assertThat(((Answered) paid(id)).text()).isEqualTo(datedAnswer);
+
+    provider.fallback = () -> GOOD;
+    followUp(id, "Vậy chuyện tình duyên của con thì sao");
+
+    assertThat(provider.requests.get(1).messages())
+        .anyMatch(
+            message ->
+                message.role() == LlmMessage.Role.ASSISTANT
+                    && message.content().equals(datedAnswer));
+  }
+
+  @Test
   void follow_up_repeat_message_id_replays() {
     UUID id = UUID.randomUUID();
     paid(id);

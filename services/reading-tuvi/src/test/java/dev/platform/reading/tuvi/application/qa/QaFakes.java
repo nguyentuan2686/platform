@@ -28,7 +28,6 @@ import dev.platform.reading.tuvi.domain.ChartFixture;
 import dev.platform.reading.tuvi.domain.DailyFacts;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
-import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,7 +66,7 @@ final class QaFakes {
         job.usedKeys(),
         job.cacheKey(),
         null,
-        job.scope());
+        job.modelCanRuleOut());
   }
 
   static final String GOOD =
@@ -135,8 +134,8 @@ final class QaFakes {
     }
 
     @Override
-    public ConsumeOutcome consume(UUID accountId, UUID readingId, QaTopic topic) {
-      consumed.add(readingId + ":" + topic);
+    public ConsumeOutcome consume(UUID accountId, UUID readingId, String topicKey) {
+      consumed.add(readingId + ":" + topicKey);
       return consume.get();
     }
 

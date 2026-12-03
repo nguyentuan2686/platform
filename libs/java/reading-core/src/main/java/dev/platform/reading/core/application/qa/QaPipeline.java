@@ -1,0 +1,955 @@
+package dev.platform.reading.core.application.qa;
+
+import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
+import dev.platform.reading.core.application.llm.LlmCompletion;
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.llm.LlmMessage;
+import dev.platform.reading.core.application.llm.LlmRequest;
+import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.reading.core.application.qa.QaOutcome.Answered;
+import dev.platform.reading.core.application.qa.QaOutcome.Busy;
+import dev.platform.reading.core.application.qa.QaOutcome.Queued;
+import dev.platform.reading.core.application.qa.QaOutcome.Refused;
+import dev.platform.reading.core.application.qa.QaRegenerationPort.Regeneration;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.StoredMessage;
+import dev.platform.reading.core.application.site.QaSitePlugin;
+import dev.platform.reading.core.application.site.QaSitePlugin.Context;
+import dev.platform.reading.core.application.site.QaSitePlugin.Decline;
+import dev.platform.reading.core.application.site.QaSitePlugin.Frame;
+import dev.platform.reading.core.application.site.QaSitePlugin.PromptData;
+import dev.platform.reading.core.application.site.QaSitePlugin.Scope;
+import dev.platform.reading.core.domain.qa.AnswerLimits;
+import dev.platform.reading.core.domain.qa.FilterResult;
+import dev.platform.reading.core.domain.qa.GuardResult;
+import dev.platform.reading.core.domain.qa.PiiScrubber;
+import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.RefusalReason;
+import dev.platform.reading.core.domain.qa.Turn;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Durable preparation, credit accounting, and model generation shared by reading sites. */
+public final class QaPipeline<C> implements QaRegenerationPort {
+  private static final Logger LOG = LoggerFactory.getLogger(QaPipeline.class);
+  private static final int MAX_FOLLOW_UPS = 2;
+  private static final double TEMPERATURE = 0.6;
+  private static final Duration FIRST_RETRY = RetryBackoff.next(1);
+  private static final int HISTORY_LIMIT = 50;
+
+  private final IdentityPort identity;
+  private final QaSitePlugin<C> site;
+  private final LlmGateway gateway;
+  private final QaRepositoryPort repo;
+  private final QaStore store;
+  private final QaAnswerCachePort cache;
+  private final QaTextCipherPort cipher;
+  private final Clock clock;
+  private final QaSettings settings;
+  private final QaMetricsPort metrics;
+
+  public QaPipeline(
+      IdentityPort identity,
+      QaSitePlugin<C> site,
+      LlmGateway gateway,
+      QaRepositoryPort repo,
+      QaStore store,
+      QaAnswerCachePort cache,
+      QaTextCipherPort cipher,
+      Clock clock,
+      QaSettings settings,
+      QaMetricsPort metrics) {
+    this.identity = identity;
+    this.site = site;
+    this.gateway = gateway;
+    this.repo = repo;
+    this.store = store;
+    this.cache = cache;
+    this.cipher = cipher;
+    this.clock = clock;
+    this.settings = settings;
+    this.metrics = metrics;
+  }
+
+  // ---------------------------------------------------------------- new questions
+
+  /**
+   * Validation, identity, replay, guard, profile, chart, insert and, for PAID, the charge. A
+   * returned {@link Prepared.Job} is stored (and charged when PAID) and must be passed to {@link
+   * #generate} or {@link #rejected}.
+   */
+  public Prepared prepare(AskCommand cmd) {
+    if (!site.supportsLanguage(cmd.lang())) {
+      throw new QaInvalidRequestException("lang");
+    }
+    if (!site.supportsTopic(cmd.topicKey())) {
+      throw new QaInvalidRequestException("topic");
+    }
+    GuardResult guard = site.guard(cmd.question(), cmd.lang());
+    if (guard instanceof GuardResult.Invalid invalid) {
+      throw new QaInvalidRequestException(invalid.field());
+    }
+    IdentitySubject subject = identity.whoAmI(cmd.bearer());
+    if (cmd.kind() == QaKind.PAID && subject.guest()) {
+      throw new AccountRequiredException();
+    }
+    Optional<QaReading> existing = repo.find(cmd.readingId());
+    if (existing.isPresent()) {
+      return replay(existing.get(), subject);
+    }
+    if (repo.deletedPaid(cmd.readingId())) {
+      // identity's consume is idempotent per reading id: reusing a deleted PAID id would get a
+      // new paid answer without a new charge. The tombstone commits with the delete, so a
+      // reading missing from find() above is already visible here.
+      LOG.info("qa deleted reading id reused reading_id={}", cmd.readingId());
+      throw new QaConflictException("reading_conflict");
+    }
+    String question = site.cleanQuestion(cmd.question());
+    if (guard instanceof GuardResult.Refused refused) {
+      metrics.scope("out_of_scope");
+      return refuse(cmd, subject, question, refused.reason());
+    }
+    String sanitized = PiiScrubber.scrub(((GuardResult.Ok) guard).sanitized());
+    // decided before the profile, the chart or any model call; a refusal or redirect is never
+    // charged and never counted as a free chat
+    Scope scope = site.scope(sanitized, cmd.lang());
+    metrics.scope(scope.metric());
+    if (scope.refusal() != null) {
+      return refuse(cmd, subject, question, scope.refusal());
+    }
+    Context<C> chart = site.prepare(cmd.bearer(), cmd.topicKey(), sanitized, cmd.lang());
+
+    Instant now = clock.instant();
+    UUID id = cmd.readingId();
+    PromptData built =
+        site.prompt(chart, cmd.topicKey(), sanitized, List.of(), cmd.kind(), false, cmd.lang());
+    String cacheKey =
+        cacheKey(
+            chart.chartHash(),
+            cmd.topicKey(),
+            cmd.kind(),
+            sanitized,
+            chart.cacheYear(),
+            cmd.lang());
+    String intent = site.intent(sanitized, cmd.lang());
+    QaReading reading =
+        QaReading.create(
+            id,
+            subject,
+            cmd.kind(),
+            cmd.topicKey(),
+            cmd.lang(),
+            chart.chartHash(),
+            QaStatus.PENDING,
+            null,
+            now);
+    NewMessage first =
+        new NewMessage(
+            0,
+            id,
+            cipher.encrypt(aad(id, 0), question),
+            cipher.encrypt(promptAad(id, 0), PromptCodec.encode(built.prompt())));
+    int followUps = cmd.kind() == QaKind.PAID ? MAX_FOLLOW_UPS : 0;
+
+    if (cmd.kind() == QaKind.FREE) {
+      QaStore.FreeInsert inserted = store.insertFree(reading, first, settings, quotaMidnight(now));
+      if (inserted == QaStore.FreeInsert.BUSY || inserted == QaStore.FreeInsert.MODEL_LIMIT) {
+        LOG.info(
+            "qa free {} reached reading_id={}",
+            inserted == QaStore.FreeInsert.BUSY ? "global cap" : "model call limit",
+            id);
+        return new Prepared.Immediate(
+            id, cmd.kind(), cmd.topicKey(), 0, new Busy(site.frame(Frame.BUSY, cmd.lang())));
+      }
+      if (inserted == QaStore.FreeInsert.DUPLICATE) {
+        throw new QaConflictException("reading_in_progress");
+      }
+    } else {
+      if (!store.insert(reading, first)) {
+        throw new QaConflictException("reading_in_progress");
+      }
+      charge(subject, id, cmd.topicKey());
+    }
+    // the matched intent id only, never the question
+    metrics.intent(intent);
+    LOG.info(
+        "qa reading accepted reading_id={} kind={} topic={} intent={} scope={} status=PENDING",
+        id,
+        cmd.kind(),
+        cmd.topicKey(),
+        intent,
+        scope.metric());
+    return new Prepared.Job(
+        id,
+        cmd.kind(),
+        cmd.topicKey(),
+        followUps,
+        0,
+        now,
+        built.prompt(),
+        built.usedKeys(),
+        cacheKey,
+        built.fallback(),
+        scope.modelCanRuleOut(),
+        cmd.lang());
+  }
+
+  private void charge(IdentitySubject subject, UUID id, String topic) {
+    ConsumeOutcome outcome;
+    try {
+      outcome = identity.consume(subject.id(), id, topic);
+    } catch (RuntimeException e) {
+      // a timeout may still have charged: compensate with a refund (retry job)
+      if (repo.markRefundPending(
+          id, "consume_unavailable", clock.instant().plus(settings.consumeRefundGrace()))) {
+        LOG.warn("qa consume failed, refund pending reading_id={}", id);
+      } else {
+        skipped(id, "REFUND_PENDING");
+      }
+      throw e;
+    }
+    switch (outcome) {
+      case ConsumeOutcome.Charged charged -> {
+        if (!repo.markCharged(id, charged.source())) {
+          // the PENDING row is gone or moved: never keep a charge without a reading to answer
+          skipped(id, "charged");
+          refundOrphan(id);
+          throw new QaConflictException("reading_in_progress");
+        }
+      }
+      case ConsumeOutcome.Refused refused -> {
+        if (!repo.deleteUncharged(id)) {
+          skipped(id, "deleted");
+        }
+        LOG.info("qa consume refused reading_id={} reason={}", id, refused.reason());
+        throw new QaConflictException(refused.reason());
+      }
+    }
+  }
+
+  /**
+   * Refunds a charge whose reading row could not be marked; logged for the operator if it fails.
+   */
+  private void refundOrphan(UUID id) {
+    try {
+      identity.refund(id);
+    } catch (RuntimeException e) {
+      LOG.error("qa charged reading without row, refund failed reading_id={}", id);
+    }
+  }
+
+  private Prepared replay(QaReading r, IdentitySubject subject) {
+    if (!r.subjectId().equals(subject.id())) {
+      throw new QaConflictException("reading_conflict");
+    }
+    String topic = r.topicKey();
+    int left = followUpsLeft(r, repo.countFollowUps(r.id()));
+    // a knowledge-base answer was delivered: it replays as such whatever its refund did since
+    if (r.extractive()) {
+      StoredMessage first = repo.messages(r.id()).getFirst();
+      return new Prepared.Immediate(
+          r.id(),
+          r.kind(),
+          topic,
+          0,
+          storedAnswer(r, 0, cipher.decrypt(aad(r.id(), 0), first.answerEnc()), 0));
+    }
+    QaOutcome outcome =
+        switch (r.status()) {
+          case ANSWERED -> {
+            StoredMessage first = repo.messages(r.id()).getFirst();
+            yield storedAnswer(r, 0, cipher.decrypt(aad(r.id(), 0), first.answerEnc()), left);
+          }
+          case REFUSED ->
+              refusedOutcome(r.id(), RefusalReason.valueOf(r.refusalReason()), topic, r.lang());
+          case RETRYING, REFUND_PENDING ->
+              new Queued(r.id(), r.retryUntil(), site.frame(Frame.QUEUED, r.lang()));
+          case REFUNDED, FAILED -> throw new QaConflictException("reading_refunded");
+          case PENDING -> throw new QaConflictException("reading_in_progress");
+        };
+    return new Prepared.Immediate(r.id(), r.kind(), topic, left, outcome);
+  }
+
+  private Prepared refuse(
+      AskCommand cmd, IdentitySubject subject, String question, RefusalReason reason) {
+    UUID id = cmd.readingId();
+    QaReading reading =
+        QaReading.create(
+            id,
+            subject,
+            cmd.kind(),
+            cmd.topicKey(),
+            cmd.lang(),
+            "",
+            QaStatus.REFUSED,
+            reason.name(),
+            clock.instant());
+    NewMessage first = new NewMessage(0, id, cipher.encrypt(aad(id, 0), question), null);
+    if (!store.insert(reading, first)) {
+      throw new QaConflictException("reading_in_progress");
+    }
+    LOG.info(
+        "qa question refused reading_id={} kind={} topic={} reason={}",
+        id,
+        cmd.kind(),
+        cmd.topicKey(),
+        reason);
+    return new Prepared.Immediate(
+        id, cmd.kind(), cmd.topicKey(), 0, refusedOutcome(id, reason, cmd.topicKey(), cmd.lang()));
+  }
+
+  // ---------------------------------------------------------------- follow-ups
+
+  /** A follow-up on the caller's own answered PAID reading; never calls identity's credits. */
+  public Prepared prepareFollowUp(FollowUpCommand cmd) {
+    if (!site.supportsLanguage(cmd.lang())) {
+      throw new QaInvalidRequestException("lang");
+    }
+    GuardResult guard = site.guard(cmd.question(), cmd.lang());
+    if (guard instanceof GuardResult.Invalid invalid) {
+      throw new QaInvalidRequestException(invalid.field());
+    }
+    IdentitySubject subject = identity.whoAmI(cmd.bearer());
+    QaReading reading =
+        repo.find(cmd.readingId())
+            .filter(r -> r.subjectId().equals(subject.id()))
+            .orElseThrow(QaNotFoundException::new);
+    if (!reading.lang().equals(cmd.lang())) {
+      throw new QaInvalidRequestException("lang");
+    }
+    Optional<StoredMessage> prior = repo.messageByClientId(cmd.messageId());
+    if (prior.isPresent()) {
+      return replayMessage(reading, prior.get());
+    }
+    // an extractive answer is refunded and offers no follow-ups
+    if (reading.kind() != QaKind.PAID
+        || reading.status() != QaStatus.ANSWERED
+        || reading.extractive()) {
+      throw new QaConflictException("reading_not_answered");
+    }
+    int used = repo.countFollowUps(reading.id());
+    if (used >= MAX_FOLLOW_UPS) {
+      throw new QaConflictException("follow_ups_exhausted");
+    }
+    String topic = reading.topicKey();
+    if (guard instanceof GuardResult.Refused refused) {
+      LOG.info("qa follow-up refused reading_id={} reason={}", reading.id(), refused.reason());
+      return new Prepared.Immediate(
+          reading.id(),
+          reading.kind(),
+          topic,
+          MAX_FOLLOW_UPS - used,
+          refusedOutcome(reading.id(), refused.reason(), topic, reading.lang()));
+    }
+    String sanitized = PiiScrubber.scrub(((GuardResult.Ok) guard).sanitized());
+    String question = site.cleanQuestion(cmd.question());
+    Context<C> chart = site.prepare(cmd.bearer(), topic, sanitized, reading.lang());
+
+    Instant now = clock.instant();
+    UUID id = reading.id();
+    QaStore.FollowUpSlot slot =
+        store.reserveFollowUp(
+            id,
+            subject.id(),
+            cmd.messageId(),
+            seq ->
+                new NewMessage(seq, cmd.messageId(), cipher.encrypt(aad(id, seq), question), null),
+            now);
+    return switch (slot) {
+      case QaStore.FollowUpSlot.Replay replay -> replayMessage(reading, replay.message());
+      case QaStore.FollowUpSlot.Reserved reserved -> {
+        List<Turn> history = new ArrayList<>();
+        for (StoredMessage m : reserved.earlier()) {
+          if (m.answerEnc() != null) {
+            history.add(
+                new Turn(
+                    sanitize(cipher.decrypt(aad(id, m.seq()), m.questionEnc()), reading.lang()),
+                    cipher.decrypt(aad(id, m.seq()), m.answerEnc())));
+          }
+        }
+        PromptData built =
+            site.prompt(chart, topic, sanitized, history, reading.kind(), true, reading.lang());
+        LOG.info("qa follow-up accepted reading_id={} seq={}", id, reserved.seq());
+        yield new Prepared.Job(
+            id,
+            reading.kind(),
+            topic,
+            MAX_FOLLOW_UPS - reserved.seq(),
+            reserved.seq(),
+            now,
+            built.prompt(),
+            built.usedKeys(),
+            null,
+            reading.lang());
+      }
+    };
+  }
+
+  private Prepared replayMessage(QaReading reading, StoredMessage m) {
+    if (!m.readingId().equals(reading.id())) {
+      throw new QaConflictException("reading_conflict");
+    }
+    if (m.answerEnc() == null) {
+      throw new QaConflictException("reading_in_progress");
+    }
+    int left = Math.max(0, MAX_FOLLOW_UPS - m.seq());
+    return new Prepared.Immediate(
+        reading.id(),
+        reading.kind(),
+        reading.topicKey(),
+        left,
+        new Answered(
+            reading.id(),
+            m.seq(),
+            cipher.decrypt(aad(reading.id(), m.seq()), m.answerEnc()),
+            disclaimer(reading.lang()),
+            left));
+  }
+
+  // ---------------------------------------------------------------- generation
+
+  /**
+   * Cache, model (one regeneration on a filter reject), sentinels and the answer filter. On an
+   * unexpected exception a charged reading goes {@code RETRYING} and the exception is rethrown.
+   */
+  public QaOutcome generate(Prepared.Job job) {
+    try {
+      return doGenerate(job);
+    } catch (RuntimeException e) {
+      LOG.warn(
+          "qa generation failed reading_id={} error={}",
+          job.readingId(),
+          e.getClass().getSimpleName());
+      try {
+        failure(job, "internal");
+      } catch (RuntimeException secondary) {
+        LOG.warn(
+            "qa failure bookkeeping failed reading_id={} error={}",
+            job.readingId(),
+            secondary.getClass().getSimpleName());
+      }
+      throw e;
+    }
+  }
+
+  /** The executor refused the job (queue full): handled like a model failure. */
+  public QaOutcome rejected(Prepared.Job job) {
+    LOG.warn("qa executor full reading_id={}", job.readingId());
+    return failure(job, "executor_full");
+  }
+
+  private QaOutcome doGenerate(Prepared.Job job) {
+    Optional<String> cached = cached(job);
+    if (cached.isPresent()) {
+      return answered(job, cached.get(), "cache", List.of(), false);
+    }
+    Attempt attempt = attempt(job);
+    if (!(attempt instanceof Attempt.Failed f) || f.modelCalled()) {
+      // counted by the free abuse limit and the global cap, whatever the user is shown
+      repo.markModelCalled(job.readingId());
+    }
+    return switch (attempt) {
+      case Attempt.Text text -> answered(job, text.text(), text.provider(), job.usedKeys(), true);
+      case Attempt.Declined declined -> declined(job, declined);
+      case Attempt.Failed failed ->
+          fallbackFits(job)
+              ? fallbackAnswer(job, failed.code(), null)
+              : failure(job, failed.code());
+    };
+  }
+
+  /**
+   * A model decline. An anchored in-scope question (a tử vi term or a time/area word, under a topic
+   * chip) is never refused: it falls back to the knowledge-base answer.
+   */
+  private QaOutcome declined(Prepared.Job job, Attempt.Declined d) {
+    // an ambiguous question, or one that matched only an intent word (no tử vi term, no time or
+    // area word: "đậu phụ"), may be ruled out by the model
+    boolean ruledOut = d.reason() == RefusalReason.OFF_TOPIC && job.modelCanRuleOut();
+    if (!ruledOut && fallbackFits(job)) {
+      return fallbackAnswer(job, "declined:" + d.reason(), d.provider());
+    }
+    return sentinelRefusal(job, d.reason(), d.provider());
+  }
+
+  /**
+   * A first question with a filtered knowledge-base answer at hand. One without any snippet (chart
+   * facts only) serves a free chat; a paid question waits for a model instead (the retry path).
+   */
+  private static boolean fallbackFits(Prepared.Job job) {
+    return !job.followUp()
+        && job.fallback() != null
+        && (job.fallback().source() != AnswerSource.FACTS || job.kind() == QaKind.FREE);
+  }
+
+  /**
+   * Stores the answer compiled from the knowledge base ({@code ANSWERED}, source extractive): a
+   * free chat is not counted, a paid credit is refunded (as for a model refusal), no follow-ups.
+   * Logged with the reason code and the provider that declined (if any), never text.
+   */
+  private QaOutcome fallbackAnswer(Prepared.Job job, String code, String declinedBy) {
+    UUID id = job.readingId();
+    // no snippet at all: the chart facts only, kept apart so the note stays right on replay
+    AnswerSource source = job.fallback().source();
+    if (!store.answer(
+        id,
+        0,
+        cipher.encrypt(aad(id, 0), job.fallback().text()),
+        source.wire(),
+        job.usedKeys(),
+        clock.instant(),
+        source)) {
+      skipped(id, "ANSWERED (" + source.wire() + ")");
+      return settled(job);
+    }
+    metrics.answered(source);
+    LOG.info(
+        "qa answered reading_id={} kind={} topic={} seq=0 provider={} source={}"
+            + " reason={} declined_by={} status=ANSWERED",
+        id,
+        job.kind(),
+        job.topicKey(),
+        source.wire(),
+        source.wire(),
+        code,
+        declinedBy == null ? "none" : declinedBy);
+    if (job.kind() == QaKind.PAID) {
+      refundAfterOutcome(id);
+    }
+    return new Answered(
+        id, 0, job.fallback().text(), disclaimer(job.lang()), 0, source, note(source, job.lang()));
+  }
+
+  /** Result of one model attempt (with its one regeneration on a filter reject). */
+  private sealed interface Attempt {
+    record Text(String text, String provider) implements Attempt {}
+
+    record Declined(RefusalReason reason, String provider) implements Attempt {}
+
+    /** {@code modelCalled}: a model produced a completion first (then filtered out). */
+    record Failed(String code, boolean modelCalled) implements Attempt {}
+  }
+
+  /** The model, sentinels and the answer filter; never writes to the database. */
+  private Attempt attempt(Prepared.Job job) {
+    LlmRequest request = request(job);
+    String rule = null;
+    boolean called = false;
+    for (int attempt = 0; attempt < 2; attempt++) {
+      LlmCompletion completion;
+      try {
+        completion = gateway.complete(request);
+      } catch (AllProvidersExhaustedException e) {
+        gateway.recordAnswer("none", "all_providers_exhausted");
+        return new Attempt.Failed("all_providers_exhausted", called);
+      }
+      called = true;
+      Optional<Decline> sentinel = site.sentinel(completion.text(), job.lang());
+      if (sentinel.isPresent()) {
+        Decline decline = sentinel.get();
+        gateway.recordAnswer(completion.provider(), decline.metric());
+        return new Attempt.Declined(decline.reason(), completion.provider());
+      }
+      // the years the question named must each be answered (else a reject, retried once)
+      FilterResult filtered = site.filter(completion.text(), job.prompt(), limits(job), job.lang());
+      if (filtered instanceof FilterResult.Pass pass) {
+        gateway.recordAnswer(completion.provider(), "answered");
+        return new Attempt.Text(pass.cleaned(), completion.provider());
+      }
+      gateway.recordAnswer(completion.provider(), "filter_rejected");
+      rule = ((FilterResult.Reject) filtered).rule();
+      LOG.info(
+          "qa answer rejected reading_id={} provider={} rule={}",
+          job.readingId(),
+          completion.provider(),
+          rule);
+    }
+    return new Attempt.Failed("filter:" + rule, true);
+  }
+
+  // ---------------------------------------------------------------- retry job
+
+  /**
+   * One more model attempt for a {@code RETRYING} reading, from its stored encrypted prompt (no
+   * bearer, birth data or chart call needed). The answer is stored only while the job still holds
+   * {@code claim}. Never charges or refunds.
+   */
+  @Override
+  public Regeneration regenerate(UUID readingId, UUID claim) {
+    Optional<QaReading> found = repo.find(readingId).filter(r -> r.status() == QaStatus.RETRYING);
+    if (found.isEmpty()) {
+      return new Regeneration.Settled();
+    }
+    QaReading r = found.get();
+    Optional<StoredMessage> first =
+        repo.messages(readingId).stream().filter(m -> m.seq() == 0).findFirst();
+    if (first.isEmpty() || first.get().promptEnc() == null) {
+      return new Regeneration.NoPrompt();
+    }
+    Prompt prompt =
+        PromptCodec.decode(cipher.decrypt(promptAad(readingId, 0), first.get().promptEnc()));
+    int followUps = r.kind() == QaKind.PAID ? MAX_FOLLOW_UPS : 0;
+    Prepared.Job job =
+        new Prepared.Job(
+            readingId,
+            r.kind(),
+            r.topicKey(),
+            followUps,
+            0,
+            r.createdAt(),
+            prompt,
+            List.of(),
+            null,
+            r.lang());
+    return switch (attempt(job)) {
+      case Attempt.Text text -> {
+        if (!store.answerClaimed(
+            readingId,
+            claim,
+            cipher.encrypt(aad(readingId, 0), text.text()),
+            text.provider(),
+            clock.instant())) {
+          skipped(readingId, "ANSWERED (claim lost)");
+          yield new Regeneration.Settled();
+        }
+        metrics.answered(AnswerSource.LLM);
+        yield new Regeneration.Answered(text.provider());
+      }
+      case Attempt.Declined declined ->
+          new Regeneration.Declined(declined.reason(), declined.provider());
+      case Attempt.Failed failed -> new Regeneration.Failed(failed.code());
+    };
+  }
+
+  private Optional<String> cached(Prepared.Job job) {
+    if (job.cacheKey() == null) {
+      return Optional.empty();
+    }
+    try {
+      return cache.find(job.cacheKey()).map(enc -> cipher.decrypt(job.cacheKey(), enc));
+    } catch (RuntimeException e) {
+      LOG.warn("qa cache lookup failed: {}", e.getClass().getSimpleName());
+      return Optional.empty();
+    }
+  }
+
+  private QaOutcome answered(
+      Prepared.Job job, String text, String provider, List<String> keys, boolean putCache) {
+    UUID id = job.readingId();
+    if (!store.answer(
+        id, job.seq(), cipher.encrypt(aad(id, job.seq()), text), provider, keys, clock.instant())) {
+      skipped(id, "ANSWERED");
+      return settled(job);
+    }
+    if (job.seq() == 0) {
+      metrics.answered(AnswerSource.LLM);
+    }
+    if (putCache && job.cacheKey() != null) {
+      try {
+        cache.put(job.cacheKey(), cipher.encrypt(job.cacheKey(), text));
+      } catch (RuntimeException e) {
+        LOG.warn("qa cache store failed: {}", e.getClass().getSimpleName());
+      }
+    }
+    LOG.info(
+        "qa answered reading_id={} kind={} topic={} seq={} provider={} status=ANSWERED",
+        id,
+        job.kind(),
+        job.topicKey(),
+        job.seq(),
+        provider);
+    return new Answered(id, job.seq(), text, disclaimer(job.lang()), job.followUpsLeft());
+  }
+
+  private QaOutcome sentinelRefusal(Prepared.Job job, RefusalReason reason, String provider) {
+    UUID id = job.readingId();
+    LOG.info(
+        "qa model declined reading_id={} seq={} reason={} provider={}",
+        id,
+        job.seq(),
+        reason,
+        provider);
+    if (job.followUp()) {
+      if (!repo.deleteUnansweredMessage(id, job.seq())) {
+        skipped(id, "follow-up refused");
+        return settled(job);
+      }
+      return refusedOutcome(id, reason, job.topicKey(), job.lang());
+    }
+    if (!repo.markRefused(id, reason)) {
+      skipped(id, "REFUSED");
+      return settled(job);
+    }
+    if (job.kind() == QaKind.PAID) {
+      refundAfterOutcome(id);
+    }
+    return refusedOutcome(id, reason, job.topicKey(), job.lang());
+  }
+
+  private void refundAfterOutcome(UUID id) {
+    try {
+      RefundOutcome outcome = identity.refund(id);
+      boolean recorded =
+          outcome == RefundOutcome.REFUNDED
+              ? repo.recordRefund(id, clock.instant())
+              : repo.recordNotCharged(id);
+      if (!recorded) {
+        skipped(id, outcome == RefundOutcome.REFUNDED ? "refunded_at" : "not_charged");
+      }
+    } catch (RuntimeException e) {
+      if (repo.markRefundPending(id, "refund_unavailable")) {
+        LOG.warn("qa refund pending reading_id={}", id);
+      } else {
+        skipped(id, "REFUND_PENDING");
+      }
+    }
+  }
+
+  /**
+   * Model unavailable, two filter rejects, a full executor or an unexpected error. Each status
+   * change is a compare-and-set from {@code PENDING}: a reading that has already moved on
+   * (answered, refused, refunded) keeps its state and is reported as it is.
+   */
+  private QaOutcome failure(Prepared.Job job, String code) {
+    UUID id = job.readingId();
+    if (job.followUp()) {
+      if (!repo.deleteUnansweredMessage(id, job.seq())) {
+        skipped(id, "follow-up failure");
+        return settled(job);
+      }
+      LOG.info("qa follow-up failed reading_id={} seq={} error={}", id, job.seq(), code);
+      return new Busy(site.frame(Frame.BUSY, job.lang()));
+    }
+    if (job.kind() == QaKind.PAID) {
+      Instant until = job.createdAt().plus(settings.retryWindow());
+      if (!repo.markRetrying(id, 1, clock.instant().plus(FIRST_RETRY), until, code)) {
+        skipped(id, "RETRYING");
+        return settled(job);
+      }
+      LOG.info("qa queued reading_id={} status=RETRYING error={}", id, code);
+      return new Queued(id, until, site.frame(Frame.QUEUED, job.lang()));
+    }
+    if (!repo.markFailed(id, code)) {
+      skipped(id, "FAILED");
+      return settled(job);
+    }
+    LOG.info("qa free chat failed reading_id={} status=FAILED error={}", id, code);
+    return new Busy(site.frame(Frame.BUSY, job.lang()));
+  }
+
+  private static void skipped(UUID id, String target) {
+    LOG.warn("qa status change skipped reading_id={} target={}", id, target);
+  }
+
+  /** What the user is told about a job whose reading was changed by someone else meanwhile. */
+  private QaOutcome settled(Prepared.Job job) {
+    UUID id = job.readingId();
+    Optional<QaReading> reading = repo.find(id);
+    Optional<StoredMessage> message =
+        repo.messages(id).stream().filter(m -> m.seq() == job.seq()).findFirst();
+    if (reading.isPresent() && message.isPresent() && message.get().answerEnc() != null) {
+      QaReading r = reading.get();
+      int left = r.extractive() ? 0 : job.followUpsLeft();
+      return storedAnswer(
+          r, job.seq(), cipher.decrypt(aad(id, job.seq()), message.get().answerEnc()), left);
+    }
+    if (reading.isEmpty() || job.followUp()) {
+      return new Busy(site.frame(Frame.BUSY, job.lang()));
+    }
+    QaReading r = reading.get();
+    return switch (r.status()) {
+      case REFUSED ->
+          refusedOutcome(id, RefusalReason.valueOf(r.refusalReason()), r.topicKey(), r.lang());
+      case RETRYING, REFUND_PENDING, PENDING ->
+          new Queued(id, r.retryUntil(), site.frame(Frame.QUEUED, r.lang()));
+      default -> new Busy(site.frame(Frame.BUSY, job.lang()));
+    };
+  }
+
+  // ---------------------------------------------------------------- history
+
+  public List<ReadingSummary> list(String bearer) {
+    IdentitySubject subject = identity.whoAmI(bearer);
+    return repo.listBySubject(subject.id(), HISTORY_LIMIT).stream()
+        .map(
+            l ->
+                new ReadingSummary(
+                    l.reading().id(),
+                    l.reading().kind(),
+                    l.reading().topicKey(),
+                    shownStatus(l.reading()),
+                    l.reading().createdAt(),
+                    followUpsLeft(l.reading(), l.followUps())))
+        .toList();
+  }
+
+  /** Another subject's reading is reported as not found. */
+  public ReadingDetail get(String bearer, UUID readingId) {
+    IdentitySubject subject = identity.whoAmI(bearer);
+    QaReading r =
+        repo.find(readingId)
+            .filter(x -> x.subjectId().equals(subject.id()))
+            .orElseThrow(QaNotFoundException::new);
+    List<StoredMessage> stored = repo.messages(r.id());
+    List<ReadingDetail.Message> messages = new ArrayList<>();
+    for (StoredMessage m : stored) {
+      String aad = aad(r.id(), m.seq());
+      messages.add(
+          new ReadingDetail.Message(
+              m.seq(),
+              cipher.decrypt(aad, m.questionEnc()),
+              m.answerEnc() == null ? null : cipher.decrypt(aad, m.answerEnc()),
+              m.createdAt()));
+    }
+    String notice =
+        r.extractive()
+            ? note(r.answerSource(), r.lang())
+            : switch (r.status()) {
+              case RETRYING, REFUND_PENDING -> site.frame(Frame.QUEUED, r.lang());
+              case REFUNDED -> site.frame(Frame.REFUNDED, r.lang());
+              default -> null;
+            };
+    int followUps = (int) stored.stream().filter(m -> m.seq() > 0).count();
+    return new ReadingDetail(
+        r.id(),
+        r.kind(),
+        r.topicKey(),
+        shownStatus(r),
+        r.createdAt(),
+        r.retryUntil(),
+        followUpsLeft(r, followUps),
+        notice,
+        disclaimer(r.lang()),
+        List.copyOf(messages),
+        r.answerSource());
+  }
+
+  public void deleteAll(String bearer) {
+    IdentitySubject subject = identity.whoAmI(bearer);
+    store.deleteAll(subject.id());
+    LOG.info("qa history deleted");
+  }
+
+  public FreeQuota freeQuota(String bearer) {
+    IdentitySubject subject = identity.whoAmI(bearer);
+    int limit = settings.freeDailyPerSubject();
+    int used = repo.countFreeBySubject(subject.id(), quotaMidnight(clock.instant()));
+    return new FreeQuota(limit, used, Math.max(0, limit - used));
+  }
+
+  private LlmRequest request(Prepared.Job job) {
+    List<LlmMessage> messages =
+        job.prompt().messages().stream()
+            .map(
+                m ->
+                    new LlmMessage(
+                        LlmMessage.Role.valueOf(m.role().toUpperCase(Locale.ROOT)), m.content()))
+            .toList();
+    LlmTier tier = job.kind() == QaKind.FREE ? LlmTier.FREE_ONLY : LlmTier.ANY;
+    return new LlmRequest(messages, job.prompt().maxTokens(), TEMPERATURE, tier);
+  }
+
+  private static AnswerLimits limits(Prepared.Job job) {
+    if (job.followUp()) {
+      return AnswerLimits.FOLLOW_UP;
+    }
+    return job.kind() == QaKind.PAID ? AnswerLimits.PAID : AnswerLimits.FREE;
+  }
+
+  private Refused refusedOutcome(UUID id, RefusalReason reason, String topic, String lang) {
+    return new Refused(id, reason, site.refusal(reason, topic, lang), disclaimer(lang));
+  }
+
+  private String disclaimer(String lang) {
+    return site.frame(Frame.DISCLAIMER, lang);
+  }
+
+  private static int followUpsLeft(QaReading r, int followUps) {
+    if (r.kind() != QaKind.PAID || r.status() != QaStatus.ANSWERED || r.extractive()) {
+      return 0;
+    }
+    return Math.max(0, MAX_FOLLOW_UPS - followUps);
+  }
+
+  /** A stored answer as the user is told it again: an extractive one carries its note. */
+  private Answered storedAnswer(QaReading r, int seq, String text, int followUpsLeft) {
+    return r.extractive()
+        ? new Answered(
+            r.id(),
+            seq,
+            text,
+            disclaimer(r.lang()),
+            0,
+            r.answerSource(),
+            note(r.answerSource(), r.lang()))
+        : new Answered(r.id(), seq, text, disclaimer(r.lang()), followUpsLeft);
+  }
+
+  /** The note under a knowledge-base answer: chart facts only, or compiled from the tư liệu. */
+  private String note(AnswerSource source, String lang) {
+    return site.frame(source == AnswerSource.FACTS ? Frame.FACTS : Frame.EXTRACTIVE, lang);
+  }
+
+  /** What the history shows: a delivered knowledge-base answer stays answered after a refund. */
+  private static QaStatus shownStatus(QaReading r) {
+    return r.extractive() ? QaStatus.ANSWERED : r.status();
+  }
+
+  /** The question as the model sees it (cleaned, personal data hidden). */
+  private String sanitize(String question, String lang) {
+    String cleaned =
+        site.guard(question, lang) instanceof GuardResult.Ok ok
+            ? ok.sanitized()
+            : site.cleanQuestion(question);
+    return PiiScrubber.scrub(cleaned);
+  }
+
+  /** {@code year}: the Vietnam year, since timing answers and relative years depend on it. */
+  private String cacheKey(
+      String chartHash, String topic, QaKind kind, String sanitized, int year, String lang) {
+    String material =
+        String.join(
+            "|",
+            chartHash,
+            topic,
+            kind.name(),
+            lang,
+            Long.toString(site.knowledgeVersion()),
+            Integer.toString(site.promptVersion()),
+            Integer.toString(year),
+            site.normalizeForCache(sanitized));
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(material.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private Instant quotaMidnight(Instant now) {
+    var zone = site.quotaZone();
+    return now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
+  }
+
+  static String aad(UUID readingId, int seq) {
+    return readingId + ":" + seq;
+  }
+
+  static String promptAad(UUID readingId, int seq) {
+    return readingId + ":" + seq + ":prompt";
+  }
+}

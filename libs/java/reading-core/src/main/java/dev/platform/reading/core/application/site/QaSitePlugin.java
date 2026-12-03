@@ -1,0 +1,107 @@
+package dev.platform.reading.core.application.site;
+
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.domain.qa.AnswerLimits;
+import dev.platform.reading.core.domain.qa.FilterResult;
+import dev.platform.reading.core.domain.qa.GuardResult;
+import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.RefusalReason;
+import dev.platform.reading.core.domain.qa.Turn;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+/** A reading site's chart, question policy, prompt, and user-facing copy. */
+public interface QaSitePlugin<C> {
+
+  boolean supportsLanguage(String lang);
+
+  boolean supportsTopic(String topicKey);
+
+  ZoneId quotaZone();
+
+  /** Local validation may see the original question. This method must not perform I/O. */
+  GuardResult guard(String question, String lang);
+
+  /** Local cleanup for the user-visible question in encrypted history. Must not perform I/O. */
+  String cleanQuestion(String question);
+
+  String normalizeForCache(String sanitized);
+
+  Scope scope(String sanitized, String lang);
+
+  String intent(String sanitized, String lang);
+
+  /** The question is already scrubbed. Only chart facts and other site context are returned. */
+  Context<C> prepare(String bearer, String topicKey, String sanitized, String lang);
+
+  /**
+   * Builds the prompt and any prefiltered local answer without talking to the model. The pipeline
+   * persists the encrypted prompt with the pending reading so the retry job can recover it.
+   */
+  PromptData prompt(
+      Context<C> context,
+      String topicKey,
+      String sanitized,
+      List<Turn> history,
+      QaKind kind,
+      boolean followUp,
+      String lang);
+
+  FilterResult filter(String answer, Prompt prompt, AnswerLimits limits, String lang);
+
+  Optional<Decline> sentinel(String answer, String lang);
+
+  long knowledgeVersion();
+
+  int promptVersion();
+
+  String refusal(RefusalReason reason, String topicKey, String lang);
+
+  String frame(Frame frame, String lang);
+
+  record Scope(String metric, RefusalReason refusal, boolean modelCanRuleOut) {}
+
+  record Context<C>(String chartHash, int cacheYear, C facts) {
+    @Override
+    public String toString() {
+      return "Context[cacheYear=" + cacheYear + "]";
+    }
+  }
+
+  record PromptData(Prompt prompt, List<String> usedKeys, Fallback fallback) {
+    public PromptData {
+      usedKeys = List.copyOf(usedKeys);
+    }
+
+    @Override
+    public String toString() {
+      return "PromptData[usedKeyCount=" + usedKeys.size() + "]";
+    }
+  }
+
+  record Fallback(String text, AnswerSource source) {
+    public Fallback {
+      if (source != AnswerSource.EXTRACTIVE && source != AnswerSource.FACTS) {
+        throw new IllegalArgumentException("fallback must come from the knowledge base or facts");
+      }
+    }
+
+    @Override
+    public String toString() {
+      return "Fallback[source=" + source + "]";
+    }
+  }
+
+  record Decline(RefusalReason reason, String metric) {}
+
+  enum Frame {
+    BUSY,
+    QUEUED,
+    REFUNDED,
+    DISCLAIMER,
+    FACTS,
+    EXTRACTIVE
+  }
+}

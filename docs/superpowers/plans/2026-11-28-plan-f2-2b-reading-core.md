@@ -1,6 +1,6 @@
 # Plan F2.2b — extract `libs/java/reading-core` from reading-tuvi (no behaviour change)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Model rule (Tuấn, 2026-11-28): the final review runs on Fable 5.2 at effort medium. Task 5 moves the charge/refund and PII parts of Q&A, so it is security-sensitive and its implementer also runs on Fable 5.2 at effort medium.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Tuấn approved Codex for Task 5 implementation and independent final review on 2026-12-03. Review the charge/refund and PII paths specifically.
 
 **Goal:** Move the parts of reading-tuvi that a second reading service needs into a shared Maven library `libs/java/reading-core`, with explicit plug points per site, so that F2.3 `reading-astro` reuses them instead of copying them (spec K1, K3 rejected). reading-tuvi's HTTP API, database, outputs and prompts stay exactly the same.
 
@@ -70,7 +70,7 @@
 
 1. **Prompt drift.** A refactor that reorders a prompt line or changes whitespace silently changes LLM behaviour while every functional test passes. Task 1 pins the exact system and user prompt strings for representative inputs. Those tests must pass unchanged after Task 5.
 2. **Charge/refund ordering.** "Charge after guard and chart, before the LLM; refund on failure after retries" must hold through the pipeline split. The existing `QaServiceTest` cases cover it and must pass unchanged, and Task 5 adds a pipeline test with a fake plugin.
-3. **PII.** `PiiScrubber` still runs on the question before it is stored or sent, for every plugin. Task 5's pipeline test uses a plugin that echoes the question, and asserts that an email and a phone in the question never reach the prompt port.
+3. **PII.** `PiiScrubber` runs on the user's current and prior questions before they become prompt input, for every plugin. Encrypted history retains the original user-visible question. The persisted retry prompt contains the scrubbed question. Task 5's echo plugin checks that an email and a phone never reach the prompt.
 4. **Docker builds.** A missing `COPY` for the new pom breaks all Java images in CI only. Task 2 adds it everywhere, and the template test checks the template.
 5. **Number check.** It imports `IdentitySubject` / `IdentityPort` and `KnowledgeKey`. After the moves it still compiles, and `NumberCheckServiceTest` and `JdbcNumberUsageIT` stay green.
 
@@ -141,18 +141,18 @@
   - reading-tuvi `QaService` becomes a thin tử vi façade, or is replaced by `TuviQaPlugin` plus wiring. `QaController` keeps its exact routes, behaviour and responses.
   - `IdentityPort` moves to core with `consume(UUID accountId, UUID readingId, String topicKey)`; the profile lookup returns a site-specific birth via the plugin.
 
-- [ ] **Step 1:** Write the failing `QaPipelineTest`:
+- [x] **Step 1:** Write the failing `QaPipelineTest`:
   - (a) guard refusal → no consume, no LLM call;
   - (b) `prepare` throws upstream-unavailable → no consume;
-  - (c) success → consume exactly once, before the prompt port is called;
+  - (c) success → consume exactly once before calling the model. Build the prompt before consume so the encrypted prompt and pending row commit together for retry recovery;
   - (d) LLM failure after retries → refund once;
   - (e) a question containing `a@b.vn` and `0912 345 678` → the prompt port receives it scrubbed;
   - (f) an answer rejected by `filter` → the plugin's `fallback` is stored with its `AnswerSource`, and the charge is kept or refunded exactly as today's tử vi behaviour for that source;
   - (g) free quota exhausted → the existing quota error.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement the split. Keep each existing `QaServiceTest` case. Change only how it constructs the subject, never what it asserts.
-- [ ] **Step 4:** Run both modules' verify → PASS. Task 1 prompt fixtures unchanged, `QaControllerTest` and `ContractTest` unchanged.
-- [ ] **Step 5:** Commit `refactor(reading): generic Q&A pipeline with a per-site plugin`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement the split. Keep each existing `QaServiceTest` case and its assertions.
+- [x] **Step 4:** Both modules pass `clean verify`. The Task 1 prompt fixtures, `QaControllerTest`, and `ContractTest` are unchanged.
+- [x] **Step 5:** Commit `refactor(reading): generic Q&A pipeline with a per-site plugin`.
 
 ### Task 6: Verify end to end, docs
 
@@ -161,5 +161,5 @@
 - Decide the `docs/system/index.html` change: add a "Lịch sử" line, or put `docs-system: n/a <reason>` in the PR body if no watched path changed. Run `bash scripts/check-system-docs.sh` to decide.
 
 - [ ] **Step 1:** Bring up the stack the Q&A smoke needs, with the command from CLAUDE.md `scripts/smoke-qa.sh`. Run `scripts/smoke-reading.sh` and `scripts/smoke-qa.sh` → OK, then stop only those containers. If memory does not allow it, say so and rely on CI kind e2e (`smoke-reading`, `smoke-qa`).
-- [ ] **Step 2:** Run `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am verify` → PASS, with JaCoCo ≥ 80% for core `domain` + `application`.
-- [ ] **Step 3:** Commit `docs: reading-core in the repo map`. The PR is opened by the controller after the final review (Fable 5.2, medium). The main session lands it.
+- [x] **Step 2:** `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am clean verify` passes with JaCoCo ≥ 80% for core `domain` and `application`.
+- [ ] **Step 3:** Record the repo map and Codex final review. The controller opens the PR after verification. The main session lands it.

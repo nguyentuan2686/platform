@@ -133,7 +133,7 @@ class IdentitySvcClientTest {
         .andRespond(
             withSuccess("{\"source\":\"PASS\",\"credits_left\":0}", MediaType.APPLICATION_JSON));
 
-    assertThat(client.consume(ACCOUNT, READING, QaTopic.TaiLoc))
+    assertThat(client.consume(ACCOUNT, READING, QaTopic.TaiLoc.name()))
         .isEqualTo(new ConsumeOutcome.Charged("PASS"));
     server.verify();
   }
@@ -155,7 +155,7 @@ class IdentitySvcClientTest {
     }
 
     for (String reason : reasons) {
-      assertThat(client.consume(ACCOUNT, READING, QaTopic.TaiLoc))
+      assertThat(client.consume(ACCOUNT, READING, QaTopic.TaiLoc.name()))
           .isEqualTo(new ConsumeOutcome.Refused(reason));
     }
   }
@@ -170,7 +170,7 @@ class IdentitySvcClientTest {
         .andRespond(withException(new SocketTimeoutException("read timed out")));
 
     for (int i = 0; i < 2; i++) {
-      assertThatThrownBy(() -> client.consume(ACCOUNT, READING, QaTopic.TaiLoc))
+      assertThatThrownBy(() -> client.consume(ACCOUNT, READING, QaTopic.TaiLoc.name()))
           .isInstanceOf(UpstreamUnavailableException.class)
           .satisfies(
               t -> assertThat(((UpstreamUnavailableException) t).upstream()).isEqualTo("identity"));
@@ -183,7 +183,7 @@ class IdentitySvcClientTest {
         .expect(requestTo(BASE + "/internal/credits/consume"))
         .andRespond(withStatus(HttpStatus.CONFLICT).body("{}"));
 
-    assertThatThrownBy(() -> client.consume(ACCOUNT, READING, QaTopic.TaiLoc))
+    assertThatThrownBy(() -> client.consume(ACCOUNT, READING, QaTopic.TaiLoc.name()))
         .isInstanceOf(UpstreamUnavailableException.class);
   }
 
