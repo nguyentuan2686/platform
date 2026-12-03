@@ -6,14 +6,14 @@ import java.util.Optional;
 
 public interface PriceCatalogPort {
 
-  /** The active price of a product in a currency. */
-  Optional<Money> price(String productCode, String currency);
+  /** The active price of a product at the given site and currency. */
+  Optional<Money> price(String site, String productCode, String currency);
 
   /** Active prices in a currency, cheapest first. */
-  List<CatalogEntry> list(String currency);
+  List<CatalogEntry> list(String site, String currency);
 
   /** Credits a refund must take back; empty for products that are not credit packs (passes). */
-  default Optional<Integer> refundableCredits(String productCode) {
+  default Optional<Integer> refundableCredits(String site, String productCode) {
     return Optional.empty();
   }
 }
