@@ -1,11 +1,11 @@
 package dev.platform.reading.tuvi.adapter.config;
 
+import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.adapter.out.chart.ChartSvcClient;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.ReadingCachePort;
 import dev.platform.reading.tuvi.application.ReadingService;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.application.phrasing.LlmPhrasing;
 import dev.platform.reading.tuvi.application.phrasing.PhrasingPort;
 import org.springframework.beans.factory.annotation.Value;

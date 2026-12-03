@@ -4,10 +4,10 @@ import static dev.platform.reading.tuvi.application.qa.QaFakes.GOOD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.llm.LlmUnavailableException;
+import dev.platform.reading.core.application.llm.PaidPricing;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
-import dev.platform.reading.tuvi.application.llm.LlmUnavailableException;
-import dev.platform.reading.tuvi.application.llm.PaidPricing;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeCharts;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeCipher;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeIdentity;

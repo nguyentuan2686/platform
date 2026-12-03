@@ -45,7 +45,7 @@ TPL=templates
 # Names that would clash with a CI job, a compose/k8s infra service or a platform name (single words are already
 # excluded by the dash rule, which also rules out Kubernetes service-link env clashes such as server -> SERVER_PORT
 # and Cargo/Windows reserved names such as build, deps, con, nul).
-RESERVED=" ci-gate k8s-manifests k8s-e2e ops-scripts otel-collector platform-starter platform-core "
+RESERVED=" ci-gate k8s-manifests k8s-e2e ops-scripts otel-collector platform-starter platform-core reading-core "
 CI_SCAFFOLD_NAMES=" zz-java demo-rust "
 CI_SCAFFOLD_PORTS=" 8998 8999 "
 JAVA_KEYWORDS=" abstract assert boolean break byte case catch char class const continue default double else enum

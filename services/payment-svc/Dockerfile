@@ -8,13 +8,14 @@ WORKDIR /src
 COPY .mvn/ .mvn/
 COPY pom.xml ./
 COPY libs/java/platform-starter/pom.xml libs/java/platform-starter/
+COPY libs/java/reading-core/pom.xml libs/java/reading-core/
 COPY services/order-svc/pom.xml services/order-svc/
 COPY services/reading-tuvi/pom.xml services/reading-tuvi/
 COPY services/identity-svc/pom.xml services/identity-svc/
 COPY services/payment-svc/pom.xml services/payment-svc/
 # new-service: java-poms (scripts/new-service.sh adds a COPY line per reactor module above this line)
 RUN mvn -q -B -pl services/payment-svc -am package -DskipTests -Dspring-boot.repackage.skip=true \
- && rm -rf libs/java/platform-starter/target services/*/target
+ && rm -rf libs/java/platform-starter/target libs/java/reading-core/target services/*/target
 COPY . .
 RUN mvn -q -B -pl services/payment-svc -am package -DskipTests \
  && cp services/payment-svc/target/payment-svc-*.jar /tmp/app.jar \

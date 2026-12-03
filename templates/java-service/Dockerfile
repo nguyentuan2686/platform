@@ -9,7 +9,7 @@ COPY .mvn/ .mvn/
 COPY pom.xml ./
 # new-service: java-poms (scripts/new-service.sh adds a COPY line per reactor module above this line)
 RUN mvn -q -B -pl services/__SERVICE__ -am package -DskipTests -Dspring-boot.repackage.skip=true \
- && rm -rf libs/java/platform-starter/target services/*/target
+ && rm -rf libs/java/platform-starter/target libs/java/reading-core/target services/*/target
 COPY . .
 RUN mvn -q -B -pl services/__SERVICE__ -am package -DskipTests \
  && cp services/__SERVICE__/target/__SERVICE__-*.jar /tmp/app.jar \

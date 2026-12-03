@@ -1,12 +1,12 @@
 package dev.platform.reading.tuvi.adapter.config;
 
+import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.adapter.in.schedule.QaJobs;
 import dev.platform.reading.tuvi.adapter.out.crypto.AesGcmQaCipherAdapter;
 import dev.platform.reading.tuvi.adapter.out.identity.IdentitySvcClient;
 import dev.platform.reading.tuvi.adapter.out.metrics.OtelQaMetrics;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
 import dev.platform.reading.tuvi.application.qa.QaAnswerCachePort;
 import dev.platform.reading.tuvi.application.qa.QaFrames;

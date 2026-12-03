@@ -1,6 +1,6 @@
 package dev.platform.reading.tuvi.adapter.out.persistence;
 
-import dev.platform.reading.tuvi.application.llm.LlmUsagePort;
+import dev.platform.reading.core.application.llm.LlmUsagePort;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
