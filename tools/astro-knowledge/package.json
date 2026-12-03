@@ -1,0 +1,12 @@
+{
+  "name": "astro-knowledge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test validate.test.mjs",
+    "validate": "node validate.mjs"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  }
+}

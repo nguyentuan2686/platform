@@ -1,0 +1,240 @@
+openapi: 3.1.0
+info:
+  title: reading-astro
+  version: 1.0.0
+  description: >-
+    Internal Vietnamese astrology readings for the web-astro BFF. The service loads the caller's
+    astrology birth profile from identity-svc with X-Site=astro and recomputes facts through
+    astro-chart-svc. Interpretations use the approved tropical-v1 knowledge corpus. Requests and
+    responses omit birth coordinates, birth timestamps and source locators. The reading uses
+    deterministic templates.
+security:
+  - internalToken: []
+    astroSession: []
+paths:
+  /health/live:
+    get:
+      operationId: healthLive
+      security: []
+      responses:
+        '200':
+          description: The process is up.
+  /health/ready:
+    get:
+      operationId: healthReady
+      security: []
+      responses:
+        '200':
+          description: The service can read its knowledge database.
+        '503':
+          description: The service is unavailable.
+  /astro/readings/basic:
+    post:
+      operationId: basicReading
+      summary: Basic natal reading
+      description: >-
+        Sections follow the order of natal opening, Sun, Moon, planets, angles, houses, and natal
+        aspects. Unknown birth time omits house and angle interpretations. When the Moon's sign
+        is uncertain, omit its interpretation and include the moon-sign-uncertain notice. House
+        and angle data reflect the engine's actual house system.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BasicRequest'
+      responses:
+        '200':
+          description: Natal reading and display flags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BasicReading'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/MissingProfile'
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+  /astro/readings/today:
+    post:
+      operationId: todayReading
+      summary: Daily transit reading
+      description: >-
+        Sections follow the order of daily opening, Moon phase, Moon sign, Moon house, ingress
+        when present, and transit aspects. The engine computes facts at local noon. Display the
+        solar-house notice when the natal birth time is unknown. The ingress is a local HH:MM in
+        viewerZone. A sourced section may be limited when no corresponding approved record exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TodayRequest'
+      responses:
+        '200':
+          description: Daily reading and transit facts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodayReading'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/MissingProfile'
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+components:
+  securitySchemes:
+    internalToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+    astroSession:
+      type: http
+      scheme: bearer
+      description: The caller's astrology session forwarded by the BFF.
+  responses:
+    InvalidRequest:
+      description: Malformed request, unsupported language or invalid date or timezone.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+    Unauthorized:
+      description: The internal token or astrology session is missing or invalid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+    MissingProfile:
+      description: The caller has no saved astrology birth profile.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+    UpstreamUnavailable:
+      description: The chart engine or profile service is temporarily unavailable or returned invalid data.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './astro-chart-svc.yaml#/components/schemas/Problem'
+  schemas:
+    Language:
+      type: string
+      const: vi
+    BasicRequest:
+      type: object
+      required: [lang]
+      additionalProperties: false
+      properties:
+        lang:
+          $ref: '#/components/schemas/Language'
+    TodayRequest:
+      type: object
+      required: [lang, date, viewerZone]
+      additionalProperties: false
+      properties:
+        lang:
+          $ref: '#/components/schemas/Language'
+        date:
+          type: string
+          format: date
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          examples: ['2026-03-10']
+        viewerZone:
+          type: string
+          minLength: 1
+          description: IANA timezone of the viewer.
+          examples: [Asia/Ho_Chi_Minh]
+    ReadingSection:
+      type: object
+      required: [id, status, text]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [available, limited]
+        text:
+          type: string
+          minLength: 1
+    ReadingNotice:
+      type: object
+      required: [code, text]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum: [unknown-birth-time, moon-sign-uncertain, solar-house]
+        text:
+          type: string
+          minLength: 1
+    BasicReading:
+      type: object
+      required: [lang, timeKnown, moonSignUncertain, houseSystem, sections, notices, disclaimer]
+      additionalProperties: false
+      properties:
+        lang:
+          $ref: '#/components/schemas/Language'
+        timeKnown:
+          type: boolean
+        moonSignUncertain:
+          type: boolean
+        houseSystem:
+          $ref: './astro-chart-svc.yaml#/components/schemas/HouseSystem'
+        houseFallback:
+          type: string
+          const: whole-sign
+        sections:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ReadingSection'
+              - properties:
+                  id:
+                    enum: [opening, sun, moon, planets, angles, houses, aspects]
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadingNotice'
+        disclaimer:
+          type: string
+          minLength: 1
+    TodayReading:
+      type: object
+      required: [lang, date, viewerZone, moon, sections, notices, disclaimer]
+      additionalProperties: false
+      properties:
+        lang:
+          $ref: '#/components/schemas/Language'
+        date:
+          type: string
+          format: date
+        viewerZone:
+          type: string
+          minLength: 1
+        moon:
+          $ref: './astro-chart-svc.yaml#/components/schemas/TransitMoon'
+        moonIngress:
+          $ref: './astro-chart-svc.yaml#/components/schemas/MoonIngress'
+        sections:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ReadingSection'
+              - properties:
+                  id:
+                    enum: [opening, moon-phase, moon-sign, moon-house, moon-ingress, transit-aspects]
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadingNotice'
+        disclaimer:
+          type: string
+          minLength: 1
