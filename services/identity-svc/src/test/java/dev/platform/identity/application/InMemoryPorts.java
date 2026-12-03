@@ -199,8 +199,10 @@ final class InMemoryPorts {
     final Map<UUID, StoredCredential> byAccount = new HashMap<>();
 
     @Override
-    public Optional<StoredCredential> findByUsername(Username username) {
-      return byAccount.values().stream().filter(c -> c.username().equals(username)).findFirst();
+    public Optional<StoredCredential> findByUsername(Site site, Username username) {
+      return byAccount.values().stream()
+          .filter(c -> c.site() == site && c.username().equals(username))
+          .findFirst();
     }
 
     @Override
@@ -210,16 +212,18 @@ final class InMemoryPorts {
 
     @Override
     public boolean insert(
+        Site site,
         UUID accountId,
         Username username,
         String passwordHash,
         byte[] recoverySha256,
         Instant now) {
-      if (byAccount.containsKey(accountId) || findByUsername(username).isPresent()) {
+      if (byAccount.containsKey(accountId) || findByUsername(site, username).isPresent()) {
         return false;
       }
       byAccount.put(
-          accountId, new StoredCredential(accountId, username, passwordHash, recoverySha256, null));
+          accountId,
+          new StoredCredential(accountId, site, username, passwordHash, recoverySha256, null));
       return true;
     }
 
@@ -229,7 +233,12 @@ final class InMemoryPorts {
       byAccount.put(
           accountId,
           new StoredCredential(
-              accountId, c.username(), passwordHash, c.recoverySha256(), c.pendingEmail()));
+              accountId,
+              c.site(),
+              c.username(),
+              passwordHash,
+              c.recoverySha256(),
+              c.pendingEmail()));
     }
 
     @Override
@@ -238,7 +247,12 @@ final class InMemoryPorts {
       byAccount.put(
           accountId,
           new StoredCredential(
-              accountId, c.username(), c.passwordHash(), recoverySha256, c.pendingEmail()));
+              accountId,
+              c.site(),
+              c.username(),
+              c.passwordHash(),
+              recoverySha256,
+              c.pendingEmail()));
     }
 
     @Override
@@ -250,7 +264,7 @@ final class InMemoryPorts {
       byAccount.put(
           accountId,
           new StoredCredential(
-              accountId, c.username(), c.passwordHash(), c.recoverySha256(), email));
+              accountId, c.site(), c.username(), c.passwordHash(), c.recoverySha256(), email));
     }
   }
 

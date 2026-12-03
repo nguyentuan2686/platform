@@ -32,6 +32,11 @@ public final class HttpIdentity {
 
   public HttpResponse<String> send(String method, String path, String bearer, String body)
       throws Exception {
+    return send(method, path, bearer, body, null);
+  }
+
+  public HttpResponse<String> send(
+      String method, String path, String bearer, String body, String site) throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
@@ -42,6 +47,9 @@ public final class HttpIdentity {
                     : HttpRequest.BodyPublishers.ofString(body));
     if (bearer != null) {
       request.header("Authorization", "Bearer " + bearer);
+    }
+    if (site != null) {
+      request.header("X-Site", site);
     }
     return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }

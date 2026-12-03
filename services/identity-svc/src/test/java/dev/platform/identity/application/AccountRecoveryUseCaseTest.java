@@ -48,7 +48,8 @@ class AccountRecoveryUseCaseTest {
     useCase = build(200, tx);
     account = accounts.create(Site.TUVI, null, null, T0);
     code = RecoveryCode.generate(new SecureRandom());
-    credentials.insert(account, new Username("tuan"), "h:old-password-1", code.sha256(), T0);
+    credentials.insert(
+        Site.TUVI, account, new Username("tuan"), "h:old-password-1", code.sha256(), T0);
   }
 
   private AccountRecoveryUseCase build(int dailyCap, TransactionOperations tx) {
@@ -75,7 +76,7 @@ class AccountRecoveryUseCaseTest {
   private AccountRecoveryUseCase.Recovered recover(String username, String typed) {
     return useCase.recover(
         new AccountRecoveryUseCase.RecoverCommand(
-            username, typed, NEW_PW, "tok", Optional.empty(), IP));
+            Site.TUVI, username, typed, NEW_PW, "tok", Optional.empty(), IP));
   }
 
   private IssuedSession session() {
@@ -124,7 +125,7 @@ class AccountRecoveryUseCaseTest {
             () ->
                 useCase.recover(
                     new AccountRecoveryUseCase.RecoverCommand(
-                        "tuan", code.display(), "short", "tok", Optional.empty(), IP)))
+                        Site.TUVI, "tuan", code.display(), "short", "tok", Optional.empty(), IP)))
         .isInstanceOf(CredentialValidationException.class);
     assertThat(recover("tuan", code.display()).login()).isNotNull();
   }
@@ -223,7 +224,7 @@ class AccountRecoveryUseCaseTest {
         .isInstanceOf(UnauthenticatedException.class);
 
     UUID other = accounts.create(Site.TUVI, null, null, T0);
-    credentials.insert(other, new Username("other"), "h:x", null, T0);
+    credentials.insert(Site.TUVI, other, new Username("other"), "h:x", null, T0);
     useCase.changeEmail(Site.TUVI, other, "tuan@example.com", "vi", IP);
     String second = InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(1));
     assertThatThrownBy(() -> useCase.verifyEmail(Site.TUVI, second))
@@ -248,7 +249,7 @@ class AccountRecoveryUseCaseTest {
 
   private UUID astroAccountWithEmail(String username, String email) {
     UUID astro = accounts.create(Site.ASTRO, null, null, T0);
-    credentials.insert(astro, new Username(username), "h:old-password-1", null, T0);
+    credentials.insert(Site.ASTRO, astro, new Username(username), "h:old-password-1", null, T0);
     accounts.setEmail(astro, new Email(email));
     return astro;
   }
@@ -303,7 +304,7 @@ class AccountRecoveryUseCaseTest {
   @Test
   void the_astro_verification_mail_links_to_the_astro_page() {
     UUID astro = accounts.create(Site.ASTRO, null, null, T0);
-    credentials.insert(astro, new Username("sao"), "h:x", null, T0);
+    credentials.insert(Site.ASTRO, astro, new Username("sao"), "h:x", null, T0);
 
     assertThat(useCase.changeEmail(Site.ASTRO, astro, "sao@example.com", "en", IP))
         .isEqualTo(EmailVerification.SENT);
@@ -332,7 +333,7 @@ class AccountRecoveryUseCaseTest {
     useCase.changeEmail(Site.TUVI, account, "tuan@example.com", "vi", IP);
     useCase.verifyEmail(Site.TUVI, InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(0)));
     UUID astro = accounts.create(Site.ASTRO, null, null, T0);
-    credentials.insert(astro, new Username("sao"), "h:x", null, T0);
+    credentials.insert(Site.ASTRO, astro, new Username("sao"), "h:x", null, T0);
     useCase.changeEmail(Site.ASTRO, astro, "tuan@example.com", "vi", IP);
 
     useCase.verifyEmail(Site.ASTRO, InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(1)));

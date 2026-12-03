@@ -115,6 +115,37 @@ class PasswordLoginFlowIT {
   }
 
   @Test
+  void password_signup_and_login_are_isolated_by_site() throws Exception {
+    String username = unique();
+    String astroPassword = "khac-chac-chan-2026";
+    var tuvi = signup(username, null, null);
+    assertThat(tuvi.statusCode()).isEqualTo(201);
+    String tuviId = json(tuvi).get("account_id").asString();
+
+    String astroBody = "{\"username\":\"" + username + "\",\"password\":\"" + astroPassword + "\"}";
+    var missing = api.send("POST", "/auth/password/login", null, astroBody, "astro");
+    assertThat(missing.statusCode()).isEqualTo(401);
+    var astro = api.send("POST", "/auth/password/signup", null, astroBody, "astro");
+    assertThat(astro.statusCode()).isEqualTo(201);
+    String astroId = json(astro).get("account_id").asString();
+    assertThat(astroId).isNotEqualTo(tuviId);
+
+    var login = api.send("POST", "/auth/password/login", null, astroBody, "astro");
+    assertThat(login.statusCode()).isEqualTo(200);
+    assertThat(json(login).get("account_id").asString()).isEqualTo(astroId);
+    String astroToken = json(login).get("session_token").asString();
+    assertThat(api.send("GET", "/me", astroToken, null).statusCode()).isEqualTo(401);
+    var balance = api.send("GET", "/me/entitlements", astroToken, null, "astro");
+    assertThat(balance.statusCode()).isEqualTo(200);
+    assertThat(json(balance).get("credits").asInt()).isEqualTo(1);
+    assertThat(
+            api.credits(
+                new HttpIdentity.Login(
+                    UUID.fromString(tuviId), json(tuvi).get("session_token").asString())))
+        .isEqualTo(1);
+  }
+
+  @Test
   void signup_login_change_and_recover(CapturedOutput output) throws Exception {
     String name = unique();
     String guest = api.guestToken();

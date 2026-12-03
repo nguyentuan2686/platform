@@ -2,6 +2,7 @@ package dev.platform.identity.adapter.out.persistence;
 
 import dev.platform.identity.application.CredentialRepositoryPort;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Username;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,7 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class JdbcCredentialRepository implements CredentialRepositoryPort {
 
   private static final String COLUMNS =
-      "account_id, username::text as username, password_hash, recovery_code_sha256, pending_email";
+      "account_id, site, username::text as username, password_hash, recovery_code_sha256, pending_email";
 
   private final JdbcClient jdbc;
 
@@ -22,8 +23,10 @@ public class JdbcCredentialRepository implements CredentialRepositoryPort {
   }
 
   @Override
-  public Optional<StoredCredential> findByUsername(Username username) {
-    return jdbc.sql("select " + COLUMNS + " from account_credential where username = :u")
+  public Optional<StoredCredential> findByUsername(Site site, Username username) {
+    return jdbc.sql(
+            "select " + COLUMNS + " from account_credential where site = :site and username = :u")
+        .param("site", site.key())
         .param("u", username.value())
         .query((rs, i) -> map(rs))
         .optional();
@@ -39,12 +42,18 @@ public class JdbcCredentialRepository implements CredentialRepositoryPort {
 
   @Override
   public boolean insert(
-      UUID accountId, Username username, String passwordHash, byte[] recoverySha256, Instant now) {
+      Site site,
+      UUID accountId,
+      Username username,
+      String passwordHash,
+      byte[] recoverySha256,
+      Instant now) {
     return jdbc.sql(
-                "insert into account_credential (account_id, username, password_hash,"
+                "insert into account_credential (account_id, site, username, password_hash,"
                     + " recovery_code_sha256, created_at, updated_at)"
-                    + " values (:id, :u, :h, :r, :now, :now) on conflict do nothing")
+                    + " values (:id, :site, :u, :h, :r, :now, :now) on conflict do nothing")
             .param("id", accountId)
+            .param("site", site.key())
             .param("u", username.value())
             .param("h", passwordHash)
             .param("r", recoverySha256)
@@ -90,6 +99,7 @@ public class JdbcCredentialRepository implements CredentialRepositoryPort {
     String pending = rs.getString("pending_email");
     return new StoredCredential(
         rs.getObject("account_id", UUID.class),
+        Site.parse(rs.getString("site")).orElseThrow(),
         new Username(rs.getString("username")),
         rs.getString("password_hash"),
         rs.getBytes("recovery_code_sha256"),

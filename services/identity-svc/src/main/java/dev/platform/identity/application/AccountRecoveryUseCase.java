@@ -96,6 +96,7 @@ public class AccountRecoveryUseCase {
   }
 
   public record RecoverCommand(
+      Site site,
       String username,
       String recoveryCode,
       String newPassword,
@@ -116,14 +117,15 @@ public class AccountRecoveryUseCase {
    * of the account is revoked. Unknown username and wrong code answer the same 401.
    */
   public Recovered recover(RecoverCommand c) {
-    Optional<ClientKey> user = throttles.userKey(c.username());
+    Optional<ClientKey> user = throttles.userKey(c.site(), c.username());
     Optional<ClientKey> ip = throttles.ipKey(c.clientIp());
     throttles.check(ThrottleScope.RECOVER_USER, user);
     throttles.check(ThrottleScope.RECOVER_IP, ip);
     Optional<Username> username = PasswordAuthUseCase.parseUsername(c.username());
     policy.check(c.newPassword(), username.orElse(null), "new_password");
     humanCheck.verify(c.humanToken(), c.clientIp());
-    Optional<StoredCredential> credential = username.flatMap(credentials::findByUsername);
+    Optional<StoredCredential> credential =
+        username.flatMap(name -> credentials.findByUsername(c.site(), name));
     Optional<RecoveryCode> code = RecoveryCode.parse(c.recoveryCode());
     boolean ok =
         credential.isPresent()
@@ -153,8 +155,7 @@ public class AccountRecoveryUseCase {
               credentials.updatePassword(accountId, hash, now);
               credentials.updateRecoveryCode(accountId, next.sha256(), now);
               sessions.revokeAccountSessions(accountId, null, now);
-              // Task 4b: request site (recover-by-username still finds tử vi credentials only)
-              return openSession(Site.TUVI, accountId, c.guestId(), now);
+              return openSession(c.site(), accountId, c.guestId(), now);
             });
     throttles.clear(ThrottleScope.RECOVER_USER, user);
     return new Recovered(login, next);
@@ -314,7 +315,7 @@ public class AccountRecoveryUseCase {
     } else {
       accountId =
           PasswordAuthUseCase.parseUsername(login)
-              .flatMap(credentials::findByUsername)
+              .flatMap(username -> credentials.findByUsername(site, username))
               .map(StoredCredential::accountId);
     }
     return accountId
