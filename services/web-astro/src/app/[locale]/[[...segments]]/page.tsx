@@ -96,12 +96,12 @@ async function Home({ locale }: { locale: Locale }) {
   return <>
     <section className="hero"><div className="container hero-inner">
       <div className="hero-copy"><h1>{t("headline")}</h1><p>{t("description")}</p>
-        <div className="actions"><Link className="button" href={url(locale,"chart")}>{t("start")}</Link>
-          <Link className="button secondary" href={url(locale,"zodiac")}>{t("explore")}</Link></div></div>
+        <div className="actions"><Link prefetch={false} className="button" href={url(locale,"chart")}>{t("start")}</Link>
+          <Link prefetch={false} className="button secondary" href={url(locale,"zodiac")}>{t("explore")}</Link></div></div>
       <figure className="hero-art"><Wheel /><figcaption>{locale === "vi" ? "Bản đồ sao minh họa" : locale === "en" ? "Example birth chart" : "星盤示意圖"}</figcaption></figure>
     </div></section>
     <section className="container explore"><div className="section-head"><h2>{t("what")}</h2></div>
-      <div className="quick-links">{cards.map(({ route, symbol, copy }) => <Link key={route} href={url(locale,route)}>
+      <div className="quick-links">{cards.map(({ route, symbol, copy }) => <Link prefetch={false} key={route} href={url(locale,route)}>
         <span className="sigil" aria-hidden="true">{symbol}</span><span><strong>{nav(route)}</strong>{locale === "vi" && <small>{copy}</small>}</span>
       </Link>)}</div>
     </section>
@@ -109,7 +109,7 @@ async function Home({ locale }: { locale: Locale }) {
 }
 
 function ZodiacLinks({ locale, base }: { locale: Locale; base: string }) {
-  return <div className="signs">{zodiac.map((item) => <Link key={item[0]} href={base + "/" + signSlug(locale,item)}>
+  return <div className="signs">{zodiac.map((item) => <Link prefetch={false} key={item[0]} href={base + "/" + signSlug(locale,item)}>
     <span className="sigil" aria-hidden="true">{item[3] + "\uFE0E"}</span><span><strong>{label(locale,item)}</strong>
       {locale === "vi" && <small>{item[4]}</small>}</span></Link>)}</div>;
 }
@@ -119,7 +119,7 @@ function Knowledge({ locale, segments }: { locale: Locale; segments: string[] })
   if (segments.length === 1) return <section className="container workspace"><h1>{locale === "vi" ? "12 cung hoàng đạo" : "The zodiac"}</h1>
     {locale === "vi" && <p className="intro">Tìm hiểu vai trò của Mặt Trời và Mặt Trăng trong từng cung.</p>}
     <ZodiacLinks locale={locale} base={url(locale,"zodiac")} />
-    {locale === "vi" && <div className="action-row"><Link href="/vi/kien-thuc">Kiến thức chiêm tinh</Link></div>}</section>;
+    {locale === "vi" && <div className="action-row"><Link prefetch={false} href="/vi/kien-thuc">Kiến thức chiêm tinh</Link></div>}</section>;
   const sign = zodiac.find((item) => signSlug(locale,item) === segments[1]);
   if (!sign) notFound();
   return <section className="container workspace"><p>{locale === "vi" ? "Cung hoàng đạo" : "Zodiac sign"}</p>
@@ -128,8 +128,8 @@ function Knowledge({ locale, segments }: { locale: Locale; segments: string[] })
       <h2>Mặt Trời ở {sign[1]}</h2><p>{editorial["astro:planet=Sun:sign=" + sign[0]]}</p>
       <h2>Mặt Trăng ở {sign[1]}</h2><p>{editorial["astro:planet=Moon:sign=" + sign[0]]}</p>
       <div className="actions">{Object.entries(periods).map(([key,{label}]) =>
-        <Link className="button secondary" key={key} href={"/vi/" + key + "/" + sign[2]}>{label}</Link>)}</div>
-    </div>}<Link className="button secondary" href={url(locale,"zodiac")}> {locale === "vi" ? "Tất cả các cung" : "All signs"}</Link>
+        <Link prefetch={false} className="button secondary" key={key} href={"/vi/" + key + "/" + sign[2]}>{label}</Link>)}</div>
+    </div>}<Link prefetch={false} className="button secondary" href={url(locale,"zodiac")}> {locale === "vi" ? "Tất cả các cung" : "All signs"}</Link>
   </section>;
 }
 
@@ -137,8 +137,8 @@ function Guide({ slug }: { slug?: string }) {
   const guide = guides[slug as keyof typeof guides];
   if (!guide) return <section className="container workspace"><h1>Kiến thức chiêm tinh</h1>
     <div className="quick-links">{Object.entries(guides).map(([id, entry]) =>
-      <Link key={id} href={"/vi/kien-thuc/" + id}>{entry.title}</Link>)}
-      <Link href="/vi/cung-hoang-dao">12 cung hoàng đạo</Link></div></section>;
+      <Link prefetch={false} key={id} href={"/vi/kien-thuc/" + id}>{entry.title}</Link>)}
+      <Link prefetch={false} href="/vi/cung-hoang-dao">12 cung hoàng đạo</Link></div></section>;
 
   const origin = process.env.WEB_ASTRO_ORIGIN ?? "http://localhost:3002";
   const mainEntityOfPage = new URL("/vi/kien-thuc/" + slug, origin).href;
@@ -151,7 +151,7 @@ function Guide({ slug }: { slug?: string }) {
     <h1>{guide.title}</h1><p className="intro">{guide.intro}</p>
     <div className="stack">{guide.entries.map(([title, copy]) =>
       <section className="panel" key={title}><h2>{title}</h2><p>{copy}</p></section>)}</div>
-    <div className="action-row"><Link href="/vi/kien-thuc">Kiến thức chiêm tinh</Link></div>
+    <div className="action-row"><Link prefetch={false} href="/vi/kien-thuc">Kiến thức chiêm tinh</Link></div>
   </article>;
 }
 
@@ -172,6 +172,6 @@ async function Period({ segments }: { segments: string[] }) {
       {entry.sign ? <><p>{entry.phase} · Mặt Trăng ở {entry.sign} · Nhà {entry.house}</p>
         <p className="reading-copy">{editorial["astro:transit:moon:house=" + entry.house]}</p></>
         : <p>Tạm thời chưa có dữ kiện cho ngày này.</p>}</article>)}</div>
-    <div className="action-row"><Link className="button secondary" href="/vi/ban-do-sao">Xem bản đồ sao cá nhân</Link></div>
+    <div className="action-row"><Link prefetch={false} className="button secondary" href="/vi/ban-do-sao">Xem bản đồ sao cá nhân</Link></div>
   </section>;
 }
