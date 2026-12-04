@@ -23,3 +23,5 @@ Từ thư mục dịch vụ, chạy npm ci, npm run lint, npm run typecheck, npm
 Máy chủ đọc tệp kết quả data/cities.json.gz. Tên vùng và múi giờ theo dữ liệu nguồn. Chạy node scripts/prepare-public-editorial.mjs để cập nhật văn bản tiếng Việt đã duyệt dùng cho các trang công khai.
 
 Dùng TURNSTILE_SITE_KEY nếu Identity bật Turnstile. Với stack thử nghiệm, smoke-web-astro-payment.sh kiểm tra QR, webhook giả và cộng lượt qua API cùng origin.
+
+CI chạy Lighthouse giả lập di động ba lần mỗi trang và dùng trung vị. Ngân sách hồi quy ban đầu giới hạn LCP ở 4,0 giây, CLS ở 0,1 và JavaScript truyền tải ở 200.000 byte. Mục tiêu tối ưu LCP trước khi ra mắt là 2,5 giây.

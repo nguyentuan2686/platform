@@ -38,3 +38,4 @@ Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28
 - Mailpit xác minh luồng gửi và đổi liên kết đăng nhập qua web chiêm tinh. Cùng một email tạo hai tài khoản riêng cho hai trang.
 - Bản standalone trả danh sách thành phố, trang năm gồm 12 mốc từ engine, và sitemap công khai có ngày kỳ dữ liệu. Hồ sơ và tài khoản nằm ngoài sitemap.
 - Kiểm tra Compose, Kustomize e2e, actionlint, system-docs và các tham chiếu OpenAPI đã qua. Chạy đầy đủ trên GitHub Actions và kind thuộc bước xác minh nhánh khi có quyền push.
+- Lighthouse giả lập di động đo LCP trung vị 3,31 giây ở trang chủ và 3,33 giây ở trang Bạch Dương. CLS là 0, điểm trợ năng tự động là 100/100 và JavaScript truyền tải khoảng 121 KB ở cả hai trang. Ngân sách hồi quy local là LCP 4,0 giây, CLS 0,1 và JavaScript 200 KB. Cả sáu lượt đo qua ngưỡng này. Mục tiêu tối ưu LCP 2,5 giây trước khi ra mắt vẫn mở.
