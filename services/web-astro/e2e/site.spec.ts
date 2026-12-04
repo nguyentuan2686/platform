@@ -47,8 +47,17 @@ test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) =
   await expect(page.getByText("Ta thấy Mặt Trời.")).toBeVisible();
 });
 
-test("real local stack saves a profile and answers through the chart and reading services", async ({ page }) => {
+test("real local stack saves a profile and answers through the chart and reading services", async ({ page, baseURL }) => {
   test.skip(process.env.ASTRO_STACK !== "1", "Requires the local astrology service stack");
+  const signup = await page.request.post("/api/auth/signup", {
+    headers: { Origin: new URL(baseURL!).origin },
+    data: {
+      username: "webastro" + Date.now(),
+      password: "local-ai-qa-fixture-password",
+      turnstile_token: "XXXX.DUMMY.TOKEN.XXXX",
+    },
+  });
+  expect(signup.status()).toBe(200);
   await page.goto("/vi/ban-do-sao");
   await page.getByLabel("Tên hồ sơ").fill("Hồ sơ kiểm thử");
   await page.getByLabel("Ngày sinh").fill("1994-04-03");
@@ -61,6 +70,7 @@ test("real local stack saves a profile and answers through the chart and reading
   await page.goto("/vi/hom-nay");
   await expect(page.getByText(/Ta đếm nhà từ cung Mặt Trời/)).toBeVisible({ timeout: 25_000 });
   await page.goto("/vi/hoi-dap");
+  await page.getByLabel("Loại câu hỏi").selectOption("PAID");
   await page.getByLabel("Câu hỏi", { exact: true }).fill("Mặt Trời trong bản đồ sao của tôi nói gì?");
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
   await expect(page.getByText(/Mặt Trời nằm ở cung Bạch Dương/)).toBeVisible({ timeout: 30_000 });
