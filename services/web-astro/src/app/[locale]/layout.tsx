@@ -4,9 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { enabledLocales, isLocale, url } from "@/i18n/locales";
-import "@fontsource/great-vibes/400.css";
-import "@fontsource/cormorant-garamond/600.css";
-import "@fontsource/spectral/400.css";
+import "./fonts.css";
 import "./site.css";
 
 export const metadata: Metadata = {

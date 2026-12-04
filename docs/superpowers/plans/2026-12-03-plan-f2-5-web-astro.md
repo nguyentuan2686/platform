@@ -31,3 +31,10 @@ Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28
 - Đã chạy luồng hồ sơ đến câu trả lời SSE trên stack local và luồng checkout qua SePay simulator. Luồng thanh toán thử tạo đúng QR, cập nhật trạng thái và cộng lượt một lần khi webhook gửi lại.
 - Có OpenAPI, Compose, Kustomize e2e, CI kiểm HTML và cấu hình ngân sách Lighthouse. Preview tắt chỉ mục.
 - Cổng ra mắt còn duyệt giao diện và thiết lập tên miền, DNS, tunnel, mail thật, OAuth và Search Console. Trước khi ra mắt cần xác minh CI trên runner, smoke từ bên ngoài và kiểm tra trợ năng thủ công bằng trình đọc màn hình.
+
+### Kết quả kiểm tra local
+
+- 4 unit test và 5 Playwright đã qua. Luồng tích hợp trả lời câu hỏi dùng lượt tặng của tài khoản thử, nên có thể lặp lại độc lập với hạn mức miễn phí theo mạng.
+- Mailpit xác minh luồng gửi và đổi liên kết đăng nhập qua web chiêm tinh. Cùng một email tạo hai tài khoản riêng cho hai trang.
+- Bản standalone trả danh sách thành phố, trang năm gồm 12 mốc từ engine, và sitemap công khai có ngày kỳ dữ liệu. Hồ sơ và tài khoản nằm ngoài sitemap.
+- Kiểm tra Compose, Kustomize e2e, actionlint, system-docs và các tham chiếu OpenAPI đã qua. Chạy đầy đủ trên GitHub Actions và kind thuộc bước xác minh nhánh khi có quyền push.
