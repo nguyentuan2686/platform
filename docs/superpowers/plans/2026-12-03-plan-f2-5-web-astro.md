@@ -23,3 +23,11 @@ Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28
 
 - [ ] Chạy lint, typecheck, unit test, build, bundle check, Playwright stub lẫn smoke tích hợp. Trình bày preview và kết quả để Tuấn duyệt thay đổi UI. Hoàn tất OpenAPI, Compose, Kustomize e2e, system docs và `ci-gate`.
 - [ ] Sau khi chủ dự án chốt brand/domain và thiết lập DNS, tunnel hostname, SPF/DKIM, SMTP và Search Console, nối `ASTRO_DOMAIN`, cấu hình mail/OAuth của trang và ingress riêng. Thực hiện deploy có giám sát và kiểm tra từ ngoài đối với health, form, checkout, callback, mail thật, sitemap. Chốt bằng smoke của cả chiêm tinh và tử vi.
+
+## Bản xem trước local ngày 2026-12-04
+
+- Có trang tiếng Việt, vòng sao, hồ sơ sinh, luận cơ bản, Hôm nay, Hỏi đáp SSE, tài khoản và mua lượt. Đã mở preview desktop và mobile trong Chrome. Tiếng Anh, Hoa phồn thể có cấu hình locale và bản dịch trang chủ, điều hướng.
+- Có bộ tra thành phố GeoNames ở server, 12 trang cung, các bài về hành tinh, nhà, góc chiếu và trang theo ngày, tuần, tháng, năm 2027. Trang năm trình bày một mốc Mặt Trăng đầu mỗi tháng theo giờ Việt Nam.
+- Đã chạy luồng hồ sơ đến câu trả lời SSE trên stack local và luồng checkout qua SePay simulator. Luồng thanh toán thử tạo đúng QR, cập nhật trạng thái và cộng lượt một lần khi webhook gửi lại.
+- Có OpenAPI, Compose, Kustomize e2e, CI kiểm HTML và cấu hình ngân sách Lighthouse. Preview tắt chỉ mục.
+- Cổng ra mắt còn duyệt giao diện và thiết lập tên miền, DNS, tunnel, mail thật, OAuth và Search Console. Trước khi ra mắt cần xác minh CI trên runner, smoke từ bên ngoài và kiểm tra trợ năng thủ công bằng trình đọc màn hình.

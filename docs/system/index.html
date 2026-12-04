@@ -4,7 +4,7 @@
   hoặc deploy (luật trong CLAUDE.md, check cứng: scripts/check-system-docs.sh, CI job system-docs).
   Mỗi lần sửa: thêm một dòng vào mục "Lịch sử" (id="lich-su") và cập nhật data-updated ở thẻ <html>.
 -->
-<html lang="vi" data-updated="2026-12-03">
+<html lang="vi" data-updated="2026-12-04">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -142,7 +142,7 @@ ol.hist time { font-family: var(--f-mono); font-size: 13px; color: var(--muted);
   <p class="lede">Đi từ tổng quan đến chi tiết: request của người dùng đi qua những đâu, từng luồng nghiệp vụ chạy thế nào, code lên prod ra sao, và mỗi loại secret được cất ở chỗ nào. Viết cho người đã quen Spring Boot.</p>
   <div class="meta">
     <span class="chip">repo nguyentuan2686/platform</span>
-    <span class="chip">cập nhật 2026-12-03</span>
+    <span class="chip">cập nhật 2026-12-04</span>
     <a class="chip" href="#lich-su">lịch sử thay đổi</a>
   </div>
 </header>
@@ -638,6 +638,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-12-04">2026-12-04</time><div>F2.5: thêm bản xem trước <code>web-astro</code> trong Docker Compose và Kustomize e2e. Web nối hồ sơ sinh, vòng bản đồ sao, luận giải, Hỏi đáp SSE và tài khoản qua API cùng origin, dùng phiên riêng cho trang chiêm tinh. Tìm thành phố dùng dữ liệu GeoNames đóng gói ở server.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.4: thêm Hỏi đáp Người Giữ Sao tại <code>/astro/qa</code>, các bảng lịch sử và hạn mức, cùng kiểm tra trang cho trừ và hoàn lượt trong <code>identity-svc</code>.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.3: nhánh tích hợp thêm service <code>reading-astro</code>, database riêng và kiểm tra kho trong CI. Hai endpoint dùng hồ sơ chiêm tinh trong identity-svc, dữ kiện astro-chart-svc và các bản ghi tiếng Việt đã duyệt.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.3: chuẩn bị kho tiếng Việt theo schema <code>astro-record.schema.json</code> và hợp đồng <code>reading-astro.yaml</code> cho luận cơ bản và Hôm nay. Hợp đồng lấy hồ sơ sinh qua identity-svc và dữ kiện qua astro-chart-svc. Việc kết nối service chờ các nhánh đọc chung và hồ sơ chiêm tinh vào main.</div></li>

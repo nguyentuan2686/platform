@@ -1,0 +1,17 @@
+{
+  "nav": {
+    "home": "Trang chủ",
+    "chart": "Bản đồ sao",
+    "today": "Hôm nay",
+    "qa": "Hỏi đáp",
+    "zodiac": "12 cung",
+    "account": "Tài khoản"
+  },
+  "home": {
+    "headline": "Bản đồ sao của riêng bạn",
+    "description": "Khám phá vị trí Mặt Trời, Mặt Trăng và các hành tinh tại thời điểm bạn chào đời.",
+    "start": "Lập bản đồ sao",
+    "explore": "Khám phá 12 cung",
+    "what": "Khám phá bản đồ sao"
+  }
+}

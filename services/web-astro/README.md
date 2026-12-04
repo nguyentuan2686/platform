@@ -1,0 +1,25 @@
+# Người Giữ Sao
+
+Web chiêm tinh dùng Next.js. Bản xem trước mặc định /vi và tắt lập chỉ mục. Bản đồ sao, luận giải, Hỏi đáp và tài khoản gọi API cùng origin. Web tách cookie theo trang và máy chủ gắn trang astro khi gọi dịch vụ.
+
+## Chạy local
+
+Từ gốc repo:
+
+    docker compose -f deploy/local/docker-compose.yml --profile app --profile astro-web up --build
+
+Mở http://localhost:3002/vi. Khi chạy riêng bằng npm, trỏ WEB_ASTRO_ORIGIN, IDENTITY_SVC_URL, ASTRO_CHART_SVC_URL, READING_ASTRO_URL và PAYMENT_SVC_URL đến stack local. INTERNAL_API_TOKEN phải trùng với token local của dịch vụ. Dùng COOKIE_SECURE=0 cho HTTP loopback và ASTRO_PUBLIC_INDEX=0 cho preview.
+
+## Kiểm tra
+
+Từ thư mục dịch vụ, chạy npm ci, npm run lint, npm run typecheck, npm test, npm run build và npm run check:bundle. Chạy npm run e2e để kiểm tra điều hướng và các fixture. Thêm ASTRO_STACK=1 cùng PLAYWRIGHT_BASE_URL nếu stack local đã sẵn sàng.
+
+## Nguồn tra nơi sinh
+
+[Dữ liệu GeoNames](https://www.geonames.org/export/) được cung cấp theo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Lấy cities15000.zip, alternateNamesV2.zip và admin1CodesASCII.txt từ dump GeoNames. Từ thư mục dịch vụ, chạy:
+
+    node scripts/prepare-places.mjs /path/to/cities15000.txt /path/to/alternateNamesV2.txt /path/to/admin1CodesASCII.txt
+
+Máy chủ đọc tệp kết quả data/cities.json.gz. Tên vùng và múi giờ theo dữ liệu nguồn. Chạy node scripts/prepare-public-editorial.mjs để cập nhật văn bản tiếng Việt đã duyệt dùng cho các trang công khai.
+
+Dùng TURNSTILE_SITE_KEY nếu Identity bật Turnstile. Với stack thử nghiệm, smoke-web-astro-payment.sh kiểm tra QR, webhook giả và cộng lượt qua API cùng origin.

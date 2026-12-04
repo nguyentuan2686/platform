@@ -13,6 +13,7 @@ resources:
   - ../../base/web
   - ../../base/astro-chart-svc
   - ../../base/reading-astro
+  - ../../base/web-astro
   # new-service: e2e-resources (scripts/new-service.sh inserts above this line)
   - mailpit.yaml
   - minio.yaml
@@ -40,6 +41,7 @@ images:
   - {name: ghcr.io/nguyentuan2686/web, newName: web, newTag: e2e}
   - {name: ghcr.io/nguyentuan2686/astro-chart-svc, newName: astro-chart-svc, newTag: e2e}
   - {name: ghcr.io/nguyentuan2686/reading-astro, newName: reading-astro, newTag: e2e}
+  - {name: ghcr.io/nguyentuan2686/web-astro, newName: web-astro, newTag: e2e}
   # new-service: e2e-images (scripts/new-service.sh inserts above this line)
 generatorOptions:
   disableNameSuffixHash: true
@@ -52,6 +54,7 @@ secretGenerator:
   - {name: identity-svc-auth-secrets, namespace: apps, envs: [secrets/identity-svc-auth-secrets.env]} # optional in prod
   - {name: payment-svc-secrets, namespace: apps, envs: [secrets/payment-svc-secrets.env]}
   - {name: web-secrets, namespace: apps, envs: [secrets/web-secrets.env]}
+  - {name: web-astro-secrets, namespace: apps, envs: [secrets/web-astro-secrets.env]}
   - {name: postgres-secrets, namespace: data, envs: [secrets/postgres-secrets.env]}
   - {name: alerting-secrets, namespace: observability, envs: [secrets/alerting-secrets.env]} # optional in prod; here it drives the contact-point e2e check
   - {name: ops-secrets, namespace: data, envs: [secrets/ops-secrets.env]} # optional in prod; here it points the backup/heartbeat at MinIO

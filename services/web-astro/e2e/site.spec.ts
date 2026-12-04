@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+
+test("desktop landing links to zodiac knowledge and mobile layout fits", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/vi$/);
+  await expect(page.getByRole("heading", { name: "Bản đồ sao của riêng bạn" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Vòng bản đồ sao minh họa" })).toBeVisible();
+  await page.getByRole("link", { name: "Khám phá 12 cung" }).click();
+  await page.getByRole("link", { name: /Bạch Dương/ }).click();
+  await expect(page.getByRole("heading", { name: "Mặt Trăng ở Bạch Dương" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/vi");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("link", { name: "Lập bản đồ sao" }).click();
+  await expect(page.getByLabel("Ngày sinh")).toBeVisible();
+});
+
+test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) => {
+  const reading = { sections: [{ id: "sun", status: "available", text: "Dữ kiện Mặt Trời." }], notices: [], disclaimer: "Chỉ tham khảo." };
+  let profile = false;
+  await page.route("**/api/profile", async (route) => {
+    if (route.request().method() === "GET" && !profile) { await route.fulfill({ status: 404, json: { reason: "no_profile" } }); return; }
+    profile = true;
+    await route.fulfill({ json: { id: "test", label: "Hồ sơ thử",
+      birth: { birth: "1994-03-12T12:00", timeKnown: false, placeLabel: "Hà Nội", zone: "Asia/Ho_Chi_Minh", lat: 21, lon: 105 },
+      houseSystem: "placidus", birthLocked: false } });
+  });
+  await page.route("**/api/places?*", (route) => route.fulfill({ json: [{ id:"1581130", name:"Hà Nội", country:"Việt Nam", region:"", zone:"Asia/Ho_Chi_Minh", lat:21, lon:105 }] }));
+  await page.route("**/api/chart", (route) => route.fulfill({ json: { bodies:[{key:"Sun",lon:350,sign:"Pisces",deg:20,retrograde:false}],timeKnown:false,moonSignUncertain:false,houseSystem:"placidus",aspects:[] } }));
+  await page.route("**/api/readings/basic", (route) => route.fulfill({ json: reading }));
+  await page.route("**/api/qa/readings", (route) => route.request().method() === "POST"
+    ? route.fulfill({ contentType: "text/event-stream", body: 'event:meta\ndata: {}\n\nevent:delta\ndata: {"text":"Ta thấy Mặt Trời."}\n\nevent:done\ndata: {"disclaimer":"Chỉ tham khảo."}\n\n' })
+    : route.fulfill({ json: { readings: [] } }));
+  await page.route("**/api/qa/free-quota", (route) => route.fulfill({ json: { limit: 3, used: 0, remaining: 3 } }));
+  await page.goto("/vi/ban-do-sao");
+  await page.getByLabel("Tên hồ sơ").fill("Hồ sơ thử");
+  await page.getByLabel("Ngày sinh").fill("1994-03-12");
+  await page.getByLabel("Tôi không biết giờ sinh").check();
+  await page.getByLabel("Nơi sinh").fill("ha noi");
+  await page.getByRole("button", { name: /Hà Nội/ }).click();
+  await page.getByRole("button", { name: "Lưu và lập bản đồ sao" }).click();
+  await expect(page.getByRole("heading", { name: "Bản đồ sao của bạn" })).toBeVisible();
+  await expect(page.getByText("Dữ kiện Mặt Trời.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Hỏi đáp" }).click();
+  await page.getByLabel("Câu hỏi", { exact: true }).fill("Mặt Trời trong lá số nói gì?");
+  await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+  await expect(page.getByText("Ta thấy Mặt Trời.")).toBeVisible();
+});
+
+test("real local stack saves a profile and answers through the chart and reading services", async ({ page }) => {
+  test.skip(process.env.ASTRO_STACK !== "1", "Requires the local astrology service stack");
+  await page.goto("/vi/ban-do-sao");
+  await page.getByLabel("Tên hồ sơ").fill("Hồ sơ kiểm thử");
+  await page.getByLabel("Ngày sinh").fill("1994-04-03");
+  await page.getByLabel("Tôi không biết giờ sinh").check();
+  await page.getByLabel("Nơi sinh").fill("ha noi");
+  await page.getByRole("button", { name: /Hà Nội|Hanoi/i }).first().click();
+  await page.getByRole("button", { name: "Lưu và lập bản đồ sao" }).click();
+  await expect(page.getByRole("heading", { name: "Bản đồ sao của bạn" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Luận cơ bản" })).toBeVisible();
+  await page.goto("/vi/hom-nay");
+  await expect(page.getByText(/Ta đếm nhà từ cung Mặt Trời/)).toBeVisible({ timeout: 25_000 });
+  await page.goto("/vi/hoi-dap");
+  await page.getByLabel("Câu hỏi", { exact: true }).fill("Mặt Trời trong bản đồ sao của tôi nói gì?");
+  await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+  await expect(page.getByText(/Mặt Trời nằm ở cung Bạch Dương/)).toBeVisible({ timeout: 30_000 });
+});
+test("HTTP responses expose public metadata and exclude the private UI from indexing", async ({ request }) => {
+  const article = await request.get("/vi/kien-thuc/nha", { headers: { "User-Agent": "Twitterbot" } });
+  expect(article.status()).toBe(200);
+  const html = await article.text();
+  expect(html).toMatch(/<link rel="canonical" href="[^"]*\/vi\/kien-thuc\/nha"/);
+  expect(html).toContain('hrefLang="vi"');
+  expect(html).toContain('property="og:image"');
+  expect(html).toContain('"@type":"Article"');
+  const privatePage = await request.get("/vi/tai-khoan", { headers: { "User-Agent": "Twitterbot" } });
+  expect(await privatePage.text()).toMatch(/name="robots" content="noindex, nofollow"/);
+  const disabledLocale = await request.get("/en");
+  expect(disabledLocale.status()).toBe(404);
+});

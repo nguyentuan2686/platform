@@ -68,6 +68,7 @@ pf apps svc/notify-svc 8081:8081
 pf apps svc/chart-svc 8082:8082
 pf apps svc/astro-chart-svc 8086:8086
 pf apps svc/reading-astro 8087:8087
+pf apps svc/web-astro 3002:3002
 pf apps svc/reading-tuvi 8083:8083
 pf apps svc/identity-svc 8084:8084
 pf apps svc/payment-svc 8085:8085
@@ -75,7 +76,7 @@ pf apps svc/web 3001:3000
 pf data svc/mailpit 8025:8025
 pf observability svc/lgtm 3000:3000 9090:9090 3100:3100 3200:3200
 
-for port in 8080 8081 8082 8083 8084 8085 8086 8087 3001; do wait_url "http://localhost:$port/health/ready"; done
+for port in 8080 8081 8082 8083 8084 8085 8086 8087 3001 3002; do wait_url "http://localhost:$port/health/ready"; done
 wait_url http://localhost:8025/readyz
 wait_url http://localhost:3000/api/health
 wait_url http://localhost:9090/-/ready
@@ -98,6 +99,8 @@ run smoke-reading http://localhost:8083 http://localhost:8084
 run smoke-identity-payment http://localhost:8084 http://localhost:8085 http://localhost:8025 http://localhost:3001
 run smoke-qa http://localhost:8084 http://localhost:8083 http://localhost:8025
 run smoke-astro-qa http://localhost:8084 http://localhost:8087 http://localhost:8025
+run smoke-web-astro http://localhost:3002
+run smoke-web-astro-payment http://localhost:3002 http://localhost:8085
 run smoke-web http://localhost:3001
 run e2e-observability http://localhost:9090 http://localhost:3200 http://localhost:3100 http://localhost:3000
 # webhook-auth: payment-svc's own SePay check (the only authentication of the public /webhooks/sepay route) refuses a
