@@ -638,6 +638,7 @@ flowchart LR
   <p class="sub">Bản đầy đủ của mọi lần sửa nằm trong git: <code>git log -p -- docs/system</code>.</p>
   <ol class="hist">
     <!-- Mới nhất ở trên. Mỗi PR sửa trang này thêm đúng một dòng: ngày, PR, thay đổi gì. -->
+    <li><time datetime="2026-12-04">2026-12-04</time><div>F2.5: trang chủ chiêm tinh lưu đệm theo URL ngôn ngữ. Hành động đổi ngôn ngữ qua <code>POST /api/locale/{locale}</code> ghi cookie lựa chọn, còn URL gốc dùng cookie để chuyển hướng.</div></li>
     <li><time datetime="2026-12-04">2026-12-04</time><div>F2.5: thêm tuyến đăng nhập Google và Facebook của web chiêm tinh. <code>identity-svc</code> xử lý OAuth theo trang, còn web gắn callback với phiên khách trên trình duyệt. Hai nhà cung cấp chỉ hiện khi bật cấu hình tương ứng.</div></li>
     <li><time datetime="2026-12-04">2026-12-04</time><div>F2.5: thêm bản xem trước <code>web-astro</code> trong Docker Compose và Kustomize e2e. Web nối hồ sơ sinh, vòng bản đồ sao, luận giải, Hỏi đáp SSE và tài khoản qua API cùng origin, dùng phiên riêng cho trang chiêm tinh. Tìm thành phố dùng dữ liệu GeoNames đóng gói ở server.</div></li>
     <li><time datetime="2026-12-03">2026-12-03</time><div>F2.4: thêm Hỏi đáp Người Giữ Sao tại <code>/astro/qa</code>, các bảng lịch sử và hạn mức, cùng kiểm tra trang cho trừ và hoàn lượt trong <code>identity-svc</code>.</div></li>

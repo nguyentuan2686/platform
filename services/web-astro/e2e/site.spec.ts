@@ -86,7 +86,7 @@ test("HTTP responses expose public metadata and exclude the private UI from inde
   const privatePage = await request.get("/vi/tai-khoan", { headers: { "User-Agent": "Twitterbot" } });
   expect(await privatePage.text()).toMatch(/name="robots" content="noindex, nofollow"/);
   const disabledLocale = await request.get("/en");
-  expect(disabledLocale.status()).toBe(404);
+  expect(disabledLocale.status()).toBe(process.env.ASTRO_MULTI_LOCALE === "1" ? 200 : 404);
 });
 test("place lookup folds accents and distinguishes duplicate city names", async ({ request }) => {
   const [unaccented, accented, duplicate] = await Promise.all([
@@ -129,4 +129,38 @@ test("keyboard can skip navigation with reduced motion enabled", async ({ page }
   await expect(skip).toBeInViewport();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#main$/);
+  await expect(page.getByRole("main")).toBeFocused();
+});
+
+test("locale selection is explicit, persists from the footer and preserves direct URLs", async ({ page, request, baseURL }) => {
+  test.skip(process.env.ASTRO_MULTI_LOCALE !== "1", "Starts the web server with vi, en and zh-Hant enabled");
+  const explicit = await request.get("/vi");
+  expect(explicit.headers()["set-cookie"]).toBeUndefined();
+  await page.goto("/vi");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.goto("/vi");
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/en$/);
+
+  const foreign = await request.post("/api/locale/en", { headers: { Origin: "https://example.test" } });
+  expect(foreign.status()).toBe(403);
+  const unsupported = await request.post("/api/locale/fr", { headers: { Origin: new URL(baseURL!).origin } });
+  expect(unsupported.status()).toBe(404);
+});
+
+test("public homepage cache is independent of session cookies", async ({ request }) => {
+  const warm = await request.get("/vi");
+  expect(warm.ok()).toBe(true);
+  const second = await request.get("/vi", { headers: { Cookie: "astro_sid=cache-fixture" } });
+  expect(second.ok()).toBe(true);
+  expect(second.headers()["set-cookie"]).toBeUndefined();
+  if (!process.env.PLAYWRIGHT_BASE_URL || process.env.ASTRO_VERIFY_CACHE === "1") {
+    expect(second.headers()["x-nextjs-cache"]).toBe("HIT");
+    expect(second.headers()["cache-control"]).toContain("s-maxage=3600");
+  }
+  const account = await request.get("/vi/tai-khoan");
+  expect(account.headers()["cache-control"]).toContain("private");
 });

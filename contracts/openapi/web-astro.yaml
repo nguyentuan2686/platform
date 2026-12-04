@@ -10,6 +10,19 @@ info:
 servers:
   - url: http://localhost:3002
 paths:
+  /api/locale/{locale}:
+    post:
+      summary: Select a language for future requests to the root URL
+      description: Requires the configured Origin and an enabled locale. The preference cookie is HttpOnly.
+      parameters:
+        - in: path
+          name: locale
+          required: true
+          schema: { type: string, enum: [vi, en, zh-Hant] }
+      responses:
+        '303': { description: Redirect to the selected locale homepage }
+        '403': { description: Origin mismatch }
+        '404': { description: Locale unavailable }
   /api/places:
     get:
       summary: Search cities by their folded name or local alias

@@ -8,6 +8,13 @@ import { socialImage } from "@/lib/public-metadata";
 
 type Input = { params: Promise<{ locale: string }> };
 
+// Cache by URL on the first request so the running environment selects the host and enabled locales.
+export function generateStaticParams() {
+  return [];
+}
+
+export const revalidate = 3600;
+
 export async function generateMetadata({ params }: Input): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return { robots: { index: false, follow: false } };

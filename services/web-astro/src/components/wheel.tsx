@@ -5,6 +5,15 @@ function position(radius: number, longitude: number, offset = 0) {
   return [250 + radius * Math.cos(angle), 250 + radius * Math.sin(angle)] as const;
 }
 
+function tickPath(offset: number) {
+  return Array.from({ length: 72 }, (_, index) => {
+    const [x1, y1] = position(index % 6 === 0 ? 215 : 219, index * 5, offset);
+    const [x2, y2] = position(224, index * 5, offset);
+    return "M" + x1.toFixed(2) + " " + y1.toFixed(2) + "L" + x2.toFixed(2) + " " + y2.toFixed(2);
+  }).join("");
+}
+
+const demoTicks = tickPath(0);
 const demo: Chart["bodies"] = [
   { key: "Sun", lon: 33, sign: "Taurus", deg: 3, retrograde: false },
   { key: "Moon", lon: 128, sign: "Leo", deg: 8, retrograde: false },
@@ -30,11 +39,7 @@ export function Wheel({ chart }: { chart?: Chart }) {
     <defs><radialGradient id={chart ? "chart-light" : "demo-light"}><stop stopColor="#292040" /><stop offset="1" stopColor="#0d1226" /></radialGradient></defs>
     <circle cx="250" cy="250" r="229" fill={`url(#${chart ? "chart-light" : "demo-light"})`} />
     {[231, 224, 184, 166, 108, 40].map((radius) => <circle key={radius} cx="250" cy="250" r={radius} className="wheel-ring" />)}
-    {Array.from({ length: 72 }, (_, index) => {
-      const a = position(index % 6 === 0 ? 215 : 219, index * 5, offset);
-      const b = position(224, index * 5, offset);
-      return <line key={index} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="wheel-tick" />;
-    })}
+    <path d={offset === 0 ? demoTicks : tickPath(offset)} className="wheel-tick" fill="none" />
     {zodiac.map(([, , slug, glyph], i) => {
       const inside = position(184, i * 30, offset), outside = position(224, i * 30, offset);
       const label = position(205, i * 30 + 15, offset);

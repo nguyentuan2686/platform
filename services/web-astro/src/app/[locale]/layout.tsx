@@ -31,12 +31,15 @@ export default async function LocaleLayout({ children, params }: { children: Rea
       </nav>
       <Link prefetch={false} className="account-link" href={url(locale,"account")}>{t("account")}</Link>
     </div></header>
-    <main id="main">{children}</main>
+    <main id="main" tabIndex={-1}>{children}</main>
     <footer className="footer"><div className="container footer-inner">
       <Link prefetch={false} className="brand" href={url(locale)}>Người Giữ Sao</Link><span>Chiêm tinh để tham khảo và tự suy ngẫm.</span>
       {enabledLocales().length > 1 && <nav aria-label="Ngôn ngữ">
-        {enabledLocales().map((key) => <a key={key} href={url(key)} hrefLang={key} lang={key}
-          aria-current={key === locale ? "page" : undefined}>{key === "vi" ? "Tiếng Việt" : key === "en" ? "English" : "繁體中文"}</a>)}
+        {enabledLocales().map((key) => <form key={key} method="post" action={"/api/locale/" + key}>
+          <button type="submit" lang={key} aria-current={key === locale ? "page" : undefined}>
+            {key === "vi" ? "Tiếng Việt" : key === "en" ? "English" : "繁體中文"}
+          </button>
+        </form>)}
       </nav>}
     </div></footer>
   </body></html>;

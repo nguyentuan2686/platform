@@ -54,3 +54,10 @@ Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28
 - Bộ lọc báo cáo Search Console dùng chung cho hai web đã qua fixture local. Mỗi trang cung cấp danh sách URL từ sitemap và dữ liệu Search Analytics theo page. Job hằng tuần và tạo issue chờ quyền đọc property.
 - Lint, typecheck, build production, kiểm bundle, 12 unit test web và 7 Playwright đã qua. Smoke checkout giả lập trên preview xác minh đơn CT, QR, webhook gửi lại và cộng lượt một lần.
 - Tách trang chủ giảm First Load JS do Next.js báo từ 118 KB xuống 106 KB. Lighthouse chạy riêng ghi LCP trung vị 3,85 giây ở trang chủ và 2,95 giây ở trang Bạch Dương, đạt ngưỡng hồi quy 4,0 giây. Một lượt chạy trước đó đo trang chủ 4,13 giây. Cần xác nhận độ ổn định trên CI và tiếp tục theo dõi mục tiêu 2,5 giây.
+
+### Kiểm chứng cache và điều hướng trước khi ra mắt
+
+- Trang chủ dùng ISR theo từng URL ngôn ngữ. Standalone xác nhận lần đầu MISS và lần tiếp theo HIT, với TTL một giờ. Phản hồi dùng chung không ghi cookie đăng nhập hoặc cookie ngôn ngữ. Trang tài khoản giữ cache riêng tư.
+- Cấu hình vi mặc định qua 8 Playwright, gồm kiểm tra cache và chuyển tiêu điểm bằng phím Tab/Enter. Cấu hình ba ngôn ngữ được xác minh riêng trên cùng bản build với cache trống, origin khác và chế độ lập chỉ mục thử. Chọn ngôn ngữ trong footer ghi cookie, truy cập trực tiếp vẫn ưu tiên URL, POST từ origin khác trả 403. Lint, typecheck, 12 unit test, build và check bundle đều qua.
+- Gộp các vạch chia SVG giúp trang chủ giảm từ 47.734 xuống 31.983 byte HTML, hoặc từ 8.775 xuống 6.618 byte khi nén gzip, đo trên hai bản standalone local.
+- Lighthouse đo trang chủ ở 4,21 giây LCP trung vị trên bản gộp SVG, vượt ngưỡng 4,0 giây. Hai thay đổi giảm lượng HTML và số lần dựng trang ở server. Cần tiếp tục tối ưu thời gian hiển thị trên trình duyệt và xác nhận trên runner.
