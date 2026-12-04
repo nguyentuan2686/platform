@@ -53,3 +53,4 @@ Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28
 - Ngày công khai được tính theo giờ Việt Nam và sitemap chọn một ngày nhất quán trong mỗi lần sinh. Unit test phủ nửa đêm, giao năm, tuần bắt đầu thứ Hai và 12 mốc tháng năm 2027.
 - Bộ lọc báo cáo Search Console dùng chung cho hai web đã qua fixture local. Mỗi trang cung cấp danh sách URL từ sitemap và dữ liệu Search Analytics theo page. Job hằng tuần và tạo issue chờ quyền đọc property.
 - Lint, typecheck, build production, kiểm bundle, 12 unit test web và 7 Playwright đã qua. Smoke checkout giả lập trên preview xác minh đơn CT, QR, webhook gửi lại và cộng lượt một lần.
+- Tách trang chủ giảm First Load JS do Next.js báo từ 118 KB xuống 106 KB. Lighthouse chạy riêng ghi LCP trung vị 3,85 giây ở trang chủ và 2,95 giây ở trang Bạch Dương, đạt ngưỡng hồi quy 4,0 giây. Một lượt chạy trước đó đo trang chủ 4,13 giây. Cần xác nhận độ ổn định trên CI và tiếp tục theo dõi mục tiêu 2,5 giây.
