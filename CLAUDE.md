@@ -5,7 +5,7 @@ Design spec: `docs/superpowers/specs/`. Plans: `docs/superpowers/plans/`. ADRs: 
 
 ## Workflow
 brainstorm -> spec -> plan -> TDD (red, green, refactor) -> review -> verify (run build/tests, show evidence) -> PR -> CI -> merge -> verify-deploy -> retro.
-- Work autonomously through approved plans. Inspect the current state, choose the next actionable step, implement and verify it, and continue automatically to the next related milestone. Make routine reversible decisions using existing conventions. Keep working on independent steps while a dependency is pending. Ask only for necessary owner input or authorization, including material scope choices, credentials, external publication, production changes, or irreversible actions. Report what was verified and what remains blocked.
+- Work autonomously within the user-authorized scope. Inspect the current state, choose the next actionable step, implement and verify it, and continue automatically to the next related milestone. If the plan is missing or ends early, write or extend the plan and start the work already in scope. Make routine reversible decisions using existing conventions. Keep working on independent steps while a dependency is pending. Ask only for necessary owner input or authorization, including material scope choices, credentials, external publication, production changes, or irreversible actions. Report what was verified and what remains blocked.
 - Trunk-based: short branch -> PR -> CI green -> Claude squash-merges. No human review required when CI is green.
 - Any failure (CI, unexpected test fail, prod bug, failed deploy) triggers a retro: write a lesson (see Lessons loop).
 - Never claim "done" without running the verification command and reading its output.
