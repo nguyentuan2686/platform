@@ -22,8 +22,10 @@ jq -e '.status == "PENDING" and (.code | startswith("CT")) and
 id=$(jq -r '.order_id' <<<"$order")
 code=$(jq -r '.code' <<<"$order")
 tx=$(date +%s%N)
-bash "$HERE/sepay-simulate.sh" "$PAYMENT" "$code" 119000 "$tx" | tail -n 1 | grep -qx 'HTTP 200'
-bash "$HERE/sepay-simulate.sh" "$PAYMENT" "$code" 119000 "$tx" | tail -n 1 | grep -qx 'HTTP 200'
+for _ in 1 2; do
+  webhook=$(bash "$HERE/sepay-simulate.sh" "$PAYMENT" "$code" 119000 "$tx")
+  grep -qx 'HTTP 200' <<<"$webhook"
+done
 for _ in $(seq 1 20); do
   status=$(request "$BASE/api/orders/$id" | jq -r '.status')
   credits=$(request "$BASE/api/entitlements" | jq -r '.credits')

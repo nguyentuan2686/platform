@@ -78,3 +78,17 @@ test("HTTP responses expose public metadata and exclude the private UI from inde
   const disabledLocale = await request.get("/en");
   expect(disabledLocale.status()).toBe(404);
 });
+test("place lookup folds accents and distinguishes duplicate city names", async ({ request }) => {
+  const [unaccented, accented, duplicate] = await Promise.all([
+    request.get("/api/places", { params: { q: "Ha Noi" } }),
+    request.get("/api/places", { params: { q: "Hà Nội" } }),
+    request.get("/api/places", { params: { q: "Springfield" } }),
+  ]);
+  for (const response of [unaccented, accented, duplicate]) expect(response.ok()).toBe(true);
+  const results = await unaccented.json();
+  expect(results[0]).toMatchObject({ id: "1581130", name: "Hà Nội", zone: "Asia/Bangkok" });
+  expect(await accented.json()).toEqual(results);
+  const springfields = await duplicate.json() as { region: string }[];
+  expect(new Set(springfields.map(({ region }) => region)).size).toBeGreaterThan(1);
+  expect(springfields.length).toBeLessThanOrEqual(10);
+});
