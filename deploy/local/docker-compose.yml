@@ -379,6 +379,8 @@ services:
       COOKIE_SECURE: "0"
       ENABLED_LOCALES: vi
       ASTRO_PUBLIC_INDEX: "0"
+      ASTRO_GOOGLE_LOGIN: ${ASTRO_GOOGLE_LOGIN:-0}
+      ASTRO_FACEBOOK_LOGIN: ${ASTRO_FACEBOOK_LOGIN:-0}
       IDENTITY_SVC_URL: http://identity-svc:8084
       PAYMENT_SVC_URL: http://payment-svc:8085
       ASTRO_CHART_SVC_URL: http://astro-chart-svc:8086

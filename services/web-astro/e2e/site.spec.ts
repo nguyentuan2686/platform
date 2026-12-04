@@ -102,3 +102,31 @@ test("place lookup folds accents and distinguishes duplicate city names", async 
   expect(new Set(springfields.map(({ region }) => region)).size).toBeGreaterThan(1);
   expect(springfields.length).toBeLessThanOrEqual(10);
 });
+
+test("public share metadata matches the image and the visible knowledge trail", async ({ request }) => {
+  const url = "/vi/kien-thuc/cau-hoi-thuong-gap";
+  const response = await request.get(url, { headers: { "User-Agent": "Twitterbot" } });
+  expect(response.status()).toBe(200);
+  const html = await response.text();
+  expect(html).toMatch(/name="twitter:card" content="summary_large_image"/);
+  expect(html).toMatch(/property="og:image" content="[^"]+\/sao.png"/);
+  expect(html).toContain('"@type":"BreadcrumbList"');
+  expect(html).toContain('"@type":"FAQPage"');
+  expect(html).toContain("Tôi cần chuẩn bị gì để lập bản đồ sao?");
+  const image = await request.get("/sao.png");
+  expect(image.ok()).toBe(true);
+  expect(image.headers()["content-type"]).toContain("image/png");
+  const bytes = await image.body();
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+});
+
+test("keyboard can skip navigation with reduced motion enabled", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/vi");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Đến nội dung chính" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+});

@@ -273,7 +273,39 @@ paths:
       responses:
         '204': { description: Session ended }
         default: { $ref: '#/components/responses/Error' }
+  /api/auth/{provider}:
+    parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+    post:
+      summary: Start browser login with Google or Facebook
+      description: The enabled provider is selected by deployment configuration. Start requires the configured Origin.
+      responses:
+        '303':
+          description: Redirect to the provider and store callback state in a short-lived cookie.
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/{provider}/callback:
+    parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+    get:
+      summary: Complete provider login using browser-bound state
+      parameters:
+        - in: query
+          name: code
+          schema: { type: string }
+        - in: query
+          name: state
+          schema: { type: string }
+      responses:
+        '303':
+          description: Return to the account page. Successful login adopts the astrology session cookie.
+        default: { $ref: '#/components/responses/Error' }
 components:
+  parameters:
+    OAuthProvider:
+      in: path
+      name: provider
+      required: true
+      schema: { type: string, enum: [google, facebook] }
   securitySchemes:
     astroCookie:
       type: apiKey

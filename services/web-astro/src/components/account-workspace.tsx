@@ -11,8 +11,13 @@ type Order = { order_id: string; code: string; status: string; payment?: {
 } };
 const money = (value: number) => new Intl.NumberFormat("vi", { style: "currency", currency: "VND" }).format(value);
 
-export function AccountWorkspace({ turnstileSiteKey }: { turnstileSiteKey: string }) {
-  const [viewer, setViewer] = useState<Viewer>(), [mode, setMode] = useState("magic"), [error, setError] = useState("");
+export function AccountWorkspace({ turnstileSiteKey, providers, oauthError }: {
+  turnstileSiteKey: string;
+  providers: { id: string; name: string }[];
+  oauthError: boolean;
+}) {
+  const [viewer, setViewer] = useState<Viewer>(), [mode, setMode] = useState("magic"),
+    [error, setError] = useState(oauthError ? "Không hoàn tất được đăng nhập. Bạn có thể thử lại." : "");
   const [notice, setNotice] = useState(""), [busy, setBusy] = useState(false), [recovery, setRecovery] = useState("");
   const [products, setProducts] = useState<Product[]>([]), [order, setOrder] = useState<Order>(), [orderStatus, setOrderStatus] = useState("");
   const [credits, setCredits] = useState<number>();
@@ -95,6 +100,11 @@ export function AccountWorkspace({ turnstileSiteKey }: { turnstileSiteKey: strin
         {mode === "reset-request" && <label>Email hoặc tên đăng nhập<input name="login" required maxLength={254} autoComplete="username" /></label>}
         <button className="button" disabled={busy}>{busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : mode === "signup" ? "Tạo tài khoản" : mode === "recover" ? "Khôi phục tài khoản" : "Gửi email"}</button>
       </form>}
+      {viewer && viewer.kind !== "account" && providers.length > 0 && <div className="action-row">
+        {providers.map(({ id, name }) => <form method="post" action={"/api/auth/" + id} key={id}>
+          <button className="button secondary" disabled={busy}>Tiếp tục với {name}</button>
+        </form>)}
+      </div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {recovery && <p className="notice">Lưu mã khôi phục ở nơi riêng tư. <code>{recovery}</code></p>}

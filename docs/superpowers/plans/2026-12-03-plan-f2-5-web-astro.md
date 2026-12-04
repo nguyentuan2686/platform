@@ -39,3 +39,17 @@ Phạm vi theo [thiết kế F2, §4.1, §4.5–4.6 và §6](../specs/2026-11-28
 - Bản standalone trả danh sách thành phố, trang năm gồm 12 mốc từ engine, và sitemap công khai có ngày kỳ dữ liệu. Hồ sơ và tài khoản nằm ngoài sitemap.
 - Kiểm tra Compose, Kustomize e2e, actionlint, system-docs và các tham chiếu OpenAPI đã qua. Chạy đầy đủ trên GitHub Actions và kind thuộc bước xác minh nhánh khi có quyền push.
 - Lighthouse giả lập di động đo LCP trung vị 3,31 giây ở trang chủ và 3,33 giây ở trang Bạch Dương. CLS là 0, điểm trợ năng tự động là 100/100 và JavaScript truyền tải khoảng 121 KB ở cả hai trang. Ngân sách hồi quy local là LCP 4,0 giây, CLS 0,1 và JavaScript 200 KB. Cả sáu lượt đo qua ngưỡng này. Mục tiêu tối ưu LCP 2,5 giây trước khi ra mắt vẫn mở.
+
+### Dùng chung với web tử vi
+
+- Identity dùng chung email link, mật khẩu, khôi phục, xác minh và Google/Facebook. Mỗi trang có callback, cookie và phiên đăng nhập riêng. Cùng email tạo một tài khoản cho mỗi trang.
+- Payment dùng chung bảng giá, tạo đơn, VietQR, webhook SePay và cộng lượt. Catalog lọc theo trang. Đơn chiêm tinh có tiền tố CT, đơn tử vi có tiền tố TV. Cấu hình tài khoản nhận SePay dùng chung theo cấu hình hiện tại của payment-svc. Lượt hỏi được hạch toán theo tài khoản của từng trang.
+- Hai web dùng chung reading-core cho hạ tầng Hỏi đáp. Engine, kho nội dung và hồ sơ sinh của từng loại luận theo hợp đồng riêng.
+
+### Bổ sung sau bản xem trước đầu
+
+- Đã nối Google/Facebook qua Identity. Trang chiêm tinh có callback riêng và từ chối callback sai state, lệch phiên hoặc bị phát lại. Hai nút chỉ hiện khi bật cấu hình. Kiểm tra với nhà cung cấp thật cần OAuth client và danh sách callback của tên miền.
+- Tách trang chủ khỏi mã màn hình tài khoản, hồ sơ và Hỏi đáp. Thêm ảnh chia sẻ PNG, Twitter card, BreadcrumbList và FAQPage.
+- Ngày công khai được tính theo giờ Việt Nam và sitemap chọn một ngày nhất quán trong mỗi lần sinh. Unit test phủ nửa đêm, giao năm, tuần bắt đầu thứ Hai và 12 mốc tháng năm 2027.
+- Bộ lọc báo cáo Search Console dùng chung cho hai web đã qua fixture local. Mỗi trang cung cấp danh sách URL từ sitemap và dữ liệu Search Analytics theo page. Job hằng tuần và tạo issue chờ quyền đọc property.
+- Lint, typecheck, build production, kiểm bundle, 12 unit test web và 7 Playwright đã qua. Smoke checkout giả lập trên preview xác minh đơn CT, QR, webhook gửi lại và cộng lượt một lần.

@@ -27,6 +27,15 @@ const aspects = [
 ];
 
 export const guides = {
+  "cau-hoi-thuong-gap": {
+    title: "Câu hỏi thường gặp",
+    intro: "Cách lập bản đồ sao, đọc dữ kiện và dùng lượt hỏi.",
+    entries: [
+      ["Tôi cần chuẩn bị gì để lập bản đồ sao?", "Bạn cần ngày sinh, thành phố nơi sinh và giờ địa phương nếu nhớ. Thành phố giúp xác định tọa độ và múi giờ."],
+      ["Tôi có thể lập bản đồ sao khi quên giờ sinh không?", "Có. Chọn “Tôi không biết giờ sinh” để xem các vị trí tính được từ ngày sinh. Cung Mọc và các nhà cần một giờ sinh đáng tin cậy."],
+      ["Lượt hỏi miễn phí hoạt động như thế nào?", "Trang Hỏi đáp hiển thị số lượt miễn phí còn lại theo ngày. Nếu muốn dùng lượt trong tài khoản, bạn có thể đăng nhập và chọn loại câu hỏi tương ứng."],
+    ],
+  },
   "hanh-tinh": { title: "10 hành tinh", intro: "Trong chiêm tinh, tên gọi này bao gồm Mặt Trời, Mặt Trăng và Sao Diêm Vương cùng bảy hành tinh được dùng trên vòng sao.", entries: planets },
   "nha": { title: "12 nhà", intro: "Mỗi nhà gắn với một nhóm chủ đề đời sống. Đọc theo nhà cần giờ và nơi sinh đủ chính xác.", entries: houses.map((title, index) => {
     const number = index + 1;

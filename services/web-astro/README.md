@@ -25,3 +25,5 @@ Máy chủ đọc tệp kết quả data/cities.json.gz. Tên vùng và múi gi�
 Dùng TURNSTILE_SITE_KEY nếu Identity bật Turnstile. Với stack thử nghiệm, smoke-web-astro-payment.sh kiểm tra QR, webhook giả và cộng lượt qua API cùng origin.
 
 CI chạy Lighthouse giả lập di động ba lần mỗi trang và dùng trung vị. Ngân sách hồi quy ban đầu giới hạn LCP ở 4,0 giây, CLS ở 0,1 và JavaScript truyền tải ở 200.000 byte. Mục tiêu tối ưu LCP trước khi ra mắt là 2,5 giây.
+
+Đăng nhập Google và Facebook trên chiêm tinh dùng chung Identity với web tử vi. Hai nút mặc định tắt. Khi đã đăng ký callback riêng cho site astro, bật ASTRO_GOOGLE_LOGIN=1 hoặc ASTRO_FACEBOOK_LOGIN=1 và cấu hình URI tương ứng trên Identity cùng nhà cung cấp. Callback của chiêm tinh là /api/auth/google/callback và /api/auth/facebook/callback.

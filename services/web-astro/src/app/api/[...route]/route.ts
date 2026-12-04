@@ -1,7 +1,8 @@
-import { forget, forwarded, guest, problem, remember, session, upstream } from "@/lib/upstreams";
+import { forget, forwarded, guest, problem, session, upstream } from "@/lib/upstreams";
 import type { Profile } from "@/lib/astro";
+import { completeLogin, currentViewer, sameOrigin, uuid } from "@/lib/astro-auth";
+import { finishOAuth, parseOAuthRoute, startOAuth } from "@/lib/oauth-login";
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const authPaths: Record<string, string> = {
   "auth/magic": "/auth/magic-links", "auth/verify": "/auth/magic-links/verify",
   "auth/signup": "/auth/password/signup", "auth/login": "/auth/password/login",
@@ -9,11 +10,6 @@ const authPaths: Record<string, string> = {
   "auth/verify-email": "/auth/email-verifications/verify", "auth/recover": "/auth/password/recover",
 };
 const sessionIssuers = new Set(["auth/verify", "auth/login", "auth/signup", "auth/reset", "auth/recover"]);
-
-function sameOrigin(request: Request) {
-  const expected = new URL(process.env.WEB_ASTRO_ORIGIN ?? "http://localhost:3002").origin;
-  return request.headers.get("sec-fetch-site") !== "cross-site" && request.headers.get("origin") === expected;
-}
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
@@ -44,20 +40,10 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 
 async function authAction(key: string, json: Record<string, unknown>, token?: string) {
   const guestToken = token ?? (key === "auth/magic" || key === "auth/signup" || key === "auth/login" ? await guest() : undefined);
-  const priorResponse = guestToken && sessionIssuers.has(key)
-    ? await upstream("identity", "/me", { token: guestToken }) : undefined;
-  const prior = priorResponse?.ok ? await priorResponse.json() : null;
+  const prior = sessionIssuers.has(key) ? await currentViewer(guestToken) : null;
   const response = await upstream("identity", authPaths[key], { method: "POST", json: { ...json, lang: "vi" }, token: guestToken });
   if (!response.ok || !sessionIssuers.has(key)) return forwarded(response);
-  const data = await response.json();
-  if (typeof data.session_token !== "string") return problem(503, "identity_unavailable");
-  await remember(data.session_token, data.expires_at);
-  if (prior?.kind === "guest" && uuid.test(prior.guest_id) && uuid.test(data.account_id)) {
-    const merged = await upstream("reading", "/internal/qa/merge", {
-      method: "POST", json: { guest_id: prior.guest_id, account_id: data.account_id },
-    }).then((result) => result.ok).catch(() => false);
-    if (!merged) console.warn("Astrology Q&A guest history merge unavailable");
-  }
+  const data = await completeLogin(response, prior);
   return Response.json({
     signedIn: true, ...(data.recovery_code ? { recoveryCode: data.recovery_code } : {}),
   }, { headers: { "Cache-Control": "private, no-store" } });
@@ -70,6 +56,8 @@ async function handle(request: Request, context: Context) {
   const method = request.method;
   if (method !== "GET" && !sameOrigin(request)) return problem(403, "origin");
   try {
+    const oauth = parseOAuthRoute(route, method);
+    if (oauth) return await (oauth.callback ? finishOAuth(request, oauth.provider) : startOAuth(oauth.provider));
     const token = await session();
     const json = method === "POST" || method === "PUT" ? await readJson(request) : undefined;
 
