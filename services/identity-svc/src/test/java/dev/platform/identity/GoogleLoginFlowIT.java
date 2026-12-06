@@ -31,6 +31,7 @@ class GoogleLoginFlowIT {
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
   static final FakeIdp IDP = new FakeIdp();
   static final String CLIENT = "local-test-client";
+  static final String ASTRO_REDIRECT = "https://astro.test/vi/login/google";
   static final String REDIRECT = "http://localhost:3001/vi/dang-nhap/google";
 
   static {
@@ -46,6 +47,7 @@ class GoogleLoginFlowIT {
     registry.add("identity.oidc.google.client-id", () -> CLIENT);
     registry.add("identity.oidc.google.client-secret", () -> "local-test-secret");
     registry.add("identity.oidc.google.redirect-uris", () -> REDIRECT);
+    registry.add("identity.oidc.google.astro-redirect-uris", () -> ASTRO_REDIRECT);
   }
 
   @AfterAll
@@ -57,6 +59,11 @@ class GoogleLoginFlowIT {
   @Autowired JdbcTemplate jdbc;
 
   private HttpResponse<String> send(String method, String path, String body) throws Exception {
+    return send(method, path, body, null);
+  }
+
+  private HttpResponse<String> send(String method, String path, String body, String site)
+      throws Exception {
     HttpRequest.Builder request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
@@ -65,6 +72,9 @@ class GoogleLoginFlowIT {
                 body == null
                     ? HttpRequest.BodyPublishers.noBody()
                     : HttpRequest.BodyPublishers.ofString(body));
+    if (site != null) {
+      request.header("X-Site", site);
+    }
     return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
@@ -102,6 +112,42 @@ class GoogleLoginFlowIT {
     String state = authorize();
     idpIssues(sub, email, nonceOf(state));
     return callback(state);
+  }
+
+  @Test
+  void the_persisted_site_selects_the_google_account_without_a_callback_header() throws Exception {
+    String subject = "same-google-sub";
+    String email = "both-google-sites@example.com";
+    HttpResponse<String> tuvi = login(subject, email);
+    assertThat(tuvi.statusCode()).isEqualTo(200);
+
+    String authorization = "/auth/google/authorization?redirect_uri=";
+    assertThat(
+            send(
+                    "GET",
+                    authorization + URLEncoder.encode(REDIRECT, StandardCharsets.UTF_8),
+                    null,
+                    "astro")
+                .statusCode())
+        .isEqualTo(400);
+    HttpResponse<String> astroStart =
+        send(
+            "GET",
+            authorization + URLEncoder.encode(ASTRO_REDIRECT, StandardCharsets.UTF_8),
+            null,
+            "astro");
+    assertThat(astroStart.statusCode()).isEqualTo(200);
+    String state = json(astroStart).get("state").asString();
+    idpIssues(subject, email, nonceOf(state));
+    HttpResponse<String> astro = callback(state);
+    assertThat(astro.statusCode()).isEqualTo(200);
+    assertThat(json(astro).get("account_id")).isNotEqualTo(json(tuvi).get("account_id"));
+    assertThat(
+            jdbc.queryForList(
+                "select site from account_identity where subject = ? order by site",
+                String.class,
+                subject))
+        .containsExactly("astro", "tuvi");
   }
 
   @Test
@@ -213,8 +259,9 @@ class GoogleLoginFlowIT {
   @Test
   void email_account_linked_to_another_subject_is_not_taken_over() throws Exception {
     UUID existing = UUID.randomUUID();
+    jdbc.update("insert into account (id, email) values (?, 'owned@example.com')", existing);
     jdbc.update(
-        "insert into account (id, email, google_sub) values (?, 'owned@example.com', 'sub-owner')",
+        "insert into account_identity (provider, subject, account_id) values ('google', 'sub-owner', ?)",
         existing);
 
     HttpResponse<String> response = login("sub-intruder", "owned@example.com");

@@ -5,6 +5,7 @@ import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.InvalidRedirectUriException;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -31,9 +32,11 @@ public class GoogleAuthController {
   @GetMapping("/auth/google/authorization")
   AuthorizationResponse authorization(
       @RequestParam(name = "redirect_uri", required = false) String redirectUri,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
     AuthorizationStart start =
-        google.start(parseRedirect(redirectUri), GuestBearer.of(sessions, authorization));
+        google.start(
+            site, parseRedirect(redirectUri), GuestBearer.of(sessions, authorization, site));
     return new AuthorizationResponse(start.authorizationUrl().toString(), start.state());
   }
 
@@ -42,7 +45,10 @@ public class GoogleAuthController {
       @Valid @RequestBody GoogleCallbackRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization) {
     return LoginSessionResponse.of(
-        google.callback(request.code(), request.state(), GuestBearer.of(sessions, authorization)));
+        google.callback(
+            request.code(),
+            request.state(),
+            site -> GuestBearer.of(sessions, authorization, site)));
   }
 
   static URI parseRedirect(String raw) {

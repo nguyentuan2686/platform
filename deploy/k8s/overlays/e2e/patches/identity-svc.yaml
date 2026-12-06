@@ -10,6 +10,8 @@ spec:
           env:
             - {name: OTEL_METRIC_EXPORT_INTERVAL, value: "10000"}
             - {name: WEB_BASE_URL, value: "http://localhost:3001"}
+            - {name: ASTRO_WEB_BASE_URL, value: "http://localhost:3002"}
             - {name: MAIL_HOST, value: mailpit.data.svc.cluster.local}
             - {name: MAIL_PORT, value: "1025"}
             - {name: MAIL_FROM, value: "no-reply@localhost"}
+            - {name: ASTRO_MAIL_FROM, value: "no-reply@astro.localhost"}

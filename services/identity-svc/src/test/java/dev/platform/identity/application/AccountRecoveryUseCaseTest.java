@@ -7,10 +7,10 @@ import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.PasswordPolicy;
 import dev.platform.identity.domain.RecoveryCode;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import dev.platform.identity.domain.Username;
-import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,9 +46,10 @@ class AccountRecoveryUseCaseTest {
   void setUp() {
     TransactionOperations tx = TransactionOperations.withoutTransaction();
     useCase = build(200, tx);
-    account = accounts.create(null, null, T0);
+    account = accounts.create(Site.TUVI, null, null, T0);
     code = RecoveryCode.generate(new SecureRandom());
-    credentials.insert(account, new Username("tuan"), "h:old-password-1", code.sha256(), T0);
+    credentials.insert(
+        Site.TUVI, account, new Username("tuan"), "h:old-password-1", code.sha256(), T0);
   }
 
   private AccountRecoveryUseCase build(int dailyCap, TransactionOperations tx) {
@@ -67,7 +68,7 @@ class AccountRecoveryUseCaseTest {
         new InMemoryPorts.Keyer(),
         clock,
         new SecureRandom(),
-        URI.create("http://localhost:3001"),
+        InMemoryPorts.siteMail("http://localhost:3001"),
         dailyCap,
         tx);
   }
@@ -75,12 +76,17 @@ class AccountRecoveryUseCaseTest {
   private AccountRecoveryUseCase.Recovered recover(String username, String typed) {
     return useCase.recover(
         new AccountRecoveryUseCase.RecoverCommand(
-            username, typed, NEW_PW, "tok", Optional.empty(), IP));
+            Site.TUVI, username, typed, NEW_PW, "tok", Optional.empty(), IP));
   }
 
   private IssuedSession session() {
     return Sessions.issue(
-        sessions, new SecureRandom(), new Subject.Account(account), Duration.ofDays(1), T0);
+        sessions,
+        new SecureRandom(),
+        new Subject.Account(account),
+        Site.TUVI,
+        Duration.ofDays(1),
+        T0);
   }
 
   @Test
@@ -94,7 +100,7 @@ class AccountRecoveryUseCaseTest {
     assertThat(r.recoveryCode()).isNotEqualTo(code);
     assertThat(credentials.byAccount.get(account).recoverySha256())
         .isEqualTo(r.recoveryCode().sha256());
-    assertThat(sessions.findActive(old.token().sha256(), T0)).isEmpty();
+    assertThat(sessions.findActive(old.token().sha256(), Site.TUVI, T0)).isEmpty();
     assertThatThrownBy(() -> recover("tuan", code.display()))
         .isInstanceOf(UnauthenticatedException.class);
   }
@@ -119,20 +125,20 @@ class AccountRecoveryUseCaseTest {
             () ->
                 useCase.recover(
                     new AccountRecoveryUseCase.RecoverCommand(
-                        "tuan", code.display(), "short", "tok", Optional.empty(), IP)))
+                        Site.TUVI, "tuan", code.display(), "short", "tok", Optional.empty(), IP)))
         .isInstanceOf(CredentialValidationException.class);
     assertThat(recover("tuan", code.display()).login()).isNotNull();
   }
 
   @Test
   void reset_mail_goes_only_to_a_verified_email_and_the_link_works_once() {
-    useCase.requestReset("tuan", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP);
     assertThat(mailer.resets).isEmpty(); // no verified email yet
 
     accounts.setEmail(account, new Email("tuan@example.com"));
-    useCase.requestReset("Tuan@Example.com", "vi", "tok", IP);
-    useCase.requestReset("nobody", "vi", "tok", IP);
-    useCase.requestReset("not@an@email", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "Tuan@Example.com", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "nobody", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "not@an@email", "vi", "tok", IP);
 
     assertThat(mailer.resets).hasSize(1);
     String token = InMemoryPorts.Mailer.tokenOf(mailer.resets.get(0));
@@ -140,37 +146,38 @@ class AccountRecoveryUseCaseTest {
         .startsWith("http://localhost:3001/vi/dang-nhap/dat-lai-mat-khau?token=");
     IssuedSession old = session();
 
-    LoginResult login = useCase.resetPassword(token, NEW_PW, Optional.empty());
+    LoginResult login = useCase.resetPassword(Site.TUVI, token, NEW_PW, Optional.empty());
 
     assertThat(login.session().subject()).isEqualTo(new Subject.Account(account));
     assertThat(credentials.byAccount.get(account).passwordHash()).isEqualTo("h:" + NEW_PW);
-    assertThat(sessions.findActive(old.token().sha256(), T0)).isEmpty();
-    assertThatThrownBy(() -> useCase.resetPassword(token, NEW_PW, Optional.empty()))
+    assertThat(sessions.findActive(old.token().sha256(), Site.TUVI, T0)).isEmpty();
+    assertThatThrownBy(() -> useCase.resetPassword(Site.TUVI, token, NEW_PW, Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
-    assertThatThrownBy(() -> useCase.resetPassword("bad", NEW_PW, Optional.empty()))
+    assertThatThrownBy(() -> useCase.resetPassword(Site.TUVI, "bad", NEW_PW, Optional.empty()))
         .isInstanceOf(UnauthenticatedException.class);
   }
 
   @Test
   void a_reset_link_with_a_weak_password_is_not_burned() {
     accounts.setEmail(account, new Email("tuan@example.com"));
-    useCase.requestReset("tuan", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP);
     String token = InMemoryPorts.Mailer.tokenOf(mailer.resets.get(0));
 
-    assertThatThrownBy(() -> useCase.resetPassword(token, "tuan-is-me-123", Optional.empty()))
+    assertThatThrownBy(
+            () -> useCase.resetPassword(Site.TUVI, token, "tuan-is-me-123", Optional.empty()))
         .isInstanceOf(CredentialValidationException.class);
-    assertThat(useCase.resetPassword(token, NEW_PW, Optional.empty())).isNotNull();
+    assertThat(useCase.resetPassword(Site.TUVI, token, NEW_PW, Optional.empty())).isNotNull();
   }
 
   @Test
   void reset_mail_failures_are_swallowed_and_limits_are_silent() {
     accounts.setEmail(account, new Email("tuan@example.com"));
     mailer.fail = true;
-    useCase.requestReset("tuan", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP);
     mailer.fail = false;
-    useCase.requestReset("tuan", "vi", "tok", IP);
-    useCase.requestReset("tuan", "vi", "tok", IP);
-    useCase.requestReset("tuan", "vi", "tok", IP); // fourth in 15 min: silently dropped
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP);
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP); // fourth in 15 min: silently dropped
 
     assertThat(mailer.resets).hasSize(2);
     assertThat(tokens.saved).hasSize(3);
@@ -189,38 +196,38 @@ class AccountRecoveryUseCaseTest {
             T0.minusSeconds(1),
             T0.plusSeconds(60)));
 
-    assertThatThrownBy(() -> useCase.requestReset("nobody", "vi", "tok", IP))
+    assertThatThrownBy(() -> useCase.requestReset(Site.TUVI, "nobody", "vi", "tok", IP))
         .isInstanceOf(MailCapReachedException.class);
-    assertThat(useCase.sendVerification(account, new Email("a@b.co"), "vi", IP))
+    assertThat(useCase.sendVerification(Site.TUVI, account, new Email("a@b.co"), "vi", IP))
         .isEqualTo(EmailVerification.NOT_SENT);
   }
 
   @Test
   void the_bot_check_guards_reset_requests() {
     human.reject = true;
-    assertThatThrownBy(() -> useCase.requestReset("tuan", "vi", "", IP))
+    assertThatThrownBy(() -> useCase.requestReset(Site.TUVI, "tuan", "vi", "", IP))
         .isInstanceOf(HumanCheckFailedException.class);
   }
 
   @Test
   void verifying_an_email_makes_it_the_account_email_but_never_takes_one_over() {
-    assertThat(useCase.changeEmail(account, "Tuan@Example.com", "vi", IP))
+    assertThat(useCase.changeEmail(Site.TUVI, account, "Tuan@Example.com", "vi", IP))
         .isEqualTo(EmailVerification.SENT);
     String token = InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(0));
     assertThat(credentials.byAccount.get(account).pendingEmail()).isNotNull();
 
-    useCase.verifyEmail(token);
+    useCase.verifyEmail(Site.TUVI, token);
 
     assertThat(accounts.findEmail(account)).contains(new Email("tuan@example.com"));
     assertThat(credentials.byAccount.get(account).pendingEmail()).isNull();
-    assertThatThrownBy(() -> useCase.verifyEmail(token))
+    assertThatThrownBy(() -> useCase.verifyEmail(Site.TUVI, token))
         .isInstanceOf(UnauthenticatedException.class);
 
-    UUID other = accounts.create(null, null, T0);
-    credentials.insert(other, new Username("other"), "h:x", null, T0);
-    useCase.changeEmail(other, "tuan@example.com", "vi", IP);
+    UUID other = accounts.create(Site.TUVI, null, null, T0);
+    credentials.insert(Site.TUVI, other, new Username("other"), "h:x", null, T0);
+    useCase.changeEmail(Site.TUVI, other, "tuan@example.com", "vi", IP);
     String second = InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(1));
-    assertThatThrownBy(() -> useCase.verifyEmail(second))
+    assertThatThrownBy(() -> useCase.verifyEmail(Site.TUVI, second))
         .isInstanceOf(LoginMethodConflictException.class)
         .extracting(e -> ((LoginMethodConflictException) e).reason())
         .isEqualTo(LoginMethodConflictException.Reason.EMAIL_IN_USE);
@@ -229,14 +236,109 @@ class AccountRecoveryUseCaseTest {
 
   @Test
   void change_email_needs_a_credential_and_a_valid_address() {
-    UUID provider = accounts.create(null, null, T0);
-    assertThatThrownBy(() -> useCase.changeEmail(provider, "a@b.co", "vi", IP))
+    UUID provider = accounts.create(Site.TUVI, null, null, T0);
+    assertThatThrownBy(() -> useCase.changeEmail(Site.TUVI, provider, "a@b.co", "vi", IP))
         .isInstanceOf(LoginMethodConflictException.class);
-    assertThatThrownBy(() -> useCase.changeEmail(account, "nope", "vi", IP))
+    assertThatThrownBy(() -> useCase.changeEmail(Site.TUVI, account, "nope", "vi", IP))
         .isInstanceOf(CredentialValidationException.class);
-    assertThatThrownBy(() -> useCase.changeEmail(account, " ", "vi", IP))
+    assertThatThrownBy(() -> useCase.changeEmail(Site.TUVI, account, " ", "vi", IP))
         .isInstanceOf(CredentialValidationException.class);
-    assertThatThrownBy(() -> useCase.verifyEmail("garbage"))
+    assertThatThrownBy(() -> useCase.verifyEmail(Site.TUVI, "garbage"))
         .isInstanceOf(UnauthenticatedException.class);
+  }
+
+  private UUID astroAccountWithEmail(String username, String email) {
+    UUID astro = accounts.create(Site.ASTRO, null, null, T0);
+    credentials.insert(Site.ASTRO, astro, new Username(username), "h:old-password-1", null, T0);
+    accounts.setEmail(astro, new Email(email));
+    return astro;
+  }
+
+  @Test
+  void the_astro_reset_mail_links_to_the_astro_reset_page() {
+    UUID astro = astroAccountWithEmail("sao", "sao@example.com");
+
+    useCase.requestReset(Site.ASTRO, "sao@example.com", "vi", "tok", IP);
+
+    assertThat(mailer.resets).hasSize(1);
+    assertThat(mailer.resets.get(0).site()).isEqualTo(Site.ASTRO);
+    assertThat(mailer.resets.get(0).link().toString())
+        .startsWith("https://astro.test/vi/login/reset-password?token=");
+    LoginResult login =
+        useCase.resetPassword(
+            Site.ASTRO,
+            InMemoryPorts.Mailer.tokenOf(mailer.resets.get(0)),
+            NEW_PW,
+            Optional.empty());
+    assertThat(login.session().subject()).isEqualTo(new Subject.Account(astro));
+    assertThat(sessions.findActive(login.session().token().sha256(), Site.ASTRO, T0)).isPresent();
+    assertThat(sessions.findActive(login.session().token().sha256(), Site.TUVI, T0)).isEmpty();
+  }
+
+  @Test
+  void a_reset_request_finds_only_accounts_of_its_site() {
+    accounts.setEmail(account, new Email("tuan@example.com"));
+
+    useCase.requestReset(Site.ASTRO, "tuan@example.com", "vi", "tok", IP);
+    useCase.requestReset(Site.ASTRO, "tuan", "vi", "tok", IP);
+
+    assertThat(mailer.resets).isEmpty();
+  }
+
+  @Test
+  void a_tuvi_reset_link_is_an_invalid_token_on_astro_and_stays_usable_on_tuvi() {
+    accounts.setEmail(account, new Email("tuan@example.com"));
+    useCase.requestReset(Site.TUVI, "tuan", "vi", "tok", IP);
+    String token = InMemoryPorts.Mailer.tokenOf(mailer.resets.get(0));
+
+    assertThatThrownBy(() -> useCase.resetPassword(Site.ASTRO, token, NEW_PW, Optional.empty()))
+        .isInstanceOf(UnauthenticatedException.class);
+
+    assertThat(tokens.used).isEmpty();
+    assertThat(credentials.byAccount.get(account).passwordHash()).isEqualTo("h:old-password-1");
+    assertThat(
+            useCase.resetPassword(Site.TUVI, token, NEW_PW, Optional.empty()).session().subject())
+        .isEqualTo(new Subject.Account(account));
+  }
+
+  @Test
+  void the_astro_verification_mail_links_to_the_astro_page() {
+    UUID astro = accounts.create(Site.ASTRO, null, null, T0);
+    credentials.insert(Site.ASTRO, astro, new Username("sao"), "h:x", null, T0);
+
+    assertThat(useCase.changeEmail(Site.ASTRO, astro, "sao@example.com", "en", IP))
+        .isEqualTo(EmailVerification.SENT);
+
+    assertThat(mailer.verifications.get(0).site()).isEqualTo(Site.ASTRO);
+    assertThat(mailer.verifications.get(0).link().toString())
+        .startsWith("https://astro.test/en/account/verify-email?token=");
+  }
+
+  @Test
+  void a_tuvi_verify_email_link_is_an_invalid_token_on_astro_and_stays_usable_on_tuvi() {
+    useCase.changeEmail(Site.TUVI, account, "tuan@example.com", "vi", IP);
+    String token = InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(0));
+
+    assertThatThrownBy(() -> useCase.verifyEmail(Site.ASTRO, token))
+        .isInstanceOf(UnauthenticatedException.class);
+
+    assertThat(tokens.used).isEmpty();
+    assertThat(accounts.findEmail(account)).isEmpty();
+    useCase.verifyEmail(Site.TUVI, token);
+    assertThat(accounts.findEmail(account)).contains(new Email("tuan@example.com"));
+  }
+
+  @Test
+  void the_same_email_can_be_verified_on_each_site() {
+    useCase.changeEmail(Site.TUVI, account, "tuan@example.com", "vi", IP);
+    useCase.verifyEmail(Site.TUVI, InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(0)));
+    UUID astro = accounts.create(Site.ASTRO, null, null, T0);
+    credentials.insert(Site.ASTRO, astro, new Username("sao"), "h:x", null, T0);
+    useCase.changeEmail(Site.ASTRO, astro, "tuan@example.com", "vi", IP);
+
+    useCase.verifyEmail(Site.ASTRO, InMemoryPorts.Mailer.tokenOf(mailer.verifications.get(1)));
+
+    assertThat(accounts.findEmail(astro)).contains(new Email("tuan@example.com"));
+    assertThat(accounts.findEmail(account)).contains(new Email("tuan@example.com"));
   }
 }

@@ -101,8 +101,41 @@ class OrderFlowIT {
   }
 
   static String orderBody(UUID account, String product, String currency, String provider) {
-    return "{\"account_id\":\"%s\",\"site\":\"tuvi\",\"product_code\":\"%s\",\"currency\":\"%s\",\"provider\":\"%s\",\"adult_confirmed\":true}"
-        .formatted(account, product, currency, provider);
+    return orderBody(account, "tuvi", product, currency, provider);
+  }
+
+  static String orderBody(
+      UUID account, String site, String product, String currency, String provider) {
+    return "{\"account_id\":\"%s\",\"site\":\"%s\",\"product_code\":\"%s\",\"currency\":\"%s\",\"provider\":\"%s\",\"adult_confirmed\":true}"
+        .formatted(account, site, product, currency, provider);
+  }
+
+  @Test
+  void an_astro_order_uses_its_own_catalog_and_order_prefix() throws Exception {
+    String products = "/products?currency=VND&site=";
+    var tuvi = get(products + "tuvi");
+    var astro = get(products + "astro");
+    assertThat(tuvi.statusCode()).isEqualTo(200);
+    assertThat(astro.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(astro.body()).size()).isEqualTo(4);
+    assertThat(JSON.readTree(astro.body())).isEqualTo(JSON.readTree(tuvi.body()));
+
+    String update =
+        "update price set amount = ? where site = 'astro' and currency = 'VND'"
+            + " and product_code = 'CREDIT_1'";
+    assertThat(jdbc.update(update, 31000)).isEqualTo(1);
+    try {
+      var created =
+          post("/orders", orderBody(UUID.randomUUID(), "astro", "CREDIT_1", "VND", "SEPAY"));
+      assertThat(created.statusCode()).isEqualTo(201);
+      JsonNode order = JSON.readTree(created.body());
+      assertThat(order.get("code").asString()).startsWith("CT");
+      assertThat(order.get("amount").asString()).isEqualTo("31000.00");
+      assertThat(JSON.readTree(get(products + "tuvi").body()))
+          .isEqualTo(JSON.readTree(tuvi.body()));
+    } finally {
+      jdbc.update(update, 29000);
+    }
   }
 
   @Test

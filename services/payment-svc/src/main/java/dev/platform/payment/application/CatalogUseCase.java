@@ -21,6 +21,6 @@ public class CatalogUseCase {
     if (currency == null || !CURRENCIES.contains(currency)) {
       throw new OrderValidationException("currency", "must be VND or USD");
     }
-    return catalog.list(currency);
+    return catalog.list(site, currency);
   }
 }

@@ -1,6 +1,7 @@
 package dev.platform.identity.application;
 
 import dev.platform.identity.domain.LoginProvider;
+import dev.platform.identity.domain.Site;
 import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
@@ -17,17 +18,8 @@ public record PendingOidcLogin(
     UUID guestId,
     Instant expiresAt,
     LoginProvider provider,
+    Site site,
     UUID linkAccountId) {
-
-  public PendingOidcLogin(
-      String state,
-      String nonce,
-      String codeVerifier,
-      URI redirectUri,
-      UUID guestId,
-      Instant expiresAt) {
-    this(state, nonce, codeVerifier, redirectUri, guestId, expiresAt, LoginProvider.GOOGLE, null);
-  }
 
   @Override
   public String toString() {

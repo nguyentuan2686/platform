@@ -10,6 +10,7 @@ import dev.platform.identity.adapter.in.web.PasswordBodies.RecoveryCodeResponse;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.PasswordAuthUseCase;
 import dev.platform.identity.application.SessionUseCase;
+import dev.platform.identity.domain.Site;
 import jakarta.validation.Valid;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -38,16 +39,17 @@ public class AccountSecurityController {
 
   @GetMapping("/me/login-methods")
   LoginMethodsResponse loginMethods(
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization, Site site) {
     return LoginMethodsResponse.of(
-        passwords.loginMethods(AccountBearer.require(sessions, authorization).accountId()));
+        passwords.loginMethods(AccountBearer.require(sessions, authorization, site).accountId()));
   }
 
   @PostMapping("/me/password")
   ResponseEntity<Void> changePassword(
       @Valid @RequestBody ChangePasswordRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    AccountBearer account = AccountBearer.require(sessions, authorization);
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
+    AccountBearer account = AccountBearer.require(sessions, authorization, site);
     passwords.changePassword(
         account.accountId(),
         account.tokenSha256(),
@@ -59,8 +61,9 @@ public class AccountSecurityController {
   @PostMapping("/me/credential")
   ResponseEntity<RecoveryCodeResponse> addCredential(
       @Valid @RequestBody CredentialRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    AccountBearer account = AccountBearer.require(sessions, authorization);
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
+    AccountBearer account = AccountBearer.require(sessions, authorization, site);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new RecoveryCodeResponse(
@@ -72,8 +75,9 @@ public class AccountSecurityController {
   @PostMapping("/me/recovery-code")
   RecoveryCodeResponse regenerateRecoveryCode(
       @Valid @RequestBody CurrentPasswordRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    AccountBearer account = AccountBearer.require(sessions, authorization);
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
+    AccountBearer account = AccountBearer.require(sessions, authorization, site);
     return new RecoveryCodeResponse(
         passwords.regenerateRecoveryCode(account.accountId(), request.currentPassword()).display());
   }
@@ -82,13 +86,15 @@ public class AccountSecurityController {
   ResponseEntity<EmailVerificationResponse> changeEmail(
       @Valid @RequestBody EmailRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site,
       @RequestHeader(value = AuthController.CLIENT_IP_HEADER, required = false) String clientIp) {
-    AccountBearer account = AccountBearer.require(sessions, authorization);
+    AccountBearer account = AccountBearer.require(sessions, authorization, site);
     return ResponseEntity.accepted()
         .body(
             new EmailVerificationResponse(
                 recovery
                     .changeEmail(
+                        site,
                         account.accountId(),
                         request.email(),
                         request.langOrDefault(),

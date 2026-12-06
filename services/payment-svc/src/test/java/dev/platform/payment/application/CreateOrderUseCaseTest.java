@@ -35,12 +35,12 @@ class CreateOrderUseCaseTest {
   final PriceCatalogPort catalog =
       new PriceCatalogPort() {
         @Override
-        public Optional<Money> price(String productCode, String currency) {
+        public Optional<Money> price(String site, String productCode, String currency) {
           return Optional.ofNullable(prices.get(productCode + "|" + currency));
         }
 
         @Override
-        public List<CatalogEntry> list(String currency) {
+        public List<CatalogEntry> list(String site, String currency) {
           return List.of();
         }
       };
