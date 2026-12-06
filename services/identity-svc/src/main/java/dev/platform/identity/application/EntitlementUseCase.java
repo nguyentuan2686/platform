@@ -96,9 +96,16 @@ public class EntitlementUseCase implements EntitlementGrantPort {
    * charge. Needs a chart profile; the first success locks the account's birth data.
    */
   public ConsumeResult consume(UUID accountId, UUID readingId, String topic) {
+    return consume(accountId, readingId, topic, null);
+  }
+
+  public ConsumeResult consume(UUID accountId, UUID readingId, String topic, Site expectedSite) {
     return tx.execute(
         status -> {
           Site site = ledger.lockAccount(accountId).orElseThrow(AccountNotFoundException::new);
+          if (expectedSite != null && expectedSite != site) {
+            throw new AccountNotFoundException();
+          }
           Enum<?>[] topics = site == Site.ASTRO ? AstroTopic.values() : Topic.values();
           if (Arrays.stream(topics).noneMatch(value -> value.name().equals(topic))) {
             throw new InvalidCreditTopicException();
@@ -152,13 +159,20 @@ public class EntitlementUseCase implements EntitlementGrantPort {
 
   /** Returns the unit to the source it came from. Repeats are no-ops; an unknown reading is 404. */
   public void refund(UUID readingId) {
+    refund(readingId, null);
+  }
+
+  public void refund(UUID readingId, Site expectedSite) {
     tx.executeWithoutResult(
         status -> {
           var consumed =
               ledger
                   .find("consume", readingId.toString())
                   .orElseThrow(ConsumptionNotFoundException::new);
-          ledger.lockAccount(consumed.accountId());
+          var site = ledger.lockAccount(consumed.accountId());
+          if (expectedSite != null && site.filter(expectedSite::equals).isEmpty()) {
+            throw new ConsumptionNotFoundException();
+          }
           ledger.append(
               new LedgerPort.NewEntry(
                   consumed.accountId(),

@@ -557,7 +557,7 @@ class ContractTest {
 
   @Test
   void internal_credit_operations_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), eq(READING), eq("TaiLoc")))
+    when(entitlements.consume(any(), eq(READING), eq("TaiLoc"), any()))
         .thenReturn(new ConsumeResult(CreditSource.CREDIT, 3));
 
     JsonNode consumed = body(mvc.perform(json("/internal/credits/consume", CONSUME_BODY)), 200);
@@ -584,14 +584,14 @@ class ContractTest {
 
   @Test
   void internal_credit_problems_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), any(), any()))
+    when(entitlements.consume(any(), any(), any(), any()))
         .thenThrow(new CreditConflictException("no_credits"));
     org.mockito.Mockito.doThrow(new InvalidCreditTopicException())
         .when(entitlements)
-        .consume(any(), any(), eq("Nope"));
+        .consume(any(), any(), eq("Nope"), any());
     org.mockito.Mockito.doThrow(new ConsumptionNotFoundException())
         .when(entitlements)
-        .refund(any());
+        .refund(any(), any());
     org.mockito.Mockito.doThrow(new CreditConflictException("insufficient_credits"))
         .when(entitlements)
         .reverse(any(), any(), org.mockito.ArgumentMatchers.anyInt());

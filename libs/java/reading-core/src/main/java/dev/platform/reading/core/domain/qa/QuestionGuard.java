@@ -1,13 +1,10 @@
-package dev.platform.reading.tuvi.domain.qa;
+package dev.platform.reading.core.domain.qa;
 
-import static dev.platform.reading.tuvi.domain.SafetyLexicon.word;
+import static dev.platform.reading.core.domain.qa.SafetyLexicon.word;
 
-import dev.platform.reading.core.domain.qa.GuardResult;
 import dev.platform.reading.core.domain.qa.GuardResult.Invalid;
 import dev.platform.reading.core.domain.qa.GuardResult.Ok;
 import dev.platform.reading.core.domain.qa.GuardResult.Refused;
-import dev.platform.reading.core.domain.qa.PiiScrubber;
-import dev.platform.reading.core.domain.qa.RefusalReason;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;

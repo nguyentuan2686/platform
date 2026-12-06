@@ -71,6 +71,8 @@ public class JsonlKnowledgeImporter {
   }
 
   private ImportResult apply(List<Record> records) {
+    // Serialize imports before reading the existing version and rows.
+    jdbc.queryForObject("select version from knowledge_meta where id = 1 for update", Long.class);
     Map<String, Existing> existing = new HashMap<>();
     jdbc.query(
         "select id, key, school, lang, version, content_sha256, topic, source_ref, status"
@@ -202,7 +204,7 @@ public class JsonlKnowledgeImporter {
           where + ": lang must be " + String.join(", ", new java.util.TreeSet<>(policy.langs())));
     }
     String topic = text(n, "topic", where, false);
-    if (topic != null && !policy.topics().contains(topic)) {
+    if (topic != null && !policy.validTopic(topic)) {
       throw new KnowledgeImportException(where + ": invalid topic");
     }
     String content = text(n, "content", where, true);

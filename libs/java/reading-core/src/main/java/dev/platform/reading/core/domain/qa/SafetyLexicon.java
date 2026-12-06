@@ -1,4 +1,4 @@
-package dev.platform.reading.tuvi.domain;
+package dev.platform.reading.core.domain.qa;
 
 import java.util.List;
 import java.util.Set;

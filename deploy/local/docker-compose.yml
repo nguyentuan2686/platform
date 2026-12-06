@@ -1,4 +1,4 @@
-# Local dev stack. Infra only by default; add `--profile app` to also run the services (order-svc, notify-svc, chart-svc, reading-tuvi, identity-svc, payment-svc, mailpit, web).
+# Local dev stack. Infra only by default; add `--profile app` for the app services, including the astrology chart and reading services.
 name: platform-local
 services:
   postgres:
@@ -323,6 +323,72 @@ services:
     ports:
       - "127.0.0.1:${ASTRO_CHART_SVC_PORT:-8086}:8086"
     mem_limit: 64m
+
+  reading-astro:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: services/reading-astro/Dockerfile
+    image: reading-astro:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity-svc:
+        condition: service_started
+      astro-chart-svc:
+        condition: service_started
+      lgtm:
+        condition: service_started
+    environment:
+      PORT: "8087"
+      DB_URL: jdbc:postgresql://postgres:5432/reading_astro
+      DB_USER: reading_astro
+      DB_PASSWORD: reading_astro
+      IDENTITY_SVC_URL: http://identity-svc:8084
+      ASTRO_CHART_SVC_URL: http://astro-chart-svc:8086
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-test-internal-token}
+      QA_ENABLED: "true"
+      QA_PROVIDER: ${ASTRO_QA_PROVIDER:-fake}
+      QA_FAKE_MODE: ${ASTRO_QA_FAKE_MODE:-ok}
+      QA_ENC_KEY: ${ASTRO_QA_ENC_KEY:-bG9jYWwtdGVzdC1hc3Ryby1xYS0wMTIzNDU2Nzg5MDE=}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      JAVA_TOOL_OPTIONS: "-javaagent:/otel/opentelemetry-javaagent.jar -XX:MaxRAMPercentage=60"
+    ports:
+      - "127.0.0.1:${READING_ASTRO_PORT:-8087}:8087"
+    mem_limit: 512m
+
+  web-astro:
+    profiles: ["astro-web"]
+    build:
+      context: ../..
+      dockerfile: services/web-astro/Dockerfile
+    image: web-astro:local
+    depends_on:
+      identity-svc:
+        condition: service_started
+      astro-chart-svc:
+        condition: service_started
+      reading-astro:
+        condition: service_started
+      payment-svc:
+        condition: service_started
+    environment:
+      PORT: "3002"
+      WEB_ASTRO_ORIGIN: ${WEB_ASTRO_ORIGIN:-http://localhost:3002}
+      COOKIE_SECURE: "0"
+      ENABLED_LOCALES: vi
+      ASTRO_PUBLIC_INDEX: "0"
+      ASTRO_GOOGLE_LOGIN: ${ASTRO_GOOGLE_LOGIN:-0}
+      ASTRO_FACEBOOK_LOGIN: ${ASTRO_FACEBOOK_LOGIN:-0}
+      IDENTITY_SVC_URL: http://identity-svc:8084
+      PAYMENT_SVC_URL: http://payment-svc:8085
+      ASTRO_CHART_SVC_URL: http://astro-chart-svc:8086
+      READING_ASTRO_URL: http://reading-astro:8087
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-test-internal-token}
+    ports:
+      - "127.0.0.1:${WEB_ASTRO_PORT:-3002}:3002"
+    mem_limit: 384m
 
   # new-service: compose (scripts/new-service.sh inserts services above this line)
 

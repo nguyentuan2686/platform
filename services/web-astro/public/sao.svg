@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Người Giữ Sao">
+<rect width="1200" height="630" fill="#15172c"/><g fill="none" stroke="#c59b74" opacity=".8">
+<circle cx="836" cy="315" r="230"/><circle cx="836" cy="315" r="215"/><circle cx="836" cy="315" r="168"/><circle cx="836" cy="315" r="128"/>
+<path d="M836 85v460M606 315h460M674 153l324 324m0-324L674 477" opacity=".35"/></g>
+<path d="M836 216q16 83 99 99-83 16-99 99-16-83-99-99 83-16 99-99Z" fill="#eacb9d"/>
+<text x="100" y="299" fill="#eacb9d" font-family="Georgia,serif" font-size="78">Người Giữ Sao</text>
+<text x="104" y="375" fill="#ddd4e4" font-family="Georgia,serif" font-size="37">Bản đồ sao của riêng bạn</text></svg>

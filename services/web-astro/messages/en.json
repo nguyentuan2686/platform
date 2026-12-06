@@ -1,0 +1,17 @@
+{
+  "nav": {
+    "home": "Home",
+    "chart": "Birth chart",
+    "today": "Today",
+    "qa": "Questions",
+    "zodiac": "Zodiac",
+    "account": "Account"
+  },
+  "home": {
+    "headline": "Your birth chart",
+    "description": "Explore the Sun, Moon and planets at the moment you were born.",
+    "start": "Create your chart",
+    "explore": "Explore the zodiac",
+    "what": "Explore the birth chart"
+  }
+}

@@ -1,13 +1,13 @@
 package dev.platform.reading.tuvi.domain.qa;
 
-import static dev.platform.reading.tuvi.domain.SafetyLexicon.word;
+import static dev.platform.reading.core.domain.qa.SafetyLexicon.word;
 
 import dev.platform.reading.core.domain.qa.AnswerLimits;
 import dev.platform.reading.core.domain.qa.FilterResult;
 import dev.platform.reading.core.domain.qa.FilterResult.Pass;
 import dev.platform.reading.core.domain.qa.FilterResult.Reject;
+import dev.platform.reading.core.domain.qa.SafetyLexicon;
 import dev.platform.reading.core.domain.qa.Sentinel;
-import dev.platform.reading.tuvi.domain.SafetyLexicon;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;

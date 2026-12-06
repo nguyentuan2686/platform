@@ -19,6 +19,10 @@ on:
         description: Docker build args, one KEY=value per line (web WEB_ORIGIN, from scripts/web-origin.sh)
         type: string
         default: ""
+      lighthouse:
+        description: Check the service Lighthouse budget against its production build
+        type: boolean
+        default: false
       publish:
         description: Push multi-arch image (true on push to main)
         type: boolean
@@ -77,6 +81,11 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: E2E (stub upstream + next start)
         run: npm run e2e
+      - name: Lighthouse budgets
+        if: inputs.lighthouse
+        env:
+          WEB_ASTRO_ORIGIN: http://localhost:3002
+        run: npx --yes @lhci/cli@0.15.1 autorun
 
   # Non-publish runs (PRs): build amd64 only, no push, to catch Dockerfile breakage.
   image-check:

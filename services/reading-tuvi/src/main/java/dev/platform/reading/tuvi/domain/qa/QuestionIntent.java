@@ -1,7 +1,8 @@
 package dev.platform.reading.tuvi.domain.qa;
 
-import static dev.platform.reading.tuvi.domain.SafetyLexicon.word;
+import static dev.platform.reading.core.domain.qa.SafetyLexicon.word;
 
+import dev.platform.reading.core.domain.qa.QuestionNormalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
