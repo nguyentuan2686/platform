@@ -299,6 +299,11 @@ jobs:
   web-astro:
     needs: changes
     if: needs.changes.outputs.web_astro == 'true' || needs.changes.outputs.root == 'true'
+    # The reusable workflow's publish job declares packages: write; a caller must grant at least that
+    # or GitHub rejects the whole run at startup (startup_failure), even when publish is false.
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/_node-service.yml
     with:
       dir: services/web-astro
