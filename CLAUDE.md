@@ -5,7 +5,6 @@ Design spec: `docs/superpowers/specs/`. Plans: `docs/superpowers/plans/`. ADRs: 
 
 ## Workflow
 brainstorm -> spec -> plan -> TDD (red, green, refactor) -> review -> verify (run build/tests, show evidence) -> PR -> CI -> merge -> verify-deploy -> retro.
-- Work autonomously within the user-authorized scope. Inspect the current state, choose the next actionable step, implement and verify it, and continue automatically to the next related milestone. If the plan is missing or ends early, write or extend the plan and start the work already in scope. Make routine reversible decisions using existing conventions. Keep working on independent steps while a dependency is pending. Ask only for necessary owner input or authorization, including material scope choices, credentials, external publication, production changes, or irreversible actions. Report what was verified and what remains blocked.
 - Trunk-based: short branch -> PR -> CI green -> Claude squash-merges. No human review required when CI is green.
 - Any failure (CI, unexpected test fail, prod bug, failed deploy) triggers a retro: write a lesson (see Lessons loop).
 - Never claim "done" without running the verification command and reading its output.
@@ -48,7 +47,7 @@ docs/{system, adr, superpowers/{specs,plans}, runbooks, lessons}   # system/inde
 - Events: JSON envelope `{event_id, event_type, occurred_at, data}`; W3C `traceparent` Kafka header; consumers idempotent on `event_id`. Topics are declared at startup by their producer (Java: a `NewTopic` bean; Spring consumers too), never left to broker auto-create (off in the k8s Redpanda).
 - Event evolution rule: additive changes (new optional `data` fields) stay in v1, so event schemas leave `data` open and consumers ignore unknown fields; breaking changes (remove/rename/retype a field, change meaning) go to a new topic `<name>.v2` with its own schema, published alongside v1 until consumers migrate.
 - Images: non-root, multi-arch `linux/amd64` + `linux/arm64`, tag `sha-<commit>`, pushed to `ghcr.io/<owner>/<service>`.
-- Dev machine is weak (2 cores / 12GB). Use the service subsets below to keep typical local runs near 3 GB. Adding `reading-astro` to the former full app stack adds a 512 MiB container limit. Identity-svc and payment-svc also need `mem_limit: 512m` because the JVM off-heap alone is ~170 MiB. Heavy verification runs in CI.
+- Dev machine is weak (2 cores / 12GB): local stack <= ~3GB (full `--profile app` is ~2.8GB without the astrology services; add `reading-astro` (512m) only with a smaller subset; identity-svc and payment-svc need `mem_limit: 512m`, the JVM off-heap alone is ~170MiB); heavy verification runs in CI.
 
 ## Rust conventions
 See `.claude/skills/rust-service-conventions/SKILL.md`. No native Rust: all cargo via `scripts/cargo.sh` (Docker). Toolchain pinned in `rust-toolchain.toml`.

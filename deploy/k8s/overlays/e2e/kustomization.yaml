@@ -56,5 +56,6 @@ secretGenerator:
   - {name: web-secrets, namespace: apps, envs: [secrets/web-secrets.env]}
   - {name: web-astro-secrets, namespace: apps, envs: [secrets/web-astro-secrets.env]}
   - {name: postgres-secrets, namespace: data, envs: [secrets/postgres-secrets.env]}
+  - {name: postgres-astro-secrets, namespace: data, envs: [secrets/postgres-astro-secrets.env]} # optional in prod (astrology site not live)
   - {name: alerting-secrets, namespace: observability, envs: [secrets/alerting-secrets.env]} # optional in prod; here it drives the contact-point e2e check
   - {name: ops-secrets, namespace: data, envs: [secrets/ops-secrets.env]} # optional in prod; here it points the backup/heartbeat at MinIO

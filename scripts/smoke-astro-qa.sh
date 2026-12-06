@@ -75,14 +75,14 @@ PAID=$(ask_body "$RID" PAID 'Mặt Trời trong bản đồ sao nói gì?')
 call POST "$READING/astro/qa/readings" 200 "$PAID" "$SESSION"
 event meta
 event delta
-event done
+event "done"
 check_credit 0
 call POST "$READING/astro/qa/readings" 200 "$PAID" "$SESSION"
-event done
+event "done"
 check_credit 0
 
 call POST "$READING/astro/qa/readings/$RID/follow-ups" 200   "$(jq -cn --arg id "$(uuid)" '{message_id:$id,question:"Giải thích thêm giúp tôi nhé"}')" "$SESSION"
-event done
+event "done"
 call GET "$READING/astro/qa/readings/$RID" 200 '' "$SESSION"
 jq -e '.answer_source == "llm" and (.messages | length) == 2' <<<"$RESULT" >/dev/null || fail "history mismatch"
 call POST "$READING/astro/qa/readings" 409 "$(ask_body "$(uuid)" PAID 'Mặt Trời trong bản đồ sao nói gì?')" "$SESSION"
@@ -90,7 +90,7 @@ jq -e '.reason == "no_credits"' <<<"$RESULT" >/dev/null || fail "no-credits reas
 call POST "$READING/astro/qa/readings" 200 "$(ask_body "$(uuid)" FREE 'Pluto trong bản đồ sao nói gì?')" "$SESSION"
 event refused
 call POST "$READING/astro/qa/readings" 200 "$(ask_body "$(uuid)" FREE 'Mặt Trời trong bản đồ sao nói gì?')" "$SESSION"
-event done
+event "done"
 call GET "$READING/astro/qa/free-quota" 200 '' "$SESSION"
 jq -e '.used == 1' <<<"$RESULT" >/dev/null || fail "free quota mismatch"
 echo "OK astro Q&A paid, refund, replay, follow-up, free quota and site isolation"
