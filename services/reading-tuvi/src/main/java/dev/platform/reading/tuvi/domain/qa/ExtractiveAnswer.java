@@ -1,5 +1,6 @@
 package dev.platform.reading.tuvi.domain.qa;
 
+import dev.platform.reading.core.domain.qa.AnswerLimits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

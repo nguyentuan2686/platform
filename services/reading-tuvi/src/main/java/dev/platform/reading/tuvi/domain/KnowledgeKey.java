@@ -14,9 +14,13 @@ public record KnowledgeKey(String value) {
               + "|[a-z]+=[A-Za-z]+(:[a-z]+=[A-Za-z]+)*)|so:(closing|[a-z]+=[a-z0-9_]+))$");
 
   public KnowledgeKey {
-    if (value == null || !GRAMMAR.matcher(value).matches()) {
+    if (!isValid(value)) {
       throw new IllegalArgumentException("invalid knowledge key");
     }
+  }
+
+  public static boolean isValid(String value) {
+    return value != null && GRAMMAR.matcher(value).matches();
   }
 
   public static KnowledgeKey star(String star, String palace, String brightness) {

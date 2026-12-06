@@ -78,6 +78,7 @@ jobs:
               - 'contracts/openapi/chart-svc.yaml'
             reading:
               - 'services/reading-tuvi/**'
+              - 'libs/java/reading-core/**'
               - 'knowledge/**'
               - 'contracts/openapi/reading-tuvi.yaml'
               - 'contracts/openapi/identity-svc.yaml'

@@ -1,16 +1,16 @@
 package dev.platform.reading.tuvi.adapter.config;
 
-import dev.platform.reading.tuvi.adapter.out.llm.AnthropicLlmAdapter;
-import dev.platform.reading.tuvi.adapter.out.llm.AnthropicSettings;
+import dev.platform.reading.core.adapter.out.llm.AnthropicLlmAdapter;
+import dev.platform.reading.core.adapter.out.llm.AnthropicSettings;
+import dev.platform.reading.core.adapter.out.llm.OpenAiCompatibleLlmAdapter;
+import dev.platform.reading.core.adapter.out.llm.OpenAiCompatibleSettings;
+import dev.platform.reading.core.adapter.out.llm.OtelLlmMetricsAdapter;
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.llm.LlmProviderPort;
+import dev.platform.reading.core.application.llm.LlmUsagePort;
+import dev.platform.reading.core.application.llm.PaidPricing;
 import dev.platform.reading.tuvi.adapter.out.llm.FakeLlmProvider;
 import dev.platform.reading.tuvi.adapter.out.llm.FakeMode;
-import dev.platform.reading.tuvi.adapter.out.llm.OpenAiCompatibleLlmAdapter;
-import dev.platform.reading.tuvi.adapter.out.llm.OpenAiCompatibleSettings;
-import dev.platform.reading.tuvi.adapter.out.llm.OtelLlmMetricsAdapter;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
-import dev.platform.reading.tuvi.application.llm.LlmProviderPort;
-import dev.platform.reading.tuvi.application.llm.LlmUsagePort;
-import dev.platform.reading.tuvi.application.llm.PaidPricing;
 import dev.platform.starter.telemetry.PlatformMeter;
 import io.opentelemetry.api.OpenTelemetry;
 import java.math.BigDecimal;

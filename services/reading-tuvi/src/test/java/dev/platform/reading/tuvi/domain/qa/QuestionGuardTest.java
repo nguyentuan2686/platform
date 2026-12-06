@@ -2,9 +2,11 @@ package dev.platform.reading.tuvi.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.platform.reading.tuvi.domain.qa.GuardResult.Invalid;
-import dev.platform.reading.tuvi.domain.qa.GuardResult.Ok;
-import dev.platform.reading.tuvi.domain.qa.GuardResult.Refused;
+import dev.platform.reading.core.domain.qa.GuardResult;
+import dev.platform.reading.core.domain.qa.GuardResult.Invalid;
+import dev.platform.reading.core.domain.qa.GuardResult.Ok;
+import dev.platform.reading.core.domain.qa.GuardResult.Refused;
+import dev.platform.reading.core.domain.qa.RefusalReason;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;

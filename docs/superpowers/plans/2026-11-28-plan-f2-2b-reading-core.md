@@ -1,6 +1,6 @@
 # Plan F2.2b — extract `libs/java/reading-core` from reading-tuvi (no behaviour change)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Model rule (Tuấn, 2026-11-28): the final review runs on Fable 5.2 at effort medium. Task 5 moves the charge/refund and PII parts of Q&A, so it is security-sensitive and its implementer also runs on Fable 5.2 at effort medium.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Tuấn approved Codex for Task 5 implementation and independent final review on 2026-12-03. Review the charge/refund and PII paths specifically.
 
 **Goal:** Move the parts of reading-tuvi that a second reading service needs into a shared Maven library `libs/java/reading-core`, with explicit plug points per site, so that F2.3 `reading-astro` reuses them instead of copying them (spec K1, K3 rejected). reading-tuvi's HTTP API, database, outputs and prompts stay exactly the same.
 
@@ -70,7 +70,7 @@
 
 1. **Prompt drift.** A refactor that reorders a prompt line or changes whitespace silently changes LLM behaviour while every functional test passes. Task 1 pins the exact system and user prompt strings for representative inputs. Those tests must pass unchanged after Task 5.
 2. **Charge/refund ordering.** "Charge after guard and chart, before the LLM; refund on failure after retries" must hold through the pipeline split. The existing `QaServiceTest` cases cover it and must pass unchanged, and Task 5 adds a pipeline test with a fake plugin.
-3. **PII.** `PiiScrubber` still runs on the question before it is stored or sent, for every plugin. Task 5's pipeline test uses a plugin that echoes the question, and asserts that an email and a phone in the question never reach the prompt port.
+3. **PII.** `PiiScrubber` runs on the user's current and prior questions before they become prompt input, for every plugin. Encrypted history retains the original user-visible question. The persisted retry prompt contains the scrubbed question. Task 5's echo plugin checks that an email and a phone never reach the prompt.
 4. **Docker builds.** A missing `COPY` for the new pom breaks all Java images in CI only. Task 2 adds it everywhere, and the template test checks the template.
 5. **Number check.** It imports `IdentitySubject` / `IdentityPort` and `KnowledgeKey`. After the moves it still compiles, and `NumberCheckServiceTest` and `JdbcNumberUsageIT` stay green.
 
@@ -81,13 +81,13 @@
 **Files:**
 - Create: `services/reading-tuvi/src/test/java/dev/platform/reading/tuvi/domain/qa/{PromptBuilderCharacterizationTest, QuestionGuardCharacterizationTest, AnswerFilterCharacterizationTest, PiiScrubberTest}.java` and fixtures under `src/test/resources/characterization/`.
 
-- [ ] **Step 1:** Write tests that pin today's behaviour. They pass on the current code, because they are characterization tests:
+- [x] **Step 1:** Pin current behavior using the new prompt fixtures and the existing guard, scope corpus, filter and PII tests:
   - `PromptBuilder`: for 3 representative inputs (one per `PromptKind`, including a VanNam timing prompt), the exact system and user strings equal committed fixture files, `PROMPT_VERSION == 7` (or its value on main then), and the sentinels are `KHONG_DU_TU_LIEU` and `NGOAI_PHAM_VI`.
   - `QuestionGuard` + `QuestionScope`: a table of ≥ 25 questions with the expected `RefusalReason` or pass. Include the carve-outs `"dễ bị bệnh"`, `"khi nào có con"`, and `"cúng"` vs `"cung"`.
   - `AnswerFilter`: leak literals `TƯ LIỆU` / `CÂU HỎI` are rejected, a clean answer passes, and a `SafetyLexicon` term is rejected.
   - `PiiScrubber`: emails, Vietnamese mobile formats (`09xx`, `+84`, with spaces and dots) and an address-free question unchanged.
-- [ ] **Step 2:** Generate each prompt fixture once from the current code. Review it by eye and commit it. Run `mvn -q -pl services/reading-tuvi -am verify` → PASS.
-- [ ] **Step 3:** Commit `test(reading-tuvi): pin prompts, guard, filter and PII scrubbing before the core extraction`.
+- [x] **Step 2:** Generate each prompt fixture from the baseline. The characterization suite passes in the final reactor verify.
+- [x] **Step 3:** Commit the prompt fixtures before the extraction (`0535025`).
 
 ### Task 2: `libs/java/reading-core` module skeleton
 
@@ -95,10 +95,10 @@
 - Create: `libs/java/reading-core/pom.xml` (parent `platform-parent`, `relativePath ../../../pom.xml`, deps as needed by the moved code: spring-jdbc, jackson, platform-starter, all `optional` where Spring; test deps junit, assertj, testcontainers-postgresql, archunit), `src/test/java/dev/platform/reading/core/ArchitectureTest.java` (+ non-vacuity fixture like reading-tuvi's `ArchitectureRulesTest`).
 - Modify: root `pom.xml` (`<module>libs/java/reading-core</module>` after platform-starter); the 4 Java Dockerfiles + `templates/java-service/Dockerfile` (COPY + cleanup); `services/reading-tuvi/pom.xml` (dependency on `reading-core`).
 
-- [ ] **Step 1:** Add the module with one placeholder class, `dev.platform.reading.core.domain.package-info.java`. Write the ArchUnit test, which must fail on its fixture and pass on core.
-- [ ] **Step 2:** Run `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am verify` → PASS. Run `bash scripts/test/new-service.test.sh` → ok, so the template pins still match.
-- [ ] **Step 3:** Build the reading-tuvi image once locally (`docker compose -f deploy/local/docker-compose.yml build reading-tuvi`) to prove the Dockerfile COPY works. Run it in the background; it is slow on this machine.
-- [ ] **Step 4:** Commit `build: reading-core library module`.
+- [x] **Step 1:** Add the module and verify the ArchUnit rules against core and a deliberately invalid domain fixture.
+- [x] **Step 2:** Run `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am clean verify` and `bash scripts/test/new-service.test.sh`.
+- [x] **Step 3:** Build the reading-tuvi Dockerfile with the root context. The local image `reading-tuvi:codex-f22b` contains `/app/lib/reading-core-0.1.0-SNAPSHOT.jar`.
+- [x] **Step 4:** Commit the module with the initial gateway extraction (`ea57c4a`).
 
 ### Task 3: Move the LLM gateway
 
@@ -110,9 +110,9 @@
 - `FakeLlmProvider` / `FakeMode` and their tests stay in reading-tuvi, implementing the core `LlmProviderPort`.
 - Modify: reading-tuvi imports and `adapter/config/LlmConfiguration`.
 
-- [ ] **Step 1:** Move the code with `git mv` so history follows. Fix packages and imports.
-- [ ] **Step 2:** Run both modules' verify → PASS, with the same test count as before the move (record both counts in the report).
-- [ ] **Step 3:** Commit `refactor(reading): LLM gateway into reading-core`.
+- [x] **Step 1:** Move the code with `git mv` so history follows. Fix packages and imports.
+- [x] **Step 2:** Verify both modules. The original provider and gateway tests run in core, alongside the new architecture checks. The tử vi prompt fixtures and integration suites run in the service.
+- [x] **Step 3:** Commit the extraction (`ea57c4a`).
 
 ### Task 4: Move the generic Q&A plumbing and the knowledge importer
 
@@ -125,10 +125,10 @@
 - `JdbcQaRepository` and `QaRepositoryPort` take `String topicKey`.
 - `JsonlKnowledgeImporter(KnowledgeKeyPolicy policy, ...)` validates through the policy instead of `new KnowledgeKey(...)`.
 
-- [ ] **Step 1:** Write the failing test: the core importer with a fake policy accepting `astro:planet=Venus:sign=Taurus` and lang `en` imports that line. With the tử vi policy, the same line is rejected with the same error message the importer gives today for a bad key.
-- [ ] **Step 2:** Move the code, replace `QaTopic` with `String` at the core boundary, and map at reading-tuvi's edge.
-- [ ] **Step 3:** Run both modules' verify, including the moved ITs (`JdbcQaRepositoryIT`, `JdbcLlmUsageIT`, `JsonlKnowledgeImporterIT`) and `JdbcNumberUsageIT` / `NumberCheckServiceTest` → PASS. The Task 1 tests are unchanged.
-- [ ] **Step 4:** Commit `refactor(reading): Q&A plumbing and knowledge import into reading-core`.
+- [x] **Step 1:** Cover both importer policies. The core importer accepts `astro:planet=Venus:sign=Taurus` with an English-language test policy, and the service's PostgreSQL test asserts that the production tử vi policy rejects it with the existing invalid-key error.
+- [x] **Step 2:** Move the code, replace `QaTopic` with `String` at the core boundary, and map at reading-tuvi's edge. Adapt the regeneration and refund calls when constructing the retry job.
+- [x] **Step 3:** Run both modules' verify. Run `JdbcQaRepositoryIT`, `JdbcLlmUsageIT`, and `JsonlKnowledgeImporterIT` from the service against its Flyway migrations and the extracted core adapters. Also run `JdbcNumberUsageIT` and `NumberCheckServiceTest` and verify the Task 1 prompt fixtures byte for byte.
+- [x] **Step 4:** Commit the knowledge import, JDBC storage, and background jobs as separate changes.
 
 ### Task 5: Generic Q&A pipeline + tử vi plugin
 
@@ -141,18 +141,18 @@
   - reading-tuvi `QaService` becomes a thin tử vi façade, or is replaced by `TuviQaPlugin` plus wiring. `QaController` keeps its exact routes, behaviour and responses.
   - `IdentityPort` moves to core with `consume(UUID accountId, UUID readingId, String topicKey)`; the profile lookup returns a site-specific birth via the plugin.
 
-- [ ] **Step 1:** Write the failing `QaPipelineTest`:
+- [x] **Step 1:** Write the failing `QaPipelineTest`:
   - (a) guard refusal → no consume, no LLM call;
   - (b) `prepare` throws upstream-unavailable → no consume;
-  - (c) success → consume exactly once, before the prompt port is called;
+  - (c) success → consume exactly once before calling the model. Build the prompt before consume so the encrypted prompt and pending row commit together for retry recovery;
   - (d) LLM failure after retries → refund once;
   - (e) a question containing `a@b.vn` and `0912 345 678` → the prompt port receives it scrubbed;
   - (f) an answer rejected by `filter` → the plugin's `fallback` is stored with its `AnswerSource`, and the charge is kept or refunded exactly as today's tử vi behaviour for that source;
   - (g) free quota exhausted → the existing quota error.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement the split. Keep each existing `QaServiceTest` case. Change only how it constructs the subject, never what it asserts.
-- [ ] **Step 4:** Run both modules' verify → PASS. Task 1 prompt fixtures unchanged, `QaControllerTest` and `ContractTest` unchanged.
-- [ ] **Step 5:** Commit `refactor(reading): generic Q&A pipeline with a per-site plugin`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement the split. Keep each existing `QaServiceTest` case and its assertions.
+- [x] **Step 4:** Both modules pass `clean verify`. The Task 1 prompt fixtures, `QaControllerTest`, and `ContractTest` are unchanged.
+- [x] **Step 5:** Commit `refactor(reading): generic Q&A pipeline with a per-site plugin`.
 
 ### Task 6: Verify end to end, docs
 
@@ -160,6 +160,6 @@
 - Modify: `CLAUDE.md` (repo map: `libs/{java/{platform-starter, reading-core}, rust/platform-core}`; one line under Java conventions that a reading service implements `KnowledgeKeyPolicy` + `QaSitePlugin` and wires core beans itself).
 - Decide the `docs/system/index.html` change: add a "Lịch sử" line, or put `docs-system: n/a <reason>` in the PR body if no watched path changed. Run `bash scripts/check-system-docs.sh` to decide.
 
-- [ ] **Step 1:** Bring up the stack the Q&A smoke needs, with the command from CLAUDE.md `scripts/smoke-qa.sh`. Run `scripts/smoke-reading.sh` and `scripts/smoke-qa.sh` → OK, then stop only those containers. If memory does not allow it, say so and rely on CI kind e2e (`smoke-reading`, `smoke-qa`).
-- [ ] **Step 2:** Run `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am verify` → PASS, with JaCoCo ≥ 80% for core `domain` + `application`.
-- [ ] **Step 3:** Commit `docs: reading-core in the repo map`. The PR is opened by the controller after the final review (Fable 5.2, medium). The main session lands it.
+- [x] **Step 1:** Build `reading-tuvi:codex-f225` and bring up the isolated Compose smoke stack. `smoke-reading.sh` passes with 15 sections, 4 daily areas and a number-check score of 7.0. `smoke-qa.sh` passes with zero credits left after the paid question and exercises replay, follow-ups, free quota and refusal. Stop all six smoke containers.
+- [x] **Step 2:** `mvn -q -pl libs/java/reading-core,services/reading-tuvi -am clean verify` passes with JaCoCo ≥ 80% for core `domain` and `application`.
+- [x] **Step 3:** Record the repo map and Codex final review. The review caught the date-history regression and improved the retry/refund test to validate the terminal state across two worker runs. Keep the verified branch local for the controller to integrate.

@@ -3,6 +3,9 @@ package dev.platform.reading.tuvi.adapter.out.knowledge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.adapter.out.knowledge.ImportResult;
+import dev.platform.reading.core.adapter.out.knowledge.JsonlKnowledgeImporter;
+import dev.platform.reading.core.adapter.out.knowledge.KnowledgeImportException;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import java.io.IOException;
@@ -155,6 +158,20 @@ class JsonlKnowledgeImporterIT {
     assertRejected(ok, line("tuvi:frame=missing", "trùng"), "bad.jsonl:2");
     assertRejected(ok, "{not json", "bad.jsonl:2");
     assertRejected(ok, line("tuvi:frame=closing", "x").replace("approved", "bogus"), "bad.jsonl:2");
+    assertThat(count()).isZero();
+  }
+
+  @Test
+  void rejects_an_astrology_record_with_the_existing_tuvi_key_error() throws IOException {
+    write(
+        "astro.jsonl",
+        """
+        {"key":"astro:planet=Venus:sign=Taurus","school":"tropical-v1","lang":"en","topic":"love","content":"Fixture.","source_ref":"test","status":"approved"}
+        """);
+
+    assertThatThrownBy(() -> importer.importDir(tmp))
+        .isInstanceOf(KnowledgeImportException.class)
+        .hasMessage("astro.jsonl:1: invalid knowledge key");
     assertThat(count()).isZero();
   }
 

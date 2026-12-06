@@ -19,7 +19,7 @@ Cargo.toml, rust-toolchain.toml, deny.toml, tools/rust-dev/Dockerfile   # Rust w
 contracts/{openapi/<svc>.yaml, events/<event>.schema.json, knowledge/}
 knowledge/tuvi/   # reading-tuvi knowledge base (jsonl), imported at startup
 services/{order-svc (Java), notify-svc (Rust), chart-svc (Rust), astro-chart-svc (Rust), reading-tuvi (Java), identity-svc (Java), payment-svc (Java), web (Next.js)}
-libs/{java/platform-starter, rust/platform-core}
+libs/{java/{platform-starter,reading-core}, rust/platform-core}
 templates/{java-service, rust-service, k8s, contracts, registration}   # rendered by scripts/new-service.sh (tokens __SERVICE__ etc.); registration/ snippets go in at `new-service: <point>` marker comments
 deploy/{local/docker-compose.yml, k8s/{base,platform,components/{cloudflared-quick,cloudflared-named},overlays/{e2e,prod/{platform,tunnel,apps,sealed,domain}}}, argocd/{root.yaml,apps/}}   # k8s: Kustomize; overlays/e2e = CI kind test values; overlays/prod = Argo CD slices (prod-sealed/-platform/-tunnel/-apps), secrets.tsv = prod secret inventory, domain/domain.yaml = APP_DOMAIN
 infra/bootstrap/   # idempotent prod host setup (x86/ARM): ufw, k3s, Tailscale, Sealed Secrets, Argo CD, gitops root; pins in versions.env
@@ -33,6 +33,7 @@ docs/{system, adr, superpowers/{specs,plans}, runbooks, lessons}   # system/inde
 - Hexagonal packages per service: `domain` / `application` / `adapter`. `domain` has no Spring (or other framework) imports; enforce with ArchUnit.
 - Constructor injection only; no `@Autowired` on fields.
 - Records for DTOs and value objects.
+- Reading services implement `KnowledgeKeyPolicy` and `QaSitePlugin` and provide their Spring wiring for `reading-core`.
 - HTTP errors via RFC 9457 Problem Details; never stack traces or exception class names in responses.
 - Never an empty or log-less catch (Java and web): a catch rethrows, maps an expected upstream status, or hands the error to a shared handler that logs or rethrows (web: `degradeOrThrow` / `logRefusalOrThrow` in `lib/degrade.ts`, `upstreamFailure`, `authFormError` in `lib/authErrors.ts`). A deliberate swallow (browser code, parsing untrusted input) carries a `catch-ok: <reason>` comment. Web hard check: `src/catchPolicy.test.ts` + ESLint `no-empty`.
 - Coverage gate: >= 80% line coverage for `domain` and `application`.

@@ -1,6 +1,6 @@
 package dev.platform.reading.tuvi.application.number;
 
-import dev.platform.reading.tuvi.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.IdentitySubject;
 import java.time.LocalDate;
 
 /** Daily number-check usage, stored as HMACs only ({@code number_check_usage}). */

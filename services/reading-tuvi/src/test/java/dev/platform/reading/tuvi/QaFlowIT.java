@@ -58,7 +58,7 @@ class QaFlowIT extends QaItSupport {
     assertThat(reading.get("disclaimer").asString())
         .isEqualTo(done.get("disclaimer").asString())
         .startsWith("Lời ta nói");
-    verify(identity, times(1)).consume(eq(ACCOUNT), eq(id), eq(QaTopic.TinhDuyen));
+    verify(identity, times(1)).consume(eq(ACCOUNT), eq(id), eq(QaTopic.TinhDuyen.name()));
 
     byte[] stored =
         jdbc.queryForObject(

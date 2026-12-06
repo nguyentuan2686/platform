@@ -2,9 +2,9 @@ package dev.platform.reading.tuvi.adapter.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
-import dev.platform.reading.tuvi.application.llm.LlmProviderPort;
-import dev.platform.reading.tuvi.application.llm.LlmUsagePort;
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.llm.LlmProviderPort;
+import dev.platform.reading.core.application.llm.LlmUsagePort;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

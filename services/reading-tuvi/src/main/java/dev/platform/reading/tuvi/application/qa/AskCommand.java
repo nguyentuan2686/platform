@@ -1,5 +1,6 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.util.UUID;
 

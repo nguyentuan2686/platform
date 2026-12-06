@@ -1,24 +1,26 @@
 package dev.platform.reading.tuvi.adapter.config;
 
-import dev.platform.reading.tuvi.adapter.in.schedule.QaJobs;
-import dev.platform.reading.tuvi.adapter.out.crypto.AesGcmQaCipherAdapter;
+import dev.platform.reading.core.adapter.in.schedule.QaJobs;
+import dev.platform.reading.core.adapter.out.crypto.AesGcmQaCipherAdapter;
+import dev.platform.reading.core.adapter.out.persistence.JdbcQaAnswerCache;
+import dev.platform.reading.core.adapter.out.persistence.JdbcQaRepository;
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.qa.QaAnswerCachePort;
+import dev.platform.reading.core.application.qa.QaMergeUseCase;
+import dev.platform.reading.core.application.qa.QaMetricsPort;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
+import dev.platform.reading.core.application.qa.QaRetentionUseCase;
+import dev.platform.reading.core.application.qa.QaRetryUseCase;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.QaStore;
+import dev.platform.reading.core.application.qa.QaTextCipherPort;
 import dev.platform.reading.tuvi.adapter.out.identity.IdentitySvcClient;
 import dev.platform.reading.tuvi.adapter.out.metrics.OtelQaMetrics;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
-import dev.platform.reading.tuvi.application.qa.QaAnswerCachePort;
 import dev.platform.reading.tuvi.application.qa.QaFrames;
-import dev.platform.reading.tuvi.application.qa.QaMergeUseCase;
-import dev.platform.reading.tuvi.application.qa.QaMetricsPort;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
-import dev.platform.reading.tuvi.application.qa.QaRetentionUseCase;
-import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
 import dev.platform.reading.tuvi.application.qa.QaService;
-import dev.platform.reading.tuvi.application.qa.QaSettings;
-import dev.platform.reading.tuvi.application.qa.QaStore;
-import dev.platform.reading.tuvi.application.qa.QaTextCipherPort;
 import dev.platform.starter.telemetry.PlatformMeter;
 import io.opentelemetry.api.OpenTelemetry;
 import java.security.SecureRandom;
@@ -29,11 +31,22 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /** Wires the Q&A use case, identity-svc client, cipher and the bounded Q&A worker pool. */
 @Configuration(proxyBeanMethods = false)
 class QaConfiguration {
+
+  @Bean
+  QaRepositoryPort qaRepository(JdbcTemplate jdbc) {
+    return new JdbcQaRepository(jdbc);
+  }
+
+  @Bean
+  QaAnswerCachePort qaAnswerCache(JdbcTemplate jdbc) {
+    return new JdbcQaAnswerCache(jdbc);
+  }
 
   static final int QUEUE_CAPACITY = 20;
 
@@ -102,7 +115,7 @@ class QaConfiguration {
       IdentityPort identity,
       QaSettings settings,
       Clock clock) {
-    return new QaRetryUseCase(repo, qa, identity, settings, clock);
+    return new QaRetryUseCase(repo, qa::regenerate, identity::refund, settings, clock);
   }
 
   @Bean

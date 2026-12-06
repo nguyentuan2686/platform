@@ -2,8 +2,8 @@ package dev.platform.reading.tuvi.adapter.out.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.platform.reading.tuvi.adapter.out.llm.OtelLlmMetricsAdapter;
-import dev.platform.reading.tuvi.application.qa.AnswerSource;
+import dev.platform.reading.core.adapter.out.llm.OtelLlmMetricsAdapter;
+import dev.platform.reading.core.application.qa.AnswerSource;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;

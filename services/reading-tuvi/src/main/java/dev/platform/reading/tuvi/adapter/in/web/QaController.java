@@ -1,6 +1,6 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
-import dev.platform.reading.tuvi.application.qa.QaNotFoundException;
+import dev.platform.reading.core.application.qa.QaNotFoundException;
 import dev.platform.reading.tuvi.application.qa.QaService;
 import java.time.Duration;
 import java.util.UUID;

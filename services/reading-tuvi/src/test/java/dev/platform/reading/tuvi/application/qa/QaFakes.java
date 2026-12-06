@@ -1,23 +1,33 @@
 package dev.platform.reading.tuvi.application.qa;
 
+import dev.platform.reading.core.application.llm.LlmCompletion;
+import dev.platform.reading.core.application.llm.LlmProviderPort;
+import dev.platform.reading.core.application.llm.LlmRequest;
+import dev.platform.reading.core.application.llm.LlmUnavailableException;
+import dev.platform.reading.core.application.llm.LlmUsagePort;
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.ConsumeOutcome;
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.QaAnswerCachePort;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
+import dev.platform.reading.core.application.qa.QaStatus;
+import dev.platform.reading.core.application.qa.QaTextCipherPort;
+import dev.platform.reading.core.application.qa.RefundOutcome;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
+import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.application.Birth;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.ChartResult;
 import dev.platform.reading.tuvi.application.DailyResult;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmCompletion;
-import dev.platform.reading.tuvi.application.llm.LlmProviderPort;
-import dev.platform.reading.tuvi.application.llm.LlmRequest;
-import dev.platform.reading.tuvi.application.llm.LlmUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmUsagePort;
 import dev.platform.reading.tuvi.domain.Chart;
 import dev.platform.reading.tuvi.domain.ChartFixture;
 import dev.platform.reading.tuvi.domain.DailyFacts;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
-import dev.platform.reading.tuvi.domain.qa.QaTopic;
-import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,7 +66,7 @@ final class QaFakes {
         job.usedKeys(),
         job.cacheKey(),
         null,
-        job.scope());
+        job.modelCanRuleOut());
   }
 
   static final String GOOD =
@@ -124,8 +134,8 @@ final class QaFakes {
     }
 
     @Override
-    public ConsumeOutcome consume(UUID accountId, UUID readingId, QaTopic topic) {
-      consumed.add(readingId + ":" + topic);
+    public ConsumeOutcome consume(UUID accountId, UUID readingId, String topicKey) {
+      consumed.add(readingId + ":" + topicKey);
       return consume.get();
     }
 
@@ -709,7 +719,7 @@ final class QaFakes {
                   "account",
                   accountId,
                   r.kind(),
-                  r.topic(),
+                  r.topicKey(),
                   r.lang(),
                   r.chartHash(),
                   r.status(),
@@ -744,7 +754,7 @@ final class QaFakes {
           r.subjectKind(),
           r.subjectId(),
           r.kind(),
-          r.topic(),
+          r.topicKey(),
           r.lang(),
           r.chartHash(),
           r.status(),

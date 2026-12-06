@@ -1,7 +1,7 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import dev.platform.reading.tuvi.application.qa.QaMergeUseCase;
+import dev.platform.reading.core.application.qa.QaMergeUseCase;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;

@@ -5,11 +5,27 @@ import static dev.platform.reading.tuvi.application.qa.QaFakes.UNSAFE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.llm.LlmMessage;
+import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.reading.core.application.llm.PaidPricing;
+import dev.platform.reading.core.application.qa.AccountRequiredException;
+import dev.platform.reading.core.application.qa.AnswerSource;
+import dev.platform.reading.core.application.qa.ConsumeOutcome;
+import dev.platform.reading.core.application.qa.FreeQuota;
+import dev.platform.reading.core.application.qa.QaConflictException;
+import dev.platform.reading.core.application.qa.QaInvalidRequestException;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaMetricsPort;
+import dev.platform.reading.core.application.qa.QaNotFoundException;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.QaStatus;
+import dev.platform.reading.core.application.qa.QaStore;
+import dev.platform.reading.core.application.qa.RefundOutcome;
+import dev.platform.reading.core.application.qa.UnauthenticatedException;
+import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
-import dev.platform.reading.tuvi.application.llm.LlmMessage;
-import dev.platform.reading.tuvi.application.llm.LlmTier;
-import dev.platform.reading.tuvi.application.llm.PaidPricing;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeCharts;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeCipher;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeIdentity;
@@ -24,7 +40,6 @@ import dev.platform.reading.tuvi.application.qa.QaOutcome.Busy;
 import dev.platform.reading.tuvi.application.qa.QaOutcome.Queued;
 import dev.platform.reading.tuvi.application.qa.QaOutcome.Refused;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
-import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -813,6 +828,22 @@ class QaServiceTest {
     assertThat(detail.followUpsLeft()).isZero();
     assertThat(detail.messages().get(1).question()).isEqualTo("Vậy năm sau thì sao");
     assertThat(detail.messages().get(1).answer()).isEqualTo(GOOD);
+  }
+
+  @Test
+  void follow_up_preserves_dates_in_the_prior_filtered_answer() {
+    UUID id = UUID.randomUUID();
+    String datedAnswer = GOOD + " Con có thể lấy ngày 5/10/2026 làm mốc để nhìn lại.";
+    provider.fallback = () -> datedAnswer;
+    assertThat(((Answered) paid(id)).text()).isEqualTo(datedAnswer);
+
+    provider.fallback = () -> GOOD;
+    followUp(id, "Vậy chuyện tình duyên của con thì sao");
+
+    // Earlier turns travel as one block in the last user message (PROMPT_VERSION 8), dates intact.
+    List<LlmMessage> msgs = provider.requests.get(1).messages();
+    assertThat(msgs.stream().filter(m -> m.role() == LlmMessage.Role.ASSISTANT)).isEmpty();
+    assertThat(msgs.get(msgs.size() - 1).content()).contains("ngày 5/10/2026");
   }
 
   @Test

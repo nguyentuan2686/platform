@@ -4,10 +4,21 @@ import static dev.platform.reading.tuvi.application.qa.QaFakes.GOOD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.llm.LlmUnavailableException;
+import dev.platform.reading.core.application.llm.PaidPricing;
+import dev.platform.reading.core.application.qa.IdentitySubject;
+import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.QaReading;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
+import dev.platform.reading.core.application.qa.QaRepositoryPort.NewMessage;
+import dev.platform.reading.core.application.qa.QaRetryUseCase;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.QaStatus;
+import dev.platform.reading.core.application.qa.QaStore;
+import dev.platform.reading.core.application.qa.RefundOutcome;
+import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
-import dev.platform.reading.tuvi.application.llm.LlmUnavailableException;
-import dev.platform.reading.tuvi.application.llm.PaidPricing;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeCharts;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeCipher;
 import dev.platform.reading.tuvi.application.qa.QaFakes.FakeIdentity;
@@ -17,9 +28,7 @@ import dev.platform.reading.tuvi.application.qa.QaFakes.MemoryRepository;
 import dev.platform.reading.tuvi.application.qa.QaFakes.MemoryUsage;
 import dev.platform.reading.tuvi.application.qa.QaFakes.MutableClock;
 import dev.platform.reading.tuvi.application.qa.QaFakes.ScriptedProvider;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort.NewMessage;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
-import dev.platform.reading.tuvi.domain.qa.RefusalReason;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,7 +79,7 @@ class QaRetryUseCaseTest {
             new QaFrames(knowledge),
             clock,
             settings);
-    retry = new QaRetryUseCase(repo, qa, identity, settings, clock);
+    retry = new QaRetryUseCase(repo, qa::regenerate, identity::refund, settings, clock);
   }
 
   void failModel() {
@@ -309,7 +318,7 @@ class QaRetryUseCaseTest {
             new QaFrames(knowledge),
             clock,
             slow);
-    retry = new QaRetryUseCase(repo, service, identity, slow, clock);
+    retry = new QaRetryUseCase(repo, service::regenerate, identity::refund, slow, clock);
     identity.consume =
         () -> {
           throw new UpstreamUnavailableException("identity");
@@ -430,7 +439,7 @@ class QaRetryUseCaseTest {
   void a_claimed_row_is_not_claimed_again_within_its_lease() {
     UUID id = retrying();
     Instant at = T0.plus(Duration.ofMinutes(5));
-    Instant lease = at.plus(QaRetryUseCase.CLAIM_LEASE);
+    Instant lease = at.plus(Duration.ofMinutes(10));
 
     Optional<QaReading> first = repo.claimNextDue(at, lease, UUID.randomUUID());
     Optional<QaReading> second = repo.claimNextDue(at, lease, UUID.randomUUID());
@@ -570,7 +579,8 @@ class QaRetryUseCaseTest {
   UUID insert(QaKind kind, QaStatus status, String creditSource, Instant created) {
     UUID id = UUID.randomUUID();
     QaReading r =
-        QaReading.create(id, account, kind, QaTopic.TinhDuyen, "vi", "h", status, null, created);
+        QaReading.create(
+            id, account, kind, QaTopic.TinhDuyen.name(), "vi", "h", status, null, created);
     if (status == QaStatus.REFUSED) {
       r = r.withRefusal(RefusalReason.OFF_TOPIC.name());
     }

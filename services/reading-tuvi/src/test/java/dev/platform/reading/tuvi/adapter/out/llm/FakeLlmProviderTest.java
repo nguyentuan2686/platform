@@ -3,10 +3,10 @@ package dev.platform.reading.tuvi.adapter.out.llm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.platform.reading.tuvi.application.llm.LlmMessage;
-import dev.platform.reading.tuvi.application.llm.LlmRequest;
-import dev.platform.reading.tuvi.application.llm.LlmTier;
-import dev.platform.reading.tuvi.application.llm.LlmUnavailableException;
+import dev.platform.reading.core.application.llm.LlmMessage;
+import dev.platform.reading.core.application.llm.LlmRequest;
+import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.reading.core.application.llm.LlmUnavailableException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -92,9 +92,9 @@ class FakeLlmProviderTest {
     assertThat(
             dev.platform.reading.tuvi.domain.qa.AnswerFilter.check(
                 out.text(),
-                dev.platform.reading.tuvi.domain.qa.AnswerLimits.FREE,
+                dev.platform.reading.core.domain.qa.AnswerLimits.FREE,
                 java.util.List.of(2026, 2027)))
-        .isInstanceOf(dev.platform.reading.tuvi.domain.qa.FilterResult.Pass.class);
+        .isInstanceOf(dev.platform.reading.core.domain.qa.FilterResult.Pass.class);
   }
 
   @Test
@@ -116,10 +116,10 @@ class FakeLlmProviderTest {
     assertThat(
             dev.platform.reading.tuvi.domain.qa.AnswerFilter.check(
                 out.text(),
-                dev.platform.reading.tuvi.domain.qa.AnswerLimits.FREE,
+                dev.platform.reading.core.domain.qa.AnswerLimits.FREE,
                 java.util.List.of(2026),
                 java.util.Map.of(2026, "trắc trở")))
-        .isInstanceOf(dev.platform.reading.tuvi.domain.qa.FilterResult.Pass.class);
+        .isInstanceOf(dev.platform.reading.core.domain.qa.FilterResult.Pass.class);
   }
 
   @Test

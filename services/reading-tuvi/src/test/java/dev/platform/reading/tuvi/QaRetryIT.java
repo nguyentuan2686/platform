@@ -10,16 +10,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import dev.platform.reading.tuvi.adapter.in.schedule.QaJobs;
+import dev.platform.reading.core.adapter.in.schedule.QaJobs;
+import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
+import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.reading.core.application.qa.QaRepositoryPort;
+import dev.platform.reading.core.application.qa.QaRetentionUseCase;
+import dev.platform.reading.core.application.qa.QaRetryUseCase;
+import dev.platform.reading.core.application.qa.QaSettings;
+import dev.platform.reading.core.application.qa.RefundOutcome;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
-import dev.platform.reading.tuvi.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.tuvi.application.llm.LlmGateway;
-import dev.platform.reading.tuvi.application.qa.QaRepositoryPort;
-import dev.platform.reading.tuvi.application.qa.QaRetentionUseCase;
-import dev.platform.reading.tuvi.application.qa.QaRetryUseCase;
 import dev.platform.reading.tuvi.application.qa.QaService;
-import dev.platform.reading.tuvi.application.qa.QaSettings;
-import dev.platform.reading.tuvi.application.qa.RefundOutcome;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
@@ -148,7 +148,8 @@ class QaRetryIT extends QaItSupport {
   @Autowired QaSettings settings;
 
   QaRetryUseCase useCase(Duration ahead) {
-    return new QaRetryUseCase(repo, qa, identity, settings, Clock.offset(Clock.systemUTC(), ahead));
+    return new QaRetryUseCase(
+        repo, qa::regenerate, identity::refund, settings, Clock.offset(Clock.systemUTC(), ahead));
   }
 
   @Test
