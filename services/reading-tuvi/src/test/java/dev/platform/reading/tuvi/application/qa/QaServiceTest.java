@@ -840,11 +840,10 @@ class QaServiceTest {
     provider.fallback = () -> GOOD;
     followUp(id, "Vậy chuyện tình duyên của con thì sao");
 
-    assertThat(provider.requests.get(1).messages())
-        .anyMatch(
-            message ->
-                message.role() == LlmMessage.Role.ASSISTANT
-                    && message.content().equals(datedAnswer));
+    // Earlier turns travel as one block in the last user message (PROMPT_VERSION 8), dates intact.
+    List<LlmMessage> msgs = provider.requests.get(1).messages();
+    assertThat(msgs.stream().filter(m -> m.role() == LlmMessage.Role.ASSISTANT)).isEmpty();
+    assertThat(msgs.get(msgs.size() - 1).content()).contains("ngày 5/10/2026");
   }
 
   @Test

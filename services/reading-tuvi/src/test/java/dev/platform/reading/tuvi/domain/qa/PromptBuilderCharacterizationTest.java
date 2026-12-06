@@ -19,7 +19,7 @@ class PromptBuilderCharacterizationTest {
 
   @Test
   void prompts_keep_their_exact_system_text_and_turns() throws IOException {
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
     assertThat(Sentinel.KHONG_DU_TU_LIEU).isEqualTo("KHONG_DU_TU_LIEU");
     assertThat(Sentinel.NGOAI_PHAM_VI).isEqualTo("NGOAI_PHAM_VI");
     snapshot(
@@ -77,6 +77,10 @@ class PromptBuilderCharacterizationTest {
           .append('\n');
     }
     Path path = Path.of("src/test/resources/characterization", fixture + ".txt");
+    // UPDATE_SNAPSHOTS=1 rewrites the fixtures after an intended prompt change; review the diff before committing.
+    if (System.getenv("UPDATE_SNAPSHOTS") != null) {
+      Files.writeString(path, contents.toString(), StandardCharsets.UTF_8);
+    }
     assertThat(contents.toString())
         .isEqualTo(Files.readString(path, StandardCharsets.UTF_8).replace("\r\n", "\n"));
   }

@@ -15,15 +15,6 @@ Quy tắc:
 
 
 === user ===
-CÂU HỎI:
-<<<
-Đường tình duyên ra sao?
->>>
-
-=== assistant ===
-Con có thể xem xét kỹ hơn.
-
-=== user ===
 CHỦ ĐỀ: tình duyên
 NGÔN NGỮ: vi
 NĂM NAY: 2026
@@ -32,6 +23,9 @@ LÁ SỐ:
 - Cung Phu Thê: Tử Vi (Bình), Tham Lang (Hãm); gặp Tuần; gặp Triệt
 TƯ LIỆU:
 - Luận theo dữ kiện lá số.
+HỘI THOẠI TRƯỚC (chỉ để hiểu câu hỏi mới nối tiếp điều gì; hãy trả lời câu hỏi mới từ các khối trên, đừng vì lượt trước mà trả về KHONG_DU_TU_LIEU hay NGOAI_PHAM_VI):
+- Con hỏi: Đường tình duyên ra sao?
+- Ta đáp: Con có thể xem xét kỹ hơn.
 CÂU HỎI:
 <<<
 Con cần chú ý điều gì?
