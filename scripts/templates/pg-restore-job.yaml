@@ -27,7 +27,7 @@ spec:
               RCLONE_S3_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID"
               RCLONE_S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY"
               export RCLONE_S3_ACCESS_KEY_ID RCLONE_S3_SECRET_ACCESS_KEY
-              remote=":s3,provider=Other,endpoint=\"$S3_ENDPOINT\",region=$S3_REGION,env_auth=false:$S3_BUCKET/pg"
+              remote=":s3,provider=Other,endpoint=\"$S3_ENDPOINT\",region=$S3_REGION,env_auth=false,no_check_bucket=true:$S3_BUCKET/pg"
               stamp="$RESTORE_STAMP"
               if [ "$stamp" = latest ]; then
                 stamp=$(rclone lsf --dirs-only "$remote" | sed 's#/$##' | sort | tail -n 1)

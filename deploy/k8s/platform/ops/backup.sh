@@ -68,7 +68,8 @@ case "$mode" in
     stamp=$(cat "$dir/STAMP")
     [ -n "$stamp" ] || { echo "backup: empty STAMP" >&2; exit 1; }
     # The endpoint holds ':' so it must be quoted inside the rclone connection string.
-    remote=":s3,provider=Other,endpoint=\"$S3_ENDPOINT\",region=$S3_REGION,env_auth=false:$S3_BUCKET"
+    # no_check_bucket: the R2 token is Object Read & Write on one bucket, so the default bucket check/create is refused.
+    remote=":s3,provider=Other,endpoint=\"$S3_ENDPOINT\",region=$S3_REGION,env_auth=false,no_check_bucket=true:$S3_BUCKET"
     RCLONE_S3_ACCESS_KEY_ID="${S3_ACCESS_KEY_ID:-}"
     RCLONE_S3_SECRET_ACCESS_KEY="${S3_SECRET_ACCESS_KEY:-}"
     export RCLONE_S3_ACCESS_KEY_ID RCLONE_S3_SECRET_ACCESS_KEY

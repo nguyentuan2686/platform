@@ -85,7 +85,7 @@ uploads_under_logs_and_prunes_without_credentials_on_argv() {
   env -i PATH="$tmp/bin:/usr/bin:/bin" STUB_LOG="$tmp/log" LOG_EXPORT_DIR="$tmp/export" "${S3_ENV[@]}" \
     sh "$script" upload >"$tmp/out" 2>&1 || rc=$?
   [ "$rc" -eq 0 ] || fail "${FUNCNAME[0]}" "exit $rc: $(cat "$tmp/out")"
-  grep -q -- "^copy $tmp/export/2026-11-27.jsonl.gz :s3,provider=Other,endpoint=\"http://minio.example:9000\",region=us-east-1,env_auth=false:pg-backups/logs$" "$tmp/log/rclone.log" \
+  grep -q -- "^copy $tmp/export/2026-11-27.jsonl.gz :s3,provider=Other,endpoint=\"http://minio.example:9000\",region=us-east-1,env_auth=false,no_check_bucket=true:pg-backups/logs$" "$tmp/log/rclone.log" \
     || fail "${FUNCNAME[0]}" "copy argv: $(cat "$tmp/log/rclone.log")"
   grep -q -- '^delete --min-age 90d :s3,.*:pg-backups/logs$' "$tmp/log/rclone.log" || fail "${FUNCNAME[0]}" "prune: $(cat "$tmp/log/rclone.log")"
   ! grep -q -e test-ak-id -e test-sk-secret "$tmp/log/rclone.log" || fail "${FUNCNAME[0]}" "credentials on argv"

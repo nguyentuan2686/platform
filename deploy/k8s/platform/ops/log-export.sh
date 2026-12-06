@@ -47,7 +47,7 @@ case "$mode" in
   upload)
     day=$(cat "$dir/DAY")
     [ -n "$day" ] || { echo "log-export: empty DAY" >&2; exit 1; }
-    remote=":s3,provider=Other,endpoint=\"$S3_ENDPOINT\",region=$S3_REGION,env_auth=false:$S3_BUCKET"
+    remote=":s3,provider=Other,endpoint=\"$S3_ENDPOINT\",region=$S3_REGION,env_auth=false,no_check_bucket=true:$S3_BUCKET"
     RCLONE_S3_ACCESS_KEY_ID="${S3_ACCESS_KEY_ID:-}"
     RCLONE_S3_SECRET_ACCESS_KEY="${S3_SECRET_ACCESS_KEY:-}"
     export RCLONE_S3_ACCESS_KEY_ID RCLONE_S3_SECRET_ACCESS_KEY
