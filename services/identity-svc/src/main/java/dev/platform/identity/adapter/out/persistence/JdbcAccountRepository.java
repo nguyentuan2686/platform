@@ -20,11 +20,13 @@ public class JdbcAccountRepository implements AccountRepositoryPort {
   }
 
   @Override
+  // "on conflict" names no target on purpose: F2.2a (V8) replaces the email unique key with
+  // (site, email). This build must keep working while V8 runs and after a rollback to it.
   public Upserted upsert(Email email, Instant now) {
     Optional<UUID> inserted =
         jdbc.sql(
                 "insert into account (id, email, created_at) values (:id, :email, :now)"
-                    + " on conflict (email) do nothing returning id")
+                    + " on conflict do nothing returning id")
             .param("id", UUID.randomUUID())
             .param("email", email.value())
             .param("now", Timestamps.toDb(now))
@@ -54,7 +56,7 @@ public class JdbcAccountRepository implements AccountRepositoryPort {
   private boolean insert(UUID id, String email, String displayName, Instant now) {
     return jdbc.sql(
                 "insert into account (id, email, display_name, created_at)"
-                    + " values (:id, :email, :name, :now) on conflict (email) do nothing")
+                    + " values (:id, :email, :name, :now) on conflict do nothing")
             .param("id", id)
             .param("email", email, java.sql.Types.VARCHAR)
             .param("name", displayName, java.sql.Types.VARCHAR)
