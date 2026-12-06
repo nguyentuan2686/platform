@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 7;
+  public static final int PROMPT_VERSION = 8;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -38,12 +38,31 @@ public final class PromptBuilder {
       PromptKind kind) {
     List<Msg> messages = new ArrayList<>();
     messages.add(new Msg("system", system(topic, kind)));
-    for (Turn t : history) {
-      messages.add(new Msg("user", "CÂU HỎI:\n" + block(t.question())));
-      messages.add(new Msg("assistant", QuestionNormalizer.stripDelimiters(t.answer())));
-    }
-    messages.add(new Msg("user", user(topic, lang, snippets, ctx, sanitizedQuestion)));
+    messages.add(new Msg("user", user(topic, lang, snippets, ctx, sanitizedQuestion, history)));
     return new Prompt(List.copyOf(messages), kind.maxTokens());
+  }
+
+  /**
+   * Earlier turns as one block right before the question, never as separate user/assistant
+   * messages: bare earlier turns (no chart, a "the chart can't tell" answer) made the model answer
+   * every follow-up with a sentinel (prod 2026-12-06, gemini 5/5 NGOAI_PHAM_VI; this block 5/5
+   * answered).
+   */
+  private static void history(StringBuilder sb, List<Turn> history) {
+    if (history.isEmpty()) {
+      return;
+    }
+    sb.append(
+            "HỘI THOẠI TRƯỚC (chỉ để hiểu câu hỏi mới nối tiếp điều gì; hãy trả lời câu hỏi mới từ"
+                + " các khối trên, đừng vì lượt trước mà trả về ")
+        .append(NOT_ENOUGH)
+        .append(" hay ")
+        .append(OUT_OF_SCOPE)
+        .append("):\n");
+    for (Turn t : history) {
+      sb.append("- Con hỏi: ").append(flatten(t.question())).append('\n');
+      sb.append("- Ta đáp: ").append(flatten(t.answer())).append('\n');
+    }
   }
 
   /**
@@ -55,7 +74,12 @@ public final class PromptBuilder {
   }
 
   private static String user(
-      QaTopic topic, String lang, List<String> snippets, QaContext ctx, String question) {
+      QaTopic topic,
+      String lang,
+      List<String> snippets,
+      QaContext ctx,
+      String question,
+      List<Turn> history) {
     StringBuilder sb = new StringBuilder();
     sb.append("CHỦ ĐỀ: ").append(topic.labelVi()).append('\n');
     sb.append("NGÔN NGỮ: ").append(lang).append('\n');
@@ -85,6 +109,7 @@ public final class PromptBuilder {
     for (String s : snippets) {
       sb.append("- ").append(flatten(s)).append('\n');
     }
+    history(sb, history);
     sb.append("CÂU HỎI:\n").append(block(question));
     return sb.toString();
   }

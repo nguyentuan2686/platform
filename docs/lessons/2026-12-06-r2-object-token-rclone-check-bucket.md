@@ -8,7 +8,7 @@ From 00:41 on 2026-12-03 (11 minutes after the first `log-export` run with `BACK
 Telegram alert "Argo CD báo Degraded hoặc Missing" fired every 4 h for `prod-platform` and `root`.
 
 ## Root cause
-(Inferred from timing, token scope and Cloudflare's docs; the Job log was not read, no cluster access at the time.)
+(Confirmed 2026-12-06 from the Job logs: `CreateBucket ... 403 AccessDenied` on 03, 04 and 05/12.)
 The R2 access key is scoped to Object Read & Write on bucket `xemtuvingay-backup` only. By default rclone checks
 that the bucket exists and creates it if not; an object-scoped R2 token may not do that, so `rclone copy` failed.
 Cloudflare's rclone guide says such tokens need `no_check_bucket = true`. The failed Job made the CronJob, and with

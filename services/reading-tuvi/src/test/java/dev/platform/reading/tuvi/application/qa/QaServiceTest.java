@@ -796,10 +796,13 @@ class QaServiceTest {
     assertThat(((Answered) first).followUpsLeft()).isEqualTo(1);
     assertThat(((Answered) second).seq()).isEqualTo(2);
     assertThat(((Answered) second).followUpsLeft()).isZero();
-    // earlier turns are in the prompt
+    // earlier turns are in the prompt, as one block of the final message (no assistant turns)
     List<LlmMessage> msgs = provider.requests.get(2).messages();
-    assertThat(msgs.stream().filter(m -> m.role() == LlmMessage.Role.ASSISTANT)).hasSize(2);
-    assertThat(msgs.get(1).content()).contains(Q);
+    assertThat(msgs.stream().filter(m -> m.role() == LlmMessage.Role.ASSISTANT)).isEmpty();
+    String last = msgs.get(msgs.size() - 1).content();
+    assertThat(last)
+        .contains("HỘI THOẠI TRƯỚC", "- Con hỏi: " + Q, "- Con hỏi: Vậy năm sau thì sao");
+    assertThat(last.indexOf("HỘI THOẠI TRƯỚC")).isLessThan(last.indexOf("Còn chuyện gia đình"));
     assertThatThrownBy(() -> followUp(id, "Thêm một câu nữa được không"))
         .satisfies(t -> assertThat(reason(t)).isEqualTo("follow_ups_exhausted"));
     assertThat(identity.consumed).hasSize(1);
