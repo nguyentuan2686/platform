@@ -17,6 +17,8 @@ and PR #92 enabled them without a real upload first.
 
 ## Fix
 `no_check_bucket=true` in every rclone S3 remote: `backup.sh`, `log-export.sh`, `scripts/templates/pg-restore-job.yaml`.
+The e2e MinIO had relied on rclone creating the bucket (kind-e2e failed with NoSuchBucket on the first push); it now
+creates it at start (`MINIO_DEFAULT_BUCKETS`), as prod has the bucket before any job runs.
 
 ## How to catch earlier
 When a credential or target for a job changes, run the job once in prod (or against the real target) before
