@@ -58,7 +58,7 @@ images:
   - {name: ghcr.io/nguyentuan2686/notify-svc, newTag: sha-9a5e31c38a90f6efe510750e643d471319a252e3}
   - {name: ghcr.io/nguyentuan2686/chart-svc, newTag: sha-9a5e31c38a90f6efe510750e643d471319a252e3}
   - {name: ghcr.io/nguyentuan2686/reading-tuvi, newTag: sha-5a3e4d6b2103bd8041f5c8a40d8f4f48a1b3e2a3}
-  - {name: ghcr.io/nguyentuan2686/identity-svc, newTag: sha-88b43c8753468515b38a1060075e54799d93bae9}
+  - {name: ghcr.io/nguyentuan2686/identity-svc, newTag: sha-b0f00b9d091daf825a00bbbc44c1bd63241cbb6d}
   - {name: ghcr.io/nguyentuan2686/payment-svc, newTag: sha-88b43c8753468515b38a1060075e54799d93bae9}
   - {name: ghcr.io/nguyentuan2686/web, newTag: sha-6b3b087e1829ef0af92acc70e87d4c99fdfb807a}
   # new-service: prod-images (scripts/new-service.sh inserts above this line; CD bumps these tags)
