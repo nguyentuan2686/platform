@@ -39,19 +39,19 @@ replacements:
         fieldPaths: [spec.routes.0.match]
         options: {delimiter: "`", index: 1} # Host(`<APP_DOMAIN>`) && ...
       - select: {kind: Deployment, name: web}
-        fieldPaths: ["spec.template.spec.containers.[name=web].env.[name=WEB_ORIGIN].value"]
+        fieldPaths: ["spec.template.spec.containers.[name=web].env.[name=^WEB_ORIGIN$].value"]
         options: {delimiter: "/", index: 2}
       - select: {kind: Deployment, name: identity-svc}
-        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=WEB_BASE_URL].value"]
+        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=^WEB_BASE_URL$].value"]
         options: {delimiter: "/", index: 2}
       - select: {kind: Deployment, name: identity-svc}
-        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=MAIL_FROM].value"]
+        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=^MAIL_FROM$].value"]
         options: {delimiter: "@", index: 1} # no-reply@<APP_DOMAIN>; MAIL_HOST is the SMTP relay, not domain-bound
       - select: {kind: Deployment, name: identity-svc}
-        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=OIDC_REDIRECT_URIS].value"]
+        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=^OIDC_REDIRECT_URIS$].value"]
         options: {delimiter: "/", index: 2} # https://<APP_DOMAIN>/vi/dang-nhap/google
       - select: {kind: Deployment, name: identity-svc}
-        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=OIDC_FACEBOOK_REDIRECT_URIS].value"]
+        fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=^OIDC_FACEBOOK_REDIRECT_URIS$].value"]
         options: {delimiter: "/", index: 2} # https://<APP_DOMAIN>/vi/dang-nhap/facebook
 images:
   - {name: ghcr.io/nguyentuan2686/order-svc, newTag: sha-9a5e31c38a90f6efe510750e643d471319a252e3}
