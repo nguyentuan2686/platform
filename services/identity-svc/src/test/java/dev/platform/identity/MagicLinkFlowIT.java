@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.platform.identity.application.MailerPort;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -40,9 +41,10 @@ class MagicLinkFlowIT {
     registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     registry.add("spring.datasource.username", POSTGRES::getUsername);
     registry.add("spring.datasource.password", POSTGRES::getPassword);
+    registry.add("identity.astro.web-base-url", () -> "https://astro.test");
   }
 
-  record Sent(Email to, URI link) {}
+  record Sent(Site site, Email to, URI link) {}
 
   static final List<Sent> MAILS = new CopyOnWriteArrayList<>();
 
@@ -51,7 +53,7 @@ class MagicLinkFlowIT {
     @Bean
     @Primary
     MailerPort recordingMailer() {
-      return (to, link, lang) -> MAILS.add(new Sent(to, link));
+      return (site, to, link, lang) -> MAILS.add(new Sent(site, to, link));
     }
   }
 
@@ -60,6 +62,11 @@ class MagicLinkFlowIT {
 
   private HttpResponse<String> send(String method, String path, String bearer, String body)
       throws Exception {
+    return sendOnSite(method, path, bearer, null, body);
+  }
+
+  private HttpResponse<String> sendOnSite(
+      String method, String path, String bearer, String site, String body) throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
@@ -71,11 +78,47 @@ class MagicLinkFlowIT {
     if (bearer != null) {
       request.header("Authorization", "Bearer " + bearer);
     }
+    if (site != null) {
+      request.header("X-Site", site);
+    }
     return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
   private static JsonNode json(HttpResponse<String> response) {
     return JsonMapper.shared().readTree(response.body());
+  }
+
+  private HttpResponse<String> sendOnSite(String method, String path, String bearer, String site)
+      throws Exception {
+    return sendOnSite(method, path, bearer, site, null);
+  }
+
+  @Test
+  void an_astro_guest_token_is_unknown_on_tuvi_and_a_guest_on_astro() throws Exception {
+    HttpResponse<String> created = sendOnSite("POST", "/guests", null, "astro");
+    assertThat(created.statusCode()).isEqualTo(201);
+    String token = json(created).get("session_token").asString();
+    String guestId = json(created).get("guest_id").asString();
+    assertThat(
+            jdbc.queryForObject(
+                "select site from guest where id = cast(? as uuid)", String.class, guestId))
+        .isEqualTo("astro");
+
+    HttpResponse<String> onTuvi = send("GET", "/me", token, null);
+    HttpResponse<String> unknown = send("GET", "/me", "A".repeat(43), null);
+    assertThat(onTuvi.statusCode()).isEqualTo(401);
+    assertThat(unknown.statusCode()).isEqualTo(401);
+    JsonNode tuviProblem = json(onTuvi);
+    JsonNode unknownProblem = json(unknown);
+    assertThat(tuviProblem.get("type")).isEqualTo(unknownProblem.get("type"));
+    assertThat(tuviProblem.get("title")).isEqualTo(unknownProblem.get("title"));
+    assertThat(tuviProblem.get("detail")).isEqualTo(unknownProblem.get("detail"));
+    assertThat(tuviProblem.get("status")).isEqualTo(unknownProblem.get("status"));
+
+    HttpResponse<String> onAstro = sendOnSite("GET", "/me", token, "astro");
+    assertThat(onAstro.statusCode()).isEqualTo(200);
+    assertThat(json(onAstro).get("kind").asString()).isEqualTo("guest");
+    assertThat(json(onAstro).get("guest_id").asString()).isEqualTo(guestId);
   }
 
   @Test
@@ -135,6 +178,41 @@ class MagicLinkFlowIT {
     // Logging out ends the account session.
     assertThat(send("DELETE", "/sessions/current", accountToken, null).statusCode()).isEqualTo(204);
     assertThat(send("GET", "/me", accountToken, null).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void magic_link_signup_keeps_accounts_and_signup_credits_separate_by_site() throws Exception {
+    String request = "{\"email\":\"both-sites@example.com\",\"lang\":\"vi\"}";
+    assertThat(send("POST", "/auth/magic-links", null, request).statusCode()).isEqualTo(202);
+    Sent tuviMail = MAILS.getLast();
+    assertThat(tuviMail.site()).isEqualTo(Site.TUVI);
+    String tuviBody = "{\"token\":\"" + tuviMail.link().getRawQuery().substring(6) + "\"}";
+    var wrongSite = sendOnSite("POST", "/auth/magic-links/verify", null, "astro", tuviBody);
+    assertThat(wrongSite.statusCode()).isEqualTo(401);
+    var tuvi = send("POST", "/auth/magic-links/verify", null, tuviBody);
+    assertThat(tuvi.statusCode()).isEqualTo(200);
+    String tuviId = json(tuvi).get("account_id").asString();
+    assertThat(creditBalance(tuviId)).isEqualTo(1);
+
+    assertThat(sendOnSite("POST", "/auth/magic-links", null, "astro", request).statusCode())
+        .isEqualTo(202);
+    Sent astroMail = MAILS.getLast();
+    assertThat(astroMail.site()).isEqualTo(Site.ASTRO);
+    assertThat(astroMail.link().toString()).startsWith("https://astro.test/vi/login/verify?token=");
+    String astroBody = "{\"token\":\"" + astroMail.link().getRawQuery().substring(6) + "\"}";
+    var astro = sendOnSite("POST", "/auth/magic-links/verify", null, "astro", astroBody);
+    assertThat(astro.statusCode()).isEqualTo(200);
+    String astroId = json(astro).get("account_id").asString();
+    assertThat(astroId).isNotEqualTo(tuviId);
+    assertThat(creditBalance(astroId)).isEqualTo(1);
+    assertThat(creditBalance(tuviId)).isEqualTo(1);
+  }
+
+  private int creditBalance(String accountId) {
+    return jdbc.queryForObject(
+        "select coalesce(sum(delta), 0) from credit_ledger where account_id = ?::uuid",
+        Integer.class,
+        accountId);
   }
 
   @Test

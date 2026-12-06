@@ -3,6 +3,7 @@ package dev.platform.identity.application;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.Entitlements;
 import dev.platform.identity.domain.PassKind;
+import dev.platform.identity.domain.Site;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,21 +27,25 @@ final class InMemoryLedger implements LedgerPort, ProcessedEventPort {
       Instant endsAt,
       Integer questions) {}
 
-  final Set<UUID> accounts = new HashSet<>();
+  final Map<UUID, Site> accounts = new HashMap<>();
   final List<Entry> entries = new ArrayList<>();
   final List<PassRow> passes = new ArrayList<>();
   final Set<UUID> processed = new HashSet<>();
   final Map<UUID, Instant> birthLocked = new HashMap<>();
 
   UUID newAccount() {
+    return newAccount(Site.TUVI);
+  }
+
+  UUID newAccount(Site site) {
     UUID id = UUID.randomUUID();
-    accounts.add(id);
+    accounts.put(id, site);
     return id;
   }
 
   @Override
-  public boolean lockAccount(UUID accountId) {
-    return accounts.contains(accountId);
+  public Optional<Site> lockAccount(UUID accountId) {
+    return Optional.ofNullable(accounts.get(accountId));
   }
 
   @Override

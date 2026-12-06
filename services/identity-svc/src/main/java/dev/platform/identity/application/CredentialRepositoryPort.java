@@ -1,6 +1,7 @@
 package dev.platform.identity.application;
 
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Username;
 import java.time.Instant;
 import java.util.Optional;
@@ -9,13 +10,18 @@ import java.util.UUID;
 /** Username/password credentials (table account_credential). */
 public interface CredentialRepositoryPort {
 
-  Optional<StoredCredential> findByUsername(Username username);
+  Optional<StoredCredential> findByUsername(Site site, Username username);
 
   Optional<StoredCredential> findByAccount(UUID accountId);
 
   /** False when the username is taken or the account already has a credential. */
   boolean insert(
-      UUID accountId, Username username, String passwordHash, byte[] recoverySha256, Instant now);
+      Site site,
+      UUID accountId,
+      Username username,
+      String passwordHash,
+      byte[] recoverySha256,
+      Instant now);
 
   void updatePassword(UUID accountId, String passwordHash, Instant now);
 
@@ -27,6 +33,7 @@ public interface CredentialRepositoryPort {
   /** A credential as stored. Holds a password hash: never printed. */
   record StoredCredential(
       UUID accountId,
+      Site site,
       Username username,
       String passwordHash,
       byte[] recoverySha256,

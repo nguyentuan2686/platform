@@ -5,6 +5,7 @@ import dev.platform.identity.application.MagicLinkOutcome;
 import dev.platform.identity.application.MagicLinkUseCase;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.domain.Email;
+import dev.platform.identity.domain.Site;
 import dev.platform.starter.telemetry.PlatformMeter;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.metrics.LongCounter;
@@ -50,8 +51,9 @@ public class AuthController {
   }
 
   @PostMapping("/guests")
-  ResponseEntity<GuestSessionResponse> createGuest() {
-    return ResponseEntity.status(HttpStatus.CREATED).body(GuestSessionResponse.of(guests.create()));
+  ResponseEntity<GuestSessionResponse> createGuest(Site site) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(GuestSessionResponse.of(guests.create(site)));
   }
 
   /**
@@ -64,12 +66,14 @@ public class AuthController {
   ResponseEntity<Map<String, String>> requestMagicLink(
       @Valid @RequestBody MagicLinkRequest request,
       @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site,
       @RequestHeader(value = CLIENT_IP_HEADER, required = false) String clientIp) {
     MagicLinkOutcome outcome =
         magicLinks.request(
+            site,
             new Email(request.email()),
             request.langOrDefault(),
-            guestOf(authorization),
+            guestOf(authorization, site),
             Optional.ofNullable(clientIp));
     if (outcome == MagicLinkOutcome.CLIENT_LIMITED) {
       clientCapCounter.add(1);
@@ -80,11 +84,14 @@ public class AuthController {
   @PostMapping("/auth/magic-links/verify")
   LoginSessionResponse verify(
       @Valid @RequestBody VerifyRequest request,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
-    return LoginSessionResponse.of(magicLinks.verify(request.token(), guestOf(authorization)));
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      Site site) {
+    return LoginSessionResponse.of(
+        magicLinks.verify(site, request.token(), guestOf(authorization, site)));
   }
 
-  private Optional<UUID> guestOf(String authorization) {
-    return GuestBearer.of(sessions, authorization);
+  /** Only a guest of the request site is merged (another site's guest token is no guest here). */
+  private Optional<UUID> guestOf(String authorization, Site site) {
+    return GuestBearer.of(sessions, authorization, site);
   }
 }

@@ -7,6 +7,7 @@ import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.PasswordPolicy;
 import dev.platform.identity.domain.RecoveryCode;
+import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.ThrottleScope;
 import dev.platform.identity.domain.Username;
@@ -68,6 +69,7 @@ public class PasswordAuthUseCase {
   }
 
   public record SignupCommand(
+      Site site,
       String username,
       String password,
       String email,
@@ -85,6 +87,7 @@ public class PasswordAuthUseCase {
   public record Signup(LoginResult login, RecoveryCode recoveryCode, EmailVerification email) {}
 
   public record LoginCommand(
+      Site site,
       String username,
       String password,
       String humanToken,
@@ -108,7 +111,7 @@ public class PasswordAuthUseCase {
     Optional<ClientKey> ip = throttles.ipKey(c.clientIp());
     throttles.check(ThrottleScope.SIGNUP_IP, ip);
     humanCheck.verify(c.humanToken(), c.clientIp());
-    if (credentials.findByUsername(username).isPresent()) {
+    if (credentials.findByUsername(c.site(), username).isPresent()) {
       throw new LoginMethodConflictException(Reason.USERNAME_TAKEN);
     }
     throttles.fail(ThrottleScope.SIGNUP_IP, ip); // counts every sign-up that reaches hashing
@@ -118,32 +121,33 @@ public class PasswordAuthUseCase {
     LoginResult login =
         tx.execute(
             status -> {
-              UUID accountId = accounts.create(null, null, now);
-              if (!credentials.insert(accountId, username, hash, code.sha256(), now)) {
+              UUID accountId = accounts.create(c.site(), null, null, now);
+              if (!credentials.insert(c.site(), accountId, username, hash, code.sha256(), now)) {
                 throw new LoginMethodConflictException(Reason.USERNAME_TAKEN);
               }
               grants.signupBonus(accountId);
-              return openSession(accountId, c.guestId(), now, true);
+              return openSession(c.site(), accountId, c.guestId(), now, true);
             });
     EmailVerification sent =
         email
             .map(
                 e ->
                     recovery.sendVerification(
-                        login.session().subject().id(), e, c.lang(), c.clientIp()))
+                        c.site(), login.session().subject().id(), e, c.lang(), c.clientIp()))
             .orElse(EmailVerification.NONE);
     return new Signup(login, code, sent);
   }
 
   /** 401 for an unknown username and a wrong password alike, after the same hashing work. */
   public LoginResult login(LoginCommand c) {
-    Optional<ClientKey> user = throttles.userKey(c.username());
+    Optional<ClientKey> user = throttles.userKey(c.site(), c.username());
     Optional<ClientKey> ip = throttles.ipKey(c.clientIp());
     throttles.check(ThrottleScope.LOGIN_USER, user);
     throttles.check(ThrottleScope.LOGIN_IP, ip);
     humanCheck.verify(c.humanToken(), c.clientIp());
     Optional<StoredCredential> credential =
-        parseUsername(c.username()).flatMap(credentials::findByUsername);
+        parseUsername(c.username())
+            .flatMap(username -> credentials.findByUsername(c.site(), username));
     if (!verify(c.password(), credential)) {
       throttles.fail(ThrottleScope.LOGIN_USER, user);
       throttles.fail(ThrottleScope.LOGIN_IP, ip);
@@ -152,7 +156,7 @@ public class PasswordAuthUseCase {
     throttles.clear(ThrottleScope.LOGIN_USER, user);
     Instant now = clock.instant();
     UUID accountId = credential.get().accountId();
-    return tx.execute(status -> openSession(accountId, c.guestId(), now, false));
+    return tx.execute(status -> openSession(c.site(), accountId, c.guestId(), now, false));
   }
 
   /** Changes the password of a logged-in account; every other session of it is revoked. */
@@ -172,12 +176,13 @@ public class PasswordAuthUseCase {
 
   /** A Google/Facebook account adds a username and password; returns its first recovery code. */
   public RecoveryCode addCredential(UUID accountId, String rawUsername, String password) {
+    Site site = accounts.siteOf(accountId).orElseThrow(UnauthenticatedException::new);
     Username username = new Username(rawUsername);
     policy.check(password, username, "password");
     if (credentials.findByAccount(accountId).isPresent()) {
       throw new LoginMethodConflictException(Reason.CREDENTIAL_EXISTS);
     }
-    if (credentials.findByUsername(username).isPresent()) {
+    if (credentials.findByUsername(site, username).isPresent()) {
       throw new LoginMethodConflictException(Reason.USERNAME_TAKEN);
     }
     String hash = hasher.hash(password);
@@ -185,7 +190,7 @@ public class PasswordAuthUseCase {
     Instant now = clock.instant();
     tx.executeWithoutResult(
         status -> {
-          if (!credentials.insert(accountId, username, hash, code.sha256(), now)) {
+          if (!credentials.insert(site, accountId, username, hash, code.sha256(), now)) {
             throw new LoginMethodConflictException(
                 credentials.findByAccount(accountId).isPresent()
                     ? Reason.CREDENTIAL_EXISTS
@@ -225,7 +230,7 @@ public class PasswordAuthUseCase {
 
   /** Throttled like login on the account's own username. */
   private void requireCurrentPassword(StoredCredential credential, String password) {
-    Optional<ClientKey> user = throttles.userKey(credential.username().value());
+    Optional<ClientKey> user = throttles.userKey(credential.site(), credential.username().value());
     throttles.check(ThrottleScope.LOGIN_USER, user);
     if (!PasswordPolicy.plausible(password)
         || !hasher.matches(password, credential.passwordHash())) {
@@ -246,7 +251,7 @@ public class PasswordAuthUseCase {
   }
 
   private LoginResult openSession(
-      UUID accountId, Optional<UUID> guestId, Instant now, boolean created) {
+      Site site, UUID accountId, Optional<UUID> guestId, Instant now, boolean created) {
     guestId.ifPresent(
         g -> {
           merges.mergeGuest(g, accountId);
@@ -257,6 +262,7 @@ public class PasswordAuthUseCase {
             sessions,
             random,
             new Subject.Account(accountId),
+            site,
             MagicLinkUseCase.ACCOUNT_SESSION_TTL,
             now);
     return new LoginResult(session, created);
