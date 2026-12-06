@@ -6,6 +6,8 @@ import dev.platform.reading.core.domain.qa.GuardResult;
 import dev.platform.reading.core.domain.qa.GuardResult.Ok;
 import dev.platform.reading.core.domain.qa.Prompt;
 import dev.platform.reading.core.domain.qa.Prompt.Msg;
+import dev.platform.reading.core.domain.qa.QuestionGuard;
+import dev.platform.reading.core.domain.qa.QuestionNormalizer;
 import dev.platform.reading.core.domain.qa.Turn;
 import dev.platform.reading.tuvi.domain.Chart;
 import dev.platform.reading.tuvi.domain.ChartFixture;

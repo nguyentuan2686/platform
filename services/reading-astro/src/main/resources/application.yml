@@ -1,0 +1,38 @@
+server:
+  port: ${PORT:8087}
+
+spring:
+  application:
+    name: reading-astro
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/reading_astro}
+    username: ${DB_USER:reading_astro}
+    password: ${DB_PASSWORD:}
+    hikari:
+      connection-timeout: 3000
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-reading-dup-tree-key: true
+      fail-on-trailing-tokens: true
+
+platform:
+  internal-token: ${INTERNAL_API_TOKEN:}
+
+identity-svc:
+  url: ${IDENTITY_SVC_URL:http://localhost:8084}
+
+astro-chart-svc:
+  url: ${ASTRO_CHART_SVC_URL:http://localhost:8086}
+
+knowledge:
+  dir: ${KNOWLEDGE_DIR:knowledge/astro}
+
+qa:
+  enabled: ${QA_ENABLED:false}
+  enc-key: ${QA_ENC_KEY:}
+  provider: ${QA_PROVIDER:none}
+  jobs-enabled: ${QA_JOBS_ENABLED:true}
+
+# Health probes (/health/live, /health/ready), JSON logs and Problem Details come from platform-starter.
+# OTLP export is configured by the OpenTelemetry agent from OTEL_EXPORTER_OTLP_ENDPOINT.

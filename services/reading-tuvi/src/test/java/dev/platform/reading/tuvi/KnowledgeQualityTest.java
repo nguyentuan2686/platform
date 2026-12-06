@@ -336,11 +336,13 @@ class KnowledgeQualityTest {
       assertThat(r.get("status").stringValue()).as(key).isEqualTo("approved");
       assertThat(r.get("source_ref").stringValue()).as(key).isEqualTo("original:frame");
       String lower = content.toLowerCase(java.util.Locale.ROOT);
-      assertThat(dev.platform.reading.tuvi.domain.SafetyLexicon.BANNED)
+      assertThat(dev.platform.reading.core.domain.qa.SafetyLexicon.BANNED)
           .as("banned word in %s", key)
           .noneMatch(lower::contains);
       assertThat(
-              content.codePoints().noneMatch(dev.platform.reading.tuvi.domain.SafetyLexicon::isCjk))
+              content
+                  .codePoints()
+                  .noneMatch(dev.platform.reading.core.domain.qa.SafetyLexicon::isCjk))
           .as("Hán in %s", key)
           .isTrue();
       if (fragments.contains(key)) {

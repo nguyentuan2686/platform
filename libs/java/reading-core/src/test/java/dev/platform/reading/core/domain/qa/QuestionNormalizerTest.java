@@ -1,4 +1,4 @@
-package dev.platform.reading.tuvi.domain.qa;
+package dev.platform.reading.core.domain.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

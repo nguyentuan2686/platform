@@ -47,7 +47,7 @@ docs/{system, adr, superpowers/{specs,plans}, runbooks, lessons}   # system/inde
 - Events: JSON envelope `{event_id, event_type, occurred_at, data}`; W3C `traceparent` Kafka header; consumers idempotent on `event_id`. Topics are declared at startup by their producer (Java: a `NewTopic` bean; Spring consumers too), never left to broker auto-create (off in the k8s Redpanda).
 - Event evolution rule: additive changes (new optional `data` fields) stay in v1, so event schemas leave `data` open and consumers ignore unknown fields; breaking changes (remove/rename/retype a field, change meaning) go to a new topic `<name>.v2` with its own schema, published alongside v1 until consumers migrate.
 - Images: non-root, multi-arch `linux/amd64` + `linux/arm64`, tag `sha-<commit>`, pushed to `ghcr.io/<owner>/<service>`.
-- Dev machine is weak (2 cores / 12GB): local stack <= ~3GB (full `--profile app` is ~2.8GB; identity-svc and payment-svc need `mem_limit: 512m`, the JVM off-heap alone is ~170MiB); heavy verification runs in CI.
+- Dev machine is weak (2 cores / 12GB): local stack <= ~3GB (full `--profile app` is ~2.8GB without the astrology services; add `reading-astro` (512m) only with a smaller subset; identity-svc and payment-svc need `mem_limit: 512m`, the JVM off-heap alone is ~170MiB); heavy verification runs in CI.
 
 ## Rust conventions
 See `.claude/skills/rust-service-conventions/SKILL.md`. No native Rust: all cargo via `scripts/cargo.sh` (Docker). Toolchain pinned in `rust-toolchain.toml`.
@@ -60,6 +60,7 @@ See `.claude/skills/rust-service-conventions/SKILL.md`. No native Rust: all carg
 - `scripts/smoke-flow.sh http://localhost:8080 http://localhost:8081` - end-to-end: POST /orders -> notification appears
 - `scripts/smoke-chart.sh http://localhost:8082` - POST /tuvi/chart happy path: 12 palaces, lunar.month 2
 - `scripts/smoke-astro-chart.sh http://localhost:8086` - POST /astro/chart happy path: 12 bodies, 12 house cusps, school tropical/placidus
+- `scripts/smoke-reading-astro.sh http://localhost:8087 [IDENTITY_URL]` - site-scoped guest, saved birth profile, basic reading and daily transits through astro-chart-svc. Checks Placidus fallback and solar houses.
 - `scripts/smoke-reading.sh http://localhost:8083 [IDENTITY_URL]` - basic reading (15 sections, last `disclaimer`) + today (4 areas) via reading-tuvi -> chart-svc, then one SIM number check (xem số: numeric `score`, 6 criteria) as a fresh identity-svc guest
 - `scripts/smoke-qa.sh` - paid/free tử vi Q&A end to end on the fake provider (needs `postgres redpanda mailpit chart-svc identity-svc reading-tuvi`; bring up with `docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --no-deps <those>`; each run uses a fresh birth time because the free quota is per chart)
 - `scripts/smoke-identity-payment.sh [IDENTITY_URL] [PAYMENT_URL] [MAILPIT_URL]` - guest -> magic link (read from Mailpit) -> login -> CREDIT_5 order -> simulated SePay transfer (`scripts/sepay-simulate.sh`) -> credits 6, duplicate delivery changes nothing, then username/password sign-up and login. It also checks isolated astrology mail, credentials, orders and credits for the same email and username. Low-memory subset: `docker compose -f deploy/local/docker-compose.yml --profile app up -d postgres redpanda mailpit identity-svc payment-svc`

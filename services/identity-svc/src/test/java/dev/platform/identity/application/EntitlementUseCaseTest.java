@@ -81,6 +81,28 @@ class EntitlementUseCaseTest {
   }
 
   @Test
+  void reading_services_cannot_spend_or_refund_across_sites() {
+    UUID astro = ledger.newAccount(Site.ASTRO);
+    when(astroProfiles.find(new Subject.Account(astro)))
+        .thenReturn(
+            Optional.of(
+                new AstroProfileRepositoryPort.Stored(
+                    UUID.randomUUID(), "Me", new byte[] {1}, 1, "equal")));
+    payments.grant(UUID.randomUUID(), UUID.randomUUID(), astro, "CREDIT_5", Site.ASTRO);
+    UUID reading = UUID.randomUUID();
+
+    assertThatThrownBy(() -> useCase.consume(astro, reading, "TinhCach", Site.TUVI))
+        .isInstanceOf(AccountNotFoundException.class);
+    assertThat(useCase.consume(astro, reading, "TinhCach", Site.ASTRO).creditsLeft()).isEqualTo(4);
+    assertThatThrownBy(() -> useCase.refund(reading, Site.TUVI))
+        .isInstanceOf(ConsumptionNotFoundException.class);
+    assertThat(useCase.view(new Subject.Account(astro)).credits()).isEqualTo(4);
+    useCase.refund(reading, Site.ASTRO);
+    useCase.refund(reading, Site.ASTRO);
+    assertThat(useCase.view(new Subject.Account(astro)).credits()).isEqualTo(5);
+  }
+
+  @Test
   void signup_bonus_is_granted_once() {
     useCase.signupBonus(account);
     useCase.signupBonus(account);

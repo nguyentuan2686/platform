@@ -48,7 +48,7 @@ def eff($c; $ps; $k): if $c.securityContext[$k] != null then $c.securityContext[
       (if $c.readinessProbe.httpGet.path != "/health/ready" then fail("probes"; $o; $c; "readinessProbe must GET /health/ready") else empty end)
     else empty end),
   # startup (Java services)
-  ($main[] | . as $c | select(($c | imgname) | test("(^|-)(order-svc|reading-tuvi|identity-svc|payment-svc)$"))
+  ($main[] | . as $c | select(($c | imgname) | test("(^|-)(order-svc|reading-tuvi|reading-astro|identity-svc|payment-svc)$"))
     | (($c.startupProbe.periodSeconds // 10) * ($c.startupProbe.failureThreshold // 3)) as $t
     | if $c.startupProbe == null or $t < 180 then fail("startup"; $o; $c; "startupProbe must allow >= 180s (period*failureThreshold = \($t))") else empty end),
   # nonroot (apps namespace)

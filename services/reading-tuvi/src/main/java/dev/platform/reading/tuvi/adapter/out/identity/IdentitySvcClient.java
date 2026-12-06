@@ -145,6 +145,7 @@ public class IdentitySvcClient implements IdentityPort {
         () ->
             http.post()
                 .uri(path)
+                .header("X-Site", "tuvi")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .body(body)

@@ -1,0 +1,17 @@
+{
+  "nav": {
+    "home": "首頁",
+    "chart": "出生星盤",
+    "today": "今日",
+    "qa": "問答",
+    "zodiac": "十二星座",
+    "account": "帳號"
+  },
+  "home": {
+    "headline": "你的出生星盤",
+    "description": "探索你出生時太陽、月亮與行星的位置。",
+    "start": "建立星盤",
+    "explore": "探索十二星座",
+    "what": "探索出生星盤"
+  }
+}

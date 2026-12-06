@@ -1,0 +1,355 @@
+openapi: 3.1.0
+info:
+  title: Người Giữ Sao browser API
+  version: 0.1.0
+  description: >
+    Same-origin browser API. The server attaches the astro site and forwards the
+    matching upstream payload, unless the operation describes an adaptation.
+    Mutations require the configured Origin and a JSON object for POST and PUT.
+    Private responses are marked no-store.
+servers:
+  - url: http://localhost:3002
+paths:
+  /api/locale/{locale}:
+    post:
+      summary: Select a language for future requests to the root URL
+      description: Requires the configured Origin and an enabled locale. The preference cookie is HttpOnly.
+      parameters:
+        - in: path
+          name: locale
+          required: true
+          schema: { type: string, enum: [vi, en, zh-Hant] }
+      responses:
+        '303': { description: Redirect to the selected locale homepage }
+        '403': { description: Origin mismatch }
+        '404': { description: Locale unavailable }
+  /api/places:
+    get:
+      summary: Search cities by their folded name or local alias
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+        - in: query
+          name: lang
+          schema: { type: string, enum: [vi, en, zh-Hant], default: vi }
+      responses:
+        '200':
+          description: Matching cities and their IANA time zones
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Place' }
+  /api/profile:
+    get:
+      summary: Read the current guest or account's birth profile
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          $ref: 'identity-svc.yaml#/paths/~1me~1astro-profile/get/responses/200'
+        '404': { description: Profile absent }
+    put:
+      summary: Save a birth profile and start a guest session when needed
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1me~1astro-profile/put/requestBody'
+      responses:
+        '200':
+          $ref: 'identity-svc.yaml#/paths/~1me~1astro-profile/put/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete the current birth profile
+      security: [{ astroCookie: [] }]
+      responses:
+        '204': { description: Profile deleted }
+        default: { $ref: '#/components/responses/Error' }
+  /api/chart:
+    get:
+      summary: Compute the natal chart for the saved profile
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          description: Astro chart response with instantUtc removed
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Error' }
+  /api/readings/basic:
+    post:
+      summary: Basic reading from the active birth profile
+      security: [{ astroCookie: [] }]
+      requestBody:
+        $ref: 'reading-astro.yaml#/paths/~1astro~1readings~1basic/post/requestBody'
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1readings~1basic/post/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/readings/today:
+    post:
+      summary: Current reading in the client's time zone
+      security: [{ astroCookie: [] }]
+      requestBody:
+        $ref: 'reading-astro.yaml#/paths/~1astro~1readings~1today/post/requestBody'
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1readings~1today/post/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/qa/readings:
+    get:
+      summary: List questions in the current session
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings/get/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Ask and stream the answer as server-sent events
+      security: [{ astroCookie: [] }]
+      requestBody:
+        $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings/post/requestBody'
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings/post/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Clear Q&A history
+      security: [{ astroCookie: [] }]
+      responses:
+        '204':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings/delete/responses/204'
+        default: { $ref: '#/components/responses/Error' }
+  /api/qa/readings/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Load a saved question and its replies
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings~1{id}/get/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/qa/readings/{id}/follow-ups:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Stream a follow-up answer as server-sent events
+      security: [{ astroCookie: [] }]
+      requestBody:
+        $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings~1{id}~1follow-ups/post/requestBody'
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1readings~1{id}~1follow-ups/post/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/qa/free-quota:
+    get:
+      summary: Read the remaining complimentary usage
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          $ref: 'reading-astro.yaml#/paths/~1astro~1qa~1free-quota/get/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/viewer:
+    get:
+      summary: Read session identity or anonymous status
+      responses:
+        '200':
+          description: Current viewer or anonymous status
+        default: { $ref: '#/components/responses/Error' }
+  /api/entitlements:
+    get:
+      summary: Read the current astrology credit balance
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          $ref: 'identity-svc.yaml#/paths/~1me~1entitlements/get/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/products:
+    get:
+      summary: List astrology products in VND
+      responses:
+        '200':
+          $ref: 'payment-svc.yaml#/paths/~1products/get/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/orders:
+    post:
+      summary: Start a VND SePay order for the signed-in astrology account
+      security: [{ astroCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_code, adult_confirmed]
+              properties:
+                product_code: { type: string }
+                adult_confirmed: { type: boolean }
+      responses:
+        '201':
+          $ref: 'payment-svc.yaml#/paths/~1orders/post/responses/201'
+        default: { $ref: '#/components/responses/Error' }
+  /api/orders/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Look up an order belonging to the signed-in astrology account
+      security: [{ astroCookie: [] }]
+      responses:
+        '200':
+          $ref: 'payment-svc.yaml#/paths/~1orders~1{id}/get/responses/200'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/magic:
+    post:
+      summary: Request a sign-in link
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1magic-links/post/requestBody'
+      responses:
+        '202':
+          $ref: 'identity-svc.yaml#/paths/~1auth~1magic-links/post/responses/202'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/verify:
+    post:
+      summary: Redeem the sign-in link
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1magic-links~1verify/post/requestBody'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignedIn'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/signup:
+    post:
+      summary: Create an astrology account using a password
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1password~1signup/post/requestBody'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignedIn'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/login:
+    post:
+      summary: Sign in with an astrology username and password
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1password~1login/post/requestBody'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignedIn'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/reset-request:
+    post:
+      summary: Request a password reset link
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1password~1reset-requests/post/requestBody'
+      responses:
+        '202':
+          $ref: 'identity-svc.yaml#/paths/~1auth~1password~1reset-requests/post/responses/202'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/reset:
+    post:
+      summary: Reset the password and sign in
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1password~1resets/post/requestBody'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignedIn'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/verify-email:
+    post:
+      summary: Verify ownership of an email address
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1email-verifications~1verify/post/requestBody'
+      responses:
+        '204':
+          $ref: 'identity-svc.yaml#/paths/~1auth~1email-verifications~1verify/post/responses/204'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/recover:
+    post:
+      summary: Reset a password using the recovery code and sign in
+      requestBody:
+        $ref: 'identity-svc.yaml#/paths/~1auth~1password~1recover/post/requestBody'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignedIn'
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/logout:
+    delete:
+      summary: End the astrology session
+      responses:
+        '204': { description: Session ended }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/{provider}:
+    parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+    post:
+      summary: Start browser login with Google or Facebook
+      description: The enabled provider is selected by deployment configuration. Start requires the configured Origin.
+      responses:
+        '303':
+          description: Redirect to the provider and store callback state in a short-lived cookie.
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/{provider}/callback:
+    parameters:
+      - $ref: '#/components/parameters/OAuthProvider'
+    get:
+      summary: Complete provider login using browser-bound state
+      parameters:
+        - in: query
+          name: code
+          schema: { type: string }
+        - in: query
+          name: state
+          schema: { type: string }
+      responses:
+        '303':
+          description: Return to the account page. Successful login adopts the astrology session cookie.
+        default: { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    OAuthProvider:
+      in: path
+      name: provider
+      required: true
+      schema: { type: string, enum: [google, facebook] }
+  securitySchemes:
+    astroCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-astro_sid
+      description: HTTP development uses the astro_sid cookie.
+  schemas:
+    Place:
+      type: object
+      required: [id, name, country, region, lat, lon, zone]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        country: { type: string }
+        region: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        zone: { type: string }
+  responses:
+    SignedIn:
+      description: The session is written to the HttpOnly cookie.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [signedIn]
+            properties:
+              signedIn: { const: true }
+              recoveryCode: { type: string }
+    Error:
+      description: Validation, session, access, or upstream error
+      content:
+        application/json:
+          schema: { type: object }

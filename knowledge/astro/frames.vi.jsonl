@@ -1,0 +1,7 @@
+{"key":"astro:frame=basic_opening","school":"tropical-v1","lang":"vi","content":"Ta sẽ đọc những vị trí nổi bật trong bản đồ sao để bạn có thêm góc nhìn về mình.","source_ref":"original:frame","status":"approved"}
+{"key":"astro:frame=today_opening","school":"tropical-v1","lang":"vi","content":"Ta dùng các vị trí giữa trưa theo múi giờ bạn chọn để gợi ý vài điều đáng để ý hôm nay.","source_ref":"original:frame","status":"approved"}
+{"key":"astro:frame=missing_knowledge","school":"tropical-v1","lang":"vi","content":"Ta có dữ kiện của vị trí này, nhưng kho hiện chưa có đoạn luận tương ứng.","source_ref":"original:frame","status":"approved"}
+{"key":"astro:frame=unknown_birth_time","school":"tropical-v1","lang":"vi","content":"Vì chưa có giờ sinh, ta bỏ phần nhà và các góc cần giờ sinh.","source_ref":"original:frame","status":"approved"}
+{"key":"astro:frame=moon_sign_uncertain","school":"tropical-v1","lang":"vi","content":"Vị trí Mặt Trăng có thể đổi cung trong ngày sinh, nên ta để phần này mở.","source_ref":"original:frame","status":"approved"}
+{"key":"astro:frame=solar_house","school":"tropical-v1","lang":"vi","content":"Ta đếm nhà từ cung Mặt Trời vì chưa có giờ sinh.","source_ref":"original:frame","status":"approved"}
+{"key":"astro:frame=disclaimer","school":"tropical-v1","lang":"vi","content":"Lời luận của ta dùng để tham khảo và giải trí. Bạn có thể giữ lại điều phù hợp với trải nghiệm của mình.","source_ref":"original:frame","status":"approved"}

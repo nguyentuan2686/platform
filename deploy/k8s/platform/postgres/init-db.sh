@@ -17,3 +17,11 @@ CREATE DATABASE identity OWNER identity;
 CREATE USER payment WITH PASSWORD :'payment_pw';
 CREATE DATABASE payment OWNER payment;
 SQL
+
+if [ -n "${READING_ASTRO_DB_PASSWORD:-}" ]; then
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
+    -v reading_astro_pw="$READING_ASTRO_DB_PASSWORD" <<'SQL'
+CREATE USER reading_astro WITH PASSWORD :'reading_astro_pw';
+CREATE DATABASE reading_astro OWNER reading_astro;
+SQL
+fi
