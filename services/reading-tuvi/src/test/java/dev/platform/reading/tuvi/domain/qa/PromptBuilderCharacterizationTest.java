@@ -77,7 +77,8 @@ class PromptBuilderCharacterizationTest {
           .append('\n');
     }
     Path path = Path.of("src/test/resources/characterization", fixture + ".txt");
-    // UPDATE_SNAPSHOTS=1 rewrites the fixtures after an intended prompt change; review the diff before committing.
+    // UPDATE_SNAPSHOTS=1 rewrites the fixtures after an intended prompt change; review the diff
+    // before committing.
     if (System.getenv("UPDATE_SNAPSHOTS") != null) {
       Files.writeString(path, contents.toString(), StandardCharsets.UTF_8);
     }
