@@ -106,7 +106,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
   }
 
   @Test
@@ -150,20 +150,29 @@ class PromptBuilderTest {
   }
 
   @Test
-  void follow_up_history_comes_before_the_final_message_in_order() {
+  void follow_up_history_is_one_block_in_the_final_message_before_the_question() {
+    // prod 2026-12-06: history as separate bare user/assistant turns made gemini answer
+    // NGOAI_PHAM_VI to every follow-up; inlined (with the note) it answered 5/5
     Prompt p =
         build(
             "còn đường con cái thì sao",
-            List.of(new Turn("câu một", "đáp một"), new Turn("câu hai", "đáp hai")),
+            List.of(new Turn("câu một", "đáp\nmột"), new Turn("câu hai", "đáp hai")),
             PromptKind.FOLLOW_UP);
-    assertThat(p.messages())
-        .extracting(Msg::role)
-        .containsExactly("system", "user", "assistant", "user", "assistant", "user");
-    assertThat(p.messages().get(1).content()).contains("<<<\ncâu một\n>>>");
-    assertThat(p.messages().get(2).content()).isEqualTo("đáp một");
-    assertThat(p.messages().get(3).content()).contains("<<<\ncâu hai\n>>>");
-    assertThat(p.messages().get(4).content()).isEqualTo("đáp hai");
-    assertThat(lastUser(p)).contains("còn đường con cái thì sao");
+    assertThat(p.messages()).extracting(Msg::role).containsExactly("system", "user");
+    String user = lastUser(p);
+    int history = user.indexOf("HỘI THOẠI TRƯỚC");
+    assertThat(history).isGreaterThan(user.indexOf("TƯ LIỆU:"));
+    assertThat(user.indexOf("CÂU HỎI:\n<<<")).isGreaterThan(history);
+    assertThat(user)
+        .contains("- Con hỏi: câu một\n- Ta đáp: đáp một\n- Con hỏi: câu hai\n- Ta đáp: đáp hai\n")
+        .contains("đừng vì lượt trước mà trả về KHONG_DU_TU_LIEU hay NGOAI_PHAM_VI");
+    assertThat(user).contains("<<<\ncòn đường con cái thì sao\n>>>");
+  }
+
+  @Test
+  void no_history_block_without_earlier_turns() {
+    assertThat(lastUser(build("tình duyên ra sao", List.of(), PromptKind.PAID)))
+        .doesNotContain("HỘI THOẠI TRƯỚC");
   }
 
   @Test
@@ -282,7 +291,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
   }
 
   @Test
@@ -306,6 +315,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(7);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
   }
 }
