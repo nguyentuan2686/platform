@@ -64,6 +64,15 @@ public class QaFrames {
     return frame("qa_refunded");
   }
 
+  /**
+   * The one line that closes a knowledge-base answer to a question touching investment, loans or
+   * lending: the reading is a tài lộc tendency, not financial advice. Empty when the frame is
+   * missing.
+   */
+  public String financeCaution() {
+    return frame("qa_finance_caution");
+  }
+
   /** The note under a chart-facts-only answer: the material for this point is still missing. */
   public String noMaterial() {
     return frame("qa_no_material");

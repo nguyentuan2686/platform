@@ -82,6 +82,8 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
       "(\\s*(?:,|-|–|với|và|hay|hoặc|đến|tới|voi|va|hoac|den)\\s*(?:(?:năm|nam)\\s+)?)";
   private static final Pattern LIST_NEXT =
       Pattern.compile("(?<!\\d)(\\d{4})" + JOIN + "(\\d{2})(?!\\d)" + NOT_AGE);
+  private static final Pattern SPACE_NEXT =
+      Pattern.compile("(?<!\\d)(\\d{4})(\\s+)(\\d{2})(?!\\d)" + NOT_AGE);
   private static final Pattern BARE_PAIR =
       Pattern.compile(
           "(?<![\\p{L}\\p{N}'’‘])(\\d{2})(\\s*(?:-|–|với|và|hay|voi|va)\\s*)(\\d{2})(?!\\d)"
@@ -161,10 +163,20 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
                       && Integer.parseInt(b) - Integer.parseInt(a) <= MAX_TARGET_YEARS;
               return close ? a + m.group(2) + b : m.group();
             });
-    // a list or range continues a full year: repeat for "năm 26, 27 và 28"
+    // a list or range continues a full year: repeat for "năm 26, 27 và 28"; with no separator
+    // ("năm 26 27", eval 2026-12-08) only a close later year
     for (int i = 0; i < MAX_TARGET_YEARS; i++) {
       String next =
           replace(LIST_NEXT, s, m -> m.group(1) + m.group(2) + full(m.group(3), currentYear));
+      next =
+          replace(
+              SPACE_NEXT,
+              next,
+              m -> {
+                String b = full(m.group(3), currentYear);
+                int gap = b.length() == 4 ? Integer.parseInt(b) - Integer.parseInt(m.group(1)) : -1;
+                return gap > 0 && gap <= MAX_TARGET_YEARS ? m.group(1) + m.group(2) + b : m.group();
+              });
       if (next.equals(s)) {
         break;
       }

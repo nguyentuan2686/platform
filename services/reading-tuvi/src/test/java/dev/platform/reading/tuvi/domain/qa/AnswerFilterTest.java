@@ -135,15 +135,18 @@ class AnswerFilterTest {
         .isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.PAID)).isEqualTo(new Reject("length"));
     assertThat(AnswerFilter.check(SAFE, AnswerLimits.FOLLOW_UP)).isInstanceOf(Pass.class);
-    // eight different copies (a repeated sentence would be dropped), ~ 1050 chars
-    String longer =
-        String.join(
-            " ",
-            java.util.stream.IntStream.rangeClosed(1, 8)
-                .mapToObj(i -> SAFE.replace(".", " (" + i + ")."))
-                .toList());
+    // different copies (a repeated sentence would be dropped) until past the free limit
+    StringBuilder copies = new StringBuilder(SAFE.replace(".", " (100)."));
+    for (int i = 101; copies.length() <= AnswerLimits.FREE.max(); i++) {
+      copies.append(' ').append(SAFE.replace(".", " (" + i + ")."));
+    }
+    String longer = copies.toString();
     assertThat(AnswerFilter.check(longer, AnswerLimits.FREE)).isEqualTo(new Reject("length"));
-    assertThat(AnswerFilter.check(longer, AnswerLimits.FOLLOW_UP)).isInstanceOf(Pass.class);
+    assertThat(AnswerFilter.check(longer, AnswerLimits.FOLLOW_UP))
+        .isEqualTo(
+            longer.length() > AnswerLimits.FOLLOW_UP.max()
+                ? new Reject("length")
+                : AnswerFilter.check(longer, AnswerLimits.PAID));
     assertThat(AnswerFilter.check(longer, AnswerLimits.PAID)).isInstanceOf(Pass.class);
     assertThat(
             AnswerFilter.check(
@@ -159,7 +162,8 @@ class AnswerFilterTest {
     assertThat(AnswerLimits.FOLLOW_UP.min()).isEqualTo(60);
     assertThat(AnswerLimits.FOLLOW_UP.max()).isEqualTo(1200);
     assertThat(AnswerLimits.FREE.min()).isEqualTo(60);
-    assertThat(AnswerLimits.FREE.max()).isEqualTo(800);
+    // eval 2026-12-08: free answers aim at ~400-900 characters
+    assertThat(AnswerLimits.FREE.max()).isEqualTo(1100);
   }
 
   @Test

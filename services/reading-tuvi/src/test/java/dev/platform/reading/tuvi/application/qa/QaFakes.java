@@ -185,6 +185,7 @@ final class QaFakes {
       frames.put("qa_refunded", "ĐÃ-TRẢ");
       frames.put("qa_extractive", "TƯ-LIỆU-NOTE");
       frames.put("qa_no_material", "CHƯA-CÓ-TƯ-LIỆU");
+      frames.put("qa_finance_caution", "LỜI-NHẮC-TIỀN-BẠC của con.");
       frames.put("qa_out_of_scope", "NGOÀI-LÁ-SỐ:");
       frames.put("qa_examples_tinhduyen", "VÍ-DỤ-TÌNH-DUYÊN");
       frames.put("qa_daily_trivia", "XEM-VẬN-HÔM-NAY");
@@ -204,6 +205,9 @@ final class QaFakes {
       }
       if (v.startsWith("tuvi:frame=")) {
         return Optional.ofNullable(frames.get(v.substring("tuvi:frame=".length())));
+      }
+      if (!noMaterial && v.startsWith("tuvi:napam=")) {
+        return Optional.of("Bản mệnh " + v.substring("tuvi:napam=".length()) + ".");
       }
       // every palace overview has a passage, unless the material is switched off
       if (!noMaterial && v.matches("tuvi:palace=[A-Za-z]+")) {

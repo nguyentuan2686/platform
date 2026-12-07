@@ -31,7 +31,11 @@ class AnsweredTopicTest {
     assertThat(of(QaTopic.SuNghiep, "bao giờ tôi có con")).isEqualTo(QaTopic.GiaDao);
     assertThat(of(QaTopic.SuNghiep, "anh chị em trong nhà có hòa thuận không"))
         .isEqualTo(QaTopic.GiaDao);
-    assertThat(of(QaTopic.SucKhoe, "năm nay tôi có mua được nhà không")).isEqualTo(QaTopic.GiaDao);
+    // buying a house or land is an asset question (Điền Trạch is a Tài lộc palace)
+    assertThat(of(QaTopic.SucKhoe, "năm nay tôi có mua được nhà không")).isEqualTo(QaTopic.TaiLoc);
+    assertThat(of(QaTopic.TinhDuyen, "Năm sau có nên mua đất không?")).isEqualTo(QaTopic.TaiLoc);
+    // under Gia đạo a house stays a family matter
+    assertThat(of(QaTopic.GiaDao, "Năm nay sửa nhà có được không?")).isEqualTo(QaTopic.GiaDao);
   }
 
   @Test
@@ -40,10 +44,40 @@ class AnsweredTopicTest {
     assertThat(of(QaTopic.TinhDuyen, "năm tuổi có gặp hạn gì không")).isEqualTo(QaTopic.VanNam);
   }
 
+  /** Eval 2026-12-08: "công việc" under Tình duyên was answered as love. */
+  @Test
+  void work_in_general_is_a_career_question() {
+    assertThat(of(QaTopic.TinhDuyen, "Công việc năm nay có ổn không?")).isEqualTo(QaTopic.SuNghiep);
+    assertThat(of(QaTopic.SucKhoe, "sự nghiệp năm sau thế nào")).isEqualTo(QaTopic.SuNghiep);
+    assertThat(of(QaTopic.TinhDuyen, "cv nam nay co on k")).isEqualTo(QaTopic.SuNghiep);
+  }
+
+  /**
+   * Eval 2026-12-08: a parent's (or child's, sibling's) health is read from the family palaces, not
+   * from the asker's own Tật Ách: Gia đạo, whatever the chip.
+   */
+  @Test
+  void a_relative_s_health_is_a_family_question() {
+    assertThat(of(QaTopic.VanNam, "Bố mẹ tôi năm nay có khỏe không?")).isEqualTo(QaTopic.GiaDao);
+    assertThat(of(QaTopic.SucKhoe, "mẹ tôi sức khỏe năm nay ra sao")).isEqualTo(QaTopic.GiaDao);
+    assertThat(of(QaTopic.TaiLoc, "bố mẹ e năm sau có khỏe k")).isEqualTo(QaTopic.GiaDao);
+    assertThat(of(QaTopic.SucKhoe, "con tôi năm sau có hay ốm đau không"))
+        .isEqualTo(QaTopic.GiaDao);
+    // the asker's own health stays health
+    assertThat(of(QaTopic.GiaDao, "sức khỏe của tôi năm nay ra sao")).isEqualTo(QaTopic.SucKhoe);
+  }
+
+  @Test
+  void a_stock_loss_with_a_fortune_question_is_tai_loc() {
+    assertThat(
+            of(
+                QaTopic.SuNghiep,
+                "Năm nay tôi bị lỗ chứng khoán khá nhiều, năm sau có gỡ lại được không"))
+        .isEqualTo(QaTopic.TaiLoc);
+  }
+
   @Test
   void the_chip_stays_when_the_question_names_it() {
-    // health and parents: the chip is one of them
-    assertThat(of(QaTopic.SucKhoe, "mẹ tôi sức khỏe năm nay ra sao")).isEqualTo(QaTopic.SucKhoe);
     assertThat(of(QaTopic.SuNghiep, "chồng tôi có được thăng chức không"))
         .isEqualTo(QaTopic.SuNghiep);
     assertThat(of(QaTopic.TinhDuyen, "tình duyên năm sau thế nào")).isEqualTo(QaTopic.TinhDuyen);

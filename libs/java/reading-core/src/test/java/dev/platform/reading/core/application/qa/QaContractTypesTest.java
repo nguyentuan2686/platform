@@ -37,7 +37,7 @@ class QaContractTypesTest {
     assertThat(AnswerLimits.values()).extracting(AnswerLimits::min).containsExactly(150, 60, 60);
     assertThat(AnswerLimits.values())
         .extracting(AnswerLimits::max)
-        .containsExactly(2000, 1200, 800);
+        .containsExactly(2000, 1200, 1100);
   }
 
   @Test

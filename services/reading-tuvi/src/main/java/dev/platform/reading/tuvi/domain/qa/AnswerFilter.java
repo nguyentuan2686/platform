@@ -34,6 +34,8 @@ public final class AnswerFilter {
           "CÂU HỎI",
           "THỜI VẬN",
           "NĂM ĐƯỢC HỎI",
+          "XU HƯỚNG CẢ ĐỜI",
+          "LƯU Ý:",
           "KẾT LUẬN",
           "<<<",
           ">>>",

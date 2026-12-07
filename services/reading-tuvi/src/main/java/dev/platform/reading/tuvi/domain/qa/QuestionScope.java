@@ -128,10 +128,15 @@ public final class QuestionScope {
       lexicon(
           "năm nay|năm sau|năm tới|sang năm|tháng này|tháng sau|tháng tới|đầu năm|cuối năm"
               + "|tương lai|cuộc đời|tình duyên|công việc|sự nghiệp|tiền bạc|tài lộc|sức khỏe"
-              + "|gia đạo|gia đình|hôn nhân|bao giờ|khi nào|năm nào|bình an",
+              + "|gia đạo|gia đình|hôn nhân|bao giờ|khi nào|năm nào|bình an"
+              // the asker's nature and in-laws (eval 2026-12-08: ruled out by the model)
+              + "|có số|tính cách|tính tình|tính nết|khó tính|điểm mạnh|điểm yếu|bản thân"
+              + "|mẹ chồng|bố chồng|nhà chồng|mẹ vợ|bố vợ|nhà vợ",
           "nam nay|nam sau|nam toi|sang nam|thang nay|thang sau|thang toi|dau nam|cuoi nam"
               + "|tuong lai|cuoc doi|tinh duyen|cong viec|su nghiep|tien bac|tai loc|suc khoe"
-              + "|gia dao|gia dinh|hon nhan|bao gio|khi nao|nam nao|binh an");
+              + "|gia dao|gia dinh|hon nhan|bao gio|khi nao|nam nao|binh an"
+              + "|tinh cach|tinh tinh|tinh net|kho tinh|diem manh|diem yeu|ban than"
+              + "|me chong|bo chong|nha chong|me vo|bo vo|nha vo");
 
   /** A calendar year: a tử vi question about a given year (a weak anchor). */
   private static final Pattern YEAR = Pattern.compile("(?<!\\d)(?:19|20)\\d{2}(?!\\d)");

@@ -4,7 +4,7 @@ package dev.platform.reading.core.domain.qa;
 public enum AnswerLimits {
   PAID(150, 2000),
   FOLLOW_UP(60, 1200),
-  FREE(60, 800);
+  FREE(60, 1100);
 
   private final int min;
   private final int max;

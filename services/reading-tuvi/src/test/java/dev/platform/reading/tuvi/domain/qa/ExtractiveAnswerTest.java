@@ -72,21 +72,19 @@ class ExtractiveAnswerTest {
             .orElseThrow();
 
     List<String> paragraphs = List.of(out.split("\n\n"));
+    // the years come first, no lead-in
     assertThat(paragraphs.get(0))
-        .isEqualTo(
-            "Con hỏi về chuyện tình duyên trong năm 2026 (năm nay) và năm 2027 (năm sau), ta xem"
-                + " lá số của con như sau.");
-    // one general sentence: the topic's own palace
-    assertThat(paragraphs.get(1)).startsWith("Cung Phu Thê có Thái Dương");
-    assertThat(paragraphs.get(2))
         .startsWith(
             "Năm 2026 (năm nay): lưu niên ở cung Quan Lộc, đại hạn ở cung Phúc Đức (2019–2028)."
                 + " Với chuyện tình duyên, Tham Lang Hóa Kỵ vào cung Phu Thê.")
         .endsWith(S_KY);
-    assertThat(paragraphs.get(3))
+    assertThat(paragraphs.get(1))
         .startsWith("Năm 2027 (năm sau): lưu niên ở cung Quan Lộc")
         .contains("năm này không có sao Tứ Hóa nào vào cung của chủ đề");
-    assertThat(out.length()).isLessThanOrEqualTo(AnswerLimits.FREE.max());
+    // then one sentence on the topic's own palace; Mệnh is not asked about
+    assertThat(paragraphs.get(2)).startsWith("Cung Phu Thê có Thái Dương");
+    assertThat(out).doesNotContain("Cung Mệnh", S_MENH, "Con hỏi về chuyện");
+    assertThat(out.length()).isLessThanOrEqualTo(ExtractiveAnswer.MAX_CHARS);
     assertThat(AnswerFilter.check(out, AnswerLimits.FREE, List.of(2026, 2027)))
         .isInstanceOf(FilterResult.Pass.class);
   }
@@ -121,7 +119,7 @@ class ExtractiveAnswerTest {
   }
 
   @Test
-  void lead_in_names_the_topic_then_each_palace_with_its_stars_and_snippets() {
+  void the_topic_palaces_with_their_stars_and_snippets_without_menh() {
     String out =
         ExtractiveAnswer.compose(
                 QaTopic.TinhDuyen,
@@ -130,13 +128,102 @@ class ExtractiveAnswerTest {
                 AnswerLimits.PAID)
             .orElseThrow();
 
-    assertThat(out).startsWith("Con hỏi về chuyện tình duyên");
-    assertThat(out).contains("Cung Mệnh có Tử Vi (Miếu), Thiên Phủ (Vượng).");
-    assertThat(out).contains("Cung Phu Thê có Thái Dương (Vượng, Hóa Lộc), gặp Tuần.");
-    assertThat(out).contains(S_MENH, S_PT1, S_PT2);
+    // no verdict and no snippet that says "con": a short lead-in carries the voice
+    assertThat(out)
+        .startsWith("Về chuyện tình duyên, ta xem lá số của con như sau.")
+        .contains("Cung Phu Thê có Thái Dương (Vượng, Hóa Lộc), gặp Tuần.");
+    assertThat(out).contains(S_PT1, S_PT2).doesNotContain("Cung Mệnh", S_MENH);
     // the topic palace comes right after its own header
     assertThat(out.indexOf(S_PT1)).isGreaterThan(out.indexOf("Cung Phu Thê"));
     assertThat(AnswerFilter.check(out, AnswerLimits.PAID)).isInstanceOf(FilterResult.Pass.class);
+  }
+
+  @Test
+  void menh_stays_when_the_question_is_about_the_asker() {
+    String out =
+        ExtractiveAnswer.compose(
+                QaTopic.VanNam,
+                ctx(List.of(MENH, PHU_THE), Optional.empty(), List.of()),
+                List.of(List.of(S_MENH), List.of(S_PT1)),
+                List.of(),
+                AnswerLimits.FREE,
+                true,
+                "")
+            .orElseThrow();
+    assertThat(out).contains("Cung Mệnh có Tử Vi (Miếu), Thiên Phủ (Vượng).", S_MENH);
+    // and when it is the only palace
+    String only =
+        ExtractiveAnswer.compose(
+                QaTopic.VanNam,
+                ctx(List.of(MENH), Optional.empty(), List.of()),
+                List.of(List.of(S_MENH)),
+                AnswerLimits.FREE)
+            .orElseThrow();
+    assertThat(only).contains("Cung Mệnh", S_MENH);
+  }
+
+  /** Eval 2026-12-08: a fallback had no conclusion; the life-stage verdict now leads. */
+  @Test
+  void the_life_line_leads_and_the_closing_line_ends() {
+    String life =
+        "Tình duyên của con càng về sau càng tốt: tuổi trẻ có phần trắc trở, duyên đến muộn;"
+            + " từ trung niên về sau thuận, con có người thương bên cạnh.";
+    String closing = "Chuyện đầu tư hay cho vay cụ thể thì con nên hỏi người có chuyên môn nhé.";
+    QaContext ctx = ctx(List.of(MENH, PHU_THE), Optional.empty(), List.of()).withLifeLine(life);
+    String out =
+        ExtractiveAnswer.compose(
+                QaTopic.TinhDuyen,
+                ctx,
+                List.of(List.of(S_MENH), List.of(S_PT1)),
+                List.of(),
+                AnswerLimits.FREE,
+                false,
+                closing)
+            .orElseThrow();
+    assertThat(out).startsWith(life).endsWith(closing).contains("Cung Phu Thê", S_PT1);
+    assertThat(AnswerFilter.check(out, AnswerLimits.FREE)).isInstanceOf(FilterResult.Pass.class);
+  }
+
+  @Test
+  void an_asked_year_opens_with_its_verdict() {
+    YearlyVerdict.Verdict v =
+        new YearlyVerdict.Verdict(
+            2026,
+            QaTopic.TinhDuyen,
+            YearlyVerdict.Level.THUAN,
+            3,
+            List.of(
+                new YearlyVerdict.Reason("loc_on_topic", 2, "Hóa Lộc năm vào cung Phu Thê", "")));
+    QaContext ctx =
+        asked(
+            List.of(year(2026, "Năm 2026 (năm nay)", List.of()).withVerdict(v, QaTopic.TinhDuyen)));
+    String out =
+        ExtractiveAnswer.compose(
+                QaTopic.TinhDuyen,
+                ctx,
+                List.of(List.of(S_MENH), List.of(S_PT1)),
+                List.of(List.of()),
+                AnswerLimits.FREE)
+            .orElseThrow();
+    assertThat(out)
+        .startsWith(
+            "Năm 2026 (năm nay): tình duyên của con: thuận, vì Hóa Lộc năm vào cung Phu Thê.");
+  }
+
+  @Test
+  void a_long_context_stays_short() {
+    String longSnippet = "Con là người " + "chăm chỉ và bền bỉ, ".repeat(12) + "ta thấy vậy.";
+    String out =
+        ExtractiveAnswer.compose(
+                QaTopic.TinhDuyen,
+                ctx(List.of(MENH, PHU_THE, EMPTY), Optional.empty(), List.of()),
+                List.of(
+                    List.of(longSnippet),
+                    List.of(longSnippet, S_PT1, S_PT2),
+                    List.of(longSnippet + " Thêm.")),
+                AnswerLimits.PAID)
+            .orElseThrow();
+    assertThat(out.length()).isLessThanOrEqualTo(ExtractiveAnswer.MAX_CHARS);
   }
 
   @Test
@@ -229,8 +316,8 @@ class ExtractiveAnswerTest {
                 List.of(List.of(), List.of(), List.of(), List.of(), List.of()),
                 AnswerLimits.FREE)
             .orElseThrow();
+    assertThat(out).contains("Cung Phu Thê", "Đại hạn hiện tại").doesNotContain("Cung Mệnh");
     assertThat(out.length()).isLessThanOrEqualTo(AnswerLimits.FREE.max());
-    assertThat(out).contains("Cung Mệnh", "Cung Phu Thê", "Đại hạn hiện tại");
   }
 
   @Test

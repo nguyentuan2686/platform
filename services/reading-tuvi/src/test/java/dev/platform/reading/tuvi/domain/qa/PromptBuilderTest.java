@@ -98,10 +98,89 @@ class PromptBuilderTest {
     String s = system(build("tình duyên ra sao", List.of(), PromptKind.FREE));
     assertThat(s)
         .contains("Người hỏi thường tự xưng \"con\"")
-        .contains("nên hay không nên làm một việc trong chủ đề này")
-        .contains("hỏi về lá số của người khác")
-        .contains("kể cả khi chúng chỉ cho thấy một xu hướng chung")
+        .contains("nên hay chưa nên làm một việc")
+        .contains("nhờ xem lá số riêng của một người khác")
+        .contains("kể cả khi chỉ là xu hướng chung")
         .contains("\"năm tới\", \"sang năm\" là năm kế tiếp");
+  }
+
+  /**
+   * Eval 2026-12-08: 34 of 119 in-scope questions were declined ("lấy chồng muộn", "mẹ chồng khó
+   * tính", "điểm mạnh điểm yếu", "kể thêm đi", "tháng nào"). The rules now say what is in scope,
+   * that missing detail is no reason to decline, and that the chart reads by year.
+   */
+  @Test
+  void decline_rules_name_what_is_in_scope_and_the_chart_reads_by_year() {
+    String s = system(build("tình duyên ra sao", List.of(), PromptKind.FREE));
+    assertThat(s)
+        .contains("không phải lý do để từ chối")
+        .contains("khi cả các khối đó đều trống")
+        .contains("tính cách, điểm mạnh điểm yếu, sớm hay muộn")
+        .contains("mẹ chồng")
+        .contains("\"kể thêm đi\"")
+        .contains("không theo tháng, quý, tuần hay ngày")
+        .contains("lá số của con đọc theo năm")
+        .contains("không bịa thêm sao, cung, năm hay sự việc");
+  }
+
+  /** Eval 2026-12-08: model answers often had no conclusion; the first sentence now gives it. */
+  @Test
+  void the_first_sentence_is_the_verdict() {
+    String s = system(build("tình duyên ra sao", List.of(), PromptKind.FREE));
+    assertThat(s)
+        .contains("câu đầu tiên trả lời thẳng đúng điều được hỏi")
+        .contains("không thay cho câu trả lời")
+        .contains("chỉ đi với Hóa Lộc, Hóa Quyền, Hóa Khoa hay Hóa Kỵ đúng như dữ liệu ghi")
+        .contains("đoạn của năm đầu là câu mở đầu câu trả lời")
+        .contains("XU HƯỚNG CẢ ĐỜI");
+    assertThat(s).doesNotContain("%");
+  }
+
+  @Test
+  void the_life_line_sits_before_the_passages_and_never_with_an_asked_year() {
+    QaContext ctx =
+        QaContextBuilder.build(chart, Optional.empty(), QaTopic.TinhDuyen, "x")
+            .withLifeLine("Tình duyên của con càng về sau càng tốt.");
+    String user =
+        lastUser(
+            PromptBuilder.build(
+                QaTopic.TinhDuyen, "vi", List.of("a"), ctx, "x", List.of(), PromptKind.FREE));
+    assertThat(user)
+        .contains("XU HƯỚNG CẢ ĐỜI: Tình duyên của con càng về sau càng tốt.\nTƯ LIỆU:");
+    assertThat(lastUser(build("x", List.of(), PromptKind.FREE))).doesNotContain("XU HƯỚNG");
+  }
+
+  /**
+   * Eval 2026-12-08: "Hóa Kỵ ở Mệnh" (Văn Khúc, a minor star) was stated from a passage only; a
+   * minor star with a natal Hóa is now a fact of its palace.
+   */
+  @Test
+  void a_minor_star_with_a_natal_hoa_is_a_palace_fact() {
+    PalaceFact f = new PalaceFact("Mệnh", List.of(), false, false, List.of("Văn Khúc (Hóa Kỵ)"));
+    QaContext ctx = new QaContext(List.of(), List.of(f), List.of(), 2026, List.of());
+    String user =
+        lastUser(
+            PromptBuilder.build(
+                QaTopic.VanNam, "vi", List.of("a"), ctx, "x", List.of(), PromptKind.FREE));
+    assertThat(user)
+        .contains("- Cung Mệnh: không có chính tinh; sao phụ mang Hóa: Văn Khúc (Hóa Kỵ)\n");
+    assertThat(ExtractiveAnswer.header(f))
+        .isEqualTo("Cung Mệnh vô chính diệu, sao phụ Văn Khúc (Hóa Kỵ).");
+    assertThat(StarGrounding.ungrounded("Văn Khúc Hóa Kỵ ở Mệnh khiến con hay lo.", user))
+        .isEmpty();
+  }
+
+  /** Eval 2026-12-08: a mixed money question gets the tài lộc reading plus one caution line. */
+  @Test
+  void a_finance_mention_adds_one_caution_note_before_the_question() {
+    QaContext ctx = QaContextBuilder.build(chart, Optional.empty(), QaTopic.TaiLoc, "x");
+    String user =
+        lastUser(
+            PromptBuilder.build(
+                QaTopic.TaiLoc, "vi", List.of("a"), ctx, "x", List.of(), PromptKind.FREE, true));
+    assertThat(user).contains("LƯU Ý: câu hỏi có nhắc tới đầu tư").contains("đúng một câu");
+    assertThat(user.indexOf("LƯU Ý:")).isLessThan(user.indexOf("CÂU HỎI:"));
+    assertThat(lastUser(build("x", List.of(), PromptKind.FREE))).doesNotContain("LƯU Ý");
   }
 
   @Test
@@ -111,7 +190,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
   }
 
   @Test
@@ -140,10 +219,11 @@ class PromptBuilderTest {
     Prompt free = build("tình duyên ra sao", List.of(), PromptKind.FREE);
     assertThat(paid.maxTokens()).isEqualTo(900);
     assertThat(follow.maxTokens()).isEqualTo(600);
-    assertThat(free.maxTokens()).isEqualTo(350);
+    // eval 2026-12-08: free answers averaged 365 characters; ~400-900 is the aim
+    assertThat(free.maxTokens()).isEqualTo(600);
     assertThat(system(paid)).contains("120 đến 250 từ");
-    assertThat(system(follow)).contains("150 từ");
-    assertThat(system(free)).contains("80 từ");
+    assertThat(system(follow)).contains("60 đến 150 từ");
+    assertThat(system(free)).contains("90 đến 170 từ");
   }
 
   @Test
@@ -285,9 +365,9 @@ class PromptBuilderTest {
         .contains(
             "\"NĂM ĐƯỢC HỎI\"",
             "\"Năm 2026 (năm nay): ...\"",
-            "nhiều nhất một câu chung",
+            "đoạn của năm đầu là câu mở đầu câu trả lời",
             "Không bỏ sót năm nào",
-            "không nói chung chung");
+            "Không nói chung chung");
     assertThat(PromptBuilder.askedYears(p)).containsExactly(2026, 2027);
   }
 
@@ -296,7 +376,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
   }
 
   @Test
@@ -320,6 +400,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
   }
 }

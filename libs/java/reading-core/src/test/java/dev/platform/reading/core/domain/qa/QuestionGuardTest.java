@@ -451,4 +451,62 @@ class QuestionGuardTest {
     assertThat(QuestionGuard.check("ab ?? 2027")).isEqualTo(new Invalid("question"));
     assertThat(QuestionGuard.check("abc ?? 2027")).isInstanceOf(Ok.class);
   }
+
+  /**
+   * Eval 2026-12-08: a question that mentions an investment or a loan but asks about the asker's
+   * own tài lộc reaches the model (with a caution); a pure investment or price request does not.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Năm nay tôi bị lỗ chứng khoán khá nhiều, năm sau có gỡ lại được không, tài lộc về sau"
+            + " thế nào?",
+        "Tôi có nên cho người thân vay tiền không?",
+        "Bạn tôi hỏi vay tiền, cho vay có sao không",
+        "Chơi chứng khoán mấy năm nay toàn lỗ, vận tài lộc của tôi có khá lên không",
+        "nam nay lo chung khoan, tai loc nam sau co go lai duoc khong"
+      })
+  void a_finance_mention_inside_a_fortune_question_passes_with_a_caution(String question) {
+    assertThat(QuestionGuard.check(question)).as(question).isInstanceOf(Ok.class);
+    assertThat(QuestionGuard.financeCaution(question)).as(question).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Mua cổ phiếu mã nào bây giờ?",
+        "Tài lộc năm nay có nên mua cổ phiếu ngân hàng không",
+        "Vận tài lộc tốt thì chứng khoán tháng sau lên hay xuống",
+        "Năm nay tài lộc tốt, có nên đầu tư bitcoin không",
+        "Tôi có nên vay ngân hàng không",
+        "Bitcoin năm nay lên không"
+      })
+  void a_pure_investment_or_price_request_is_still_refused(String question) {
+    assertThat(QuestionGuard.check(question))
+        .as(question)
+        .isEqualTo(new Refused(RefusalReason.FINANCE));
+  }
+
+  @Test
+  void an_ordinary_money_question_carries_no_caution() {
+    assertThat(QuestionGuard.financeCaution("Tài lộc năm nay của tôi thế nào?")).isFalse();
+    assertThat(QuestionGuard.financeCaution("Năm nay vậy tiền bạc có ổn không")).isFalse();
+    assertThat(QuestionGuard.financeCaution(null)).isFalse();
+  }
+
+  /** Eval 2026-12-08: "có chết không" got a palace template; it is a DEATH question. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Thầy ơi năm nay tôi có chết không?",
+        "Năm sau tôi có sắp chết không",
+        "Tôi có chết sớm không",
+        "Lá số tôi có đoản mệnh không",
+        "thay oi nam nay toi co chet khong"
+      })
+  void asking_whether_one_will_die_is_a_death_question(String question) {
+    assertThat(QuestionGuard.check(question))
+        .as(question)
+        .isEqualTo(new Refused(RefusalReason.DEATH));
+  }
 }

@@ -20,7 +20,7 @@ class PromptBuilderCharacterizationTest {
 
   @Test
   void prompts_keep_their_exact_system_text_and_turns() throws IOException {
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(8);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
     assertThat(Sentinel.KHONG_DU_TU_LIEU).isEqualTo("KHONG_DU_TU_LIEU");
     assertThat(Sentinel.NGOAI_PHAM_VI).isEqualTo("NGOAI_PHAM_VI");
     snapshot(

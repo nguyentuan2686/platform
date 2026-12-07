@@ -216,7 +216,8 @@ class QaContextBuilderTest {
             chart, Map.of(), QaTopic.TinhDuyen, "khi nào", new TimingIntent(true, List.of()), 2026);
     assertThat(ctx.timing())
         .isEqualTo(TimingLines.lines(chart, List.of("Menh", "PhuThe"), 2026))
-        .hasSize(3);
+        // current đại hạn and Phu Thê's flow year; its đại hạn (age 106) is past any plausible age
+        .hasSize(2);
     assertThat(ctx.years()).isEmpty();
     assertThat(QaContextBuilder.build(chart, Optional.empty(), QaTopic.TinhDuyen, "x").timing())
         .isEmpty();
