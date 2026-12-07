@@ -1,0 +1,4 @@
+.env
+runs/*.json
+captures/
+runs/latest.md

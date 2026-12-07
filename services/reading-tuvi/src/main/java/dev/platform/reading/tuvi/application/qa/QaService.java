@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.application.qa;
 import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.core.application.qa.FreeQuota;
 import dev.platform.reading.core.application.qa.QaAnswerCachePort;
+import dev.platform.reading.core.application.qa.QaCapturePort;
 import dev.platform.reading.core.application.qa.QaMetricsPort;
 import dev.platform.reading.core.application.qa.QaPipeline;
 import dev.platform.reading.core.application.qa.QaRegenerationPort.Regeneration;
@@ -61,10 +62,41 @@ public class QaService {
       Clock clock,
       QaSettings settings,
       QaMetricsPort metrics) {
+    this(
+        identity,
+        charts,
+        knowledge,
+        gateway,
+        repo,
+        store,
+        cache,
+        cipher,
+        frames,
+        clock,
+        settings,
+        metrics,
+        QaCapturePort.NONE);
+  }
+
+  /** {@code capture}: local eval only ({@link QaCapturePort}). */
+  public QaService(
+      IdentityPort identity,
+      ChartPort charts,
+      KnowledgePort knowledge,
+      LlmGateway gateway,
+      QaRepositoryPort repo,
+      QaStore store,
+      QaAnswerCachePort cache,
+      QaTextCipherPort cipher,
+      QaFrames frames,
+      Clock clock,
+      QaSettings settings,
+      QaMetricsPort metrics,
+      QaCapturePort capture) {
     var site = new TuviQaPlugin(identity, charts, knowledge, frames, clock, metrics);
     this.pipeline =
         new QaPipeline<>(
-            identity, site, gateway, repo, store, cache, cipher, clock, settings, metrics);
+            identity, site, gateway, repo, store, cache, cipher, clock, settings, metrics, capture);
   }
 
   public Prepared prepare(AskCommand command) {

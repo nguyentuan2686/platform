@@ -97,6 +97,32 @@ class QaPipelineTest {
   }
 
   @Test
+  void an_eval_capture_records_the_prompt_then_each_raw_model_output() {
+    QaCapturePort capture = mock(QaCapturePort.class);
+    QaPipeline<String> captured =
+        new QaPipeline<>(
+            identity,
+            site,
+            gateway,
+            repo,
+            store,
+            cache,
+            cipher,
+            clock,
+            settings,
+            QaMetricsPort.NOOP,
+            capture);
+    when(gateway.complete(any())).thenReturn(new LlmCompletion("raw answer", "model", 1, 1));
+    var job = (Prepared.Job) captured.prepare(command(QaKind.PAID, QUESTION));
+    captured.generate(job);
+
+    var order = inOrder(capture, gateway);
+    order.verify(capture).capture(id, 0, job.prompt(), null, null);
+    order.verify(gateway).complete(any());
+    order.verify(capture).capture(id, 0, job.prompt(), "raw answer", "model");
+  }
+
+  @Test
   void upstream_failure_during_prepare_precedes_the_charge() {
     when(site.prepare("token", TOPIC, QUESTION, LANG))
         .thenThrow(new IllegalStateException("chart"));

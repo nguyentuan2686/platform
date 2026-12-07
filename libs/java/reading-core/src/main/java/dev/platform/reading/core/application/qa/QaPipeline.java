@@ -59,6 +59,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   private final Clock clock;
   private final QaSettings settings;
   private final QaMetricsPort metrics;
+  private final QaCapturePort capture;
 
   public QaPipeline(
       IdentityPort identity,
@@ -71,6 +72,34 @@ public final class QaPipeline<C> implements QaRegenerationPort {
       Clock clock,
       QaSettings settings,
       QaMetricsPort metrics) {
+    this(
+        identity,
+        site,
+        gateway,
+        repo,
+        store,
+        cache,
+        cipher,
+        clock,
+        settings,
+        metrics,
+        QaCapturePort.NONE);
+  }
+
+  /** {@code capture}: local evaluation only ({@link QaCapturePort}). */
+  public QaPipeline(
+      IdentityPort identity,
+      QaSitePlugin<C> site,
+      LlmGateway gateway,
+      QaRepositoryPort repo,
+      QaStore store,
+      QaAnswerCachePort cache,
+      QaTextCipherPort cipher,
+      Clock clock,
+      QaSettings settings,
+      QaMetricsPort metrics,
+      QaCapturePort capture) {
+    this.capture = capture;
     this.identity = identity;
     this.site = site;
     this.gateway = gateway;
@@ -479,6 +508,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   private QaOutcome doGenerate(Prepared.Job job) {
     Optional<String> cached = cached(job);
     if (cached.isPresent()) {
+      capture.capture(job.readingId(), job.seq(), job.prompt(), cached.get(), "cache");
       return answered(job, cached.get(), "cache", List.of(), false);
     }
     Attempt attempt = attempt(job);
@@ -577,6 +607,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     LlmRequest request = request(job);
     String rule = null;
     boolean called = false;
+    capture.capture(job.readingId(), job.seq(), job.prompt(), null, null);
     for (int attempt = 0; attempt < 2; attempt++) {
       LlmCompletion completion;
       try {
@@ -586,6 +617,8 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         return new Attempt.Failed("all_providers_exhausted", called);
       }
       called = true;
+      capture.capture(
+          job.readingId(), job.seq(), job.prompt(), completion.text(), completion.provider());
       Optional<Decline> sentinel = site.sentinel(completion.text(), job.lang());
       if (sentinel.isPresent()) {
         Decline decline = sentinel.get();

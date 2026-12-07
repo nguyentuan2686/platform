@@ -1,0 +1,7 @@
+[
+  {"id": "c1", "note": "nam 1990, giờ Thìn", "calendar": "solar", "date": "1990-01-01", "time": "08:00", "gender": "male"},
+  {"id": "c2", "note": "nữ 1994, giờ Sửu", "calendar": "solar", "date": "1994-03-12", "time": "01:30", "gender": "female"},
+  {"id": "c3", "note": "nam 1985, giờ Ngọ", "calendar": "solar", "date": "1985-07-20", "time": "12:15", "gender": "male"},
+  {"id": "c4", "note": "nữ 1999, giờ Dậu", "calendar": "solar", "date": "1999-11-02", "time": "18:40", "gender": "female"},
+  {"id": "c5", "note": "nam 2001, giờ Tý", "calendar": "solar", "date": "2001-05-27", "time": "23:30", "gender": "male"}
+]
