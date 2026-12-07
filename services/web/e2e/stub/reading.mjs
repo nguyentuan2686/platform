@@ -135,9 +135,10 @@ async function ask(req, res, body, send, who, token) {
     id: body.reading_id,
     subject: who.id,
     kind: body.kind,
-    topic: body.topic,
+    // like the service: a question that clearly names another area is answered under its topic
+    topic: /tình duyên/i.test(q) ? "TinhDuyen" : body.topic,
     created_at: new Date().toISOString(),
-    follow_ups_left: body.kind === "PAID" ? 2 : 0,
+    follow_ups_left: 2,
     notice: null,
     retry_until: null,
     status: refused ? "REFUSED" : queued && body.kind === "PAID" ? "RETRYING" : "ANSWERED",
@@ -173,12 +174,17 @@ async function followUp(res, id, body, send, who) {
     send(res, 400, problem(400), "application/problem+json");
     return;
   }
-  if (r.kind !== "PAID" || r.status !== "ANSWERED") {
+  if (r.status !== "ANSWERED") {
     send(res, 409, problem(409, "reading_not_answered"), "application/problem+json");
     return;
   }
   if (r.follow_ups_left < 1) {
     send(res, 409, problem(409, "follow_ups_exhausted"), "application/problem+json");
+    return;
+  }
+  // a follow-up on a free chat is one of the day's free chats
+  if (r.kind === "FREE" && (freeUsed.get(who.id) ?? 0) >= FREE_LIMIT) {
+    send(res, 409, problem(409, "free_quota"), "application/problem+json");
     return;
   }
   const seq = r.messages.length;
@@ -189,6 +195,7 @@ async function followUp(res, id, body, send, who) {
     return;
   }
   r.follow_ups_left -= 1;
+  if (r.kind === "FREE") freeUsed.set(who.id, (freeUsed.get(who.id) ?? 0) + 1);
   r.messages.push({ seq, question: body.question, answer: FOLLOW_UP.join(""), created_at: new Date().toISOString() });
   const frames = [
     ev("meta", { reading_id: r.id, kind: r.kind, topic: r.topic, follow_ups_left: r.follow_ups_left }),

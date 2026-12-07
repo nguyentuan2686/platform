@@ -57,8 +57,15 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
   const presetQuestion = ASK_PRESETS[one(q.hoi)];
   const viewer = await getViewer();
   if (viewer.kind === "anon") return <NeedChart />;
-  const profile = await getProfile(viewer.token);
-  if (!profile) return <NeedChart />;
+  // Profile trouble (identity slow or down) still shows the ask form, without the "Người xem" card:
+  // the page never opens on the error screen for it, and a question without a chart gets no_profile.
+  let profile: Profile | null | undefined;
+  try {
+    profile = await getProfile(viewer.token);
+  } catch (e) {
+    degradeOrThrow(e, "ask-profile");
+  }
+  if (profile === null) return <NeedChart />;
 
   let freeLeft = 0;
   try {
@@ -66,7 +73,7 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
   } catch (e) {
     degradeOrThrow(e, "free-quota"); // quota trouble: free asks are offered as used up (logged); a bug rethrows
   }
-  const hour = await hourOf(profile);
+  const hour = profile ? await hourOf(profile) : null;
   const needsConsent = (await cookies()).get(AI_CONSENT_COOKIE)?.value !== "1";
   return (
     <main className="wide ask-page">
@@ -88,7 +95,7 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
         isGuest={viewer.kind === "guest"}
         initialTopic={presetTopic}
         initialQuestion={presetQuestion}
-        context={hour ? <SubjectCard birth={profile.birth} hour={hour} editable={false} compact /> : null}
+        context={hour && profile ? <SubjectCard birth={profile.birth} hour={hour} editable={false} compact /> : null}
       />
       <Guide page="ask" />
     </main>
