@@ -621,17 +621,52 @@ final class QaFakes {
     @Override
     public int countFreeBySubject(UUID subjectId, Instant since) {
       return (int)
-          readings.values().stream()
-              .filter(r -> r.subjectId().equals(subjectId) && countedFree(r, since))
-              .count();
+              readings.values().stream()
+                  .filter(r -> r.subjectId().equals(subjectId) && countedFree(r, since))
+                  .count()
+          + freeFollowUps(r -> r.subjectId().equals(subjectId), false, since);
     }
 
     @Override
     public int countFreeByChart(String chartHash, Instant since) {
       return (int)
-          readings.values().stream()
-              .filter(r -> r.chartHash().equals(chartHash) && countedFree(r, since))
+              readings.values().stream()
+                  .filter(r -> r.chartHash().equals(chartHash) && countedFree(r, since))
+                  .count()
+          + freeFollowUps(r -> r.chartHash().equals(chartHash), false, since);
+    }
+
+    /** As the JDBC adapter: follow-ups asked since {@code since} on matching FREE readings. */
+    private synchronized int freeFollowUps(
+        java.util.function.Predicate<QaReading> match, boolean pendingOnly, Instant since) {
+      return (int)
+          messages.stream()
+              .filter(m -> m.seq() > 0 && !m.createdAt().isBefore(since))
+              .filter(m -> !pendingOnly || m.answerEnc() == null)
+              .filter(
+                  m -> {
+                    QaReading r = readings.get(m.readingId());
+                    return r != null && r.kind() == QaKind.FREE && match.test(r);
+                  })
               .count();
+    }
+
+    /** qa_free_call: reading id, subject, chart, at. */
+    record FreeCall(UUID readingId, UUID subjectId, String chartHash, Instant at) {}
+
+    final List<FreeCall> freeCalls = new ArrayList<>();
+
+    private synchronized int freeCalls(
+        java.util.function.Predicate<FreeCall> match, Instant since) {
+      return (int) freeCalls.stream().filter(c -> !c.at().isBefore(since)).filter(match).count();
+    }
+
+    @Override
+    public synchronized void recordFreeFollowUpCall(UUID readingId, Instant at) {
+      QaReading r = readings.get(readingId);
+      if (r != null && r.kind() == QaKind.FREE) {
+        freeCalls.add(new FreeCall(readingId, r.subjectId(), r.chartHash(), at));
+      }
     }
 
     /** As COUNTED_FREE_MODEL: pending, or a model produced a completion, whatever was shown. */
@@ -643,23 +678,29 @@ final class QaFakes {
 
     @Override
     public int countFreeGlobal(Instant since) {
-      return (int) readings.values().stream().filter(r -> countedModel(r, since)).count();
+      return (int) readings.values().stream().filter(r -> countedModel(r, since)).count()
+          + freeFollowUps(r -> true, true, since)
+          + freeCalls(c -> true, since);
     }
 
     @Override
     public int countFreeModelBySubject(UUID subjectId, Instant since) {
       return (int)
-          readings.values().stream()
-              .filter(r -> r.subjectId().equals(subjectId) && countedModel(r, since))
-              .count();
+              readings.values().stream()
+                  .filter(r -> r.subjectId().equals(subjectId) && countedModel(r, since))
+                  .count()
+          + freeFollowUps(r -> r.subjectId().equals(subjectId), true, since)
+          + freeCalls(c -> c.subjectId().equals(subjectId), since);
     }
 
     @Override
     public int countFreeModelByChart(String chartHash, Instant since) {
       return (int)
-          readings.values().stream()
-              .filter(r -> r.chartHash().equals(chartHash) && countedModel(r, since))
-              .count();
+              readings.values().stream()
+                  .filter(r -> r.chartHash().equals(chartHash) && countedModel(r, since))
+                  .count()
+          + freeFollowUps(r -> r.chartHash().equals(chartHash), true, since)
+          + freeCalls(c -> c.chartHash().equals(chartHash), since);
     }
 
     @Override
@@ -875,6 +916,7 @@ final class QaFakes {
 
     @Override
     public synchronized int purgeFree(Instant before) {
+      freeCalls.removeIf(c -> c.at().isBefore(before));
       List<UUID> ids =
           readings.values().stream()
               .filter(r -> r.kind() == QaKind.FREE && r.createdAt().isBefore(before) && !r.owed())

@@ -2,7 +2,8 @@ import { createSseParser } from "@/lib/sse";
 
 /** The frames of reading-tuvi's Q&A stream that the UI reacts to (client-safe). */
 export type QaEvent =
-  | { type: "meta"; followUpsLeft: number | null }
+  /** `topic`: the topic the question is answered under (may differ from the chip asked with), or "". */
+  | { type: "meta"; followUpsLeft: number | null; topic: string }
   | { type: "delta"; text: string }
   /** `note`: the extractive or no-material note when no model wrote the answer, else empty. */
   | { type: "done"; disclaimer: string; note: string }
@@ -26,7 +27,7 @@ function toEvent(name: string, data: unknown): QaEvent | null {
   const d = obj(data);
   switch (name) {
     case "meta":
-      return { type: "meta", followUpsLeft: typeof d.follow_ups_left === "number" ? d.follow_ups_left : null };
+      return { type: "meta", followUpsLeft: typeof d.follow_ups_left === "number" ? d.follow_ups_left : null, topic: str(d.topic) };
     case "delta":
       return str(d.text) ? { type: "delta", text: str(d.text) } : null;
     case "done":

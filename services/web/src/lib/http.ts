@@ -143,20 +143,37 @@ export function networkError(svc: Svc, e: unknown): UpstreamError {
   return new UpstreamError("unavailable");
 }
 
+/** A fetch that failed before any response (connection reset or refused), not a timeout or abort. */
+function connectionFailed(e: unknown): boolean {
+  // DOMException is not an Error subclass everywhere: read the name alone
+  const name = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
+  return name !== "TimeoutError" && name !== "AbortError";
+}
+
 export async function callJson<T>(svc: Svc, path: string, opts: CallOpts = {}): Promise<T> {
   const hasBody = opts.body !== undefined;
-  let res: Response;
-  try {
-    res = await fetch(`${baseUrl(svc)}${path}`, {
-      method: opts.method ?? "GET",
+  const method = opts.method ?? "GET";
+  const send = () =>
+    fetch(`${baseUrl(svc)}${path}`, {
+      method,
       headers: upstreamHeaders({ ...opts, json: hasBody }),
       body: hasBody ? JSON.stringify(opts.body) : undefined,
       signal: AbortSignal.timeout(opts.timeoutMs ?? JSON_TIMEOUT_MS),
       cache: "no-store",
       redirect: "manual",
     });
-  } catch (e) {
-    throw networkError(svc, e);
+  let res: Response;
+  try {
+    res = await send();
+  } catch (first) {
+    // A read whose connection broke (e.g. a kept-alive socket the upstream had closed) is sent once
+    // more on a fresh one, so the first page view after a quiet spell does not land on the error page.
+    if (method !== "GET" || !connectionFailed(first)) throw networkError(svc, first);
+    try {
+      res = await send();
+    } catch (e) {
+      throw networkError(svc, e);
+    }
   }
   if (res.status === 204) return undefined as T;
   if (!res.ok) throw await errorFor(svc, res);

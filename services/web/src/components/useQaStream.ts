@@ -27,16 +27,22 @@ export type QaView = {
   reason: string;
   /** Set when the knowledge base wrote the answer (no model could): shown under it. */
   note: string;
+  /** The topic the server answers under (from `meta`; "" until it arrives). */
+  topic: string;
 };
 
 /** A phase after which the question is settled: asking again needs a new question. */
 export const SETTLED: ReadonlySet<QaPhase> = new Set<QaPhase>(["done", "refused", "queued"]);
 
-const IDLE: QaView = { phase: "idle", sentences: [], followUpsLeft: 0, disclaimer: "", text: "", reason: "", note: "" };
+const IDLE: QaView = { phase: "idle", sentences: [], followUpsLeft: 0, disclaimer: "", text: "", reason: "", note: "", topic: "" };
+
+/** Called when the stream's `meta` frame arrives (before any answer text). */
+export type OnMeta = (meta: { topic: string; followUpsLeft: number | null }) => void;
 
 /**
- * Runs one Q&A stream at a time and exposes what arrived. `start` returns false (and does
- * nothing) while a stream is in flight, so a double click can never send twice. A stream still
+ * Runs one Q&A stream at a time and exposes what arrived. `start` returns null (and does
+ * nothing) while a stream is in flight, so a double click can never send twice; `onMeta` hears
+ * the first frame (the answered topic) as soon as it arrives. A stream still
  * running when the component goes away is aborted (the BFF then aborts the upstream call).
  */
 export function useQaStream(initialLeft = 0) {
@@ -46,23 +52,28 @@ export function useQaStream(initialLeft = 0) {
 
   useEffect(() => () => ctrl.current?.abort(), []);
 
-  const start = useCallback(async (url: string, body: unknown): Promise<{ phase: QaPhase; reason: string } | null> => {
+  const start = useCallback(async (url: string, body: unknown, onMeta?: OnMeta): Promise<{ phase: QaPhase; reason: string } | null> => {
     if (inFlight.current) return null;
     inFlight.current = true;
     const c = new AbortController();
     ctrl.current = c;
-    setView((v) => ({ ...IDLE, phase: "streaming", followUpsLeft: v.followUpsLeft }));
+    // A declined question is not counted (the server drops it), so its meta count is undone.
+    let leftBefore: number | null = null;
+    setView((v) => {
+      leftBefore = v.followUpsLeft;
+      return { ...IDLE, phase: "streaming", followUpsLeft: v.followUpsLeft };
+    });
     const apply = (e: QaEvent) => {
       setView((v) => {
         switch (e.type) {
           case "meta":
-            return e.followUpsLeft === null ? v : { ...v, followUpsLeft: e.followUpsLeft };
+            return { ...v, topic: e.topic, followUpsLeft: e.followUpsLeft === null ? v.followUpsLeft : e.followUpsLeft };
           case "delta":
             return { ...v, sentences: [...v.sentences, e.text] };
           case "done":
             return { ...v, phase: "done", disclaimer: e.disclaimer, note: e.note };
           case "refused":
-            return { ...v, phase: "refused", reason: e.reason, text: e.text, disclaimer: e.disclaimer };
+            return { ...v, phase: "refused", reason: e.reason, text: e.text, disclaimer: e.disclaimer, followUpsLeft: leftBefore ?? v.followUpsLeft };
           case "queued":
             return { ...v, phase: "queued", text: e.text };
           case "busy":
@@ -78,6 +89,7 @@ export function useQaStream(initialLeft = 0) {
       if (e.type === "done" || e.type === "refused" || e.type === "queued" || e.type === "busy") phase = e.type;
       else if (e.type === "error") phase = "error";
       apply(e);
+      if (e.type === "meta") onMeta?.({ topic: e.topic, followUpsLeft: e.followUpsLeft });
     };
     try {
       const outcome = await postQaStream(url, body, track, c.signal);

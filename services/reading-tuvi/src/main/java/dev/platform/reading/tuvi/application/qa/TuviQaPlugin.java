@@ -21,6 +21,7 @@ import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
+import dev.platform.reading.tuvi.domain.qa.AnsweredTopic;
 import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
 import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
 import dev.platform.reading.tuvi.domain.qa.PromptKind;
@@ -130,6 +131,18 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   @Override
   public String intent(String sanitized, String lang) {
     return QuestionIntent.detect(sanitized).primary();
+  }
+
+  /** The chip, or the one other area the question clearly names ({@link AnsweredTopic}). */
+  @Override
+  public String answeredTopic(String topicKey, String sanitized, String lang) {
+    return AnsweredTopic.of(QaTopic.valueOf(topicKey), sanitized).name();
+  }
+
+  /** A free chat is a thread too: each follow-up uses one free chat of the day. */
+  @Override
+  public boolean freeFollowUps() {
+    return true;
   }
 
   @Override

@@ -39,7 +39,7 @@ export default async function HistoryPage() {
                       <span className="t">{topic?.label}</span>
                       <span className="s">
                         {formatDateVn(r.created_at)} · {r.kind === "PAID" ? "Lượt" : "Miễn phí"}
-                        {r.kind === "PAID" && r.follow_ups_left > 0 && ` · Còn ${r.follow_ups_left} câu nối tiếp`}
+                        {r.follow_ups_left > 0 && ` · Còn ${r.follow_ups_left} câu nối tiếp`}
                       </span>
                     </span>
                     <span className="r">{qaStatusLabel(r.status)}</span>

@@ -6,7 +6,8 @@ import { QaMessages } from "@/components/QaMessages";
 import { ReadingStatusPoller } from "@/components/ReadingStatusPoller";
 import { formatDateTimeVn } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
-import { getReading, type QaReading } from "@/lib/qa";
+import { degradeOrThrow } from "@/lib/degrade";
+import { freeQuota, getReading, type QaReading } from "@/lib/qa";
 import { isWaiting, qaStatusLabel } from "@/lib/qaText";
 import { getViewer } from "@/lib/session";
 import { TOPICS } from "@/lib/topics";
@@ -14,6 +15,16 @@ import { UpstreamProblem } from "@/lib/upstream";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Bài đã hỏi", robots: { index: false, follow: false } };
+
+/** Free chats left today, for a free chat's follow-ups; quota trouble offers none (logged). */
+async function freeLeftOf(token: string): Promise<number> {
+  try {
+    return (await freeQuota(token)).remaining;
+  } catch (e) {
+    degradeOrThrow(e, "free-quota");
+    return 0;
+  }
+}
 
 export default async function ReadingPage({ params }: { params: Promise<{ readingId: string }> }) {
   const { readingId } = await params;
@@ -47,8 +58,14 @@ export default async function ReadingPage({ params }: { params: Promise<{ readin
         disclaimer={reading.disclaimer}
       />
       {isWaiting(reading.status) && <ReadingStatusPoller readingId={reading.reading_id} status={reading.status} />}
-      {reading.kind === "PAID" && reading.status === "ANSWERED" && reading.follow_ups_left > 0 && (
-        <FollowUpBox readingId={reading.reading_id} left={reading.follow_ups_left} />
+      {reading.status === "ANSWERED" && reading.follow_ups_left > 0 && (
+        <FollowUpBox
+          readingId={reading.reading_id}
+          left={reading.follow_ups_left}
+          kind={reading.kind}
+          freeLeft={reading.kind === "FREE" ? await freeLeftOf(viewer.token) : 0}
+          isGuest={viewer.kind === "guest"}
+        />
       )}
       <p className="qa-history">
         <Link href="/vi/hoi" className="tag">

@@ -232,16 +232,19 @@ describe("POST /api/qa/readings/[id]/follow-ups", () => {
     expect(calls).toEqual([]);
   });
 
-  it("needs an account: 401 for anon, 403 account_required for a guest; nothing is called", async () => {
+  it("needs a session: 401 for anon, nothing is called", async () => {
     session.getViewer.mockResolvedValue({ kind: "anon" });
-    let res = await fu();
+    const res = await fu();
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ reason: "unauthenticated" });
-    session.getViewer.mockResolvedValue({ kind: "guest", guestId: "g", token: "t" });
-    res = await fu();
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ reason: "account_required" });
     expect(calls).toEqual([]);
+  });
+
+  it("lets a guest follow up on a free chat, with the guest bearer (the service checks the quota)", async () => {
+    session.getViewer.mockResolvedValue({ kind: "guest", guestId: "g", token: "guest-token" });
+    const res = await fu();
+    expect(res.status).toBe(200);
+    expect(new Headers(calls[0].init.headers).get("authorization")).toBe("Bearer guest-token");
   });
 
   it("validates the reading id, message_id and question", async () => {

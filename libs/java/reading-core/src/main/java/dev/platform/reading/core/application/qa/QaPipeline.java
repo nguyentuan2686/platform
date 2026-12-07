@@ -129,27 +129,24 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     if (scope.refusal() != null) {
       return refuse(cmd, subject, question, scope.refusal());
     }
-    Context<C> chart = site.prepare(cmd.bearer(), cmd.topicKey(), sanitized, cmd.lang());
+    // the topic the question is answered under (the chip, or the area the question names); one
+    // question is still one question: the same single charge or free chat
+    String topic = answeredTopic(cmd.topicKey(), sanitized, cmd.lang());
+    Context<C> chart = site.prepare(cmd.bearer(), topic, sanitized, cmd.lang());
 
     Instant now = clock.instant();
     UUID id = cmd.readingId();
     PromptData built =
-        site.prompt(chart, cmd.topicKey(), sanitized, List.of(), cmd.kind(), false, cmd.lang());
+        site.prompt(chart, topic, sanitized, List.of(), cmd.kind(), false, cmd.lang());
     String cacheKey =
-        cacheKey(
-            chart.chartHash(),
-            cmd.topicKey(),
-            cmd.kind(),
-            sanitized,
-            chart.cacheYear(),
-            cmd.lang());
+        cacheKey(chart.chartHash(), topic, cmd.kind(), sanitized, chart.cacheYear(), cmd.lang());
     String intent = site.intent(sanitized, cmd.lang());
     QaReading reading =
         QaReading.create(
             id,
             subject,
             cmd.kind(),
-            cmd.topicKey(),
+            topic,
             cmd.lang(),
             chart.chartHash(),
             QaStatus.PENDING,
@@ -161,7 +158,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             id,
             cipher.encrypt(aad(id, 0), question),
             cipher.encrypt(promptAad(id, 0), PromptCodec.encode(built.prompt())));
-    int followUps = cmd.kind() == QaKind.PAID ? MAX_FOLLOW_UPS : 0;
+    int followUps = maxFollowUps(cmd.kind());
 
     if (cmd.kind() == QaKind.FREE) {
       QaStore.FreeInsert inserted = store.insertFree(reading, first, settings, quotaMidnight(now));
@@ -171,7 +168,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             inserted == QaStore.FreeInsert.BUSY ? "global cap" : "model call limit",
             id);
         return new Prepared.Immediate(
-            id, cmd.kind(), cmd.topicKey(), 0, new Busy(site.frame(Frame.BUSY, cmd.lang())));
+            id, cmd.kind(), topic, 0, new Busy(site.frame(Frame.BUSY, cmd.lang())));
       }
       if (inserted == QaStore.FreeInsert.DUPLICATE) {
         throw new QaConflictException("reading_in_progress");
@@ -180,21 +177,23 @@ public final class QaPipeline<C> implements QaRegenerationPort {
       if (!store.insert(reading, first)) {
         throw new QaConflictException("reading_in_progress");
       }
-      charge(subject, id, cmd.topicKey());
+      charge(subject, id, topic);
     }
     // the matched intent id only, never the question
     metrics.intent(intent);
     LOG.info(
-        "qa reading accepted reading_id={} kind={} topic={} intent={} scope={} status=PENDING",
+        "qa reading accepted reading_id={} kind={} topic={} chip={} intent={} scope={}"
+            + " status=PENDING",
         id,
         cmd.kind(),
+        topic,
         cmd.topicKey(),
         intent,
         scope.metric());
     return new Prepared.Job(
         id,
         cmd.kind(),
-        cmd.topicKey(),
+        topic,
         followUps,
         0,
         now,
@@ -204,6 +203,17 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         built.fallback(),
         scope.modelCanRuleOut(),
         cmd.lang());
+  }
+
+  /** The site's answered topic; the chip when the site names none or an unsupported one. */
+  private String answeredTopic(String chip, String sanitized, String lang) {
+    String topic = site.answeredTopic(chip, sanitized, lang);
+    return topic != null && site.supportsTopic(topic) ? topic : chip;
+  }
+
+  /** Follow-ups a reading of this kind takes once answered by a model. */
+  private int maxFollowUps(QaKind kind) {
+    return kind == QaKind.PAID || site.freeFollowUps() ? MAX_FOLLOW_UPS : 0;
   }
 
   private void charge(IdentitySubject subject, UUID id, String topic) {
@@ -312,7 +322,11 @@ public final class QaPipeline<C> implements QaRegenerationPort {
 
   // ---------------------------------------------------------------- follow-ups
 
-  /** A follow-up on the caller's own answered PAID reading; never calls identity's credits. */
+  /**
+   * A follow-up on the caller's own answered PAID reading (never calls identity's credits) or, when
+   * the site allows it, FREE reading (each one uses a free chat of the day, under the same limits
+   * as a new free chat).
+   */
   public Prepared prepareFollowUp(FollowUpCommand cmd) {
     if (!site.supportsLanguage(cmd.lang())) {
       throw new QaInvalidRequestException("lang");
@@ -333,8 +347,9 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     if (prior.isPresent()) {
       return replayMessage(reading, prior.get());
     }
-    // an extractive answer is refunded and offers no follow-ups
-    if (reading.kind() != QaKind.PAID
+    // an extractive answer is refunded (or not counted) and offers no follow-ups
+    boolean freeChat = reading.kind() == QaKind.FREE && site.freeFollowUps();
+    if ((reading.kind() != QaKind.PAID && !freeChat)
         || reading.status() != QaStatus.ANSWERED
         || reading.extractive()) {
       throw new QaConflictException("reading_not_answered");
@@ -366,9 +381,20 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             cmd.messageId(),
             seq ->
                 new NewMessage(seq, cmd.messageId(), cipher.encrypt(aad(id, seq), question), null),
-            now);
+            now,
+            freeChat ? settings : null,
+            quotaMidnight(now));
     return switch (slot) {
       case QaStore.FollowUpSlot.Replay replay -> replayMessage(reading, replay.message());
+      case QaStore.FollowUpSlot.Busy busy -> {
+        LOG.info("qa free follow-up limit reached reading_id={}", id);
+        yield new Prepared.Immediate(
+            id,
+            reading.kind(),
+            topic,
+            MAX_FOLLOW_UPS - used,
+            new Busy(site.frame(Frame.BUSY, reading.lang())));
+      }
       case QaStore.FollowUpSlot.Reserved reserved -> {
         List<Turn> history = new ArrayList<>();
         for (StoredMessage m : reserved.earlier()) {
@@ -459,6 +485,10 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     if (!(attempt instanceof Attempt.Failed f) || f.modelCalled()) {
       // counted by the free abuse limit and the global cap, whatever the user is shown
       repo.markModelCalled(job.readingId());
+      if (job.followUp() && job.kind() == QaKind.FREE) {
+        // a free follow-up's message is deleted when it fails or is declined: its call stays
+        repo.recordFreeFollowUpCall(job.readingId(), clock.instant());
+      }
     }
     return switch (attempt) {
       case Attempt.Text text -> answered(job, text.text(), text.provider(), job.usedKeys(), true);
@@ -600,7 +630,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     }
     Prompt prompt =
         PromptCodec.decode(cipher.decrypt(promptAad(readingId, 0), first.get().promptEnc()));
-    int followUps = r.kind() == QaKind.PAID ? MAX_FOLLOW_UPS : 0;
+    int followUps = maxFollowUps(r.kind());
     Prepared.Job job =
         new Prepared.Job(
             readingId,
@@ -876,8 +906,8 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     return site.frame(Frame.DISCLAIMER, lang);
   }
 
-  private static int followUpsLeft(QaReading r, int followUps) {
-    if (r.kind() != QaKind.PAID || r.status() != QaStatus.ANSWERED || r.extractive()) {
+  private int followUpsLeft(QaReading r, int followUps) {
+    if (maxFollowUps(r.kind()) == 0 || r.status() != QaStatus.ANSWERED || r.extractive()) {
       return 0;
     }
     return Math.max(0, MAX_FOLLOW_UPS - followUps);

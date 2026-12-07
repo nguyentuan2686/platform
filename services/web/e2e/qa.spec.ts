@@ -61,7 +61,9 @@ test("a guest asks a free question: the answer streams in like a chat message, t
   await expect(page.locator(".ink-stream")).toContainText("thời vận sẽ mở ra");
   await expect(page.getByText("Lời luận chỉ để tham khảo, con tự cân nhắc quyết định của mình.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Xem lại" })).toHaveAttribute("href", /^\/vi\/hoi\/[0-9a-f-]{36}$/);
-  await expect(page.getByLabel("Câu hỏi nối tiếp")).toHaveCount(0); // a free chat has no follow-ups
+  // a free chat continues as a thread: each follow-up is one of the day's free chats
+  await expect(page.getByLabel("Câu hỏi nối tiếp")).toBeVisible();
+  await expect(page.getByText("Mỗi câu hỏi tiếp tính 1 câu miễn phí của hôm nay (còn 2 câu).")).toBeVisible();
 
   // The browser only ever talked to the web origin; the AI consent cookie is HttpOnly.
   expect(hosts.filter((h) => !h.endsWith(":3100"))).toEqual([]);
@@ -219,10 +221,46 @@ test("the free button is disabled once the day's three free questions are used",
   await page.goto("/vi/hoi");
   for (let i = 0; i < 3; i++) {
     await ask(page, "free", `Câu hỏi số ${i + 1} của con đây nhé?`);
-    await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".qa-thread").nth(i).getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Hỏi câu khác" }).click();
   }
   await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 0 câu hôm nay)" })).toBeDisabled();
+  // every conversation of the visit stays on the page
+  await expect(page.locator(".qa-thread")).toHaveCount(3);
+});
+
+test("after an answer the form stays open: a free follow-up, then another topic, and a love question is answered as love", async ({ page }) => {
+  await castChart(page);
+  await page.goto("/vi/hoi");
+  await ask(page, "free");
+  await finishAnswer(page);
+  await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 2 câu hôm nay)" })).toBeVisible();
+
+  // The follow-up continues the free chat and uses a free chat of the day.
+  await page.getByLabel("Câu hỏi nối tiếp").fill("Còn chuyện tiền bạc thì sao ạ?");
+  await page.getByRole("button", { name: "Hỏi tiếp" }).click();
+  await expect(page.locator(".follow-up")).toContainText("Về chuyện con hỏi thêm", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 1 câu hôm nay)" })).toBeVisible();
+
+  // No "Hỏi câu khác" needed: another topic and question ask at once; the first chat stays above.
+  await ask(page, "free", "Tình duyên năm sau của con như thế nào?", /Sức khỏe/);
+  const threads = page.locator(".qa-thread");
+  await expect(threads).toHaveCount(2);
+  await expect(threads.last().getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
+  await expect(threads.first()).toContainText(QUESTION);
+  await expect(threads.first()).toContainText("Còn chuyện tiền bạc thì sao ạ?");
+  // The question named love: that chip lights up, and the answer says so.
+  await expect(page.getByRole("radio", { name: /Tình duyên/ })).toBeChecked();
+  await expect(page.getByText("Câu con hỏi nói về Tình duyên, nên ta luận theo chủ đề này.")).toBeVisible();
+  // No free chat left: the new thread offers the paid path instead of another follow-up.
+  await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 0 câu hôm nay)" })).toBeDisabled();
+  await expect(threads.last()).toContainText("Hôm nay con đã dùng hết câu miễn phí");
+  await expect(threads.last().getByLabel("Câu hỏi nối tiếp")).toHaveCount(0);
+
+  // The reading page shows the free chat as one conversation, answered under Tình duyên.
+  await threads.last().getByRole("link", { name: "Xem lại" }).click();
+  await page.waitForURL((u) => /^\/vi\/hoi\/[0-9a-f-]{36}$/.test(u.pathname));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Tình duyên");
 });
 
 test("the ask route refuses a cross-site request and a foreign Origin", async ({ page, request }) => {

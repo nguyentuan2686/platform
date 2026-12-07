@@ -7,21 +7,38 @@ import { Sage } from "@/components/Sage";
 import { FollowUpBox } from "@/components/FollowUpBox";
 import { QaLive, QaResult } from "@/components/QaResult";
 import { TopicGrid } from "@/components/TopicGrid";
-import { SETTLED, useQaStream } from "@/components/useQaStream";
+import { SETTLED, useQaStream, type QaView } from "@/components/useQaStream";
 import type { Topic } from "@/lib/identity";
 import { newUuid } from "@/lib/ids";
 import type { QaKind } from "@/lib/qa";
+import { TOPICS, topicLabel } from "@/lib/topics";
 
 const MIN = 5;
 const MAX = 500;
 const CONSENT_TEXT = "Con đồng ý gửi lá số ẩn danh và câu hỏi tới nhà cung cấp AI ở nước ngoài để luận giải.";
+/** Under the buttons: a free chat is a conversation too. */
+export const FREE_THREAD_NOTE = "Câu miễn phí cũng được hỏi tiếp 2 câu, mỗi câu hỏi tiếp tính 1 câu miễn phí trong ngày.";
+
+/** The line under an answer whose question named another topic than the chip it was asked under. */
+export function answeredUnder(topic: string): string {
+  return `Câu con hỏi nói về ${topicLabel(topic)}, nên ta luận theo chủ đề này.`;
+}
 
 type Errors = { topic?: string; question?: string; consent?: string };
+
+/** One asked question on the page; `view` is kept once a newer question takes the live stream. */
+type Thread = { id: string; question: string; kind: QaKind; chip: Topic; view?: QaView };
+
+const isTopic = (t: string): t is Topic => TOPICS.some((x) => x.code === t);
 
 /**
  * The ask form of /vi/hoi: topic, question, the first-question AI consent, and the two ways to
  * ask (a credit, or a free chat). The answer streams from /api/qa/readings. One reading id per
- * distinct question: a double click or a retry after a dropped stream never charges twice.
+ * distinct question: a double click or a retry after a dropped stream never charges twice. The form
+ * is locked only while an answer streams; once it is settled, another topic or question simply
+ * starts a new conversation under it, and the earlier ones stay above (with their follow-ups).
+ * When the server answers under another topic than the chip (the question named it), that chip is
+ * highlighted and the answer says so.
  */
 export function QaAsk({
   canPay,
@@ -44,14 +61,16 @@ export function QaAsk({
   const [question, setQuestion] = useState(initialQuestion ?? "");
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const [asked, setAsked] = useState<{ question: string; kind: QaKind; id: string } | null>(null);
-  const { view, start, reset } = useQaStream();
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const { view, start } = useQaStream();
   const reading = useRef<{ key: string; id: string } | null>(null);
   const router = useRouter();
   const answerRef = useRef<HTMLDivElement | null>(null);
+  const questionRef = useRef<HTMLTextAreaElement | null>(null);
   const uid = useId();
   const qId = `${uid}-q`;
-  const locked = view.phase === "streaming" || SETTLED.has(view.phase);
+  const locked = view.phase === "streaming";
+  const current = threads.at(-1);
 
   async function submit(kind: QaKind) {
     const q = question.trim();
@@ -64,20 +83,40 @@ export function QaAsk({
 
     // One id per distinct question: a retry replays the stored outcome, never a second charge.
     const key = `${kind}|${topic}|${q}`;
-    if (reading.current?.key !== key) reading.current = { key, id: newUuid() };
-    const id = reading.current.id;
-    setAsked({ question: q, kind, id });
-    // Phones stack the answer under the form: bring it into view.
-    if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches) {
-      requestAnimationFrame(() => answerRef.current?.scrollIntoView?.({ block: "start" }));
+    const same = reading.current?.key === key;
+    // The same question again once it is answered: nothing to send, it is right there.
+    if (same && current && SETTLED.has(view.phase)) {
+      scrollToAnswer();
+      return;
     }
-    const res = await start("/api/qa/readings", {
-      reading_id: id,
-      kind,
-      topic,
-      question: q,
-      ...(needsConsent ? { ai_consent: true } : {}),
+    const id = same && reading.current ? reading.current.id : newUuid();
+    reading.current = { key, id };
+    const asked: Thread = { id, question: q, kind, chip: topic };
+    setThreads((ts) => {
+      const last = ts.at(-1);
+      if (last?.id === id) return [...ts.slice(0, -1), asked]; // a retry of the same question
+      // a settled conversation stays as history; an unanswered attempt (busy, failed, dropped) goes
+      const kept = last && SETTLED.has(view.phase) ? [...ts.slice(0, -1), { ...last, view }] : ts.slice(0, -1);
+      return [...(last ? kept : []), asked];
     });
+    scrollToAnswer();
+    const res = await start(
+      "/api/qa/readings",
+      {
+        reading_id: id,
+        kind,
+        topic,
+        question: q,
+        ...(needsConsent ? { ai_consent: true } : {}),
+      },
+      ({ topic: answered }) => {
+        // The question named another topic: highlight it, and key a retry by what is now shown.
+        if (answered && answered !== topic && isTopic(answered)) {
+          setTopic(answered);
+          if (reading.current?.id === id) reading.current = { key: `${kind}|${answered}|${q}`, id };
+        }
+      },
+    );
     if (res === null) return; // already sending
     // The header balance and the free count are read on the server: re-read them whenever they may have
     // moved. A refusal or redirect never uses a free chat or a credit; a free_quota failure means the
@@ -92,12 +131,18 @@ export function QaAsk({
     }
   }
 
+  function scrollToAnswer() {
+    // Phones stack the answer under the form: bring the newest question into view.
+    if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches) {
+      requestAnimationFrame(() => answerRef.current?.querySelector(".qa-thread:last-of-type")?.scrollIntoView?.({ block: "start" }));
+    }
+  }
+
+  /** "Hỏi câu khác": an empty question box, ready to type; the conversations so far stay. */
   function another() {
-    reset();
-    reading.current = null;
-    setAsked(null);
     setQuestion("");
     setErrors({});
+    questionRef.current?.focus();
   }
 
   const freeDisabled = freeLeft <= 0;
@@ -124,6 +169,7 @@ export function QaAsk({
             <label htmlFor={qId}>Câu hỏi của con</label>
             <textarea
               id={qId}
+              ref={questionRef}
               className="in"
               rows={4}
               maxLength={MAX}
@@ -182,6 +228,7 @@ export function QaAsk({
             </button>
           </div>
           {canPay && <p className="fine">Kèm 2 câu hỏi nối tiếp trong cùng chủ đề.</p>}
+          {!freeDisabled && <p className="fine">{FREE_THREAD_NOTE}</p>}
         </fieldset>
       </form>
       {isGuest && !freeDisabled && (
@@ -200,7 +247,7 @@ export function QaAsk({
       )}
       </div>
       <div className="qa-right" ref={answerRef}>
-      {!asked && (
+      {threads.length === 0 && (
         <div className="qa-placeholder">
           <Sage mood="greet" className="qa-placeholder-sage" />
           <p>Con chọn chủ đề, viết câu hỏi bên cạnh rồi bấm hỏi. Lời ta sẽ hiện ở đây.</p>
@@ -208,11 +255,30 @@ export function QaAsk({
       )}
 
       <QaLive view={view} />
-      {asked && <QaResult view={view} question={asked.question} readingId={asked.id} />}
-      {asked && view.phase === "done" && asked.kind === "PAID" && view.followUpsLeft > 0 && (
-        <FollowUpBox key={asked.id} readingId={asked.id} left={view.followUpsLeft} />
-      )}
-      {asked && SETTLED.has(view.phase) && (
+      {threads.map((t) => {
+        const live = t === current;
+        const v = live ? view : (t.view ?? view);
+        return (
+          <article key={t.id} className="qa-thread">
+            {v.topic && v.topic !== t.chip && isTopic(v.topic) && v.phase !== "failed" && (
+              <p className="fine qa-answered-topic">{answeredUnder(v.topic)}</p>
+            )}
+            <QaResult view={v} question={t.question} readingId={t.id} />
+            {v.phase === "done" && v.followUpsLeft > 0 && (
+              <FollowUpBox
+                readingId={t.id}
+                left={v.followUpsLeft}
+                kind={t.kind}
+                freeLeft={freeLeft}
+                isGuest={isGuest}
+                closed={!live}
+                onAnswered={t.kind === "FREE" ? () => router.refresh() : undefined}
+              />
+            )}
+          </article>
+        );
+      })}
+      {current && SETTLED.has(view.phase) && (
         <button type="button" className="btn btn-ghost qa-another" onClick={another}>
           Hỏi câu khác
         </button>

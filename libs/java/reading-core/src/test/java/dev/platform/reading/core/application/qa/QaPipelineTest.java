@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -343,7 +344,8 @@ class QaPipelineTest {
     byte[] earlierAnswer = {2};
     when(cipher.decrypt(id + ":0", ENC)).thenReturn("original a@b.vn");
     when(cipher.decrypt(id + ":0", earlierAnswer)).thenReturn("old answer 5/10/2026");
-    when(store.reserveFollowUp(eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW)))
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), any()))
         .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of(message(0, id, earlierAnswer))));
     when(site.prompt(any(), eq(TOPIC), eq(QUESTION), any(), eq(QaKind.PAID), eq(true), eq(LANG)))
         .thenAnswer(
@@ -380,6 +382,70 @@ class QaPipelineTest {
         .isEqualTo(new QaRegenerationPort.Regeneration.Answered("model"));
     verify(store).answerClaimed(id, claim, ENC, "model", NOW);
     verifyNoInteractions(identity);
+  }
+
+  @Test
+  void the_answered_topic_is_used_for_the_chart_prompt_charge_and_stored_reading() {
+    String named = "career";
+    when(site.answeredTopic(TOPIC, QUESTION, LANG)).thenReturn(named);
+    when(site.supportsTopic(named)).thenReturn(true);
+    when(site.prepare(eq("token"), eq(named), any(), eq(LANG)))
+        .thenReturn(new Context<>("chart", 2026, "facts"));
+    when(site.prompt(any(), eq(named), any(), any(), any(), eq(false), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(identity.consume(subject.id(), id, named))
+        .thenReturn(new ConsumeOutcome.Charged("CREDIT"));
+
+    var job = (Prepared.Job) pipeline.prepare(command(QaKind.PAID, QUESTION));
+
+    assertThat(job.topicKey()).isEqualTo(named);
+    var stored = ArgumentCaptor.forClass(QaReading.class);
+    verify(store).insert(stored.capture(), any());
+    assertThat(stored.getValue().topicKey()).isEqualTo(named);
+    verify(identity, times(1)).consume(subject.id(), id, named);
+    verify(identity, never()).consume(subject.id(), id, TOPIC);
+  }
+
+  @Test
+  void an_unsupported_or_missing_answered_topic_keeps_the_chip() {
+    when(site.answeredTopic(TOPIC, QUESTION, LANG)).thenReturn("nope");
+    assertThat(((Prepared.Job) pipeline.prepare(command(QaKind.PAID, QUESTION))).topicKey())
+        .isEqualTo(TOPIC);
+  }
+
+  @Test
+  void a_free_reading_takes_follow_ups_only_when_the_site_allows_them() {
+    UUID followUp = UUID.randomUUID();
+    QaReading free =
+        QaReading.create(
+            id, subject, QaKind.FREE, TOPIC, LANG, "chart", QaStatus.ANSWERED, null, NOW);
+    when(repo.find(id)).thenReturn(Optional.of(free));
+    var cmd = new FollowUpCommand("token", id, followUp, QUESTION, LANG);
+    assertThatThrownBy(() -> pipeline.prepareFollowUp(cmd))
+        .isInstanceOf(QaConflictException.class)
+        .hasMessage("Q&A conflict: reading_not_answered");
+
+    when(site.freeFollowUps()).thenReturn(true);
+    when(site.prompt(any(), eq(TOPIC), any(), any(), eq(QaKind.FREE), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), eq(settings), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of()));
+    var job = (Prepared.Job) pipeline.prepareFollowUp(cmd);
+    assertThat(job.followUpsLeft()).isEqualTo(1);
+
+    // a model call is recorded for the free abuse limit, even when the follow-up is declined
+    when(gateway.complete(any())).thenReturn(new LlmCompletion("answer", "model", 1, 1));
+    when(store.answer(eq(id), eq(1), any(), any(), any(), eq(NOW))).thenReturn(true);
+    assertThat(pipeline.generate(job)).isInstanceOf(QaOutcome.Answered.class);
+    verify(repo).recordFreeFollowUpCall(id, NOW);
+
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), eq(settings), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Busy());
+    var busy = (Prepared.Immediate) pipeline.prepareFollowUp(cmd);
+    assertThat(busy.outcome()).isInstanceOf(QaOutcome.Busy.class);
+    verify(identity, never()).consume(any(), any(), any());
   }
 
   private QaReading reading(QaStatus status) {

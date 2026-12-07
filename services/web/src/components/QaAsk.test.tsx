@@ -365,17 +365,121 @@ describe("QaAsk", () => {
     expect(screen.getByText("Còn 2 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy();
   });
 
-  it("lets the visitor ask another question after an answer", async () => {
+  it("lets the visitor ask another question after an answer: an empty box, the answer kept above", async () => {
     view();
     fill();
     fireEvent.click(freeBtn());
     await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Hỏi câu khác" }));
-    expect(screen.queryByText(AI)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Câu hỏi của con"), { target: { value: "Câu hỏi thứ hai của con nhé." } });
+    const box = screen.getByLabelText("Câu hỏi của con") as HTMLTextAreaElement;
+    expect(box.value).toBe("");
+    expect(document.activeElement).toBe(box);
+    expect(screen.getByText(AI)).toBeTruthy();
+    fireEvent.change(box, { target: { value: "Câu hỏi thứ hai của con nhé." } });
     fireEvent.click(freeBtn());
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(sent(1).reading_id).not.toBe(sent(0).reading_id);
+  });
+
+  it("locks the form only while the answer streams", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    fetchMock.mockImplementation(async () => {
+      await held;
+      return streamOf([META, sentence("Quan Lộc của con sáng. "), DONE]);
+    });
+    view();
+    fill();
+    fireEvent.click(freeBtn());
+    const fields = document.querySelector("fieldset.qa-fields") as HTMLFieldSetElement;
+    await waitFor(() => expect(fields.disabled).toBe(true));
+    release();
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    expect(fields.disabled).toBe(false);
+    expect((screen.getByRole("radio", { name: /Tài lộc/ }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it("another topic after an answer starts a new question at once; the first conversation stays above", async () => {
+    view();
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    fireEvent.click(screen.getByRole("radio", { name: /Tài lộc/ }));
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ topic: "TaiLoc", question: QUESTION });
+    expect(sent(1).reading_id).not.toBe(sent(0).reading_id);
+    await waitFor(() => expect(screen.getAllByText(AI)).toHaveLength(2));
+    const threads = document.querySelectorAll(".qa-thread");
+    expect(threads).toHaveLength(2);
+    expect(threads[0].textContent).toContain("Quan Lộc của con sáng.");
+    expect(screen.getAllByRole("link", { name: "Xem lại" }).map((a) => a.getAttribute("href"))).toEqual([
+      `/vi/hoi/${String(sent(0).reading_id)}`,
+      `/vi/hoi/${String(sent(1).reading_id)}`,
+    ]);
+  });
+
+  it("the same question again once answered sends nothing", async () => {
+    view();
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    fireEvent.click(freeBtn());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll(".qa-thread")).toHaveLength(1);
+  });
+
+  it("an unanswered attempt is replaced by the next question, not kept as history", async () => {
+    fetchMock.mockImplementationOnce(async () => streamOf([META, ev("busy", { text: "Ta mỏi rồi." })]));
+    view();
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText("Ta mỏi rồi.")).toBeTruthy());
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    expect(document.querySelectorAll(".qa-thread")).toHaveLength(1);
+    expect(screen.queryByText("Ta mỏi rồi.")).toBeNull();
+  });
+
+  it("highlights the topic the question was answered under and says so", async () => {
+    fetchMock.mockImplementation(async () =>
+      streamOf([ev("meta", { reading_id: "x", kind: "FREE", topic: "TinhDuyen", follow_ups_left: 0 }), sentence("Duyên đến. "), DONE]),
+    );
+    view();
+    fill({ topic: "Sức khỏe", question: "Tình duyên năm sau như thế nào?" });
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    expect(sent()).toMatchObject({ topic: "SucKhoe" });
+    expect((screen.getByRole("radio", { name: /Tình duyên/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: /Sức khỏe/ }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText("Câu con hỏi nói về Tình duyên, nên ta luận theo chủ đề này.")).toBeTruthy();
+  });
+
+  it("a retry after a drop keeps the reading id when the server moved the topic", async () => {
+    const moved = ev("meta", { reading_id: "x", kind: "FREE", topic: "TinhDuyen", follow_ups_left: 0 });
+    fetchMock.mockImplementation(async () => streamOf([moved], "error"));
+    view();
+    fill({ topic: "Sức khỏe", question: "Tình duyên năm sau như thế nào?" });
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText(DROP)).toBeTruthy());
+    expect((screen.getByRole("radio", { name: /Tình duyên/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(1).reading_id).toBe(sent(0).reading_id);
+    expect(sent(1).topic).toBe("TinhDuyen");
+  });
+
+  it("a free answer continues as a thread: follow-ups that use the day's free chats", async () => {
+    fetchMock.mockImplementation(async () =>
+      streamOf([ev("meta", { reading_id: "x", kind: "FREE", topic: "SuNghiep", follow_ups_left: 2 }), sentence("Con ơi. "), DONE]),
+    );
+    view({ freeLeft: 3 });
+    expect(screen.getByText("Câu miễn phí cũng được hỏi tiếp 2 câu, mỗi câu hỏi tiếp tính 1 câu miễn phí trong ngày.")).toBeTruthy();
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByLabelText("Câu hỏi nối tiếp")).toBeTruthy());
+    expect(screen.getByText("Còn 2 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy();
+    expect(screen.getByText("Mỗi câu hỏi tiếp tính 1 câu miễn phí của hôm nay (còn 3 câu).")).toBeTruthy();
   });
 });
 

@@ -416,27 +416,35 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   @Override
   public int countFreeBySubject(UUID subjectId, Instant since) {
-    return count("subject_id = ? and" + COUNTED_FREE, subjectId, ts(since));
+    return count("subject_id = ? and" + COUNTED_FREE, subjectId, ts(since))
+        + freeFollowUps("r.subject_id = ? and ", false, subjectId, ts(since));
   }
 
   @Override
   public int countFreeByChart(String chartHash, Instant since) {
-    return count("chart_hash = ? and" + COUNTED_FREE, chartHash, ts(since));
+    return count("chart_hash = ? and" + COUNTED_FREE, chartHash, ts(since))
+        + freeFollowUps("r.chart_hash = ? and ", false, chartHash, ts(since));
   }
 
   @Override
   public int countFreeGlobal(Instant since) {
-    return count(COUNTED_FREE_MODEL, ts(since));
+    return count(COUNTED_FREE_MODEL, ts(since))
+        + freeFollowUps("", true, ts(since))
+        + freeCalls("", ts(since));
   }
 
   @Override
   public int countFreeModelBySubject(UUID subjectId, Instant since) {
-    return count("subject_id = ? and" + COUNTED_FREE_MODEL, subjectId, ts(since));
+    return count("subject_id = ? and" + COUNTED_FREE_MODEL, subjectId, ts(since))
+        + freeFollowUps("r.subject_id = ? and ", true, subjectId, ts(since))
+        + freeCalls("subject_id = ? and ", subjectId, ts(since));
   }
 
   @Override
   public int countFreeModelByChart(String chartHash, Instant since) {
-    return count("chart_hash = ? and" + COUNTED_FREE_MODEL, chartHash, ts(since));
+    return count("chart_hash = ? and" + COUNTED_FREE_MODEL, chartHash, ts(since))
+        + freeFollowUps("r.chart_hash = ? and ", true, chartHash, ts(since))
+        + freeCalls("chart_hash = ? and ", chartHash, ts(since));
   }
 
   @Override
@@ -444,9 +452,40 @@ public class JdbcQaRepository implements QaRepositoryPort {
     jdbc.update("update qa_reading set model_called = true where id = ?", id);
   }
 
+  @Override
+  public void recordFreeFollowUpCall(UUID readingId, Instant at) {
+    jdbc.update(
+        "insert into qa_free_call (reading_id, subject_id, chart_hash, created_at)"
+            + " select id, subject_id, chart_hash, ? from qa_reading where id = ? and kind = 'FREE'",
+        ts(at),
+        readingId);
+  }
+
   private int count(String where, Object... args) {
-    Integer n =
-        jdbc.queryForObject("select count(*) from qa_reading where " + where, Integer.class, args);
+    return number("select count(*) from qa_reading where " + where, args);
+  }
+
+  /**
+   * Follow-ups asked since the last argument on FREE readings matching {@code where} (prefix ending
+   * in {@code and}); {@code pendingOnly}: only those still waiting for the model.
+   */
+  private int freeFollowUps(String where, boolean pendingOnly, Object... args) {
+    return number(
+        "select count(*) from qa_message m join qa_reading r on r.id = m.reading_id where "
+            + where
+            + "r.kind = 'FREE' and m.seq > 0"
+            + (pendingOnly ? " and m.answer_enc is null" : "")
+            + " and m.created_at >= ?",
+        args);
+  }
+
+  /** Free follow-up model calls since the last argument matching {@code where}. */
+  private int freeCalls(String where, Object... args) {
+    return number("select count(*) from qa_free_call where " + where + "created_at >= ?", args);
+  }
+
+  private int number(String sql, Object... args) {
+    Integer n = jdbc.queryForObject(sql, Integer.class, args);
     return n == null ? 0 : n;
   }
 
@@ -517,11 +556,15 @@ public class JdbcQaRepository implements QaRepositoryPort {
   public int moveGuestReadings(UUID guestId, UUID accountId) {
     // one statement over the guest rows only: nothing but the subject changes, so the OWED and
     // status invariants of every moved reading are exactly what they were
-    return jdbc.update(
-        "update qa_reading set subject_kind = 'account', subject_id = ?"
-            + " where subject_kind = 'guest' and subject_id = ?",
-        accountId,
-        guestId);
+    int moved =
+        jdbc.update(
+            "update qa_reading set subject_kind = 'account', subject_id = ?"
+                + " where subject_kind = 'guest' and subject_id = ?",
+            accountId,
+            guestId);
+    // the guest's free follow-up calls count toward the account's model call limit from now on
+    jdbc.update("update qa_free_call set subject_id = ? where subject_id = ?", accountId, guestId);
+    return moved;
   }
 
   // ---------------------------------------------------------------- jobs
@@ -628,6 +671,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   @Override
   public int purgeFree(Instant before) {
+    jdbc.update("delete from qa_free_call where created_at < ?", ts(before));
     return jdbc.update(
         "delete from qa_reading where kind = 'FREE' and created_at < ? and not " + OWED,
         ts(before));

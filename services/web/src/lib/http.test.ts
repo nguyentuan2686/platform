@@ -143,6 +143,35 @@ describe("callJson", () => {
     expect(await callJson("identity", "/x").catch((e: unknown) => e)).toMatchObject({ reason: undefined });
   });
 
+  // Prod 2026-12-07: /vi/hoi sometimes opened on "Lão Thiên Cơ cần một lát" and showed after "Thử lại".
+  it("sends a read once more when its connection broke, and only a read, never after a timeout", async () => {
+    let n = 0;
+    const flaky = stubFetch(async () => {
+      if (n++ === 0) throw new TypeError("fetch failed: other side closed");
+      return json(200, { ok: true });
+    });
+    expect(await callJson("identity", "/me")).toEqual({ ok: true });
+    expect(flaky).toHaveBeenCalledTimes(2);
+
+    const down = stubFetch(async () => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(callJson("identity", "/me")).rejects.toBeInstanceOf(UpstreamError);
+    expect(down).toHaveBeenCalledTimes(2);
+
+    const write = stubFetch(async () => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(callJson("identity", "/me/profile", { method: "PUT", body: { a: 1 } })).rejects.toBeInstanceOf(UpstreamError);
+    expect(write).toHaveBeenCalledTimes(1);
+
+    const slow = stubFetch(async () => {
+      throw new DOMException("timed out", "TimeoutError");
+    });
+    await expect(callJson("identity", "/me")).rejects.toBeInstanceOf(UpstreamError);
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+
   it("maps a real timeout to UpstreamError", async () => {
     stubFetch(
       (_u, init) =>

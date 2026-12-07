@@ -73,6 +73,52 @@ class QaStoreTest {
   }
 
   @Test
+  void a_free_reading_takes_follow_ups_only_with_free_limits_and_within_them() {
+    UUID messageId = UUID.randomUUID();
+    QaReading reading = reading(QaKind.FREE, QaStatus.ANSWERED);
+    QaSettings settings = new QaSettings(2, 10, Duration.ofHours(24));
+    when(repo.findForUpdate(id)).thenReturn(Optional.of(reading));
+    when(repo.messages(id)).thenReturn(List.of());
+    var newMessage = new NewMessage(1, messageId, TEXT, null);
+    when(repo.insertMessage(id, newMessage, NOW)).thenReturn(true);
+
+    // without free limits (a site that keeps follow-ups PAID only)
+    assertThatThrownBy(
+            () -> store.reserveFollowUp(id, subject.id(), messageId, seq -> newMessage, NOW))
+        .isInstanceOf(QaConflictException.class)
+        .hasMessage("Q&A conflict: reading_not_answered");
+
+    assertThat(
+            store.reserveFollowUp(
+                id, subject.id(), messageId, seq -> newMessage, NOW, settings, NOW))
+        .isEqualTo(new FollowUpSlot.Reserved(1, List.of()));
+    var order = inOrder(repo);
+    order.verify(repo).lockChart("chart");
+    order.verify(repo).countFreeBySubject(subject.id(), NOW);
+    order.verify(repo).insertMessage(id, newMessage, NOW);
+
+    when(repo.countFreeGlobal(NOW)).thenReturn(10);
+    assertThat(
+            store.reserveFollowUp(
+                id, subject.id(), messageId, seq -> newMessage, NOW, settings, NOW))
+        .isEqualTo(new FollowUpSlot.Busy());
+    when(repo.countFreeModelBySubject(subject.id(), NOW))
+        .thenReturn(settings.freeModelDailyPerSubject());
+    assertThat(
+            store.reserveFollowUp(
+                id, subject.id(), messageId, seq -> newMessage, NOW, settings, NOW))
+        .isEqualTo(new FollowUpSlot.Busy());
+    when(repo.countFreeBySubject(subject.id(), NOW)).thenReturn(2);
+    assertThatThrownBy(
+            () ->
+                store.reserveFollowUp(
+                    id, subject.id(), messageId, seq -> newMessage, NOW, settings, NOW))
+        .isInstanceOf(QaConflictException.class)
+        .hasMessage("Q&A conflict: free_quota");
+    verify(repo).insertMessage(id, newMessage, NOW);
+  }
+
+  @Test
   void first_answer_obeys_the_status_and_retry_claim_before_writing_text() {
     UUID claim = UUID.randomUUID();
     assertThat(store.answer(id, 0, TEXT, "provider", List.of(), NOW)).isFalse();
