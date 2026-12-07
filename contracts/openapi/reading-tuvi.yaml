@@ -86,7 +86,14 @@ paths:
         replay of an existing reading_id (same subject only), safety guard (a refused question
         is never charged), profile, chart, then one credit is consumed and the answer is
         generated. FREE: guest or account, at most QA_FREE_DAILY_PER_SUBJECT per subject and
-        per chart per Vietnam day, free providers only, never charged.
+        per chart per Vietnam day (follow-ups on free chats count too), free providers only, never
+        charged. The answered topic: the request's `topic` is the chip the visitor picked; when the
+        question clearly names one other topic (love, marriage, spouse or breakup is TinhDuyen,
+        money TaiLoc, job or career SuNghiep, health SucKhoe, parents, children, siblings or house
+        GiaDao, the year's luck alone VanNam) the reading is answered and stored under that topic
+        (chart palaces, verdicts, prompt, knowledge-base fallback, cache and the charge). A question
+        naming the chip, several topics, or none keeps the chip. `meta.topic` and the stored
+        reading's `topic` carry the answered topic; one question is still one charge or free chat.
       security:
         - internalToken: []
           sessionBearer: []
@@ -252,7 +259,14 @@ paths:
   /tuvi/qa/readings/{id}/follow-ups:
     post:
       operationId: askFollowUp
-      summary: A follow-up on the caller's answered PAID reading (at most two, not charged)
+      summary: A follow-up on the caller's answered reading (at most two; PAID not charged, FREE uses a free chat)
+      description: >-
+        On a PAID reading follow-ups are part of the credit. On a FREE reading (guest or account)
+        each follow-up is one of the day's free chats, checked like a new free chat: 409
+        `free_quota` when the subject or chart used them all, `busy` at the hidden model call
+        limit or the global cap. A follow-up that fails or that the model declines is not counted
+        as a free chat (its model call still counts toward the hidden limit). An answer compiled
+        from the knowledge base (extractive, facts) takes no follow-ups.
       security:
         - internalToken: []
           sessionBearer: []
@@ -298,8 +312,9 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '409':
           description: >-
-            `reason` is `reading_not_answered` (not an answered PAID reading),
-            `follow_ups_exhausted`, `reading_in_progress`, `reading_conflict` or `no_profile`.
+            `reason` is `reading_not_answered` (not a reading answered by a model),
+            `follow_ups_exhausted`, `free_quota` (FREE reading, no free chat left today),
+            `reading_in_progress`, `reading_conflict` or `no_profile`.
           content:
             application/problem+json:
               schema:
@@ -315,7 +330,8 @@ paths:
       operationId: getFreeQuota
       summary: Free chats used today (Vietnam day) by the caller
       description: >-
-        Counts the caller's own free chats that reached the model, including those the model
+        Counts the caller's own free chats (new free questions and follow-ups on free chats alike)
+        that reached the model, including those the model
         declined (off-topic, not enough material); a question refused by the guard is not
         counted. Asking is also capped per chart, so a new guest
         on a chart that already used its free chats today can still get 409 `free_quota`.
@@ -567,6 +583,9 @@ components:
           format: date-time
     QaReading:
       type: object
+      description: >-
+        One reading. `topic` is the topic it was answered under (see askQuestion); `messages` is
+        the conversation (the question, then up to two follow-ups, on PAID and FREE readings).
       required:
         - reading_id
         - kind
@@ -641,7 +660,10 @@ components:
           minimum: 0
     QaEventMeta:
       type: object
-      description: 'SSE `event: meta`, always first.'
+      description: >-
+        SSE `event: meta`, always first. `topic` is the topic the question is answered under (it
+        may differ from the topic asked with, see askQuestion); `follow_ups_left` counts the
+        follow-ups still open on this reading, PAID or FREE.
       required: [reading_id, kind, topic, follow_ups_left]
       additionalProperties: false
       properties:

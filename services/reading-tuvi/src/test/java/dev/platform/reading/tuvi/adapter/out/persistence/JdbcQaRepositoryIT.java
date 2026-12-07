@@ -227,6 +227,55 @@ class JdbcQaRepositoryIT {
   }
 
   @Test
+  void free_follow_ups_count_as_free_chats_and_their_model_calls_toward_the_caps() {
+    jdbc.update("delete from qa_free_call");
+    Instant since = NOW.minusSeconds(60);
+    UUID free = UUID.randomUUID();
+    repo.insert(
+        QaReading.create(
+            free,
+            subject,
+            QaKind.FREE,
+            QaTopic.TaiLoc.name(),
+            "vi",
+            "c",
+            QaStatus.PENDING,
+            null,
+            NOW.minusSeconds(86_400)), // yesterday's chat, continued today
+        new NewMessage(0, free, new byte[] {1}, new byte[] {2}));
+    repo.markModelCalled(free);
+    repo.markAnswered(free, NOW.minusSeconds(86_400), AnswerSource.LLM);
+    UUID paid = insert(QaStatus.ANSWERED);
+    // an answered and a pending follow-up on the free chat, one on the paid reading
+    repo.insertMessage(free, new NewMessage(1, UUID.randomUUID(), new byte[] {1}, null), NOW);
+    repo.answerMessage(free, 1, new byte[] {3}, "p", List.of(), NOW);
+    repo.insertMessage(free, new NewMessage(2, UUID.randomUUID(), new byte[] {1}, null), NOW);
+    repo.insertMessage(paid, new NewMessage(1, UUID.randomUUID(), new byte[] {1}, null), NOW);
+    // the answered one called a model; so did a declined one whose message is gone
+    repo.recordFreeFollowUpCall(free, NOW);
+    repo.recordFreeFollowUpCall(free, NOW);
+    repo.recordFreeFollowUpCall(paid, NOW); // never recorded for a paid reading
+
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(2);
+    assertThat(repo.countFreeByChart("c", since)).isEqualTo(2);
+    assertThat(repo.countFreeByChart("h", since)).isZero();
+    // two calls plus the pending follow-up
+    assertThat(repo.countFreeModelBySubject(subject.id(), since)).isEqualTo(3);
+    assertThat(repo.countFreeModelByChart("c", since)).isEqualTo(3);
+    assertThat(repo.countFreeGlobal(since)).isEqualTo(3);
+    assertThat(repo.countFreeGlobal(NOW.plusSeconds(1))).isZero();
+
+    UUID account = UUID.randomUUID();
+    jdbc.update("update qa_reading set subject_kind = 'guest' where id = ?", free);
+    repo.moveGuestReadings(subject.id(), account);
+    assertThat(repo.countFreeBySubject(account, since)).isEqualTo(2);
+    assertThat(repo.countFreeModelBySubject(account, since)).isEqualTo(3);
+
+    assertThat(repo.purgeFree(NOW.plusSeconds(1))).isEqualTo(1);
+    assertThat(jdbc.queryForObject("select count(*) from qa_free_call", Integer.class)).isZero();
+  }
+
+  @Test
   void a_failed_facts_refund_goes_pending_like_an_extractive_one() {
     UUID facts = insert(QaStatus.PENDING);
     repo.markCharged(facts, "CREDIT");

@@ -32,6 +32,9 @@ public class QaStore {
 
     /** {@code seq} is stored; {@code earlier} are the reading's messages before it. */
     record Reserved(int seq, List<StoredMessage> earlier) implements FollowUpSlot {}
+
+    /** A free follow-up hit the model call limit or the global cap; nothing is stored. */
+    record Busy() implements FollowUpSlot {}
   }
 
   static final int MAX_SEQ = 2;
@@ -55,6 +58,19 @@ public class QaStore {
   @Transactional
   public FreeInsert insertFree(
       QaReading reading, NewMessage first, QaSettings settings, Instant since) {
+    FreeInsert limits = freeLimits(reading, settings, since);
+    if (limits != FreeInsert.INSERTED) {
+      return limits;
+    }
+    return repo.insert(reading, first) ? FreeInsert.INSERTED : FreeInsert.DUPLICATE;
+  }
+
+  /**
+   * Under an advisory lock on the chart: per-subject and per-chart daily counts of free chats (new
+   * free questions and free follow-ups alike; 409 {@code free_quota}), then the model call limit
+   * and the global cap. {@link FreeInsert#INSERTED} when a free chat may go ahead.
+   */
+  private FreeInsert freeLimits(QaReading reading, QaSettings settings, Instant since) {
     repo.lockChart(reading.chartHash());
     int limit = settings.freeDailyPerSubject();
     if (repo.countFreeBySubject(reading.subjectId(), since) >= limit
@@ -71,7 +87,11 @@ public class QaStore {
     if (repo.countFreeGlobal(since) >= settings.freeGlobalDailyCap()) {
       return FreeInsert.BUSY;
     }
-    return repo.insert(reading, first) ? FreeInsert.INSERTED : FreeInsert.DUPLICATE;
+    return FreeInsert.INSERTED;
+  }
+
+  private boolean freeChatAllowed(QaReading reading, QaSettings settings, Instant since) {
+    return freeLimits(reading, settings, since) == FreeInsert.INSERTED;
   }
 
   /**
@@ -85,6 +105,24 @@ public class QaStore {
       UUID messageId,
       IntFunction<NewMessage> message,
       Instant now) {
+    return reserveFollowUp(readingId, subjectId, messageId, message, now, null, null);
+  }
+
+  /**
+   * As above; with {@code free} limits a FREE reading takes follow-ups too, each one a free chat of
+   * the day since {@code since}: under the chart's advisory lock (as {@link #insertFree}) 409
+   * {@code free_quota} when the subject or chart used its free chats, {@link FollowUpSlot.Busy} at
+   * the model call limit or the global cap.
+   */
+  @Transactional
+  public FollowUpSlot reserveFollowUp(
+      UUID readingId,
+      UUID subjectId,
+      UUID messageId,
+      IntFunction<NewMessage> message,
+      Instant now,
+      QaSettings free,
+      Instant since) {
     QaReading reading =
         repo.findForUpdate(readingId)
             .filter(r -> r.subjectId().equals(subjectId))
@@ -93,7 +131,8 @@ public class QaStore {
     if (prior.isPresent()) {
       return new FollowUpSlot.Replay(prior.get());
     }
-    if (reading.kind() != QaKind.PAID || reading.status() != QaStatus.ANSWERED) {
+    boolean freeChat = reading.kind() == QaKind.FREE && free != null;
+    if ((reading.kind() != QaKind.PAID && !freeChat) || reading.status() != QaStatus.ANSWERED) {
       throw new QaConflictException("reading_not_answered");
     }
     List<StoredMessage> earlier = repo.messages(readingId);
@@ -104,6 +143,9 @@ public class QaStore {
     }
     if (seq > MAX_SEQ) {
       throw new QaConflictException("follow_ups_exhausted");
+    }
+    if (freeChat && !freeChatAllowed(reading, free, since)) {
+      return new FollowUpSlot.Busy();
     }
     if (!repo.insertMessage(readingId, message.apply(seq), now)) {
       throw new QaConflictException("reading_conflict");

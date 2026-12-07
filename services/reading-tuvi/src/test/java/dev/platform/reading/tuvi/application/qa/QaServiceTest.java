@@ -642,7 +642,7 @@ class QaServiceTest {
     QaOutcome out = ask("guest", id, QaKind.FREE, Q);
 
     assertThat(out).isInstanceOf(Answered.class);
-    assertThat(((Answered) out).followUpsLeft()).isZero();
+    assertThat(((Answered) out).followUpsLeft()).isEqualTo(2);
     assertThat(provider.requests.get(0).tier()).isEqualTo(LlmTier.FREE_ONLY);
     assertThat(identity.consumed).isEmpty();
     assertThat(repo.locks).contains("chart:hash-A");
@@ -860,13 +860,160 @@ class QaServiceTest {
     assertThat(provider.requests).hasSize(2);
   }
 
-  @Test
-  void follow_up_on_free_rejected() {
-    UUID id = UUID.randomUUID();
-    ask("acc", id, QaKind.FREE, Q);
+  QaOutcome freeFollowUp(String bearer, UUID id, String question) {
+    return run(qa.prepareFollowUp(new FollowUpCommand(bearer, id, UUID.randomUUID(), question)));
+  }
 
-    assertThatThrownBy(() -> followUp(id, "Vậy năm sau thì sao"))
+  @Test
+  void a_free_chat_takes_follow_ups_each_using_a_free_chat_of_the_day() {
+    UUID id = UUID.randomUUID();
+    assertThat(((Answered) ask("guest", id, QaKind.FREE, Q)).followUpsLeft()).isEqualTo(2);
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(2);
+
+    Answered next = (Answered) freeFollowUp("guest", id, "Vậy năm sau thì sao");
+
+    assertThat(next.seq()).isEqualTo(1);
+    assertThat(next.followUpsLeft()).isEqualTo(1);
+    assertThat(provider.requests.get(1).tier()).isEqualTo(LlmTier.FREE_ONLY);
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(1);
+    assertThat(identity.consumed).isEmpty();
+    assertThat(repo.locks).contains("reading:" + id, "chart:hash-A");
+    // the last free chat of the day goes to a new question; the thread then asks for the paid path
+    ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " khác");
+    assertThat(qa.freeQuota("guest").remaining()).isZero();
+    assertThatThrownBy(() -> freeFollowUp("guest", id, "Còn chuyện gia đình thì thế nào"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+    assertThat(repo.countFollowUps(id)).isEqualTo(1);
+    ReadingDetail detail = qa.get("guest", id);
+    assertThat(detail.followUpsLeft()).isEqualTo(1);
+    assertThat(detail.messages()).hasSize(2);
+    assertThat(qa.list("guest").stream().filter(s -> s.readingId().equals(id)).findFirst())
+        .hasValueSatisfying(s -> assertThat(s.followUpsLeft()).isEqualTo(1));
+  }
+
+  @Test
+  void free_follow_ups_also_use_up_the_quota_of_new_free_questions() {
+    UUID id = UUID.randomUUID();
+    ask("guest", id, QaKind.FREE, Q);
+    freeFollowUp("guest", id, "Vậy năm sau thì sao");
+    freeFollowUp("guest", id, "Còn chuyện gia đình thì thế nào");
+
+    assertThat(qa.freeQuota("guest").remaining()).isZero();
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " mới"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+    // a paid reading's follow-ups never touch the free quota
+    UUID paid = UUID.randomUUID();
+    paid(paid);
+    followUp(paid, "Vậy năm sau thì sao");
+    assertThat(qa.freeQuota("acc").remaining()).isEqualTo(3);
+  }
+
+  @Test
+  void a_declined_or_failed_free_follow_up_uses_no_free_chat_but_its_model_call_counts() {
+    UUID id = UUID.randomUUID();
+    ask("guest", id, QaKind.FREE, Q);
+    provider.then("NGOAI_PHAM_VI");
+    assertThat(freeFollowUp("guest", id, "Vậy năm sau thì sao")).isInstanceOf(Refused.class);
+    provider.thenFail();
+    assertThat(freeFollowUp("guest", id, "Vậy năm sau thì sao")).isInstanceOf(Busy.class);
+
+    assertThat(repo.countFollowUps(id)).isZero();
+    assertThat(qa.freeQuota("guest").remaining()).isEqualTo(2);
+    // the decline called a model, the unreachable one did not
+    assertThat(repo.freeCalls).hasSize(1);
+    assertThat(((Answered) freeFollowUp("guest", id, "Vậy năm sau thì sao")).seq()).isEqualTo(1);
+  }
+
+  @Test
+  void a_free_follow_up_at_the_model_call_limit_is_busy_and_stores_nothing() {
+    qa =
+        new QaService(
+            identity,
+            charts,
+            knowledge,
+            new LlmGateway(
+                List.of(provider),
+                new MemoryUsage(),
+                new PaidPricing(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.TEN),
+                clock),
+            repo,
+            new QaStore(repo),
+            cache,
+            cipher,
+            new QaFrames(knowledge),
+            clock,
+            new QaSettings(3, 500, Duration.ofHours(24), Duration.ofMinutes(2), 2),
+            metrics);
+    UUID id = UUID.randomUUID();
+    ask("guest", id, QaKind.FREE, Q);
+    provider.then("NGOAI_PHAM_VI");
+    freeFollowUp("guest", id, "Vậy năm sau thì sao");
+
+    QaOutcome out = freeFollowUp("guest", id, "Vậy năm sau thì sao");
+
+    assertThat(out).isInstanceOf(Busy.class);
+    assertThat(repo.countFollowUps(id)).isZero();
+    assertThat(provider.requests).hasSize(2);
+  }
+
+  @Test
+  void a_free_extractive_answer_offers_no_follow_ups() {
+    UUID id = UUID.randomUUID();
+    provider.thenFail();
+    assertExtractive(ask("guest", id, QaKind.FREE, Q));
+
+    assertThatThrownBy(() -> freeFollowUp("guest", id, "Vậy năm sau thì sao"))
         .satisfies(t -> assertThat(reason(t)).isEqualTo("reading_not_answered"));
+  }
+
+  // ---- answered topic ----
+
+  @Test
+  void a_love_question_under_the_health_chip_is_answered_and_stored_as_love() {
+    UUID id = UUID.randomUUID();
+    provider.thenFail();
+    Prepared p =
+        qa.prepare(
+            new AskCommand(
+                "guest", id, QaKind.FREE, QaTopic.SucKhoe, "Tình duyên năm sau như thế nào", "vi"));
+
+    assertThat(p.topic()).isEqualTo(QaTopic.TinhDuyen);
+    Answered a = (Answered) run(p);
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(a.text())
+        .startsWith("Con hỏi về chuyện tình duyên")
+        .contains("Cung Phu Thê")
+        .doesNotContain("Tật Ách", "TatAch");
+    assertThat(repo.reading(id).topicKey()).isEqualTo("TinhDuyen");
+    assertThat(qa.get("guest", id).topic()).isEqualTo(QaTopic.TinhDuyen);
+    assertThat(qa.list("guest").getFirst().topic()).isEqualTo(QaTopic.TinhDuyen);
+  }
+
+  @Test
+  void a_paid_question_is_charged_once_under_the_answered_topic() {
+    UUID id = UUID.randomUUID();
+    Prepared p =
+        qa.prepare(
+            new AskCommand(
+                "acc", id, QaKind.PAID, QaTopic.SucKhoe, "Tôi có nên chuyển việc không", "vi"));
+
+    assertThat(p.topic()).isEqualTo(QaTopic.SuNghiep);
+    assertThat(run(p)).isInstanceOf(Answered.class);
+    assertThat(identity.consumed).containsExactly(id + ":SuNghiep");
+    // the prompt is about the answered topic's palaces
+    String prompt = provider.requests.getFirst().messages().getLast().content();
+    assertThat(prompt).contains("QuanLoc").doesNotContain("TatAch");
+  }
+
+  @Test
+  void a_question_naming_the_chip_keeps_it() {
+    UUID id = UUID.randomUUID();
+    Prepared p =
+        qa.prepare(
+            new AskCommand(
+                "guest", id, QaKind.FREE, QaTopic.SucKhoe, "Mẹ tôi sức khỏe năm nay ra sao", "vi"));
+
+    assertThat(p.topic()).isEqualTo(QaTopic.SucKhoe);
   }
 
   @Test

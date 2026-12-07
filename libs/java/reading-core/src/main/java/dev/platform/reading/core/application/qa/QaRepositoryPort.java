@@ -131,8 +131,9 @@ public interface QaRepositoryPort {
   boolean deleteUnansweredMessage(UUID readingId, int seq);
 
   /**
-   * FREE readings created at or after since that reached the model: {@code PENDING}, {@code
-   * ANSWERED}, or {@code REFUSED} by the model (non-empty chart hash; guard refusals have none).
+   * Free chats used since {@code since}: FREE readings created then that are {@code PENDING} or
+   * answered by a model, plus the follow-ups asked then on FREE readings (pending or answered; a
+   * failed or declined follow-up is deleted, so never counted).
    */
   int countFreeBySubject(UUID subjectId, Instant since);
 
@@ -141,7 +142,8 @@ public interface QaRepositoryPort {
 
   /**
    * FREE chats since {@code since}, for everyone, that are in flight ({@code PENDING}) or called a
-   * model (whatever the user was shown): the provider-spend cap.
+   * model (whatever the user was shown): the provider-spend cap. Free follow-ups count each pending
+   * one and each recorded model call ({@link #recordFreeFollowUpCall}).
    */
   int countFreeGlobal(Instant since);
 
@@ -153,6 +155,12 @@ public interface QaRepositoryPort {
 
   /** Records that a model produced a completion for this reading (counted by the caps above). */
   void markModelCalled(UUID id);
+
+  /**
+   * Records that a model was called for a follow-up on this FREE reading at {@code at}, with the
+   * reading's subject and chart; kept when the follow-up itself is deleted (failed or declined).
+   */
+  void recordFreeFollowUpCall(UUID readingId, Instant at);
 
   /** Transaction-scoped advisory lock on the chart hash. */
   void lockChart(String chartHash);
@@ -222,7 +230,10 @@ public interface QaRepositoryPort {
    */
   boolean markRefunded(UUID id, UUID claim, Instant at);
 
-  /** Deletes FREE readings created before {@code before} that are not owed; cascades. */
+  /**
+   * Deletes FREE readings created before {@code before} that are not owed (cascades), and the free
+   * follow-up calls recorded before then.
+   */
   int purgeFree(Instant before);
 
   /** Deletes answer-cache entries created before {@code before}. */

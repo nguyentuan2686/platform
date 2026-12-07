@@ -33,6 +33,24 @@ public interface QaSitePlugin<C> {
 
   String intent(String sanitized, String lang);
 
+  /**
+   * The topic a first question is answered under: {@code topicKey} (the chip the visitor picked),
+   * or another supported topic the scrubbed question clearly names. It is stored with the reading,
+   * so the chart facts, prompt, cache, fallback, charge and history all use it. Must not perform
+   * I/O. Default: the chip.
+   */
+  default String answeredTopic(String topicKey, String sanitized, String lang) {
+    return topicKey;
+  }
+
+  /**
+   * Whether a FREE reading takes follow-ups, each one using a free chat of the day. Default: only
+   * PAID readings do.
+   */
+  default boolean freeFollowUps() {
+    return false;
+  }
+
   /** The question is already scrubbed. Only chart facts and other site context are returned. */
   Context<C> prepare(String bearer, String topicKey, String sanitized, String lang);
 
