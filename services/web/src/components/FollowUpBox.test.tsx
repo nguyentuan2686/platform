@@ -42,6 +42,16 @@ describe("FollowUpBox", () => {
   });
 
 
+  it("a declined follow-up does not use up a follow-up (the server drops it)", async () => {
+    const refused =
+      'event: meta\ndata: {"follow_ups_left":1}\n\nevent: refused\ndata: {"reading_id":"x","reason":"OFF_TOPIC","text":"Câu này nằm ngoài lá số.","disclaimer":"Lưu ý của ta."}\n\n';
+    fetchMock.mockImplementationOnce(async () => new Response(enc.encode(refused), { status: 200, headers: { "content-type": "text/event-stream" } }));
+    render(<FollowUpBox readingId={RID} left={2} />);
+    ask();
+    await waitFor(() => expect(screen.getByText("Câu này nằm ngoài lá số.")).toBeTruthy());
+    expect(screen.getByText("Còn 2 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy();
+  });
+
   it("announces a follow-up's progress in a polite live region mounted before it is asked", async () => {
     render(<FollowUpBox readingId={RID} left={2} />);
     const live = screen.getByTestId("qa-live");

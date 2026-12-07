@@ -57,7 +57,12 @@ export function useQaStream(initialLeft = 0) {
     inFlight.current = true;
     const c = new AbortController();
     ctrl.current = c;
-    setView((v) => ({ ...IDLE, phase: "streaming", followUpsLeft: v.followUpsLeft }));
+    // A declined question is not counted (the server drops it), so its meta count is undone.
+    let leftBefore: number | null = null;
+    setView((v) => {
+      leftBefore = v.followUpsLeft;
+      return { ...IDLE, phase: "streaming", followUpsLeft: v.followUpsLeft };
+    });
     const apply = (e: QaEvent) => {
       setView((v) => {
         switch (e.type) {
@@ -68,7 +73,7 @@ export function useQaStream(initialLeft = 0) {
           case "done":
             return { ...v, phase: "done", disclaimer: e.disclaimer, note: e.note };
           case "refused":
-            return { ...v, phase: "refused", reason: e.reason, text: e.text, disclaimer: e.disclaimer };
+            return { ...v, phase: "refused", reason: e.reason, text: e.text, disclaimer: e.disclaimer, followUpsLeft: leftBefore ?? v.followUpsLeft };
           case "queued":
             return { ...v, phase: "queued", text: e.text };
           case "busy":
