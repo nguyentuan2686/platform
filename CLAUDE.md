@@ -11,6 +11,7 @@ brainstorm -> spec -> plan -> TDD (red, green, refactor) -> review -> verify (ru
 - Before each commit read `git diff --stat`: no deletions or files outside the task's scope. Never call a failure "pre-existing" without reproducing it on the base commit.
 - System docs: `docs/system/index.html` (Vietnamese, for the owner) describes the end-to-end flows, deploy, domain and where every secret lives. A PR that changes contracts, deploy/k8s or argocd (except CD image tags), infra/bootstrap, workflows, DB migrations or web `app/api` routes updates that page in the same PR and adds one dated line to its "Lịch sử" section; if nothing it describes changed, put `docs-system: n/a <reason>` in the PR description. Hard check: CI job `system-docs` (`scripts/check-system-docs.sh`).
 - CI triage: read the failing log first. HTTP 429/5xx or "could not transfer artifact" from a package registry, or a `next/font` download error, is an external flake: `gh run rerun --failed` and record a lesson, no code change.
+- CI triage: `cargo deny` failing with `error[vulnerability]` or `error[yanked]` on a Cargo.lock the PR did not touch is a new advisory, not a flake: bump that crate with `scripts/cargo.sh update -p <crate>` in its own PR, land it, then update the blocked PR from main.
 
 ## Repo map
 ```
