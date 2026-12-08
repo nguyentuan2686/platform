@@ -241,13 +241,17 @@ class QaControllerTest {
     when(qa.prepare(any(AskCommand.class)))
         .thenReturn(
             new Prepared.Immediate(
-                ID, QaKind.FREE, QaTopic.TinhDuyen, 0, new QaOutcome.Busy("Ta mỏi rồi.")));
+                ID, QaKind.FREE, QaTopic.TinhDuyen, 0, new QaOutcome.Busy("Ta mỏi rồi.", "limit")));
 
     var result = mvc.perform(ask(body(ID.toString(), "FREE", "vi"))).andReturn();
     String sse = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
 
     assertThat(result.getResponse().getContentType()).startsWith("text/event-stream");
-    assertThat(sse).contains("event:meta").contains("event:busy").contains("Ta mỏi rồi.");
+    assertThat(sse)
+        .contains("event:meta")
+        .contains("event:busy")
+        .contains("Ta mỏi rồi.")
+        .contains("\"reason\":\"limit\"");
     assertThat(sse.indexOf("event:meta")).isLessThan(sse.indexOf("event:busy"));
   }
 

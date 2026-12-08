@@ -51,6 +51,32 @@ class QuestionIntentTest {
     assertThat(QuestionIntent.detect("chuyển việc").timing()).isFalse();
   }
 
+  /** Eval 2026-12-08: "công việc" alone named no area, so the chip (Tình duyên) answered it. */
+  @Test
+  void work_in_general_is_the_career_intent() {
+    assertThat(primary("Công việc năm nay có ổn không?")).isEqualTo("career");
+    assertThat(primary("cv nam nay co on dinh ko")).isEqualTo("career");
+    assertThat(primary("sự nghiệp của tôi về già thế nào")).isEqualTo("career");
+    assertThat(QuestionIntent.detect("công việc năm nay").palaces()).containsExactly("QuanLoc");
+    // a specific work event still leads
+    assertThat(primary("công việc mới có hợp không")).isEqualTo("job_change");
+  }
+
+  /** Eval 2026-12-08: a stock loss or a loan is a money question. */
+  @Test
+  void stocks_and_loans_are_money() {
+    assertThat(primary("năm nay tôi bị lỗ chứng khoán, năm sau có gỡ lại được không"))
+        .isEqualTo("money");
+    assertThat(primary("tôi có nên cho người thân vay tiền không")).isEqualTo("money");
+  }
+
+  /** Eval 2026-12-08: "đi làm ăn xa" got no Thiên Di facts. */
+  @Test
+  void working_far_from_home_reads_thien_di() {
+    assertThat(QuestionIntent.detect("Tôi đi làm ăn xa có tốt không?").palaces())
+        .contains("ThienDi", "QuanLoc");
+  }
+
   @Test
   void ids_are_unique() {
     assertThat(QuestionIntent.ids()).doesNotHaveDuplicates().doesNotContain(QuestionIntent.NONE);

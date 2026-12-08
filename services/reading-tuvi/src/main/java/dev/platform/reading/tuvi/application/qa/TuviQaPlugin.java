@@ -20,9 +20,11 @@ import dev.platform.reading.tuvi.application.ChartResult;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
+import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.qa.AnsweredTopic;
 import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
+import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
 import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
 import dev.platform.reading.tuvi.domain.qa.PromptKind;
 import dev.platform.reading.tuvi.domain.qa.QaContext;
@@ -30,7 +32,11 @@ import dev.platform.reading.tuvi.domain.qa.QaContextBuilder;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
+import dev.platform.reading.tuvi.domain.qa.StarGrounding;
+import dev.platform.reading.tuvi.domain.qa.ThreadRepeat;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
+import dev.platform.reading.tuvi.domain.qa.Trajectory;
+import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
 import dev.platform.reading.tuvi.domain.qa.YearFact;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
 import java.time.Clock;
@@ -75,7 +81,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     this.metrics = metrics;
   }
 
-  public record ChartContext(ChartResult chart, Timing timing) {
+  public record ChartContext(ChartResult chart, Timing timing, Birth birth) {
     @Override
     public String toString() {
       return "ChartContext[redacted]";
@@ -150,8 +156,14 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       String bearer, String topicKey, String sanitized, String lang) {
     Birth birth = identity.profile(bearer).orElseThrow(() -> new QaConflictException("no_profile"));
     ChartResult chart = charts.chart(birth);
-    Timing timing = timing(QaTopic.valueOf(topicKey), birth, sanitized);
-    return new Context<>(chart.chartHash(), timing.currentYear(), new ChartContext(chart, timing));
+    Timing timing =
+        timing(
+            QaTopic.valueOf(topicKey),
+            birth,
+            TimingIntent.detect(sanitized, clock.instant().atZone(VN).getYear()),
+            false);
+    return new Context<>(
+        chart.chartHash(), timing.currentYear(), new ChartContext(chart, timing, birth));
   }
 
   @Override
@@ -165,10 +177,13 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       String lang) {
     PromptKind promptKind =
         followUp ? PromptKind.FOLLOW_UP : kind == QaKind.PAID ? PromptKind.PAID : PromptKind.FREE;
+    QaTopic topic = QaTopic.valueOf(topicKey);
     return build(
         context.facts().chart(),
-        context.facts().timing(),
-        QaTopic.valueOf(topicKey),
+        followUp
+            ? followUpTiming(context.facts(), topic, sanitized, history)
+            : context.facts().timing(),
+        topic,
         sanitized,
         history,
         promptKind);
@@ -176,8 +191,42 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
 
   @Override
   public FilterResult filter(String answer, Prompt prompt, AnswerLimits limits, String lang) {
-    return AnswerFilter.check(
-        answer, limits, PromptBuilder.askedYears(prompt), PromptBuilder.askedVerdicts(prompt));
+    FilterResult result =
+        AnswerFilter.check(
+            answer, limits, PromptBuilder.askedYears(prompt), PromptBuilder.askedVerdicts(prompt));
+    if (result instanceof FilterResult.Pass pass) {
+      String promptText =
+          String.join("\n", prompt.messages().stream().map(Prompt.Msg::content).toList());
+      // every "<star> Hóa <x>" stated must be one the prompt gives (eval 2026-12-08)
+      if (StarGrounding.ungrounded(pass.cleaned(), promptText).isPresent()) {
+        return new FilterResult.Reject("grounding");
+      }
+      // a follow-up must add to the thread, never say an earlier answer again (local test
+      // 2026-12-08: a repeat wastes a paid or limited question)
+      String user = prompt.messages().getLast().content();
+      List<String> earlier = ThreadRepeat.earlierAnswers(user);
+      if (ThreadRepeat.repeated(pass.cleaned(), earlier).isPresent()) {
+        return withoutRepeats(pass.cleaned(), earlier, prompt, limits);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * A follow-up answer that is mostly new keeps its new sentences only; one that is mostly a repeat
+   * (less than half left, or what is left fails a rule) is regenerated (eval 2026-12-08: gemini
+   * restated one sentence of an otherwise new "kể thêm" answer on both attempts).
+   */
+  private static FilterResult withoutRepeats(
+      String answer, List<String> earlier, Prompt prompt, AnswerLimits limits) {
+    String kept = ThreadRepeat.withoutRepeats(answer, earlier);
+    if (kept.length() * 2 < answer.length()) {
+      return new FilterResult.Reject("repeat");
+    }
+    FilterResult again =
+        AnswerFilter.check(
+            kept, limits, PromptBuilder.askedYears(prompt), PromptBuilder.askedVerdicts(prompt));
+    return again instanceof FilterResult.Pass ? again : new FilterResult.Reject("repeat");
   }
 
   @Override
@@ -209,6 +258,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   public String frame(Frame frame, String lang) {
     return switch (frame) {
       case BUSY -> frames.busy();
+      case RETRY -> frames.retry();
       case QUEUED -> frames.queued();
       case REFUNDED -> frames.refunded();
       case DISCLAIMER -> frames.disclaimer();
@@ -234,9 +284,39 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
             timing.intent(),
             timing.currentYear());
     ctx = worded(ctx, topic);
+    if (timing.inherited()) {
+      // the earlier question's years and verdicts as background: this question asks none
+      ctx =
+          new QaContext(
+              ctx.lookupChains(),
+              ctx.facts(),
+              ctx.years(),
+              ctx.currentYear(),
+              ctx.timing(),
+              ctx.palaceChains(),
+              List.of(),
+              "");
+    }
+    if (ctx.askedYears().isEmpty() && !timing.inherited()) {
+      ctx = ctx.withLifeLine(lifeLine(chart, topic));
+    }
+    boolean caution = QuestionGuard.financeCaution(sanitized);
+    boolean keepMenh = SELF.equals(QuestionIntent.detect(sanitized).primary());
     List<String> snippets = new ArrayList<>();
     List<String> keys = new ArrayList<>();
     int chars = 0;
+    if (keepMenh) {
+      // a question about the asker's own nature ("mệnh của tôi là gì") also reads the nạp âm
+      // (eval 2026-12-08: the prompt had no bản mệnh at all)
+      KnowledgeKey napam = KnowledgeKey.napam(NapAm.key(chart.chart().lunarBirthYear()));
+      Optional<String> text = knowledge.find(napam, LANG);
+      if (text.isPresent()) {
+        String snippet = text.get().replace("{", "").replace("}", "");
+        snippets.add(snippet);
+        keys.add(napam.value());
+        chars += snippet.length();
+      }
+    }
     // each year's Tứ Hóa on the topic's palaces first, labelled with the year it belongs to
     years:
     for (YearFact y : ctx.years()) {
@@ -280,9 +360,38 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         break;
       }
     }
-    Prompt prompt = PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind);
-    Fallback fallback = kind == PromptKind.FOLLOW_UP ? null : extractive(topic, ctx, kind);
+    Prompt prompt =
+        PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind, caution);
+    Fallback fallback =
+        kind == PromptKind.FOLLOW_UP
+            ? null
+            : extractive(topic, ctx, kind, keepMenh, caution ? frames.financeCaution() : "");
     return new PromptData(prompt, keys, fallback);
+  }
+
+  /** A palace introduction key, {@code tuvi:palace=<P>} ({@link KnowledgeKey#palace}). */
+  private static final java.util.regex.Pattern INTRO =
+      java.util.regex.Pattern.compile("tuvi:palace=[A-Za-z]+");
+
+  /** The intent of a question about the asker's own nature: Cung Mệnh is what it asks about. */
+  private static final String SELF = "self";
+
+  /**
+   * The topic's computed verdict over tuổi trẻ, trung niên and về già in the knowledge base's words
+   * (as the basic reading says it), with the approved way past a heavy hạn; empty when a frame is
+   * missing.
+   */
+  private String lifeLine(ChartResult chart, QaTopic topic) {
+    Trajectory t = Trajectory.of(LifeStageVerdict.of(chart.chart(), topic));
+    String id = topic.name().toLowerCase(Locale.ROOT);
+    Optional<String> sentence =
+        TrajectoryTemplate.sentence(t, level -> frameText("lifestage_" + id + "_" + level.wire()));
+    if (sentence.isEmpty()) {
+      return "";
+    }
+    return TrajectoryTemplate.overcome(t, x -> frameText("lifestage_" + id + "_vuot_han"))
+        .map(o -> sentence.get() + " " + o)
+        .orElse(sentence.get());
   }
 
   /**
@@ -290,14 +399,31 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
    * chains (as for the prompt), composed and filtered like a model answer. Null when it cannot pass
    * the filter; the reason is logged as a rule name only.
    */
-  private Fallback extractive(QaTopic topic, QaContext ctx, PromptKind kind) {
+  private Fallback extractive(
+      QaTopic topic, QaContext ctx, PromptKind kind, boolean keepMenh, String closing) {
     List<List<String>> byPalace = new ArrayList<>();
+    List<List<String>> intros = new ArrayList<>();
     List<String> seen = new ArrayList<>();
     List<String> missed = new ArrayList<>();
     int found = 0;
     for (List<List<KnowledgeKey>> chains : ctx.palaceChains()) {
       List<String> own = new ArrayList<>();
-      for (List<KnowledgeKey> chain : chains) {
+      List<String> intro = new ArrayList<>();
+      for (int c = 0; c < chains.size(); c++) {
+        List<KnowledgeKey> chain = chains.get(c);
+        // the palace's introduction (its first line) says what the palace means in general: it
+        // counts as material but only fills an answer that is too short without it (eval
+        // 2026-12-08: boilerplate)
+        if (c == 0 && chain.size() == 1 && INTRO.matcher(chain.getFirst().value()).matches()) {
+          Optional<String> text = knowledge.find(chain.getFirst(), LANG);
+          if (text.isPresent()) {
+            found++;
+            intro.add(text.get().replace("{", "").replace("}", ""));
+          } else {
+            missed.add(chain.getFirst().value());
+          }
+          continue;
+        }
         boolean hit = false;
         for (KnowledgeKey key : chain) {
           Optional<String> text = knowledge.find(key, LANG);
@@ -317,6 +443,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       }
       found += own.size();
       byPalace.add(own);
+      intros.add(intro);
     }
     if (found == 0) {
       // the gap to write: knowledge key ids only, never the question or birth data
@@ -341,12 +468,21 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       byYear.add(own);
     }
     AnswerLimits limits = kind == PromptKind.PAID ? AnswerLimits.PAID : AnswerLimits.FREE;
-    Optional<String> composed = ExtractiveAnswer.compose(topic, ctx, byPalace, byYear, limits);
-    if (composed.isEmpty()) {
+    FilterResult filtered =
+        composeAndCheck(topic, ctx, byPalace, byYear, limits, keepMenh, closing);
+    if (filtered instanceof FilterResult.Reject reject && "length".equals(reject.rule())) {
+      // too short without the palace introductions and Mệnh: they fill in, after the star texts
+      List<List<String>> filled = new ArrayList<>();
+      for (int i = 0; i < byPalace.size(); i++) {
+        List<String> pool = new ArrayList<>(byPalace.get(i));
+        pool.addAll(intros.get(i));
+        filled.add(pool);
+      }
+      filtered = composeAndCheck(topic, ctx, filled, byYear, limits, true, closing);
+    }
+    if (filtered == null) {
       return null;
     }
-    FilterResult filtered =
-        AnswerFilter.check(composed.get(), limits, ctx.askedYears(), verdictWords(ctx));
     if (filtered instanceof FilterResult.Reject reject) {
       LOG.info("qa extractive answer rejected topic={} rule={}", topic, reject.rule());
       return null;
@@ -354,6 +490,22 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     return new Fallback(
         ((FilterResult.Pass) filtered).cleaned(),
         found > 0 ? AnswerSource.EXTRACTIVE : AnswerSource.FACTS);
+  }
+
+  /** The composed knowledge-base answer through the answer filter; null when nothing to say. */
+  private static FilterResult composeAndCheck(
+      QaTopic topic,
+      QaContext ctx,
+      List<List<String>> byPalace,
+      List<List<String>> byYear,
+      AnswerLimits limits,
+      boolean keepMenh,
+      String closing) {
+    Optional<String> composed =
+        ExtractiveAnswer.compose(topic, ctx, byPalace, byYear, limits, keepMenh, closing);
+    return composed
+        .map(text -> AnswerFilter.check(text, limits, ctx.askedYears(), verdictWords(ctx)))
+        .orElse(null);
   }
 
   /** A knowledge text that explains a year: its key and the chart fact it is about. */
@@ -447,15 +599,16 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
    * Timing intent of a question and the yearly flow layer of each year it needs, by calendar year
    * in order (one daily call per year, at most {@value TimingIntent#MAX_TARGET_YEARS}).
    */
-  private record Timing(TimingIntent intent, int currentYear, Map<Integer, FlowLayer> layers) {}
+  private record Timing(
+      TimingIntent intent, int currentYear, Map<Integer, FlowLayer> layers, boolean inherited) {}
 
   /**
    * Each named year (any topic) reads that year's flow layer (1 July always lies in its lunar year;
    * this year reads today's); VanNam without one reads today's; anything else needs no daily call.
+   * {@code inherited}: the years come from an earlier question of the thread, not this one.
    */
-  private Timing timing(QaTopic topic, Birth birth, String sanitized) {
+  private Timing timing(QaTopic topic, Birth birth, TimingIntent intent, boolean inherited) {
     LocalDate today = clock.instant().atZone(VN).toLocalDate();
-    TimingIntent intent = TimingIntent.detect(sanitized, today.getYear());
     List<Integer> years =
         intent.asksYears()
             ? intent.targetYears()
@@ -465,6 +618,37 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       LocalDate date = y == today.getYear() ? today : LocalDate.of(y, 7, 1);
       layers.put(y, charts.daily(birth, date).facts().yearly());
     }
-    return new Timing(intent, today.getYear(), layers);
+    return new Timing(intent, today.getYear(), layers, inherited);
+  }
+
+  /**
+   * A follow-up that names no year ("tháng nào trong năm đó", "kể thêm đi") reads the years of the
+   * latest earlier question that named some, so the model keeps that year's flow and verdict (eval
+   * 2026-12-08: follow-ups lost their THỜI VẬN and were declined).
+   */
+  /** "năm đó", "năm ấy", "trong năm": the year of the earlier question. */
+  private static final java.util.regex.Pattern BACK =
+      dev.platform.reading.core.domain.qa.SafetyLexicon.word(
+          "năm đó|năm ấy|năm này|trong năm|nam do|nam ay|nam nay ay|trong nam");
+
+  private static boolean pointsBack(String question) {
+    return BACK.matcher(QuestionNormalizer.matchForm(question == null ? "" : question)).find();
+  }
+
+  private Timing followUpTiming(
+      ChartContext facts, QaTopic topic, String question, List<Turn> history) {
+    Timing own = facts.timing();
+    // a "when" question has its own THỜI VẬN lines, unless it points back ("tháng nào trong năm
+    // đó")
+    if (own.intent().asksYears() || (own.intent().timing() && !pointsBack(question))) {
+      return own;
+    }
+    for (Turn t : history.reversed()) {
+      TimingIntent earlier = TimingIntent.detect(t.question(), own.currentYear());
+      if (earlier.asksYears()) {
+        return timing(topic, facts.birth(), earlier, true);
+      }
+    }
+    return own;
   }
 }

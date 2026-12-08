@@ -97,6 +97,32 @@ class QaPipelineTest {
   }
 
   @Test
+  void an_eval_capture_records_the_prompt_then_each_raw_model_output() {
+    QaCapturePort capture = mock(QaCapturePort.class);
+    QaPipeline<String> captured =
+        new QaPipeline<>(
+            identity,
+            site,
+            gateway,
+            repo,
+            store,
+            cache,
+            cipher,
+            clock,
+            settings,
+            QaMetricsPort.NOOP,
+            capture);
+    when(gateway.complete(any())).thenReturn(new LlmCompletion("raw answer", "model", 1, 1));
+    var job = (Prepared.Job) captured.prepare(command(QaKind.PAID, QUESTION));
+    captured.generate(job);
+
+    var order = inOrder(capture, gateway);
+    order.verify(capture).capture(id, 0, job.prompt(), null, null);
+    order.verify(gateway).complete(any());
+    order.verify(capture).capture(id, 0, job.prompt(), "raw answer", "model");
+  }
+
+  @Test
   void upstream_failure_during_prepare_precedes_the_charge() {
     when(site.prepare("token", TOPIC, QUESTION, LANG))
         .thenThrow(new IllegalStateException("chart"));
@@ -446,6 +472,119 @@ class QaPipelineTest {
     var busy = (Prepared.Immediate) pipeline.prepareFollowUp(cmd);
     assertThat(busy.outcome()).isInstanceOf(QaOutcome.Busy.class);
     verify(identity, never()).consume(any(), any(), any());
+  }
+
+  @Test
+  void a_follow_up_naming_another_area_is_prepared_and_prompted_under_that_topic() {
+    // local test 2026-12-08: "thế sức khỏe năm sau" after a love answer kept the love verdict in
+    // the prompt, so the filter rejected the (correct) health answer twice
+    UUID followUp = UUID.randomUUID();
+    String named = "career";
+    when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
+    when(site.answeredTopic(TOPIC, QUESTION, LANG)).thenReturn(named);
+    when(site.supportsTopic(named)).thenReturn(true);
+    when(site.prepare(eq("token"), eq(named), any(), eq(LANG)))
+        .thenReturn(new Context<>("chart", 2026, "facts"));
+    when(site.prompt(any(), eq(named), any(), any(), any(), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of()));
+
+    var job =
+        (Prepared.Job)
+            pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    assertThat(job.topicKey()).isEqualTo(named);
+    verify(site).prompt(any(), eq(named), eq(QUESTION), any(), any(), eq(true), eq(LANG));
+    verify(site, never()).prepare(any(), eq(TOPIC), any(), any());
+  }
+
+  @Test
+  void a_follow_up_naming_no_area_keeps_the_reading_topic() {
+    UUID followUp = UUID.randomUUID();
+    when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
+    when(site.prompt(any(), eq(TOPIC), any(), any(), any(), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of()));
+
+    var job =
+        (Prepared.Job)
+            pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    assertThat(job.topicKey()).isEqualTo(TOPIC);
+  }
+
+  @Test
+  void a_follow_up_naming_no_area_keeps_the_topic_an_earlier_follow_up_moved_to() {
+    UUID followUp = UUID.randomUUID();
+    String named = "career";
+    byte[] q1 = {7};
+    when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
+    when(repo.messages(id))
+        .thenReturn(
+            List.of(
+                new QaRepositoryPort.StoredMessage(id, 1, id, q1, ENC, null, NOW, NOW),
+                message(0, id, ENC)));
+    when(cipher.decrypt(id + ":1", q1)).thenReturn("And my career?");
+    when(site.answeredTopic(TOPIC, "And my career?", LANG)).thenReturn(named);
+    when(site.supportsTopic(named)).thenReturn(true);
+    when(site.prepare(eq("token"), eq(named), any(), eq(LANG)))
+        .thenReturn(new Context<>("chart", 2026, "facts"));
+    when(site.prompt(any(), eq(named), any(), any(), any(), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(2, List.of()));
+
+    var job =
+        (Prepared.Job)
+            pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    assertThat(job.topicKey()).isEqualTo(named);
+  }
+
+  @Test
+  void a_follow_up_the_filter_rejects_twice_asks_to_retry_and_frees_its_slot() {
+    UUID followUp = UUID.randomUUID();
+    when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
+    when(site.prompt(any(), eq(TOPIC), any(), any(), any(), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of()));
+    when(site.frame(QaSitePlugin.Frame.RETRY, LANG)).thenReturn("ask again");
+    when(gateway.complete(any())).thenReturn(new LlmCompletion("answer", "model", 1, 1));
+    when(site.filter(any(), any(), any(), eq(LANG))).thenReturn(new FilterResult.Reject("verdict"));
+    when(repo.deleteUnansweredMessage(id, 1)).thenReturn(true);
+    var job =
+        (Prepared.Job)
+            pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    assertThat(pipeline.generate(job))
+        .isEqualTo(new QaOutcome.Busy("ask again", QaOutcome.Busy.Reason.RETRY));
+    verify(repo).deleteUnansweredMessage(id, 1);
+    verify(site, never()).frame(QaSitePlugin.Frame.BUSY, LANG);
+  }
+
+  @Test
+  void the_daily_limit_is_a_limit_busy_and_a_failed_free_chat_a_retry() {
+    when(site.frame(QaSitePlugin.Frame.BUSY, LANG)).thenReturn("limit");
+    when(site.frame(QaSitePlugin.Frame.RETRY, LANG)).thenReturn("again");
+    when(store.insertFree(any(), any(), eq(settings), eq(NOW))).thenReturn(QaStore.FreeInsert.BUSY);
+    var capped = (Prepared.Immediate) pipeline.prepare(command(QaKind.FREE, QUESTION));
+    assertThat(capped.outcome())
+        .isEqualTo(new QaOutcome.Busy("limit", QaOutcome.Busy.Reason.LIMIT));
+
+    when(store.insertFree(any(), any(), eq(settings), eq(NOW)))
+        .thenReturn(QaStore.FreeInsert.INSERTED);
+    when(gateway.complete(any())).thenThrow(new AllProvidersExhaustedException());
+    when(repo.markFailed(id, "all_providers_exhausted")).thenReturn(true);
+    var job = (Prepared.Job) pipeline.prepare(command(QaKind.FREE, QUESTION));
+    assertThat(pipeline.generate(job))
+        .isEqualTo(new QaOutcome.Busy("again", QaOutcome.Busy.Reason.RETRY));
   }
 
   private QaReading reading(QaStatus status) {

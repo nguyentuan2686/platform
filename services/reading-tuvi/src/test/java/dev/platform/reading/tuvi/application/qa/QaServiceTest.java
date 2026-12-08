@@ -2,6 +2,7 @@ package dev.platform.reading.tuvi.application.qa;
 
 import static dev.platform.reading.tuvi.application.qa.QaFakes.GOOD;
 import static dev.platform.reading.tuvi.application.qa.QaFakes.UNSAFE;
+import static dev.platform.reading.tuvi.application.qa.QaFakes.followGood;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -466,13 +467,14 @@ class QaServiceTest {
     ask("acc", UUID.randomUUID(), QaKind.PAID, "Khi nào tôi gặp được người hợp?");
 
     String user = lastUser();
-    // fixture: lunar birth year 1994, 2026 is nominal age 33 -> Phúc Đức (26-35)
+    // fixture: lunar birth year 1994, 2026 is nominal age 33 -> Phúc Đức (26-35); Phu Thê's đại
+    // hạn (2099–2108, age 106) is past any plausible age and left out
     assertThat(user)
         .contains(
-            "THỜI VẬN:\n- Đại hạn hiện tại (năm 2026): cung Phúc Đức, năm 2019–2028\n"
-                + "- Đại hạn cung Phu Thê: năm 2099–2108\n"
-                + "- Lưu niên vào cung Phu Thê: năm 2029 (Kỷ Dậu)\n"
-                + "TƯ LIỆU:");
+            "THỜI VẬN:\n- Đại hạn hiện tại (năm 2026): cung Phúc Đức có Liêm Trinh (Đắc, Hóa"
+                + " Lộc), Thất Sát (Đắc); năm 2019–2028\n"
+                + "- Lưu niên vào cung Phu Thê: năm 2029 (Kỷ Dậu)\n")
+        .doesNotContain("2099");
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(user).doesNotContain("1994", "08:30", "male", "tuổi");
     assertThat(charts.dailyCalls).isZero();
@@ -559,10 +561,10 @@ class QaServiceTest {
     Answered a = (Answered) o;
     assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
     assertThat(a.text())
-        .startsWith("Con hỏi về chuyện tình duyên trong năm 2026 (năm nay) và năm 2027 (năm sau)")
-        // fixture, no Tứ Hóa in the fake layer: đại hạn Lộc +1, two love stars +2, Tuần/Triệt −2
-        .contains(
-            "\n\nNăm 2026 (năm nay): tình duyên của con: bình, vì đại hạn ở cung Phúc Đức có Liêm"
+        // the verdict first; fixture, no Tứ Hóa in the fake layer: đại hạn Lộc +1, two love
+        // stars +2, Tuần/Triệt −2
+        .startsWith(
+            "Năm 2026 (năm nay): tình duyên của con: bình, vì đại hạn ở cung Phúc Đức có Liêm"
                 + " Trinh Hóa Lộc.")
         // the same outcome again is not said twice, nor its reason
         .contains("\n\nNăm 2027 (năm sau): vẫn bình như năm 2026.");
@@ -633,6 +635,152 @@ class QaServiceTest {
         .doesNotContain("Đại hạn hiện tại");
   }
 
+  /**
+   * Eval 2026-12-08: "Tháng nào trong năm đó...", "Kể thêm đi" after a year question lost the
+   * year's flow and were declined. A follow-up naming no year reads the earlier question's years as
+   * background, without asking the answer to name them.
+   */
+  @Test
+  void a_follow_up_without_a_year_keeps_the_years_of_the_earlier_question() {
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    UUID id = UUID.randomUUID();
+    QaOutcome first = ask("acc", id, QaKind.PAID, TWO_YEARS);
+    assertThat(((Answered) first).source()).isEqualTo(AnswerSource.LLM);
+
+    followUp(id, "Kể thêm đi");
+
+    assertThat(lastUser())
+        .contains("- Năm 2027 (năm sau): lưu niên ở cung", "KẾT LUẬN NĂM 2027")
+        .doesNotContain("NĂM ĐƯỢC HỎI", "XU HƯỚNG CẢ ĐỜI");
+
+    // a month question pointing back at "năm đó" also keeps the years
+    followUp(id, "Tháng nào trong năm đó dễ gặp người hợp nhất?");
+    assertThat(lastUser()).contains("KẾT LUẬN NĂM 2027").doesNotContain("NĂM ĐƯỢC HỎI");
+  }
+
+  /**
+   * Local test 2026-12-08: a health follow-up on a love reading kept the love THỜI VẬN and verdict,
+   * so the answer filter rejected the (correct) health answer twice. A follow-up naming another
+   * area is read under that area; "kể thêm đi" after it stays there.
+   */
+  @Test
+  void a_follow_up_naming_another_area_is_read_under_that_area() {
+    UUID id = UUID.randomUUID();
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    assertThat(ask("acc", id, QaKind.PAID, TWO_YEARS)).isInstanceOf(Answered.class);
+    // the health answer says the level word the prompt computed for 2027
+    provider.script.add(
+        () -> {
+          java.util.regex.Matcher level =
+              java.util.regex.Pattern.compile("(?m)^- KẾT LUẬN NĂM 2027: ([^–]+) –")
+                  .matcher(lastUser());
+          return "Năm 2027 (năm sau): sức khỏe của con "
+              + (level.find() ? level.group(1).strip() : "")
+              + ", con giữ nếp ngủ sớm và vận động nhẹ đều đặn mỗi ngày là đủ.";
+        });
+
+    QaOutcome out = followUp(id, "Thế sức khỏe năm sau của tôi ra sao");
+
+    assertThat(out).isInstanceOf(Answered.class);
+    String user = lastUser();
+    java.util.regex.Matcher verdict =
+        java.util.regex.Pattern.compile("(?m)^- KẾT LUẬN NĂM 2027: .*$").matcher(user);
+    assertThat(verdict.find()).isTrue();
+    assertThat(verdict.group()).contains("sức khỏe").doesNotContain("tình duyên");
+    assertThat(user).contains("Tật Ách");
+
+    followUp(id, "Kể thêm đi");
+    java.util.regex.Matcher again =
+        java.util.regex.Pattern.compile("(?m)^- KẾT LUẬN NĂM 2027: .*$").matcher(lastUser());
+    assertThat(again.find()).isTrue();
+    assertThat(again.group()).contains("sức khỏe");
+  }
+
+  /** Local test 2026-12-08: a follow-up that says an earlier sentence again is regenerated. */
+  @Test
+  void a_follow_up_repeating_an_earlier_sentence_is_regenerated(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    UUID id = UUID.randomUUID();
+    ask("acc", id, QaKind.PAID, TWO_YEARS);
+    String fresh =
+        "Thêm một điều nữa: người con gặp thường hiền hòa, biết lắng nghe, và hợp với con ở sự"
+            + " chân thành hơn là lời hoa mỹ. Con hãy để ý những người quen qua bạn bè chung.";
+    provider.then(
+        "Con nên mở lòng và nói rõ điều mình mong muốn với người thương. Ngoài ra con hãy để ý"
+            + " những người quen qua bạn bè chung nhé.");
+    provider.then(fresh);
+    int before = provider.requests.size();
+
+    QaOutcome follow = followUp(id, "Kể thêm đi");
+
+    assertThat(provider.requests).hasSize(before + 2);
+    assertThat(((Answered) follow).text()).isEqualTo(fresh);
+    assertThat(out.getAll()).contains("rule=repeat");
+  }
+
+  /** Eval 2026-12-08: a mostly new follow-up keeps its new sentences, the repeated one dropped. */
+  @Test
+  void a_mostly_new_follow_up_drops_its_repeated_sentence_without_a_second_call() {
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    UUID id = UUID.randomUUID();
+    ask("acc", id, QaKind.PAID, TWO_YEARS);
+    String fresh =
+        "Thêm một điều nữa: người con gặp thường hiền hòa, biết lắng nghe, và hợp với con ở sự"
+            + " chân thành hơn là lời hoa mỹ. Con hãy để ý những người quen qua bạn bè chung, nhất"
+            + " là ở những buổi gặp gỡ nhỏ, thân tình.";
+    provider.then(
+        fresh + " Con nên mở lòng và nói rõ điều mình mong muốn với người thương, như vậy là đủ.");
+    int before = provider.requests.size();
+
+    QaOutcome follow = followUp(id, "Kể thêm đi");
+
+    assertThat(provider.requests).hasSize(before + 1);
+    assertThat(((Answered) follow).text()).isEqualTo(fresh);
+  }
+
+  /** Eval 2026-12-08: a garbled star pair read as a chart fact; it is regenerated, then dropped. */
+  @Test
+  void an_answer_stating_a_star_pair_the_prompt_never_gives_is_rejected(
+      org.springframework.boot.test.system.CapturedOutput out) {
+    String garbled =
+        "Tình duyên của con nhìn chung êm, nhờ Văn Xower Hóa Khoa mà con dễ được quý mến. Con cứ"
+            + " thong thả vun đắp, mọi chuyện sẽ đến đúng lúc của nó con nhé.";
+    provider.then(garbled);
+    provider.then(garbled);
+
+    Answered a =
+        (Answered) ask("guest", UUID.randomUUID(), QaKind.FREE, "Người tôi hợp là người thế nào?");
+
+    assertThat(provider.requests).hasSize(2);
+    assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
+    assertThat(a.text()).doesNotContain("Xower");
+    assertThat(out.getAll()).contains("rule=grounding");
+  }
+
+  /** Eval 2026-12-08: "Mệnh của tôi là gì" had no bản mệnh in the prompt. */
+  @Test
+  void a_question_about_the_asker_reads_the_nap_am() {
+    ask("acc", UUID.randomUUID(), QaKind.PAID, "Tính cách của tôi thế nào?");
+    // fixture: lunar birth year 1994, Giáp Tuất, Sơn Đầu Hỏa
+    assertThat(lastUser()).contains("- Bản mệnh SonDauHoa.");
+
+    ask("acc", UUID.randomUUID(), QaKind.PAID, Q);
+    assertThat(lastUser()).doesNotContain("Bản mệnh");
+  }
+
   // ---- FREE ----
 
   @Test
@@ -696,7 +844,8 @@ class QaServiceTest {
     QaOutcome out = ask("guest", failed, QaKind.FREE, Q);
 
     assertThat(out).isInstanceOf(Busy.class);
-    assertThat(((Busy) out).text()).isEqualTo("MỎI-RỒI");
+    assertThat(((Busy) out).text()).isEqualTo("HỎI-LẠI");
+    assertThat(((Busy) out).reason()).isEqualTo("retry");
     assertThat(repo.reading(failed).status()).isEqualTo(QaStatus.FAILED);
     for (int i = 0; i < 3; i++) {
       assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i))
@@ -827,7 +976,7 @@ class QaServiceTest {
     assertThat(detail.messages()).hasSize(3);
     assertThat(detail.followUpsLeft()).isZero();
     assertThat(detail.messages().get(1).question()).isEqualTo("Vậy năm sau thì sao");
-    assertThat(detail.messages().get(1).answer()).isEqualTo(GOOD);
+    assertThat(detail.messages().get(1).answer()).isEqualTo(followGood(1));
   }
 
   @Test
@@ -981,7 +1130,7 @@ class QaServiceTest {
     Answered a = (Answered) run(p);
     assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
     assertThat(a.text())
-        .startsWith("Con hỏi về chuyện tình duyên")
+        .contains("Cung Phu Thê")
         .contains("Cung Phu Thê")
         .doesNotContain("Tật Ách", "TatAch");
     assertThat(repo.reading(id).topicKey()).isEqualTo("TinhDuyen");
@@ -1011,7 +1160,12 @@ class QaServiceTest {
     Prepared p =
         qa.prepare(
             new AskCommand(
-                "guest", id, QaKind.FREE, QaTopic.SucKhoe, "Mẹ tôi sức khỏe năm nay ra sao", "vi"));
+                "guest",
+                id,
+                QaKind.FREE,
+                QaTopic.SucKhoe,
+                "Sức khỏe của tôi năm nay ra sao",
+                "vi"));
 
     assertThat(p.topic()).isEqualTo(QaTopic.SucKhoe);
   }
@@ -1048,6 +1202,8 @@ class QaServiceTest {
     QaOutcome failed = followUp(id, "Vậy năm sau thì sao");
 
     assertThat(failed).isInstanceOf(Busy.class);
+    // "ask again", never the daily-limit text (local test 2026-12-08)
+    assertThat(failed).isEqualTo(new Busy("HỎI-LẠI", "retry"));
     assertThat(repo.countFollowUps(id)).isZero();
     assertThat(((Answered) followUp(id, "Vậy năm sau thì sao")).seq()).isEqualTo(1);
     assertThat(repo.reading(id).status()).isEqualTo(QaStatus.ANSWERED);
@@ -1577,7 +1733,7 @@ class QaServiceTest {
     Answered a = (Answered) out;
     assertThat(a.source()).isEqualTo(AnswerSource.EXTRACTIVE);
     assertThat(a.note()).isEqualTo("TƯ-LIỆU-NOTE");
-    assertThat(a.text()).startsWith("Con hỏi về chuyện tình duyên").contains("Cung Phu Thê");
+    assertThat(a.text()).contains("Cung Phu Thê");
     assertThat(a.followUpsLeft()).isZero();
   }
 
@@ -1642,7 +1798,7 @@ class QaServiceTest {
     assertThat(r.owed()).isTrue();
     assertThatThrownBy(() -> qa.deleteAll("acc"))
         .satisfies(t -> assertThat(reason(t)).isEqualTo("reading_in_progress"));
-    assertThat(qa.get("acc", id).messages().get(0).answer()).startsWith("Con hỏi về chuyện");
+    assertThat(qa.get("acc", id).messages().get(0).answer()).contains("Cung Phu Thê");
   }
 
   @org.junit.jupiter.params.ParameterizedTest

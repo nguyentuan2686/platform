@@ -55,6 +55,11 @@ class QuestionScopeTest {
       value = {
         "lá số của tôi thế nào | true",
         "năm nay tình duyên của tôi | true",
+        // eval 2026-12-08: refused as off-topic by the model, plainly tử vi questions
+        "Tôi có số lấy chồng muộn không? | true",
+        "Điểm mạnh điểm yếu của tôi là gì? | true",
+        "Tính cách của tôi thế nào? | true",
+        "Mẹ chồng có khó tính với tôi không? | true",
         // an intent word alone: the model may still rule it out
         "crush có thích con không | false",
         "Đậu phụ thì sao | false"

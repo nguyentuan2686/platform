@@ -67,7 +67,11 @@ public final class QaContextBuilder {
               p.nameVi(),
               p.major().stream().map(QaContextBuilder::renderStar).toList(),
               chart.inTuan(p),
-              chart.inTriet(p)));
+              chart.inTriet(p),
+              p.minor().stream()
+                  .filter(s -> s.mutagen() != null)
+                  .map(QaContextBuilder::renderStar)
+                  .toList()));
     }
     List<String> topicKeys = topicKeys(keys);
     List<YearFact> years = new ArrayList<>();

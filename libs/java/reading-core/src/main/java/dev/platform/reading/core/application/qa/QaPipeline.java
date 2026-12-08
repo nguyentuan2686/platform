@@ -59,6 +59,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   private final Clock clock;
   private final QaSettings settings;
   private final QaMetricsPort metrics;
+  private final QaCapturePort capture;
 
   public QaPipeline(
       IdentityPort identity,
@@ -71,6 +72,34 @@ public final class QaPipeline<C> implements QaRegenerationPort {
       Clock clock,
       QaSettings settings,
       QaMetricsPort metrics) {
+    this(
+        identity,
+        site,
+        gateway,
+        repo,
+        store,
+        cache,
+        cipher,
+        clock,
+        settings,
+        metrics,
+        QaCapturePort.NONE);
+  }
+
+  /** {@code capture}: local evaluation only ({@link QaCapturePort}). */
+  public QaPipeline(
+      IdentityPort identity,
+      QaSitePlugin<C> site,
+      LlmGateway gateway,
+      QaRepositoryPort repo,
+      QaStore store,
+      QaAnswerCachePort cache,
+      QaTextCipherPort cipher,
+      Clock clock,
+      QaSettings settings,
+      QaMetricsPort metrics,
+      QaCapturePort capture) {
+    this.capture = capture;
     this.identity = identity;
     this.site = site;
     this.gateway = gateway;
@@ -168,7 +197,11 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             inserted == QaStore.FreeInsert.BUSY ? "global cap" : "model call limit",
             id);
         return new Prepared.Immediate(
-            id, cmd.kind(), topic, 0, new Busy(site.frame(Frame.BUSY, cmd.lang())));
+            id,
+            cmd.kind(),
+            topic,
+            0,
+            new Busy(site.frame(Frame.BUSY, cmd.lang()), Busy.Reason.LIMIT));
       }
       if (inserted == QaStore.FreeInsert.DUPLICATE) {
         throw new QaConflictException("reading_in_progress");
@@ -358,6 +391,9 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     if (used >= MAX_FOLLOW_UPS) {
       throw new QaConflictException("follow_ups_exhausted");
     }
+    // a follow-up that clearly names another area ("thế sức khỏe năm sau") is read under that
+    // topic: palaces, flow and verdict of the area asked, so the filter checks the verdict the
+    // prompt gives; one naming none keeps the reading's topic (local test 2026-12-08)
     String topic = reading.topicKey();
     if (guard instanceof GuardResult.Refused refused) {
       LOG.info("qa follow-up refused reading_id={} reason={}", reading.id(), refused.reason());
@@ -370,6 +406,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     }
     String sanitized = PiiScrubber.scrub(((GuardResult.Ok) guard).sanitized());
     String question = site.cleanQuestion(cmd.question());
+    topic = followUpTopic(reading, sanitized);
     Context<C> chart = site.prepare(cmd.bearer(), topic, sanitized, reading.lang());
 
     Instant now = clock.instant();
@@ -393,7 +430,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             reading.kind(),
             topic,
             MAX_FOLLOW_UPS - used,
-            new Busy(site.frame(Frame.BUSY, reading.lang())));
+            new Busy(site.frame(Frame.BUSY, reading.lang()), Busy.Reason.LIMIT));
       }
       case QaStore.FollowUpSlot.Reserved reserved -> {
         List<Turn> history = new ArrayList<>();
@@ -421,6 +458,25 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             reading.lang());
       }
     };
+  }
+
+  /**
+   * The topic a follow-up is read under: the reading's topic, moved by each earlier answered
+   * follow-up that named another area, then by this question. "Kể thêm đi" after a switch to health
+   * stays on health.
+   */
+  private String followUpTopic(QaReading reading, String sanitized) {
+    String topic = reading.topicKey();
+    List<StoredMessage> earlier = new ArrayList<>(repo.messages(reading.id()));
+    earlier.sort(java.util.Comparator.comparingInt(StoredMessage::seq));
+    for (StoredMessage m : earlier) {
+      if (m.seq() > 0 && m.answerEnc() != null) {
+        String asked =
+            sanitize(cipher.decrypt(aad(reading.id(), m.seq()), m.questionEnc()), reading.lang());
+        topic = answeredTopic(topic, asked, reading.lang());
+      }
+    }
+    return answeredTopic(topic, sanitized, reading.lang());
   }
 
   private Prepared replayMessage(QaReading reading, StoredMessage m) {
@@ -479,6 +535,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   private QaOutcome doGenerate(Prepared.Job job) {
     Optional<String> cached = cached(job);
     if (cached.isPresent()) {
+      capture.capture(job.readingId(), job.seq(), job.prompt(), cached.get(), "cache");
       return answered(job, cached.get(), "cache", List.of(), false);
     }
     Attempt attempt = attempt(job);
@@ -577,6 +634,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     LlmRequest request = request(job);
     String rule = null;
     boolean called = false;
+    capture.capture(job.readingId(), job.seq(), job.prompt(), null, null);
     for (int attempt = 0; attempt < 2; attempt++) {
       LlmCompletion completion;
       try {
@@ -586,6 +644,8 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         return new Attempt.Failed("all_providers_exhausted", called);
       }
       called = true;
+      capture.capture(
+          job.readingId(), job.seq(), job.prompt(), completion.text(), completion.provider());
       Optional<Decline> sentinel = site.sentinel(completion.text(), job.lang());
       if (sentinel.isPresent()) {
         Decline decline = sentinel.get();
@@ -760,7 +820,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         return settled(job);
       }
       LOG.info("qa follow-up failed reading_id={} seq={} error={}", id, job.seq(), code);
-      return new Busy(site.frame(Frame.BUSY, job.lang()));
+      return retry(job.lang());
     }
     if (job.kind() == QaKind.PAID) {
       Instant until = job.createdAt().plus(settings.retryWindow());
@@ -776,7 +836,12 @@ public final class QaPipeline<C> implements QaRegenerationPort {
       return settled(job);
     }
     LOG.info("qa free chat failed reading_id={} status=FAILED error={}", id, code);
-    return new Busy(site.frame(Frame.BUSY, job.lang()));
+    return retry(job.lang());
+  }
+
+  /** This question was not answered and nothing was counted: ask again (never the daily limit). */
+  private Busy retry(String lang) {
+    return new Busy(site.frame(Frame.RETRY, lang), Busy.Reason.RETRY);
   }
 
   private static void skipped(UUID id, String target) {
@@ -796,7 +861,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
           r, job.seq(), cipher.decrypt(aad(id, job.seq()), message.get().answerEnc()), left);
     }
     if (reading.isEmpty() || job.followUp()) {
-      return new Busy(site.frame(Frame.BUSY, job.lang()));
+      return retry(job.lang());
     }
     QaReading r = reading.get();
     return switch (r.status()) {
@@ -804,7 +869,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
           refusedOutcome(id, RefusalReason.valueOf(r.refusalReason()), r.topicKey(), r.lang());
       case RETRYING, REFUND_PENDING, PENDING ->
           new Queued(id, r.retryUntil(), site.frame(Frame.QUEUED, r.lang()));
-      default -> new Busy(site.frame(Frame.BUSY, job.lang()));
+      default -> retry(job.lang());
     };
   }
 

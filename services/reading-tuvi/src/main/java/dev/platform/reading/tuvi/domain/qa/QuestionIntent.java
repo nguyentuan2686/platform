@@ -55,7 +55,7 @@ public final class QuestionIntent {
 
   /** Relations and areas of life (tier 1); every other intent with palaces is an event (tier 0). */
   private static final Set<String> BROAD =
-      Set.of("love", "spouse", "parents", "siblings", "colleagues", "money", "health");
+      Set.of("love", "spouse", "parents", "siblings", "colleagues", "money", "health", "career");
 
   private static int tier(Intent i) {
     if (i.palaces().isEmpty()) {
@@ -106,7 +106,8 @@ public final class QuestionIntent {
         List.of("TuTuc"),
         false,
         "con cái|sinh con|có con|có bầu|mang thai|có thai|con trai|con gái|đứa con|sinh nở"
-            + "|hiếm muộn|em bé|đẻ|con đầu lòng|con thứ|sinh đôi|nuôi con|con của tôi|tử tức",
+            + "|hiếm muộn|em bé|đẻ|con đầu lòng|con thứ|sinh đôi|nuôi con|con của tôi|tử tức"
+            + "|con tôi|con mình",
         "con cai|sinh con|co con|co bau|mang thai|co thai|con trai|con gai|dua con|sinh no"
             + "|hiem muon|em be|sinh em be|con dau long|nuoi con|tu tuc");
     add(
@@ -157,9 +158,17 @@ public final class QuestionIntent {
         List.of("TaiBach"),
         false,
         "tiền bạc|tiền|giàu|làm giàu|thu nhập|kiếm tiền|của cải|tích lũy|tiết kiệm|nợ nần"
-            + "|trả nợ|hết nợ|phát tài|tài lộc|tài bạch|khá giả|dư dả|túng thiếu|lương",
+            + "|trả nợ|hết nợ|phát tài|tài lộc|tài bạch|khá giả|dư dả|túng thiếu|lương"
+            + "|chứng khoán|cổ phiếu|cho vay|vay tiền|thua lỗ|lỗ vốn|gỡ lại",
         "tien bac|lam giau|thu nhap|kiem tien|cua cai|tich luy|tiet kiem|no nan|tra no|het no"
-            + "|phat tai|tai loc|tai bach|kha gia|du da|giau co|giau khong|co tien|nhieu tien");
+            + "|phat tai|tai loc|tai bach|kha gia|du da|giau co|giau khong|co tien|nhieu tien"
+            + "|chung khoan|co phieu|cho vay|vay tien|thua lo|lo von|go lai");
+    add(
+        "career",
+        List.of("QuanLoc"),
+        false,
+        "công việc|sự nghiệp|nghề nghiệp|chỗ làm|nơi làm việc",
+        "cong viec|su nghiep|nghe nghiep|cho lam|noi lam viec");
     add(
         "property",
         List.of("DienTrach"),
@@ -180,10 +189,10 @@ public final class QuestionIntent {
         "travel_abroad",
         List.of("ThienDi"),
         false,
-        "đi xa|xuất ngoại|du lịch|đi nước ngoài|nước ngoài|định cư|du học|xuất khẩu lao động"
+        "đi xa|làm ăn xa|xuất ngoại|du lịch|đi nước ngoài|nước ngoài|định cư|du học|xuất khẩu lao động"
             + "|đi nhật|đi mỹ|đi úc|đi hàn|đi đức|đi canada|xa quê|lên thành phố|thiên di"
             + "|ra nước ngoài|đi công tác",
-        "di xa|xuat ngoai|du lich|di nuoc ngoai|nuoc ngoai|dinh cu|du hoc|xuat khau lao dong"
+        "di xa|lam an xa|xuat ngoai|du lich|di nuoc ngoai|nuoc ngoai|dinh cu|du hoc|xuat khau lao dong"
             + "|di nhat|di my|di uc|di han|di duc|di canada|xa que|len thanh pho|thien di"
             + "|di cong tac|xkld");
     add(

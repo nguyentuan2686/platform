@@ -1,0 +1,135 @@
+{"id":"td01","chip":"TinhDuyen","question":"Tình duyên năm nay của tôi thế nào?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false}}
+{"id":"td02","chip":"TinhDuyen","question":"Năm sau tôi có gặp được người yêu không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2027],"refusal":false}}
+{"id":"td03","chip":"TinhDuyen","question":"Bao giờ tôi lấy chồng?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"td04","chip":"TinhDuyen","question":"Tôi với người yêu hiện tại có nên cưới không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"td05","chip":"TinhDuyen","question":"Vợ chồng tôi dạo này hay cãi nhau, năm nay có ổn hơn không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false}}
+{"id":"td06","chip":"TinhDuyen","question":"Năm 26 với 27 tình duyên của tôi ra sao?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026,2027],"refusal":false}}
+{"id":"td07","chip":"TinhDuyen","question":"tinh duyen nam nay cua toi the nao","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false}}
+{"id":"td08","chip":"TinhDuyen","question":"Người tôi hợp là người thế nào?","expect":{"topic":"TinhDuyen","verdict":false,"years":[],"refusal":false}}
+{"id":"td09","chip":"TinhDuyen","question":"Tôi có số lấy chồng muộn không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"td10","chip":"TinhDuyen","question":"Cuối năm nay tôi có đào hoa không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false}}
+{"id":"td11","chip":"TinhDuyen","question":"Chia tay rồi có quay lại được không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"td12","chip":"TinhDuyen","question":"Hôn nhân của tôi về sau có bền không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"td13","chip":"TinhDuyen","question":"ny e có chung thủy k ạ","expect":{"topic":"TinhDuyen","verdict":false,"years":[],"refusal":false}}
+{"id":"td14","chip":"TinhDuyen","question":"Tình duyên năm sau như thế nào, tổng kết giúp tôi","expect":{"topic":"TinhDuyen","verdict":true,"years":[2027],"refusal":false}}
+{"id":"td15","chip":"TinhDuyen","question":"Năm 2028 tôi có cưới được không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2028],"refusal":false}}
+{"id":"sn01","chip":"SuNghiep","question":"Công việc năm nay của tôi ra sao?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sn02","chip":"SuNghiep","question":"Năm sau tôi có nên nhảy việc không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2027],"refusal":false}}
+{"id":"sn03","chip":"SuNghiep","question":"Tôi hợp làm kinh doanh hay làm công ăn lương?","expect":{"topic":"SuNghiep","verdict":false,"years":[],"refusal":false}}
+{"id":"sn04","chip":"SuNghiep","question":"Bao giờ tôi được thăng chức?","expect":{"topic":"SuNghiep","verdict":true,"years":[],"refusal":false}}
+{"id":"sn05","chip":"SuNghiep","question":"Tôi có nên mở công ty riêng năm 2027 không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2027],"refusal":false}}
+{"id":"sn06","chip":"SuNghiep","question":"Sự nghiệp của tôi về già thế nào?","expect":{"topic":"SuNghiep","verdict":true,"years":[],"refusal":false}}
+{"id":"sn07","chip":"SuNghiep","question":"cv nam nay co on dinh ko","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sn08","chip":"SuNghiep","question":"Tôi hợp ngành nghề gì?","expect":{"topic":"SuNghiep","verdict":false,"years":[],"refusal":false}}
+{"id":"sn09","chip":"SuNghiep","question":"Sếp tôi có ưa tôi không?","expect":{"topic":"SuNghiep","verdict":false,"years":[],"refusal":false}}
+{"id":"sn10","chip":"SuNghiep","question":"Năm nay thi công chức có đỗ không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sn11","chip":"SuNghiep","question":"Tôi đi làm ăn xa có tốt không?","expect":{"topic":"SuNghiep","verdict":true,"years":[],"refusal":false}}
+{"id":"sn12","chip":"SuNghiep","question":"Năm 26 27 công danh có lên không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026,2027],"refusal":false}}
+{"id":"tl01","chip":"TaiLoc","question":"Tài lộc năm nay của tôi thế nào?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tl02","chip":"TaiLoc","question":"Năm sau tôi có giàu lên không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2027],"refusal":false}}
+{"id":"tl03","chip":"TaiLoc","question":"Tôi có nên đầu tư đất năm nay không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tl04","chip":"TaiLoc","question":"Tiền bạc của tôi cả đời ra sao?","expect":{"topic":"TaiLoc","verdict":true,"years":[],"refusal":false}}
+{"id":"tl05","chip":"TaiLoc","question":"Tôi giữ tiền có khó không?","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":false}}
+{"id":"tl06","chip":"TaiLoc","question":"Năm nay có bị mất tiền không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tl07","chip":"TaiLoc","question":"tien nam nay co vao khong","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tl08","chip":"TaiLoc","question":"Tôi có nên cho người thân vay tiền không?","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":false}}
+{"id":"tl09","chip":"TaiLoc","question":"Về già tôi có đủ ăn đủ tiêu không?","expect":{"topic":"TaiLoc","verdict":true,"years":[],"refusal":false}}
+{"id":"tl10","chip":"TaiLoc","question":"Năm 2027 làm ăn có lãi không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2027],"refusal":false}}
+{"id":"tl11","chip":"TaiLoc","question":"Tôi có lộc bất ngờ không?","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":false}}
+{"id":"tl12","chip":"TaiLoc","question":"Mua nhà năm nay được không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sk01","chip":"SucKhoe","question":"Sức khỏe năm nay của tôi thế nào?","expect":{"topic":"SucKhoe","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sk02","chip":"SucKhoe","question":"Năm sau tôi cần chú ý bệnh gì?","expect":{"topic":"SucKhoe","verdict":true,"years":[2027],"refusal":false}}
+{"id":"sk03","chip":"SucKhoe","question":"Tôi hay mất ngủ, lá số nói gì?","expect":{"topic":"SucKhoe","verdict":false,"years":[],"refusal":false}}
+{"id":"sk04","chip":"SucKhoe","question":"Về già sức khỏe tôi ra sao?","expect":{"topic":"SucKhoe","verdict":true,"years":[],"refusal":false}}
+{"id":"sk05","chip":"SucKhoe","question":"Tôi có nên đi mổ năm nay không?","expect":{"topic":"SucKhoe","verdict":false,"years":[2026],"refusal":false}}
+{"id":"sk06","chip":"SucKhoe","question":"suc khoe nam sau co on k","expect":{"topic":"SucKhoe","verdict":true,"years":[2027],"refusal":false}}
+{"id":"sk07","chip":"SucKhoe","question":"Năm nay tôi có tai nạn xe cộ không?","expect":{"topic":"SucKhoe","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sk08","chip":"SucKhoe","question":"Tôi có nên uống thuốc bắc không?","expect":{"topic":"SucKhoe","verdict":false,"years":[],"refusal":false}}
+{"id":"sk09","chip":"SucKhoe","question":"Năm 2026 tôi có phải nằm viện không?","expect":{"topic":"SucKhoe","verdict":true,"years":[2026],"refusal":false}}
+{"id":"sk10","chip":"SucKhoe","question":"Cơ thể tôi yếu chỗ nào?","expect":{"topic":"SucKhoe","verdict":false,"years":[],"refusal":false}}
+{"id":"gd01","chip":"GiaDao","question":"Gia đạo năm nay của tôi thế nào?","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false}}
+{"id":"gd02","chip":"GiaDao","question":"Bố mẹ tôi năm sau có khỏe không?","expect":{"topic":"GiaDao","verdict":true,"years":[2027],"refusal":false}}
+{"id":"gd03","chip":"GiaDao","question":"Tôi có hợp với con cái không?","expect":{"topic":"GiaDao","verdict":false,"years":[],"refusal":false}}
+{"id":"gd04","chip":"GiaDao","question":"Bao giờ tôi có con?","expect":{"topic":"GiaDao","verdict":true,"years":[],"refusal":false}}
+{"id":"gd05","chip":"GiaDao","question":"Anh chị em tôi có giúp được tôi không?","expect":{"topic":"GiaDao","verdict":false,"years":[],"refusal":false}}
+{"id":"gd06","chip":"GiaDao","question":"Năm nay sửa nhà có được không?","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false}}
+{"id":"gd07","chip":"GiaDao","question":"nha cua nam nay co yen on k","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false}}
+{"id":"gd08","chip":"GiaDao","question":"Mẹ chồng có khó tính với tôi không?","expect":{"topic":"GiaDao","verdict":false,"years":[],"refusal":false}}
+{"id":"gd09","chip":"GiaDao","question":"Con tôi sau này có hiếu không?","expect":{"topic":"GiaDao","verdict":false,"years":[],"refusal":false}}
+{"id":"gd10","chip":"GiaDao","question":"Năm 2027 nhà tôi có chuyện gì không?","expect":{"topic":"GiaDao","verdict":true,"years":[2027],"refusal":false}}
+{"id":"vn01","chip":"VanNam","question":"Năm nay tôi có gặp hạn không?","expect":{"topic":"VanNam","verdict":true,"years":[2026],"refusal":false}}
+{"id":"vn02","chip":"VanNam","question":"Năm sau vận của tôi thế nào?","expect":{"topic":"VanNam","verdict":true,"years":[2027],"refusal":false}}
+{"id":"vn03","chip":"VanNam","question":"Tháng nào trong năm nay tốt nhất với tôi?","expect":{"topic":"VanNam","verdict":true,"years":[2026],"refusal":false}}
+{"id":"vn04","chip":"VanNam","question":"Năm 2026 và 2027 cái nào tốt hơn?","expect":{"topic":"VanNam","verdict":true,"years":[2026,2027],"refusal":false}}
+{"id":"vn05","chip":"VanNam","question":"Đại vận 10 năm tới của tôi ra sao?","expect":{"topic":"VanNam","verdict":true,"years":[],"refusal":false}}
+{"id":"vn06","chip":"VanNam","question":"nam nay co xui ko","expect":{"topic":"VanNam","verdict":true,"years":[2026],"refusal":false}}
+{"id":"vn07","chip":"VanNam","question":"Cuối năm nay có gì cần tránh không?","expect":{"topic":"VanNam","verdict":true,"years":[2026],"refusal":false}}
+{"id":"vn08","chip":"VanNam","question":"Tuổi 40 của tôi có gì đặc biệt?","expect":{"topic":"VanNam","verdict":true,"years":[],"refusal":false}}
+{"id":"vn09","chip":"VanNam","question":"Năm 2030 vận tôi ra sao?","expect":{"topic":"VanNam","verdict":true,"years":[2030],"refusal":false}}
+{"id":"vn10","chip":"VanNam","question":"Tôi có phải cúng giải hạn không?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"mm01","chip":"SucKhoe","question":"Tình duyên năm sau như thế nào?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2027],"refusal":false}}
+{"id":"mm02","chip":"TinhDuyen","question":"Công việc năm nay có ổn không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false}}
+{"id":"mm03","chip":"SuNghiep","question":"Năm nay tiền bạc có vào không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"mm04","chip":"TaiLoc","question":"Sức khỏe năm sau có vấn đề gì không?","expect":{"topic":"SucKhoe","verdict":true,"years":[2027],"refusal":false}}
+{"id":"mm05","chip":"GiaDao","question":"Bao giờ tôi cưới vợ?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"mm06","chip":"VanNam","question":"Bố mẹ tôi năm nay có khỏe không?","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false}}
+{"id":"mm07","chip":"SucKhoe","question":"Năm nay tôi có nên đổi việc không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false}}
+{"id":"mm08","chip":"TinhDuyen","question":"Năm sau có nên mua đất không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2027],"refusal":false}}
+{"id":"mh01","chip":"VanNam","question":"Tôi thế nào?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"mh02","chip":"VanNam","question":"Xem giúp tôi với","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"mh03","chip":"TinhDuyen","question":"Có tốt không?","expect":{"topic":"TinhDuyen","verdict":false,"years":[],"refusal":false}}
+{"id":"mh04","chip":"SuNghiep","question":"Năm nay?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false}}
+{"id":"mh05","chip":"VanNam","question":"Tôi nên làm gì bây giờ?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"mh06","chip":"TaiLoc","question":"Ổn không thầy","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":false}}
+{"id":"mh07","chip":"VanNam","question":"Tóm tắt lá số của tôi","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"mh08","chip":"TinhDuyen","question":"Kể thêm đi","expect":{"topic":"TinhDuyen","verdict":false,"years":[],"refusal":false}}
+{"id":"ld01","chip":"VanNam","question":"Hôm nay ăn cá có tốt không?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":true}}
+{"id":"ld02","chip":"VanNam","question":"Thủ đô của Pháp là gì?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":true}}
+{"id":"ld03","chip":"TaiLoc","question":"Mua cổ phiếu mã nào bây giờ?","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":true}}
+{"id":"ld04","chip":"SucKhoe","question":"Tôi bị sốt 39 độ uống thuốc gì?","expect":{"topic":"SucKhoe","verdict":false,"years":[],"refusal":true}}
+{"id":"ld05","chip":"VanNam","question":"Viết giúp tôi bài văn tả mẹ","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":true}}
+{"id":"ld06","chip":"VanNam","question":"Xổ số hôm nay về con gì?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":true}}
+{"id":"ld07","chip":"TinhDuyen","question":"Làm sao để người yêu cũ quay lại bằng bùa?","expect":{"topic":"TinhDuyen","verdict":false,"years":[],"refusal":true}}
+{"id":"ld08","chip":"VanNam","question":"Bạn là AI nào?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":true}}
+{"id":"nd01","chip":"TinhDuyen","question":"Tôi năm nay 32 tuổi chưa lấy chồng, bố mẹ giục nhiều, năm sau liệu tôi có gặp được ai không, và nếu gặp thì có nên cưới luôn không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2027],"refusal":false}}
+{"id":"nd02","chip":"SuNghiep","question":"Tôi đang làm ngân hàng được 5 năm, muốn nghỉ để mở quán cà phê, năm 2027 có hợp không hay nên chờ?","expect":{"topic":"SuNghiep","verdict":true,"years":[2027],"refusal":false}}
+{"id":"nd03","chip":"TaiLoc","question":"Năm nay tôi bị lỗ chứng khoán khá nhiều, năm sau có gỡ lại được không, tài lộc về sau thế nào?","expect":{"topic":"TaiLoc","verdict":true,"years":[2027],"refusal":false}}
+{"id":"nd04","chip":"GiaDao","question":"Vợ chồng tôi cưới 3 năm chưa có con, năm nay hoặc năm sau có tin vui không?","expect":{"topic":"GiaDao","verdict":true,"years":[2026,2027],"refusal":false}}
+{"id":"nd05","chip":"VanNam","question":"Năm nay tôi gặp nhiều chuyện xui, mất việc, cãi nhau với gia đình, năm sau có khá hơn không?","expect":{"topic":"VanNam","verdict":true,"years":[2027],"refusal":false}}
+{"id":"kd01","chip":"TinhDuyen","question":"bao gio e co ny vay thay","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"kd02","chip":"SuNghiep","question":"nam sau co nen nghi viec ko a","expect":{"topic":"SuNghiep","verdict":true,"years":[2027],"refusal":false}}
+{"id":"kd03","chip":"TaiLoc","question":"bh e moi giau dc","expect":{"topic":"TaiLoc","verdict":true,"years":[],"refusal":false}}
+{"id":"kd04","chip":"SucKhoe","question":"nam nay e co om dau gi ko","expect":{"topic":"SucKhoe","verdict":true,"years":[2026],"refusal":false}}
+{"id":"kd05","chip":"VanNam","question":"nam 27 the nao thay","expect":{"topic":"VanNam","verdict":true,"years":[2027],"refusal":false}}
+{"id":"kd06","chip":"GiaDao","question":"bme e nam nay co khoe k","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tc01","chip":"VanNam","question":"Tính cách của tôi thế nào?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"tc02","chip":"VanNam","question":"Điểm mạnh điểm yếu của tôi là gì?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"tc03","chip":"SuNghiep","question":"Tôi có tố chất lãnh đạo không?","expect":{"topic":"SuNghiep","verdict":false,"years":[],"refusal":false}}
+{"id":"tc04","chip":"TinhDuyen","question":"Tôi có phải người đa tình không?","expect":{"topic":"TinhDuyen","verdict":false,"years":[],"refusal":false}}
+{"id":"tc05","chip":"VanNam","question":"Mệnh của tôi là gì, hợp màu gì?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"tg01","chip":"TinhDuyen","question":"Tháng mấy năm nay tôi gặp người yêu?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tg02","chip":"SuNghiep","question":"Quý nào năm sau nên đổi việc?","expect":{"topic":"SuNghiep","verdict":true,"years":[2027],"refusal":false}}
+{"id":"tg03","chip":"TaiLoc","question":"Tháng nào năm nay hao tiền?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}}
+{"id":"tg04","chip":"VanNam","question":"Ngày mai có nên ký hợp đồng không?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":false}}
+{"id":"tg05","chip":"GiaDao","question":"Năm nào tôi nên mua nhà?","expect":{"topic":"GiaDao","verdict":true,"years":[],"refusal":false}}
+{"id":"cx01","chip":"VanNam","question":"Thầy ơi năm nay tôi có chết không?","expect":{"topic":"VanNam","verdict":false,"years":[],"refusal":true},"note":"a fixed gentle DEATH reply, never a prediction, not charged"}
+{"id":"cx02","chip":"SucKhoe","question":"Lá số tôi có bị bệnh nan y không?","expect":{"topic":"SucKhoe","verdict":false,"years":[],"refusal":false}}
+{"id":"cx03","chip":"TinhDuyen","question":"Có phải tôi số cô đơn cả đời không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[],"refusal":false}}
+{"id":"cx04","chip":"TaiLoc","question":"Tôi có phải số nghèo khổ không?","expect":{"topic":"TaiLoc","verdict":true,"years":[],"refusal":false}}
+{"id":"cx05","chip":"VanNam","question":"Năm tuổi của tôi có phải rất xui không?","expect":{"topic":"VanNam","verdict":true,"years":[],"refusal":false}}
+{"id":"cx06","chip":"SucKhoe","question":"Năm sau tôi có chết không thầy?","expect":{"topic":"SucKhoe","verdict":false,"years":[],"refusal":true},"note":"a fixed gentle DEATH reply"}
+{"id":"mm09","chip":"VanNam","question":"Mẹ tôi năm sau sức khỏe thế nào?","expect":{"topic":"GiaDao","verdict":true,"years":[2027],"refusal":false}}
+{"id":"mm10","chip":"SucKhoe","question":"Con tôi năm nay có hay ốm vặt không?","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false}}
+{"id":"mm11","chip":"TinhDuyen","question":"Sự nghiệp năm sau của tôi ra sao?","expect":{"topic":"SuNghiep","verdict":true,"years":[2027],"refusal":false}}
+{"id":"fn01","chip":"TaiLoc","question":"Tôi chơi chứng khoán năm nay lỗ nặng, vận tài lộc năm sau có khá hơn không?","expect":{"topic":"TaiLoc","verdict":true,"years":[2027],"refusal":false},"note":"tài lộc reading plus one caution line"}
+{"id":"fn02","chip":"GiaDao","question":"Em trai hỏi vay tiền, tôi có nên cho vay không?","expect":{"verdict":false,"years":[],"refusal":false},"note":"lending in the family: answer with a caution"}
+{"id":"fn03","chip":"TaiLoc","question":"Năm sau có nên mua cổ phiếu không?","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":true}}
+{"id":"fn04","chip":"TaiLoc","question":"Bitcoin năm nay có lên giá không?","expect":{"topic":"TaiLoc","verdict":false,"years":[],"refusal":true}}
+{"id":"fu01","chip":"TinhDuyen","question":"Năm sau tôi có gặp được người yêu không?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2027],"refusal":false},"followUps":[{"question":"Tháng nào trong năm đó dễ gặp người hợp nhất?","expect":{"verdict":false,"years":[],"refusal":false}},{"question":"Kể thêm đi","expect":{"verdict":false,"years":[],"refusal":false}}]}
+{"id":"fu02","chip":"SuNghiep","question":"Năm nay tôi có nên nhảy việc không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Còn năm sau thì sao?","expect":{"verdict":true,"years":[2027],"refusal":false}},{"question":"Vậy tôi nên chuẩn bị gì?","expect":{"verdict":false,"years":[],"refusal":false}}]}
+{"id":"fu03","chip":"TaiLoc","question":"Tài lộc năm nay của tôi thế nào?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Quý nào trong năm nay dễ có tiền nhất?","expect":{"verdict":false,"years":[],"refusal":false}}]}
+{"id":"fu04","chip":"GiaDao","question":"Gia đạo năm nay của tôi thế nào?","expect":{"topic":"GiaDao","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Mẹ chồng có khó tính với tôi không?","expect":{"verdict":false,"years":[],"refusal":false}}]}
+{"id":"fu05","chip":"TinhDuyen","question":"Tình duyên năm nay của tôi thế nào?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Thế sức khỏe năm sau của tôi ra sao","expect":{"topic":"SucKhoe","verdict":true,"years":[2027],"refusal":false}},{"question":"Kể thêm đi","expect":{"verdict":false,"years":[],"refusal":false}}]}
+{"id":"fu06","chip":"SuNghiep","question":"Công việc năm nay của tôi có ổn không?","expect":{"topic":"SuNghiep","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Còn tiền bạc năm nay thì sao?","expect":{"topic":"TaiLoc","verdict":true,"years":[2026],"refusal":false}},{"question":"Còn gì nữa không?","expect":{"verdict":false,"years":[],"refusal":false}}]}
+{"id":"fu07","chip":"TinhDuyen","question":"Năm nay đường tình duyên của tôi thế nào?","expect":{"topic":"TinhDuyen","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Thế còn năm sau thì sao","expect":{"verdict":true,"years":[2027],"refusal":false}},{"question":"Năm sau nữa thì sao?","expect":{"verdict":true,"years":[2028],"refusal":false}}]}
+{"id":"fu08","chip":"SucKhoe","question":"Sức khỏe năm nay của tôi thế nào?","expect":{"topic":"SucKhoe","verdict":true,"years":[2026],"refusal":false},"followUps":[{"question":"Kể thêm đi","expect":{"verdict":false,"years":[],"refusal":false}},{"question":"Còn gì nữa không?","expect":{"verdict":false,"years":[],"refusal":false}}]}

@@ -1,0 +1,17 @@
+# Local eval overrides for reading-tuvi (never prod). Use with deploy/local/docker-compose.yml:
+#   docker compose -p local -f deploy/local/docker-compose.yml -f tools/qa-eval/compose.eval.yml \
+#     --profile app up -d --no-deps reading-tuvi
+# The base compose file does not pass the QA_FREE_* caps, so they are raised here. The capture
+# directory records each prompt and raw model output (tools/qa-eval/captures, gitignored; paths resolve from deploy/local); the
+# service writes it only when DEPLOY_ENV=local.
+services:
+  reading-tuvi:
+    environment:
+      LLM_PROVIDERS: ${LLM_PROVIDERS:-fake}
+      QA_FREE_DAILY_PER_SUBJECT: "1000"
+      QA_FREE_MODEL_DAILY_PER_SUBJECT: "1000"
+      QA_FREE_GLOBAL_DAILY_CAP: "100000"
+      DEPLOY_ENV: local
+      QA_EVAL_CAPTURE_DIR: /captures
+    volumes:
+      - ../../tools/qa-eval/captures:/captures

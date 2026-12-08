@@ -287,7 +287,8 @@ paths:
         '200':
           description: >-
             `text/event-stream` with the same events as askQuestion. A failure is `busy` and
-            does not use up a follow-up; a repeated message_id replays its answer.
+            does not use up a follow-up; a repeated message_id replays its answer. A follow-up
+            that clearly names another area is read under that topic (`meta.topic`).
           content:
             text/event-stream:
               schema:
@@ -763,12 +764,18 @@ components:
           type: string
     QaEventBusy:
       type: object
-      description: 'SSE `event: busy`: no provider could answer (free chat or follow-up).'
-      required: [text]
+      description: >-
+        SSE `event: busy`: not answered. `reason` `limit`: a daily free limit or the global cap
+        was reached (come back later); `retry`: this question could not be answered (no provider,
+        or two rejected answers), nothing was counted and the visitor may ask again at once.
+      required: [text, reason]
       additionalProperties: false
       properties:
         text:
           type: string
+        reason:
+          type: string
+          enum: [limit, retry]
     QaEventError:
       type: object
       description: 'SSE `event: error`: an unexpected failure after the stream started.'

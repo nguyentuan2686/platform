@@ -123,6 +123,9 @@ class TimingIntentTest {
           26-27 sự nghiệp thế nào                   | 2026 2027
           năm 27, 28 có nên cưới không              | 2027 2028
           năm 26 hay 27 thì tốt hơn                 | 2026 2027
+          Năm 26 27 công danh có lên không?         | 2026 2027
+          năm 2026 2027 thế nào                     | 2026 2027
+          năm 2026 30 triệu có đủ không             | 2026
           """)
   void two_digit_years_are_read_as_20yy(String q, String years) {
     List<Integer> expected =
@@ -151,6 +154,17 @@ class TimingIntentTest {
     assertThat(TimingIntent.detect("2 năm tới thế nào", NOW).targetYears())
         .containsExactly(2026, 2027);
     assertThat(TimingIntent.detect("năm tới thế nào", NOW).targetYears()).containsExactly(2027);
+  }
+
+  /** Eval 2026-12-08 (fu07.2): "năm sau nữa" read as next year, so 2027 was asked again. */
+  @Test
+  void the_year_after_next_is_two_years_on() {
+    assertThat(TimingIntent.detect("Năm sau nữa thì sao?", NOW).targetYears())
+        .containsExactly(2028);
+    assertThat(TimingIntent.detect("nam sau nua thi sao", NOW).targetYears()).containsExactly(2028);
+    assertThat(TimingIntent.detect("năm tới nữa thế nào", NOW).targetYears()).containsExactly(2028);
+    assertThat(TimingIntent.detect("năm sau và năm sau nữa", NOW).targetYears())
+        .containsExactly(2027, 2028);
   }
 
   @Test

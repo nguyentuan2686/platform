@@ -114,8 +114,12 @@ public interface QaSitePlugin<C> {
 
   record Decline(RefusalReason reason, String metric) {}
 
+  /**
+   * {@code BUSY}: a daily limit or cap; {@code RETRY}: this question failed, ask again (uncounted).
+   */
   enum Frame {
     BUSY,
+    RETRY,
     QUEUED,
     REFUNDED,
     DISCLAIMER,

@@ -460,6 +460,8 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
   public String frame(Frame frame, String lang) {
     return switch (frame) {
       case BUSY -> "Hôm nay phần hỏi miễn phí đã đạt giới hạn. Bạn có thể quay lại sau.";
+      case RETRY ->
+          "Lần này ta chưa trả lời được câu hỏi. Bạn hỏi lại hoặc hỏi theo cách khác nhé, lượt này không bị tính.";
       case QUEUED -> "Ta sẽ thử xử lý lại. Bạn có thể xem trạng thái trong lịch sử.";
       case REFUNDED -> "Lượt hỏi của bạn đã được hoàn.";
       case DISCLAIMER ->

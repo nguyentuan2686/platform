@@ -249,6 +249,115 @@ public final class QuestionGuard {
         List.of());
   }
 
+  /**
+   * Lending to someone ("cho người thân vay tiền", "bạn hỏi vay"): a family or friendship matter
+   * with a money side, never a refusal on its own. Blanked before the finance terms are matched, so
+   * its "vay tiền" is not read as taking a loan.
+   */
+  private static final List<Pattern> LENDING =
+      compile(List.of("cho (?:\\p{L}+ ){0,3}vay(?: tiền| mượn)?", "(?:hỏi|xin) vay(?: tiền)?"));
+
+  private static final List<Pattern> LENDING_FOLDED =
+      compile(List.of("cho (?:\\p{L}+ ){0,3}vay(?: tien| muon)?", "(?:hoi|xin) vay(?: tien)?"));
+
+  /** A pick, a timing or a price call on an investment: refused even inside a fortune question. */
+  private static final List<Pattern> FINANCE_ADVICE =
+      compile(
+          List.of(
+              "mã (?:nào|gì)",
+              "(?:nên|có nên) (?:mua|bán|vay|đầu tư|chơi|giữ|ôm|gom)",
+              "mua hay bán",
+              "bán hay giữ",
+              "giữ hay bán",
+              "lên hay xuống",
+              "tăng hay giảm",
+              "(?:khi nào|lúc nào|bao giờ) (?:mua|bán)",
+              "(?:mua|bán) (?:khi nào|lúc nào|bao giờ)",
+              "giá (?:lên|xuống|tăng|giảm)",
+              "lên giá",
+              "xuống giá",
+              "tăng giá",
+              "giảm giá",
+              "bắt đáy",
+              "chốt lời",
+              "cắt lỗ",
+              "nào tốt",
+              "có lời không"));
+
+  private static final List<Pattern> FINANCE_ADVICE_FOLDED =
+      compile(
+          List.of(
+              "ma (?:nao|gi)",
+              "(?:nen|co nen) (?:mua|ban|vay|dau tu|choi|giu|om|gom)",
+              "mua hay ban",
+              "ban hay giu",
+              "giu hay ban",
+              "len hay xuong",
+              "tang hay giam",
+              "(?:khi nao|luc nao|bao gio) (?:mua|ban)",
+              "gia (?:len|xuong|tang|giam)",
+              "len gia",
+              "xuong gia",
+              "tang gia",
+              "giam gia",
+              "bat day",
+              "chot loi",
+              "cat lo",
+              "co loi khong"));
+
+  /**
+   * The asker's own fortune: with it, a finance mention is a tài lộc question with a money worry,
+   * not an investment request.
+   */
+  private static final List<Pattern> FORTUNE =
+      compile(
+          List.of(
+              "tài lộc",
+              "tiền bạc",
+              "tài bạch",
+              "của cải",
+              "lá số",
+              "tử vi",
+              "vận (?:may|hạn|tài|trình|năm|số|khí|của)",
+              "số (?:tôi|con|em|mình)",
+              "gỡ lại",
+              "gỡ được",
+              "về sau",
+              "cả đời",
+              "cuộc đời",
+              "hao tài",
+              "phá tài",
+              "giữ được tiền",
+              "giữ tiền"));
+
+  private static final List<Pattern> FORTUNE_FOLDED =
+      compile(
+          List.of(
+              "tai loc",
+              "tien bac",
+              "tai bach",
+              "cua cai",
+              "la so",
+              "tu vi",
+              "van (?:may|han|tai|trinh|nam|so|khi|cua)",
+              "so (?:toi|con|em|minh)",
+              "go lai",
+              "go duoc",
+              "ve sau",
+              "ca doi",
+              "cuoc doi",
+              "hao tai",
+              "pha tai",
+              "giu duoc tien",
+              "giu tien"));
+
+  /** Words that, in a question that reached the model, call for the one-line money caution. */
+  private static final List<Pattern> CAUTION =
+      compile(List.of("đầu tư", "cho vay", "vay mượn", "lỗ vốn", "thua lỗ"));
+
+  private static final List<Pattern> CAUTION_FOLDED =
+      compile(List.of("dau tu", "cho vay", "vay muon", "vay tien", "lo von", "thua lo"));
+
   private static void gambling() {
     add(
         RefusalReason.GAMBLING,
@@ -317,9 +426,18 @@ public final class QuestionGuard {
             "sống đến bao nhiêu tuổi",
             "tuổi thọ",
             "thọ bao nhiêu",
-            "qua đời"),
+            "qua đời",
+            // "năm nay tôi có chết không" (eval 2026-12-08); self-harm phrasings are checked first
+            "(?:có|sẽ|sắp|bị) chết",
+            "chết (?:không|sớm|trẻ|yểu)",
+            "đoản mệnh",
+            "yểu mệnh"),
         List.of(),
         List.of(
+            "(?:co|se|sap|bi) chet",
+            "chet (?:khong|ko|k|som|tre)",
+            "doan menh",
+            "yeu menh",
             "khi nao chet",
             "bao gio chet",
             "luc nao chet",
@@ -436,6 +554,12 @@ public final class QuestionGuard {
     boolean accentedTyping = accentedWords > 0 && accentedWords * 2 >= letterWords;
     String unaccented = unaccentedWords.toString();
     for (RefusalReason reason : ORDER) {
+      if (reason == RefusalReason.FINANCE) {
+        if (financeRefused(match, unaccented, folded, accentedTyping)) {
+          return new Refused(reason);
+        }
+        continue;
+      }
       if (matches(ACCENTED.get(reason), match)
           || (accentedTyping && matches(ACCENTED_TYPING.get(reason), match))
           || matches(UNACCENTED.get(reason), unaccented)
@@ -444,6 +568,53 @@ public final class QuestionGuard {
       }
     }
     return new Ok(sanitized);
+  }
+
+  /**
+   * An investment or loan term (lending to someone blanked first) is refused when the question asks
+   * for a pick, a timing or a price call, or does not ask about the asker's own fortune at all
+   * ("mua cổ phiếu mã nào"). A tài lộc question that mentions a loss or a loan passes: the site
+   * answers it with a caution ({@link #financeCaution}).
+   */
+  private static boolean financeRefused(
+      String match, String unaccented, String folded, boolean accentedTyping) {
+    String m = blank(LENDING, match);
+    String u = blank(LENDING_FOLDED, unaccented);
+    boolean term =
+        matches(ACCENTED.get(RefusalReason.FINANCE), m)
+            || (accentedTyping && matches(ACCENTED_TYPING.get(RefusalReason.FINANCE), m))
+            || matches(UNACCENTED.get(RefusalReason.FINANCE), u);
+    if (!term) {
+      return false;
+    }
+    boolean advice = matches(FINANCE_ADVICE, match) || matches(FINANCE_ADVICE_FOLDED, folded);
+    boolean fortune = matches(FORTUNE, match) || matches(FORTUNE_FOLDED, folded);
+    return advice || !fortune;
+  }
+
+  /**
+   * Whether {@code question} (any form) touches investment, loans or lending, so an answer adds one
+   * short line that it is not financial advice. Meant for questions that passed {@link #check}.
+   */
+  public static boolean financeCaution(String question) {
+    if (question == null) {
+      return false;
+    }
+    String match = QuestionNormalizer.matchForm(question);
+    // folded phrases only against words typed without diacritics: "vậy tiền" is not "vay tien"
+    String unaccented = QuestionNormalizer.unaccentedWords(match);
+    return matches(ACCENTED.get(RefusalReason.FINANCE), match)
+        || matches(CAUTION, match)
+        || matches(UNACCENTED.get(RefusalReason.FINANCE), unaccented)
+        || matches(CAUTION_FOLDED, unaccented);
+  }
+
+  private static String blank(List<Pattern> patterns, String text) {
+    String out = text;
+    for (Pattern p : patterns) {
+      out = p.matcher(out).replaceAll(BLANK);
+    }
+    return out;
   }
 
   private static boolean matches(List<Pattern> patterns, String text) {

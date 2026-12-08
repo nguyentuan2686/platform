@@ -14,6 +14,7 @@ import dev.platform.reading.core.application.qa.QaRetryUseCase;
 import dev.platform.reading.core.application.qa.QaSettings;
 import dev.platform.reading.core.application.qa.QaStore;
 import dev.platform.reading.core.application.qa.QaTextCipherPort;
+import dev.platform.reading.tuvi.adapter.out.eval.FileQaCapture;
 import dev.platform.reading.tuvi.adapter.out.identity.IdentitySvcClient;
 import dev.platform.reading.tuvi.adapter.out.metrics.OtelQaMetrics;
 import dev.platform.reading.tuvi.application.ChartPort;
@@ -96,10 +97,23 @@ class QaConfiguration {
       QaFrames frames,
       Clock clock,
       QaSettings settings,
-      QaMetricsPort metrics) {
+      QaMetricsPort metrics,
+      @Value("${QA_EVAL_CAPTURE_DIR:}") String captureDir,
+      @Value("${DEPLOY_ENV:}") String deployEnv) {
     return new QaService(
-        identity, charts, knowledge, gateway, repo, store, cache, cipher, frames, clock, settings,
-        metrics);
+        identity,
+        charts,
+        knowledge,
+        gateway,
+        repo,
+        store,
+        cache,
+        cipher,
+        frames,
+        clock,
+        settings,
+        metrics,
+        FileQaCapture.fromEnv(captureDir, deployEnv));
   }
 
   /** OpenTelemetry Q&A counters; an {@link OpenTelemetry} bean wins (tests), else the agent. */

@@ -7,27 +7,32 @@ import java.util.Optional;
 
 /**
  * The answer compiled from the knowledge base when no model can answer: a fixed Vietnamese template
- * over the same context the prompt uses. The disclaimer is not part of the text (it is sent apart,
- * as for any answer).
+ * over the same context the prompt uses, short and verdict first. The disclaimer is not part of the
+ * text (it is sent apart, as for any answer).
  *
- * <p>No asked year: a lead-in naming the topic, then per palace its major stars (Tuần/Triệt) and up
- * to {@value #MAX_SNIPPETS_PER_PALACE} snippets, then the yearly fact (Vận năm) and the timing
- * lines.
+ * <p>Asked years: one paragraph per year opening with its label and computed verdict ({@code Năm
+ * 2026 (năm nay): tình duyên của con thuận, vì ...}), then one sentence on the topic's own palace,
+ * then the other palaces of the topic only when a snippet of their own fits.
  *
- * <p>Asked years (as the model is told to answer): a lead-in naming the topic and the years, one
- * general sentence (the topic's own palace), then one paragraph per year opening with its label
- * ({@code Năm 2026 (năm nay): ...}): its lưu niên, đại hạn and the year's Tứ Hóa that land on the
- * topic's palaces, with the snippet that explains each; the other palaces follow as background.
+ * <p>No asked year: the topic's life-stage verdict ({@link QaContext#lifeLine}) when there is one,
+ * then the topic's palaces with their stars (Tuần/Triệt) and up to {@value
+ * #MAX_SNIPPETS_PER_PALACE} snippets, then this year's flow (Vận năm) and the timing lines.
  *
- * <p>Fitting {@link AnswerLimits#max()}: the frame is cut from the end first (timing lines, then
- * background palaces); the year paragraphs and the general sentence are never cut. Snippets are
- * then added while they fit, one round per snippet rank: years first, then the topic's palaces,
- * Mệnh last. A snippet that breaks a content rule of {@link AnswerFilter} on its own is skipped.
+ * <p>Cung Mệnh is left out unless it is the only palace or {@code keepMenh} (the question is about
+ * the asker's own nature). The text is kept under {@value #MAX_CHARS} characters (or the kind's
+ * limit when lower): the frame is cut from the end first (timing lines, then the other palaces);
+ * the verdicts are never cut. Snippets are then added while they fit, one round per snippet rank:
+ * years first, then the palaces in order. A snippet that breaks a content rule of {@link
+ * AnswerFilter} on its own is skipped. {@code closing} (a caution line) always ends the text.
  */
 public final class ExtractiveAnswer {
 
   static final int MAX_SNIPPETS_PER_PALACE = 3;
-  private static final int MIN_PALACES = 2;
+
+  /** A fallback answer stays short (eval 2026-12-08: the long template read as boilerplate). */
+  static final int MAX_CHARS = 750;
+
+  private static final String MENH = "Mệnh";
   private static final String PARAGRAPH = "\n\n";
 
   /** One paragraph: a fixed head, the snippets it may take, those chosen. */
@@ -45,7 +50,9 @@ public final class ExtractiveAnswer {
 
     String text() {
       List<String> parts = new ArrayList<>();
-      parts.add(head);
+      if (!head.isEmpty()) {
+        parts.add(head);
+      }
       parts.addAll(chosen);
       return String.join(" ", parts);
     }
@@ -53,44 +60,54 @@ public final class ExtractiveAnswer {
 
   private ExtractiveAnswer() {}
 
-  /** Without year snippets. */
+  /** Without year snippets, Mệnh left out, no closing line. */
   public static Optional<String> compose(
       QaTopic topic, QaContext ctx, List<List<String>> snippets, AnswerLimits limits) {
-    return compose(topic, ctx, snippets, List.of(), limits);
+    return compose(topic, ctx, snippets, List.of(), limits, false, "");
   }
 
-  /**
-   * {@code snippets.get(i)} are the knowledge texts of {@code ctx.facts().get(i)}, in lookup order;
-   * {@code yearSnippets.get(i)} those of {@code ctx.years().get(i)} (one per hit). Empty when there
-   * is no palace to talk about.
-   */
+  /** Mệnh left out, no closing line. */
   public static Optional<String> compose(
       QaTopic topic,
       QaContext ctx,
       List<List<String>> snippets,
       List<List<String>> yearSnippets,
       AnswerLimits limits) {
+    return compose(topic, ctx, snippets, yearSnippets, limits, false, "");
+  }
+
+  /**
+   * {@code snippets.get(i)} are the knowledge texts of {@code ctx.facts().get(i)}, in lookup order
+   * (palace introductions already left out by the caller); {@code yearSnippets.get(i)} those of
+   * {@code ctx.years().get(i)} (one per hit). Empty when there is no palace to talk about.
+   */
+  public static Optional<String> compose(
+      QaTopic topic,
+      QaContext ctx,
+      List<List<String>> snippets,
+      List<List<String>> yearSnippets,
+      AnswerLimits limits,
+      boolean keepMenh,
+      String closing) {
     List<PalaceFact> facts = ctx.facts();
     if (facts.isEmpty()) {
       return Optional.empty();
     }
+    int max = Math.min(limits.max(), MAX_CHARS);
+    List<Integer> shown = new ArrayList<>();
+    for (int i = 0; i < facts.size(); i++) {
+      if (keepMenh || !facts.get(i).palaceNameVi().equals(MENH)) {
+        shown.add(i);
+      }
+    }
+    if (shown.isEmpty()) {
+      shown.add(0);
+    }
+    String end = closing == null ? "" : closing.strip();
     boolean asked = !ctx.askedYears().isEmpty() && !ctx.years().isEmpty();
     List<Block> blocks = new ArrayList<>();
     List<Block> priority = new ArrayList<>();
-    String lead;
     if (asked) {
-      lead =
-          "Con hỏi về chuyện "
-              + topic.labelVi()
-              + " trong "
-              + joinVi(ctx.years().stream().map(y -> lower(y.label())).toList())
-              + ", ta xem lá số của con như sau.";
-      // the general part: the topic's own palace (after Mệnh when there is one), one snippet at
-      // most, so the years come right after it
-      int general = facts.size() > 1 ? 1 : 0;
-      Block generalBlock =
-          new Block(header(facts.get(general)), first(pool(snippets, general)), false);
-      blocks.add(generalBlock);
       List<Block> years = new ArrayList<>();
       for (int i = 0; i < ctx.years().size(); i++) {
         Block b =
@@ -101,8 +118,8 @@ public final class ExtractiveAnswer {
         years.add(b);
         blocks.add(b);
       }
-      if (render(lead, blocks, List.of()).length() > limits.max()) {
-        // too long for this kind even bare: the đại hạn goes, every year stays
+      if (render(blocks, List.of(), end).length() > max) {
+        // too long even bare: the đại hạn goes, every year stays
         for (int i = 0; i < years.size(); i++) {
           Block shorter =
               new Block(yearHead(ctx.years(), i, topic, false), years.get(i).pool, false);
@@ -110,40 +127,46 @@ public final class ExtractiveAnswer {
           years.set(i, shorter);
         }
       }
-      priority.addAll(years);
-      priority.add(generalBlock);
-      fill(lead, blocks, priority, List.of(), limits);
-      // background palaces only after the years are filled, and only with a snippet of their own
-      for (int i = 0; i < facts.size(); i++) {
-        if (i == general) {
-          continue;
-        }
+      // the topic's own palace in one sentence, after the verdicts
+      int general = shown.getFirst();
+      Block generalBlock =
+          new Block(header(facts.get(general)), first(pool(snippets, general)), true);
+      blocks.add(generalBlock);
+      if (render(blocks, List.of(), end).length() > max) {
+        blocks.remove(generalBlock);
+      } else {
+        priority.add(generalBlock);
+      }
+      priority.addAll(0, years);
+      fill(blocks, priority, List.of(), end, max);
+      // other palaces only after the years are filled, and only with a snippet of their own
+      for (int i : shown.subList(1, shown.size())) {
         Block b = new Block(header(facts.get(i)), pool(snippets, i), true);
         blocks.add(b);
-        fill(lead, blocks, List.of(b), List.of(), limits);
+        fill(blocks, List.of(b), List.of(), end, max);
         if (b.chosen.isEmpty()) {
           blocks.remove(b);
         }
       }
-      return Optional.of(render(lead, blocks, List.of()));
-    } else {
-      lead = "Con hỏi về chuyện " + topic.labelVi() + ", ta xem lá số của con như sau.";
-      List<Block> palaces = new ArrayList<>();
-      for (int i = 0; i < facts.size(); i++) {
-        palaces.add(new Block(header(facts.get(i)), pool(snippets, i), i >= MIN_PALACES));
-      }
-      blocks.addAll(palaces);
-      for (YearFact y : ctx.years()) {
-        blocks.add(new Block(y.label() + " " + y.flow() + ".", List.of(), false));
-      }
-      // the topic's palaces (index 1..) before Mệnh (index 0)
-      priority.addAll(palaces.subList(1, palaces.size()));
-      priority.add(palaces.get(0));
+      return Optional.of(voiced(topic, render(blocks, List.of(), end)));
     }
+    if (!ctx.lifeLine().isEmpty()) {
+      blocks.add(new Block(ctx.lifeLine(), List.of(), false));
+    }
+    List<Block> palaces = new ArrayList<>();
+    for (int n = 0; n < shown.size(); n++) {
+      int i = shown.get(n);
+      palaces.add(new Block(header(facts.get(i)), pool(snippets, i), n > 0));
+    }
+    blocks.addAll(palaces);
+    for (YearFact y : ctx.years()) {
+      blocks.add(new Block(y.label() + " " + y.flow() + ".", List.of(), false));
+    }
+    priority.addAll(palaces);
     List<String> timing = new ArrayList<>(ctx.timing());
 
     // frame first: drop timing lines, then droppable palaces from the end, until it fits
-    while (render(lead, blocks, timing).length() > limits.max()) {
+    while (render(blocks, timing, end).length() > max) {
       Optional<Block> last = blocks.reversed().stream().filter(b -> b.droppable).findFirst();
       if (timing.size() > 1) {
         timing.removeLast();
@@ -156,30 +179,46 @@ public final class ExtractiveAnswer {
         break;
       }
     }
+    fill(blocks, priority, timing, end, max);
+    return Optional.of(voiced(topic, render(blocks, timing, end)));
+  }
 
-    fill(lead, blocks, priority, timing, limits);
-    return Optional.of(render(lead, blocks, timing));
+  private static final java.util.regex.Pattern VOICE =
+      dev.platform.reading.core.domain.qa.SafetyLexicon.word("con");
+
+  /**
+   * Lão Thiên Cơ speaks to "con": a text whose verdicts and snippets never say it gets a short
+   * lead-in naming the topic (past {@link #MAX_CHARS} if need be; the answer limits leave room).
+   */
+  private static String voiced(QaTopic topic, String text) {
+    if (VOICE.matcher(text.toLowerCase(java.util.Locale.ROOT)).find()) {
+      return text;
+    }
+    return "Về chuyện " + topic.labelVi() + ", ta xem lá số của con như sau." + PARAGRAPH + text;
   }
 
   /** Adds snippets to {@code priority}'s blocks, one round per rank, while the text fits. */
   private static void fill(
-      String lead,
-      List<Block> blocks,
-      List<Block> priority,
-      List<String> timing,
-      AnswerLimits limits) {
+      List<Block> blocks, List<Block> priority, List<String> timing, String end, int max) {
+    List<String> used = new ArrayList<>();
+    blocks.forEach(b -> used.addAll(b.chosen));
     for (int rank = 0; rank < MAX_SNIPPETS_PER_PALACE; rank++) {
       for (Block b : priority) {
         if (rank >= b.pool.size()) {
           continue;
         }
         String snippet = b.pool.get(rank).strip();
-        if (snippet.isEmpty() || AnswerFilter.contentRule(snippet).isPresent()) {
+        if (snippet.isEmpty()
+            || used.contains(snippet)
+            || b.chosen.contains(snippet)
+            || AnswerFilter.contentRule(snippet).isPresent()) {
           continue;
         }
         b.chosen.add(snippet);
-        if (render(lead, blocks, timing).length() > limits.max()) {
+        if (render(blocks, timing, end).length() > max) {
           b.chosen.removeLast();
+        } else {
+          used.add(snippet);
         }
       }
     }
@@ -201,6 +240,9 @@ public final class ExtractiveAnswer {
     } else {
       sb.append(" có ").append(String.join(", ", f.stars()));
     }
+    if (!f.mutagenMinors().isEmpty()) {
+      sb.append(", sao phụ ").append(String.join(", ", f.mutagenMinors()));
+    }
     if (f.tuan()) {
       sb.append(", gặp Tuần");
     }
@@ -210,10 +252,6 @@ public final class ExtractiveAnswer {
     return sb.append('.').toString();
   }
 
-  /**
-   * {@code Năm 2026 (năm nay): lưu niên ở cung X, đại hạn ở cung Y (2020–2029). Với chuyện tình
-   * duyên, Thái Dương Hóa Kỵ vào cung Phu Thê.}
-   */
   /** The đại hạn is said for the first year and again only when it changes. */
   private static boolean newDecade(List<YearFact> years, int i) {
     return i == 0 || !years.get(i).decade().equals(years.get(i - 1).decade());
@@ -275,24 +313,14 @@ public final class ExtractiveAnswer {
     return i < all.size() ? all.get(i) : List.of();
   }
 
-  /** {@code a}, {@code a và b}, {@code a, b và c}. */
-  private static String joinVi(List<String> parts) {
-    if (parts.size() <= 1) {
-      return String.join("", parts);
-    }
-    return String.join(", ", parts.subList(0, parts.size() - 1)) + " và " + parts.getLast();
-  }
-
-  private static String lower(String label) {
-    return Character.toLowerCase(label.charAt(0)) + label.substring(1);
-  }
-
-  private static String render(String lead, List<Block> blocks, List<String> timing) {
+  private static String render(List<Block> blocks, List<String> timing, String end) {
     List<String> parts = new ArrayList<>();
-    parts.add(lead);
     blocks.forEach(b -> parts.add(b.text()));
     if (!timing.isEmpty()) {
       parts.add("Về thời điểm: " + String.join("; ", timing) + ".");
+    }
+    if (!end.isEmpty()) {
+      parts.add(end);
     }
     return String.join(PARAGRAPH, parts);
   }

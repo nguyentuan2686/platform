@@ -29,6 +29,8 @@ public class FakeLlmProvider implements LlmProviderPort {
   private static final String YEAR_PREFIX = "Năm ";
   private static final String TOPIC_PART = "; với chuyện ";
   private static final String VERDICT_PREFIX = "KẾT LUẬN NĂM ";
+  private static final String HISTORY_HEADER = "HỘI THOẠI TRƯỚC";
+  private static final String EARLIER_ANSWER = "- Ta đáp: ";
 
   private final FakeMode mode;
 
@@ -111,6 +113,7 @@ public class FakeLlmProvider implements LlmProviderPort {
             TIMING_HEADER, new ArrayList<>(),
             FACTS_HEADER, new ArrayList<>());
     String section = "";
+    List<String> earlier = new ArrayList<>();
     String user =
         request.messages().stream()
             .filter(m -> m.role() == LlmMessage.Role.USER)
@@ -124,8 +127,10 @@ public class FakeLlmProvider implements LlmProviderPort {
         section = "";
       } else if (sections.containsKey(line)) {
         section = line;
-      } else if (line.startsWith(QUESTION_HEADER)) {
+      } else if (line.startsWith(QUESTION_HEADER) || line.startsWith(HISTORY_HEADER)) {
         section = "";
+      } else if (line.startsWith(EARLIER_ANSWER)) {
+        earlier.add(line.substring(EARLIER_ANSWER.length()));
       } else if (sections.containsKey(section) && line.startsWith("- ")) {
         sections.get(section).add(line.substring(2).strip());
       }
@@ -171,7 +176,25 @@ public class FakeLlmProvider implements LlmProviderPort {
     parts.add("Con cứ bình tâm mà làm, việc gì cũng có thời của nó.");
     parts.add(
         "Điều nào hợp với con thì con giữ lấy, điều nào chưa hợp thì con cứ để đó mà ngẫm thêm.");
-    return String.join(" ", parts);
+    if (earlier.isEmpty()) {
+      return String.join(" ", parts);
+    }
+    // a follow-up says only what the thread has not (ThreadRepeat): a numbered opener, year
+    // paragraphs tagged with the turn, nothing an earlier answer already said
+    int turn = earlier.size();
+    String said = String.join(" ", earlier);
+    List<String> fresh = new ArrayList<>();
+    fresh.add(
+        "Ta nói thêm ở lượt hỏi tiếp thứ " + turn + " của con về " + topic + ", điều chưa kể.");
+    facts.stream()
+        .map(FakeLlmProvider::sentence)
+        .filter(f -> !said.contains(f))
+        .forEach(fresh::add);
+    for (String y : years) {
+      int colon = y.indexOf(": ");
+      fresh.add(sentence(y.substring(0, colon) + ", lượt " + turn + y.substring(colon)));
+    }
+    return String.join(" ", fresh);
   }
 
   private static Optional<String> notAboutMenh(List<String> lines) {

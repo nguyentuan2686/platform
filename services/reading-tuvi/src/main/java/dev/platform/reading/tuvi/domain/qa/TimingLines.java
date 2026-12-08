@@ -16,6 +16,9 @@ public final class TimingLines {
   /** How many years ahead (current year included) the lưu niên scan looks. */
   static final int FLOW_YEARS = 12;
 
+  /** A đại hạn starting after this nominal age is not listed (eval 2026-12-08: age 110+). */
+  static final int LAST_DECADE_FROM = 90;
+
   /** Chart-svc branch ids, in order: year Y has branch {@code BRANCHES[(Y - 4) mod 12]}. */
   private static final List<String> BRANCHES =
       List.of("Zi", "Chou", "Yin", "Mao", "Chen", "Si", "Wu", "Wei", "Shen", "You", "Xu", "Hai");
@@ -47,19 +50,23 @@ public final class TimingLines {
                         + currentYear
                         + "): cung "
                         + p.nameVi()
-                        + ", năm "
+                        + stars(p)
+                        + "; năm "
                         + range(birthYear, p.decade())));
     for (String key : palaceKeys) {
       if (key.equals("Menh")) {
         continue;
       }
       Palace p = chart.palace(key);
-      out.add(
-          "Đại hạn cung "
-              + p.nameVi()
-              + ": năm "
-              + range(birthYear, p.decade())
-              + status(birthYear, p.decade(), currentYear));
+      // a đại hạn past a plausible age ("năm 2100–2109") is no answer to anyone
+      if (p.decade().from() <= LAST_DECADE_FROM) {
+        out.add(
+            "Đại hạn cung "
+                + p.nameVi()
+                + ": năm "
+                + range(birthYear, p.decade())
+                + status(birthYear, p.decade(), currentYear));
+      }
       flowYear(p.branch(), currentYear)
           .ifPresent(
               y ->
@@ -96,6 +103,18 @@ public final class TimingLines {
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * {@code có Thiên Đồng, Thái Âm} or {@code vô chính diệu}: what the current decade palace holds
+   * (eval 2026-12-08: "đại vận 10 năm tới" had only the palace name to go on).
+   */
+  private static String stars(Palace p) {
+    if (p.major().isEmpty()) {
+      return " vô chính diệu";
+    }
+    return " có "
+        + String.join(", ", p.major().stream().map(QaContextBuilder::renderStar).toList());
   }
 
   private static String range(int birthYear, Palace.Decade d) {

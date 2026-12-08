@@ -60,8 +60,22 @@ public class QaFrames {
     return frame("qa_busy");
   }
 
+  /** A question that could not be answered this time (not counted): ask again. */
+  public String retry() {
+    return frame("qa_retry");
+  }
+
   public String refunded() {
     return frame("qa_refunded");
+  }
+
+  /**
+   * The one line that closes a knowledge-base answer to a question touching investment, loans or
+   * lending: the reading is a tài lộc tendency, not financial advice. Empty when the frame is
+   * missing.
+   */
+  public String financeCaution() {
+    return frame("qa_finance_caution");
   }
 
   /** The note under a chart-facts-only answer: the material for this point is still missing. */

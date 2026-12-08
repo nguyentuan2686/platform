@@ -39,5 +39,8 @@ public sealed interface QaOutcome {
   /** {@code retryUntil} is null when the reading waits for a refund. */
   record Queued(UUID readingId, Instant retryUntil, String text) implements QaOutcome {}
 
-  record Busy(String text) implements QaOutcome {}
+  /**
+   * {@code reason}: {@code limit} (a daily limit, come back later) or {@code retry} (ask again).
+   */
+  record Busy(String text, String reason) implements QaOutcome {}
 }

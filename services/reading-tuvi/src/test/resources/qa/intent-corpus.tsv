@@ -106,7 +106,7 @@ SuNghiep	colleagues	NoBoc	n	de bi tieu nhan khong
 SuNghiep	~colleagues	NoBoc	n	đối tác làm ăn có tin được không
 SuNghiep	self	-	n	con hợp nghề gì
 SuNghiep	self	-	n	toi hop lam nghe gi
-SuNghiep	self	-	n	điểm mạnh của tôi trong công việc
+SuNghiep	career	QuanLoc	n	điểm mạnh của tôi trong công việc
 SuNghiep	study	QuanLoc,PhuMau	n	con thi đại học có đỗ không
 SuNghiep	study	QuanLoc,PhuMau	n	thi cong chuc nam nay co dau khong
 SuNghiep	study	QuanLoc,PhuMau	n	học bổng du học có xin được không
@@ -188,3 +188,6 @@ SucKhoe	health	TatAch	n	khỏe không thầy
 GiaDao	siblings	HuynhDe	n	em trai con có nên đi làm xa không
 TinhDuyen	spouse	PhuThe	n	chg e có thay lòng ko
 TinhDuyen	love	PhuThe	y	bao h mình mới có bồ
+SuNghiep	career	QuanLoc	n	Công việc năm nay có ổn không?
+SuNghiep	career	QuanLoc	n	su nghiep cua toi ve gia the nao
+TaiLoc	money	TaiBach	n	Năm nay tôi bị lỗ chứng khoán, năm sau có gỡ lại được không

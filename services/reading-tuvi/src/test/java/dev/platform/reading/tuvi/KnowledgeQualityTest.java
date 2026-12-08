@@ -147,6 +147,7 @@ class KnowledgeQualityTest {
             "qa_insufficient",
             "qa_queued",
             "qa_busy",
+            "qa_retry",
             "qa_refunded",
             "qa_extractive",
             "qa_out_of_scope",
@@ -157,7 +158,8 @@ class KnowledgeQualityTest {
             "qa_examples_giadao",
             "qa_examples_vannam",
             "qa_daily_trivia",
-            "qa_no_material");
+            "qa_no_material",
+            "qa_finance_caution");
     for (JsonNode r : qa) {
       assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
       assertThat(r.get("status").stringValue()).isEqualTo("approved");

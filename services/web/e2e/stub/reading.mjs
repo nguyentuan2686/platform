@@ -156,7 +156,7 @@ async function ask(req, res, body, send, who, token) {
   }
   if (body.kind === "FREE" && queued) {
     // A free chat that no provider can answer: busy, nothing stored, not counted.
-    await stream(res, [ev("meta", { reading_id: r.id, kind: r.kind, topic: r.topic, follow_ups_left: 0 }), ev("busy", { text: BUSY_TEXT })], false);
+    await stream(res, [ev("meta", { reading_id: r.id, kind: r.kind, topic: r.topic, follow_ups_left: 0 }), ev("busy", { text: BUSY_TEXT, reason: "retry" })], false);
     return;
   }
   readings.set(r.id, r);
@@ -190,8 +190,10 @@ async function followUp(res, id, body, send, who) {
   const seq = r.messages.length;
   if (body.question.includes("bệnh") || body.question.includes("lỗi")) {
     const text = body.question.includes("bệnh") ? REFUSED_TEXT : BUSY_TEXT;
-    const meta = ev("meta", { reading_id: r.id, kind: r.kind, topic: r.topic, follow_ups_left: r.follow_ups_left });
-    await stream(res, [meta, ev(body.question.includes("bệnh") ? "refused" : "busy", body.question.includes("bệnh") ? { reading_id: r.id, reason: "medical", text, disclaimer: DISCLAIMER } : { text })], false);
+    // a model failure reports the count with this question reserved (as the real service), then drops it
+    const left = body.question.includes("lỗi") ? r.follow_ups_left - 1 : r.follow_ups_left;
+    const meta = ev("meta", { reading_id: r.id, kind: r.kind, topic: r.topic, follow_ups_left: left });
+    await stream(res, [meta, ev(body.question.includes("bệnh") ? "refused" : "busy", body.question.includes("bệnh") ? { reading_id: r.id, reason: "medical", text, disclaimer: DISCLAIMER } : { text, reason: "retry" })], false);
     return;
   }
   r.follow_ups_left -= 1;

@@ -38,5 +38,20 @@ public sealed interface QaOutcome {
   /** {@code retryUntil} is null when the reading waits for a refund. */
   record Queued(UUID readingId, Instant retryUntil, String text) implements QaOutcome {}
 
-  record Busy(String text) implements QaOutcome {}
+  /**
+   * Not answered. {@code LIMIT}: a daily limit or the global cap (come back later); {@code RETRY}:
+   * this question could not be answered (model failure or two filter rejects), nothing was counted,
+   * ask again.
+   */
+  record Busy(String text, Reason reason) implements QaOutcome {
+
+    public enum Reason {
+      LIMIT,
+      RETRY;
+
+      public String wire() {
+        return name().toLowerCase(java.util.Locale.ROOT);
+      }
+    }
+  }
 }

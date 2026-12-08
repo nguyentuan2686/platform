@@ -9,7 +9,9 @@ import java.util.List;
  * {@code THỜI VẬN} lines (calendar years only), and the current year in Vietnam ({@code 0} =
  * unknown: no {@code NĂM NAY} line). {@code palaceChains.get(i)} are the lookup chains of {@code
  * facts.get(i)} (the extractive answer groups snippets by palace); empty when not built per palace.
- * {@code askedYears}: the years the question names; the answer must speak to each of them.
+ * {@code askedYears}: the years the question names; the answer must speak to each of them. {@code
+ * lifeLine}: the topic's computed verdict over tuổi trẻ, trung niên and về già in approved words
+ * ({@link TrajectoryTemplate}), for a question that names no year; empty when there is none.
  */
 public record QaContext(
     List<List<KnowledgeKey>> lookupChains,
@@ -18,11 +20,25 @@ public record QaContext(
     int currentYear,
     List<String> timing,
     List<List<List<KnowledgeKey>>> palaceChains,
-    List<Integer> askedYears) {
+    List<Integer> askedYears,
+    String lifeLine) {
 
   public QaContext {
     years = List.copyOf(years);
     askedYears = List.copyOf(askedYears);
+    lifeLine = lifeLine == null ? "" : lifeLine.strip();
+  }
+
+  /** Without a life line. */
+  public QaContext(
+      List<List<KnowledgeKey>> lookupChains,
+      List<PalaceFact> facts,
+      List<YearFact> years,
+      int currentYear,
+      List<String> timing,
+      List<List<List<KnowledgeKey>>> palaceChains,
+      List<Integer> askedYears) {
+    this(lookupChains, facts, years, currentYear, timing, palaceChains, askedYears, "");
   }
 
   /** No year asked. */
@@ -33,5 +49,11 @@ public record QaContext(
       int currentYear,
       List<String> timing) {
     this(lookupChains, facts, years, currentYear, timing, List.of(), List.of());
+  }
+
+  /** The same context with {@code line} as its life line. */
+  public QaContext withLifeLine(String line) {
+    return new QaContext(
+        lookupChains, facts, years, currentYear, timing, palaceChains, askedYears, line);
   }
 }
