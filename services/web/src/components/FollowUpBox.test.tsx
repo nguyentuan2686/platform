@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FollowUpBox, FREE_FOLLOW_UP_OUT } from "./FollowUpBox";
+import { RETRY_TEXT } from "@/lib/qaText";
 
 const RID = "33333333-3333-4333-8333-333333333333";
 const enc = new TextEncoder();
@@ -50,6 +51,41 @@ describe("FollowUpBox", () => {
     ask();
     await waitFor(() => expect(screen.getByText("Câu này nằm ngoài lá số.")).toBeTruthy());
     expect(screen.getByText("Còn 2 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy();
+  });
+
+  // Local test 2026-12-08: the last follow-up failed (the server dropped it, one still left), the
+  // box vanished and the daily-limit text showed.
+  it("a failed follow-up keeps the thread open: earlier answer, a retry line and the restored count", async () => {
+    const failed =
+      'event: meta\ndata: {"follow_ups_left":0}\n\nevent: busy\ndata: {"text":"Câu này ta chưa luận trọn được, con hỏi lại nhé.","reason":"retry"}\n\n';
+    const first = 'event: meta\ndata: {"follow_ups_left":1}\n\nevent: delta\ndata: {"text":"Lời đáp đầu."}\n\nevent: done\ndata: {"reading_id":"x","seq":1,"disclaimer":"L."}\n\n';
+    const res = (s: string) => new Response(enc.encode(s), { status: 200, headers: { "content-type": "text/event-stream" } });
+    fetchMock.mockImplementationOnce(async () => res(first)).mockImplementationOnce(async () => res(failed));
+    render(<FollowUpBox readingId={RID} left={2} />);
+    ask();
+    await waitFor(() => expect(screen.getByText("Còn 1 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy());
+    ask("Thế sức khỏe năm sau của tôi ra sao");
+    await waitFor(() => expect(screen.getByText("Câu này ta chưa luận trọn được, con hỏi lại nhé.")).toBeTruthy());
+    expect(screen.getByText("Lời đáp đầu.")).toBeTruthy();
+    expect(screen.getByText("Còn 1 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hỏi tiếp" })).toBeTruthy();
+  });
+
+  it("a failed follow-up without a server line asks to retry, never to come back tomorrow", async () => {
+    const failed = 'event: meta\ndata: {"follow_ups_left":1}\n\nevent: busy\ndata: {"text":"","reason":"retry"}\n\n';
+    fetchMock.mockImplementationOnce(async () => new Response(enc.encode(failed), { status: 200, headers: { "content-type": "text/event-stream" } }));
+    render(<FollowUpBox readingId={RID} left={2} />);
+    ask();
+    await waitFor(() => expect(screen.getByText(RETRY_TEXT)).toBeTruthy());
+    expect(screen.getByText("Còn 2 câu hỏi nối tiếp trong chủ đề này.")).toBeTruthy();
+  });
+
+  it("a follow-up at the daily limit shows the server's limit line", async () => {
+    const limit = 'event: meta\ndata: {"follow_ups_left":2}\n\nevent: busy\ndata: {"text":"Hôm nay ta mỏi rồi, con để mai quay lại hỏi ta nhé.","reason":"limit"}\n\n';
+    fetchMock.mockImplementationOnce(async () => new Response(enc.encode(limit), { status: 200, headers: { "content-type": "text/event-stream" } }));
+    render(<FollowUpBox readingId={RID} left={2} />);
+    ask();
+    await waitFor(() => expect(screen.getByText("Hôm nay ta mỏi rồi, con để mai quay lại hỏi ta nhé.")).toBeTruthy());
   });
 
   it("announces a follow-up's progress in a polite live region mounted before it is asked", async () => {

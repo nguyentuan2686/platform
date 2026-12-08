@@ -190,7 +190,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(10);
   }
 
   @Test
@@ -252,6 +252,25 @@ class PromptBuilderTest {
         .contains("- Con hỏi: câu một\n- Ta đáp: đáp một\n- Con hỏi: câu hai\n- Ta đáp: đáp hai\n")
         .contains("đừng vì lượt trước mà trả về KHONG_DU_TU_LIEU hay NGOAI_PHAM_VI");
     assertThat(user).contains("<<<\ncòn đường con cái thì sao\n>>>");
+  }
+
+  /**
+   * Local test 2026-12-08: "Thế còn năm sau thì sao" never linked back ("so với năm nay ..."), and
+   * a repeated sentence wastes a limited question. Only follow-ups carry the thread rule.
+   */
+  @Test
+  void a_follow_up_builds_on_the_thread_and_never_repeats_it() {
+    String follow = system(build("còn năm sau thì sao", List.of(), PromptKind.FOLLOW_UP));
+    assertThat(follow)
+        .contains("12. Câu hỏi nối tiếp:")
+        .contains("Câu đầu tiên trả lời câu hỏi mới")
+        .contains("khác gì so với điều ta đã nói")
+        .contains("chỉ nêu dữ kiện mới")
+        .contains("không nhắc lại câu, ý hay lời khuyên");
+    assertThat(system(build("tình duyên ra sao", List.of(), PromptKind.PAID)))
+        .doesNotContain("12. Câu hỏi nối tiếp:");
+    assertThat(system(build("tình duyên ra sao", List.of(), PromptKind.FREE)))
+        .doesNotContain("12. Câu hỏi nối tiếp:");
   }
 
   @Test
@@ -376,7 +395,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(10);
   }
 
   @Test
@@ -400,6 +419,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(9);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(10);
   }
 }

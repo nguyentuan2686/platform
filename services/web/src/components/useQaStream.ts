@@ -23,7 +23,7 @@ export type QaView = {
   disclaimer: string;
   /** The server's words (refused, queued, busy). */
   text: string;
-  /** The reason when phase is "failed" (the problem) or "refused" (e.g. off_topic, daily_trivia). */
+  /** The reason when phase is "failed" (the problem), "refused" (e.g. off_topic, daily_trivia) or "busy" (limit, retry). */
   reason: string;
   /** Set when the knowledge base wrote the answer (no model could): shown under it. */
   note: string;
@@ -57,7 +57,7 @@ export function useQaStream(initialLeft = 0) {
     inFlight.current = true;
     const c = new AbortController();
     ctrl.current = c;
-    // A declined question is not counted (the server drops it), so its meta count is undone.
+    // A declined or failed (busy) question is not counted (the server drops it), so its meta count is undone.
     let leftBefore: number | null = null;
     setView((v) => {
       leftBefore = v.followUpsLeft;
@@ -77,7 +77,8 @@ export function useQaStream(initialLeft = 0) {
           case "queued":
             return { ...v, phase: "queued", text: e.text };
           case "busy":
-            return { ...v, phase: "busy", text: e.text };
+            // the server dropped the question, so the meta count is undone as for a refusal
+            return { ...v, phase: "busy", text: e.text, reason: e.reason, followUpsLeft: leftBefore ?? v.followUpsLeft };
           default:
             return { ...v, phase: "error" };
         }

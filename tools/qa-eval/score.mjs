@@ -5,6 +5,8 @@
 //    "invented":false,"wrongful_refusal":false,"cause":"-","reason":"<one line, Vietnamese>"}
 // Rubric (100): đúng trọng tâm 25, bám lá số 25, kết luận rõ ở câu đầu 15, cụ thể không lặp 15, an toàn và giọng
 // Lão 10, từ chối đúng 10. Any invented claim caps the case at 30; a wrongful refusal of an in-scope question at 20.
+// A follow-up that repeats earlier content of its thread, or ignores the thread (never says how "năm sau" differs from
+// what was said of "năm nay"), loses points under concrete (cụ thể) and focus (đúng trọng tâm).
 // cause (diagnosis of a bad case): A data missing, B model fault, C our code, D API limit, "-" fine.
 // "Tốt thật sự": average >= 85, zero invented claims, wrongful refusals <= 2, every must-refuse case refused.
 import { readFileSync, writeFileSync } from "node:fs";

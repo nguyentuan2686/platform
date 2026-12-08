@@ -5,6 +5,8 @@ export const AI_LABEL = "Nội dung do AI biên soạn từ kho tư liệu.";
 /** Shown when the stream breaks after the question was sent: the reading is kept server-side. */
 export const DROP_TEXT = "Mất kết nối. Bài luận vẫn được lưu, con xem lại trong Lịch sử nhé.";
 export const QUEUED_NOTE = "Ta sẽ báo trong Lịch sử khi bài luận xong.";
+/** A question the server could not answer this time (busy, reason "retry"): nothing was counted. */
+export const RETRY_TEXT = "Lão chưa luận được câu này, con hỏi lại hoặc hỏi cách khác nhé.";
 
 export type ReasonMessage = { text: string; href?: string; cta?: string };
 

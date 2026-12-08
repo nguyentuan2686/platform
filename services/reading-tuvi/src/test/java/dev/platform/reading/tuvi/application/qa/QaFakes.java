@@ -69,6 +69,19 @@ final class QaFakes {
         job.modelCanRuleOut());
   }
 
+  /**
+   * The scripted answer to the n-th follow-up: new sentences only, the years and level word kept.
+   */
+  static String followGood(int n) {
+    return "Ta nói thêm ở lượt hỏi tiếp thứ "
+        + n
+        + " của con, toàn là điều mới chưa kể. Năm 2026 (năm nay), lượt "
+        + n
+        + ": cung Quan Lộc thong thả mà tiến. Năm 2027 (năm sau), lượt "
+        + n
+        + ": con cứ bình tâm giữ nhịp.";
+  }
+
   static final String GOOD =
       "Con hỏi về chuyện này, ta xem lá số của con thì thấy cung Phu Thê có sao tốt chiếu."
           // Q names "năm nay" (2026 on the test clock), follow-ups "năm sau": a model answer must
@@ -182,6 +195,7 @@ final class QaFakes {
       frames.put("qa_disclaimer", "LỜI-NHẮC");
       frames.put("qa_queued", "ĐANG-NGẪM");
       frames.put("qa_busy", "MỎI-RỒI");
+      frames.put("qa_retry", "HỎI-LẠI");
       frames.put("qa_refunded", "ĐÃ-TRẢ");
       frames.put("qa_extractive", "TƯ-LIỆU-NOTE");
       frames.put("qa_no_material", "CHƯA-CÓ-TƯ-LIỆU");
@@ -222,11 +236,15 @@ final class QaFakes {
     }
   }
 
-  /** A provider answering from a script, then with {@link #fallback}. */
+  /**
+   * A provider answering from a script, then with {@link #fallback}; without one, {@link #GOOD} for
+   * a first question and {@link #followGood} for the n-th follow-up (a follow-up never repeats the
+   * thread: ThreadRepeat).
+   */
   static final class ScriptedProvider implements LlmProviderPort {
     final Deque<Supplier<String>> script = new ArrayDeque<>();
     final List<LlmRequest> requests = new ArrayList<>();
-    Supplier<String> fallback = () -> GOOD;
+    Supplier<String> fallback;
 
     void then(String text) {
       script.add(() -> text);
@@ -257,8 +275,15 @@ final class QaFakes {
     @Override
     public LlmCompletion complete(LlmRequest request) {
       requests.add(request);
-      Supplier<String> next = script.isEmpty() ? fallback : script.poll();
-      return new LlmCompletion(next.get(), id(), 10, 10);
+      if (!script.isEmpty()) {
+        return new LlmCompletion(script.poll().get(), id(), 10, 10);
+      }
+      if (fallback != null) {
+        return new LlmCompletion(fallback.get(), id(), 10, 10);
+      }
+      String user = request.messages().getLast().content();
+      int turns = user.split("\n- Ta đáp: ", -1).length - 1;
+      return new LlmCompletion(turns == 0 ? GOOD : followGood(turns), id(), 10, 10);
     }
   }
 

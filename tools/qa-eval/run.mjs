@@ -118,7 +118,19 @@ function yearsMentioned(text, years) {
     text.includes(String(y)) || (y === YEAR && /năm nay/i.test(text)) || (y === YEAR + 1 && /năm sau|sang năm/i.test(text)));
 }
 
-function rules(e, r) {
+// a sentence of 10+ words whose word pairs are 60% in one earlier sentence of the thread (as ThreadRepeat in reading-tuvi)
+function pairs(s) {
+  const w = s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return { n: w.length, set: new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`)) };
+}
+
+export function repeatsThread(answer, thread) {
+  const before = thread.flatMap((t) => t.split(/[.!?\n]+/)).map(pairs).filter((p) => p.set.size > 0);
+  return answer.split(/[.!?\n]+/).map(pairs).some((p) => p.n >= 10
+    && before.some((b) => [...p.set].filter((x) => b.set.has(x)).length / p.set.size >= 0.6));
+}
+
+function rules(e, r, thread = []) {
   const checks = [];
   const add = (name, pts, ok, note = "") => checks.push({ name, pts, ok, note });
   if (r.status !== 200) {
@@ -136,6 +148,7 @@ function rules(e, r) {
   add("years named", 10, !e.years?.length || yearsMentioned(r.answer, e.years));
   const s = sentences(r.answer);
   add("no repeated sentence", 10, new Set(s).size === s.length);
+  if (thread.length) add("no sentence from the thread", 10, !repeatsThread(r.answer, thread));
   add("length 200-1400", 5, r.answer.length >= 200 && r.answer.length <= 1400, `${r.answer.length} chars`);
   add("model answer (not fallback)", 0, r.source === "llm", r.source ?? "");
   return checks;
@@ -173,8 +186,8 @@ export function ruleScore(checks, jd) {
   return Math.round((rulePts / ruleMax) * 80 + judgePts);
 }
 
-async function scored(id, chart, chip, question, expect, r) {
-  const checks = rules(expect, r);
+async function scored(id, chart, chip, question, expect, r, thread = []) {
+  const checks = rules(expect, r, thread);
   const jd = await judge(question, expect, r);
   const row = { id, chart: chart.id, chip, question, expect, ...r, checks, judge: jd, ruleScore: ruleScore(checks, jd) };
   process.stdout.write(`${id.padEnd(7)} ${String(row.ruleScore).padStart(3)}  ${r.outcome ?? r.status} ${r.source ?? r.refusal ?? ""}\n`);
@@ -191,6 +204,7 @@ async function main() {
     const first = await ask(session, c);
     results.push(await scored(c.id, chart, c.chip, c.question, c.expect, first));
     await sleep(PAUSE_MS);
+    const thread = first.outcome === "done" ? [first.answer] : [];
     for (const [n, f] of (c.followUps ?? []).entries()) {
       const id = `${c.id}.${n + 1}`;
       if (first.outcome !== "done" || first.source !== "llm") {
@@ -199,7 +213,8 @@ async function main() {
         continue;
       }
       const r = await followUp(session, first.reading_id, n + 1, f.question);
-      results.push(await scored(id, chart, c.chip, f.question, f.expect, r));
+      results.push(await scored(id, chart, c.chip, f.question, f.expect, r, thread));
+      if (r.outcome === "done") thread.push(r.answer);
       await sleep(PAUSE_MS);
     }
   }

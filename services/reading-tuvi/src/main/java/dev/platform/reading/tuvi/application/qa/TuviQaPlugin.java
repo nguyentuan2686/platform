@@ -33,6 +33,7 @@ import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import dev.platform.reading.tuvi.domain.qa.StarGrounding;
+import dev.platform.reading.tuvi.domain.qa.ThreadRepeat;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
 import dev.platform.reading.tuvi.domain.qa.Trajectory;
 import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
@@ -200,6 +201,12 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       if (StarGrounding.ungrounded(pass.cleaned(), promptText).isPresent()) {
         return new FilterResult.Reject("grounding");
       }
+      // a follow-up must add to the thread, never say an earlier answer again (local test
+      // 2026-12-08: a repeat wastes a paid or limited question)
+      String user = prompt.messages().getLast().content();
+      if (ThreadRepeat.repeated(pass.cleaned(), ThreadRepeat.earlierAnswers(user)).isPresent()) {
+        return new FilterResult.Reject("repeat");
+      }
     }
     return result;
   }
@@ -233,6 +240,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   public String frame(Frame frame, String lang) {
     return switch (frame) {
       case BUSY -> frames.busy();
+      case RETRY -> frames.retry();
       case QUEUED -> frames.queued();
       case REFUNDED -> frames.refunded();
       case DISCLAIMER -> frames.disclaimer();

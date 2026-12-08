@@ -234,7 +234,7 @@ public class QaService {
       case dev.platform.reading.core.application.qa.QaOutcome.Queued q ->
           new QaOutcome.Queued(q.readingId(), q.retryUntil(), q.text());
       case dev.platform.reading.core.application.qa.QaOutcome.Busy b ->
-          new QaOutcome.Busy(b.text());
+          new QaOutcome.Busy(b.text(), b.reason().wire());
     };
   }
 }

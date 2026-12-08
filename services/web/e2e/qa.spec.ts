@@ -118,6 +118,14 @@ test("a paid question: answer, then a follow-up; the reading page counts what is
   await expect(page.getByText("Còn 1 câu hỏi nối tiếp trong chủ đề này.")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".follow-up")).toContainText("Về chuyện con hỏi thêm");
 
+  // A follow-up the model fails on is dropped: the thread stays open with its count and a retry line.
+  await page.getByLabel("Câu hỏi nối tiếp").fill("Hệ thống báo lỗi thì sao ạ?");
+  await page.getByRole("button", { name: "Hỏi tiếp" }).click();
+  await expect(page.locator(".follow-up .qa-busy")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".follow-up")).toContainText("Về chuyện con hỏi thêm");
+  await expect(page.getByText("Còn 1 câu hỏi nối tiếp trong chủ đề này.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hỏi tiếp" })).toBeVisible();
+
   await page.getByRole("link", { name: "Xem lại" }).first().click();
   await page.waitForURL((u) => /^\/vi\/hoi\/[0-9a-f-]{36}$/.test(u.pathname));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Sự nghiệp");

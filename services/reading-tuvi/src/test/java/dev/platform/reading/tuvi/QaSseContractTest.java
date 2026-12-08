@@ -157,7 +157,10 @@ class QaSseContractTest {
         .containsExactly("meta", "queued");
     assertThat(stream(immediate(new QaOutcome.Queued(ID, null, "Đang ngẫm."))))
         .containsExactly("meta", "queued");
-    assertThat(stream(immediate(new QaOutcome.Busy("Mỏi rồi.")))).containsExactly("meta", "busy");
+    assertThat(stream(immediate(new QaOutcome.Busy("Mỏi rồi.", "limit"))))
+        .containsExactly("meta", "busy");
+    assertThat(stream(immediate(new QaOutcome.Busy("Hỏi lại.", "retry"))))
+        .containsExactly("meta", "busy");
   }
 
   @Test

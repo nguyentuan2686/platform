@@ -9,7 +9,8 @@ export type QaEvent =
   | { type: "done"; disclaimer: string; note: string }
   | { type: "refused"; reason: string; text: string; disclaimer: string }
   | { type: "queued"; text: string }
-  | { type: "busy"; text: string }
+  /** `reason`: "limit" (a daily limit, come back later) or "retry" (this question failed, ask again; nothing counted). */
+  | { type: "busy"; text: string; reason: string }
   | { type: "error" };
 
 export type QaOutcome =
@@ -38,7 +39,7 @@ function toEvent(name: string, data: unknown): QaEvent | null {
     case "queued":
       return { type: "queued", text: str(d.text) };
     case "busy":
-      return { type: "busy", text: str(d.text) };
+      return { type: "busy", text: str(d.text), reason: str(d.reason) };
     case "error":
       return { type: "error" };
     default:

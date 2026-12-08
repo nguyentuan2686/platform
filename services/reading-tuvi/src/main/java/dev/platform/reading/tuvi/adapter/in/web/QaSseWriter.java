@@ -61,7 +61,8 @@ final class QaSseWriter {
       @JsonProperty("retry_until") Instant retryUntil,
       String text) {}
 
-  record Busy(String text) {}
+  /** {@code reason}: {@code limit} (a daily limit or cap) or {@code retry} (ask again). */
+  record Busy(String text, String reason) {}
 
   record Failure(String reason) {}
 
@@ -134,7 +135,7 @@ final class QaSseWriter {
                   r.disclaimer()));
       case QaOutcome.Queued q ->
           send(emitter, "queued", new Queued(q.readingId(), q.retryUntil(), q.text()));
-      case QaOutcome.Busy b -> send(emitter, "busy", new Busy(b.text()));
+      case QaOutcome.Busy b -> send(emitter, "busy", new Busy(b.text(), b.reason()));
     }
     complete(emitter);
   }

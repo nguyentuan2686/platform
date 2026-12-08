@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 9;
+  public static final int PROMPT_VERSION = 10;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -303,12 +303,28 @@ public final class PromptBuilder {
         cung cho nó. Gọi mỗi năm đúng như nhãn trong khối "THỜI VẬN" ("năm nay" chỉ là năm ở \
         dòng "NĂM NAY").
         """
-        .formatted(
-            LIFE.substring(0, LIFE.length() - 1),
-            NOT_ENOUGH,
-            topic.labelVi(),
-            OUT_OF_SCOPE,
-            ASKED_YEARS.substring(0, ASKED_YEARS.length() - 1),
-            kind.lengthVi());
+            .formatted(
+                LIFE.substring(0, LIFE.length() - 1),
+                NOT_ENOUGH,
+                topic.labelVi(),
+                OUT_OF_SCOPE,
+                ASKED_YEARS.substring(0, ASKED_YEARS.length() - 1),
+                kind.lengthVi())
+        + (kind == PromptKind.FOLLOW_UP ? FOLLOW_UP_RULE : "");
   }
+
+  /**
+   * Follow-ups only (local test 2026-12-08): "thế còn năm sau thì sao" never linked back to the
+   * earlier answer, and a repeated sentence wastes a limited question ({@link ThreadRepeat}).
+   */
+  private static final String FOLLOW_UP_RULE =
+      """
+      12. Câu hỏi nối tiếp: khối "HỘI THOẠI TRƯỚC" ghi các câu con đã hỏi và lời ta đã đáp. \
+      Câu đầu tiên trả lời câu hỏi mới. Nếu câu hỏi mới so sánh hay nối tiếp câu trước (năm \
+      sau, năm sau nữa, kể thêm, còn gì nữa), câu đầu nói gọn trong một vế khác gì so với điều \
+      ta đã nói, ví dụ "So với năm nay thuận lợi, năm sau tình duyên của con chững lại: ...". \
+      Sau đó chỉ nêu dữ kiện mới (sao, cung, năm, lời khuyên chưa nói); không nhắc lại câu, ý \
+      hay lời khuyên đã có trong "HỘI THOẠI TRƯỚC", kể cả bằng lời khác. Hết điều mới để nói \
+      thì trả lời ngắn hơn, không kéo dài bằng điều cũ.
+      """;
 }

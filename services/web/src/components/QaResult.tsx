@@ -4,7 +4,7 @@ import Link from "next/link";
 import { InkStream } from "@/components/InkStream";
 import { AnswerText, AskLine } from "@/components/QaMessages";
 import type { QaView } from "@/components/useQaStream";
-import { AI_LABEL, DROP_TEXT, QUEUED_NOTE, reasonMessage } from "@/lib/qaText";
+import { AI_LABEL, DROP_TEXT, QUEUED_NOTE, RETRY_TEXT, reasonMessage } from "@/lib/qaText";
 
 /**
  * What a screen reader hears for each phase of an asked question ("" while idle; "failed" is a
@@ -123,7 +123,7 @@ export function QaResult({ view, question, readingId }: { view: QaView; question
           </Link>
         </section>
       )}
-      {phase === "busy" && <p className="qa-busy">{view.text || reasonMessage("").text}</p>}
+      {phase === "busy" && <p className="qa-busy">{view.text || (view.reason === "limit" ? reasonMessage("").text : RETRY_TEXT)}</p>}
       {phase === "error" && <p className="qa-busy">{reasonMessage("").text}</p>}
       {phase === "dropped" && (
         <p className="qa-busy">

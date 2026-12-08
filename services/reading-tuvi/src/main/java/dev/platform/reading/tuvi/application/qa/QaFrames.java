@@ -60,6 +60,11 @@ public class QaFrames {
     return frame("qa_busy");
   }
 
+  /** A question that could not be answered this time (not counted): ask again. */
+  public String retry() {
+    return frame("qa_retry");
+  }
+
   public String refunded() {
     return frame("qa_refunded");
   }
