@@ -728,6 +728,29 @@ class QaServiceTest {
     assertThat(out.getAll()).contains("rule=repeat");
   }
 
+  /** Eval 2026-12-08: a mostly new follow-up keeps its new sentences, the repeated one dropped. */
+  @Test
+  void a_mostly_new_follow_up_drops_its_repeated_sentence_without_a_second_call() {
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    UUID id = UUID.randomUUID();
+    ask("acc", id, QaKind.PAID, TWO_YEARS);
+    String fresh =
+        "Thêm một điều nữa: người con gặp thường hiền hòa, biết lắng nghe, và hợp với con ở sự"
+            + " chân thành hơn là lời hoa mỹ. Con hãy để ý những người quen qua bạn bè chung, nhất"
+            + " là ở những buổi gặp gỡ nhỏ, thân tình.";
+    provider.then(
+        fresh + " Con nên mở lòng và nói rõ điều mình mong muốn với người thương, như vậy là đủ.");
+    int before = provider.requests.size();
+
+    QaOutcome follow = followUp(id, "Kể thêm đi");
+
+    assertThat(provider.requests).hasSize(before + 1);
+    assertThat(((Answered) follow).text()).isEqualTo(fresh);
+  }
+
   /** Eval 2026-12-08: a garbled star pair read as a chart fact; it is regenerated, then dropped. */
   @Test
   void an_answer_stating_a_star_pair_the_prompt_never_gives_is_rejected(

@@ -48,6 +48,43 @@ class ThreadRepeatTest {
     assertThat(ThreadRepeat.repeated(answer, List.of(EARLIER))).isEmpty();
   }
 
+  /**
+   * Eval 2026-12-08 (fu05.2 "Kể thêm đi"): gemini restated one sentence twice in a row, so the
+   * follow-up failed although the rest was new. The repeated sentences are dropped instead.
+   */
+  @Test
+  void without_repeats_drops_only_the_repeated_sentences() {
+    String answer =
+        "Năm sau tình duyên của con chững lại vì cung Phu Thê gặp Tuần án ngữ. Con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương, đừng để lỡ duyên vì ngại ngùng. Người"
+            + " con gặp qua bạn bè chung thường hợp tính con hơn.";
+    assertThat(ThreadRepeat.withoutRepeats(answer, List.of(EARLIER)))
+        .isEqualTo(
+            "Năm sau tình duyên của con chững lại vì cung Phu Thê gặp Tuần án ngữ. Người con gặp"
+                + " qua bạn bè chung thường hợp tính con hơn.");
+    assertThat(ThreadRepeat.withoutRepeats("Câu mới hoàn toàn.", List.of(EARLIER)))
+        .isEqualTo("Câu mới hoàn toàn.");
+  }
+
+  /**
+   * Eval 2026-12-08 (fu05.2 "Kể thêm đi"): one sentence merged two earlier ones in new words; no
+   * single earlier sentence held 60% of it, the earlier answer as a whole held 66%.
+   */
+  @Test
+  void a_sentence_merging_two_earlier_ones_is_a_repeat() {
+    String earlier =
+        "Năm 2027 (năm sau): sức khỏe của con có phần trắc trở, người dễ mệt khi làm quá sức. Tử Vi"
+            + " ở Tật Ách thường là dấu sức vóc vững vàng, lúc mệt cũng mau lại sức, nhưng sự hiện"
+            + " diện của Tham Lang lại là lời nhắc con chớ ham vui quá đà với tiệc tùng và thức"
+            + " khuya. Thêm vào đó, Tuần và Triệt án ngữ khiến nếp sinh hoạt dễ bị ngắt quãng hoặc"
+            + " chùng xuống lúc bận rộn.";
+    String answer =
+        "Tử Vi ở Tật Ách vốn là dấu sức vóc vững vàng, lúc mệt cũng mau lại sức, nhưng Tham Lang"
+            + " nhắc con chớ ham vui quá đà hay thức khuya, còn Tuần và Triệt cho thấy nếp sinh"
+            + " hoạt đôi khi chùng xuống hoặc bị cắt ngang.";
+    assertThat(ThreadRepeat.repeated(answer, List.of(earlier))).isPresent();
+  }
+
   @Test
   void no_earlier_answers_no_repeat() {
     assertThat(ThreadRepeat.repeated(EARLIER, List.of())).isEmpty();

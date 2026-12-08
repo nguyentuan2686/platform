@@ -204,11 +204,29 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       // a follow-up must add to the thread, never say an earlier answer again (local test
       // 2026-12-08: a repeat wastes a paid or limited question)
       String user = prompt.messages().getLast().content();
-      if (ThreadRepeat.repeated(pass.cleaned(), ThreadRepeat.earlierAnswers(user)).isPresent()) {
-        return new FilterResult.Reject("repeat");
+      List<String> earlier = ThreadRepeat.earlierAnswers(user);
+      if (ThreadRepeat.repeated(pass.cleaned(), earlier).isPresent()) {
+        return withoutRepeats(pass.cleaned(), earlier, prompt, limits);
       }
     }
     return result;
+  }
+
+  /**
+   * A follow-up answer that is mostly new keeps its new sentences only; one that is mostly a repeat
+   * (less than half left, or what is left fails a rule) is regenerated (eval 2026-12-08: gemini
+   * restated one sentence of an otherwise new "kể thêm" answer on both attempts).
+   */
+  private static FilterResult withoutRepeats(
+      String answer, List<String> earlier, Prompt prompt, AnswerLimits limits) {
+    String kept = ThreadRepeat.withoutRepeats(answer, earlier);
+    if (kept.length() * 2 < answer.length()) {
+      return new FilterResult.Reject("repeat");
+    }
+    FilterResult again =
+        AnswerFilter.check(
+            kept, limits, PromptBuilder.askedYears(prompt), PromptBuilder.askedVerdicts(prompt));
+    return again instanceof FilterResult.Pass ? again : new FilterResult.Reject("repeat");
   }
 
   @Override

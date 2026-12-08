@@ -118,16 +118,21 @@ function yearsMentioned(text, years) {
     text.includes(String(y)) || (y === YEAR && /năm nay/i.test(text)) || (y === YEAR + 1 && /năm sau|sang năm/i.test(text)));
 }
 
-// a sentence of 10+ words whose word pairs are 60% in one earlier sentence of the thread (as ThreadRepeat in reading-tuvi)
+// a sentence of 10+ words whose word pairs are 50% in the thread's earlier sentences, sentences naming other years
+// left out (as ThreadRepeat in reading-tuvi)
 function pairs(s) {
   const w = s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  return { n: w.length, set: new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`)) };
+  const nums = [...new Set(w.filter((x) => /^\d+$/.test(x)))].sort().join(",");
+  return { n: w.length, nums, set: new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`)) };
 }
 
 export function repeatsThread(answer, thread) {
   const before = thread.flatMap((t) => t.split(/[.!?\n]+/)).map(pairs).filter((p) => p.set.size > 0);
-  return answer.split(/[.!?\n]+/).map(pairs).some((p) => p.n >= 10
-    && before.some((b) => [...p.set].filter((x) => b.set.has(x)).length / p.set.size >= 0.6));
+  return answer.split(/[.!?\n]+/).map(pairs).some((p) => {
+    if (p.n < 10) return false;
+    const said = new Set(before.filter((b) => !p.nums || !b.nums || p.nums === b.nums).flatMap((b) => [...b.set]));
+    return [...p.set].filter((x) => said.has(x)).length / p.set.size >= 0.5;
+  });
 }
 
 function rules(e, r, thread = []) {

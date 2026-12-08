@@ -58,6 +58,12 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
           "sap toi");
   private static final List<Pattern> NEXT_ACCENTED = compile("năm sau", "năm tới", "sang năm");
   private static final List<Pattern> NEXT_FOLDED = compile("nam sau", "nam toi", "sang nam");
+
+  /** {@code năm sau nữa}, {@code năm tới nữa} (accented or not): two years from now. */
+  private static final Pattern AFTER_NEXT =
+      Pattern.compile(
+          "(?<![\\p{L}\\p{N}])(?:năm|nam)\\s+(?:sau|tới|toi)\\s+(?:nữa|nua)(?![\\p{L}\\p{N}])");
+
   private static final List<Pattern> THIS_ACCENTED = compile("năm nay");
   private static final List<Pattern> THIS_FOLDED = compile("nam nay");
   private static final Pattern YEAR = Pattern.compile("(?<!\\d)(\\d{4})(?!\\d)");
@@ -128,6 +134,12 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
     Matcher m = YEAR.matcher(rest);
     while (m.find()) {
       addIfInRange(years, Integer.parseInt(m.group(1)), currentYear);
+    }
+    // "năm sau nữa": the year after next, taken out so it never also reads as "năm sau"
+    Matcher after = AFTER_NEXT.matcher(rest);
+    if (after.find()) {
+      years.add(currentYear + 2);
+      rest = after.replaceAll(" ");
     }
     String restUnaccented = QuestionNormalizer.unaccentedWords(rest);
     if (any(THIS_ACCENTED, rest) || any(THIS_FOLDED, restUnaccented)) {

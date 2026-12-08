@@ -156,6 +156,17 @@ class TimingIntentTest {
     assertThat(TimingIntent.detect("năm tới thế nào", NOW).targetYears()).containsExactly(2027);
   }
 
+  /** Eval 2026-12-08 (fu07.2): "năm sau nữa" read as next year, so 2027 was asked again. */
+  @Test
+  void the_year_after_next_is_two_years_on() {
+    assertThat(TimingIntent.detect("Năm sau nữa thì sao?", NOW).targetYears())
+        .containsExactly(2028);
+    assertThat(TimingIntent.detect("nam sau nua thi sao", NOW).targetYears()).containsExactly(2028);
+    assertThat(TimingIntent.detect("năm tới nữa thế nào", NOW).targetYears()).containsExactly(2028);
+    assertThat(TimingIntent.detect("năm sau và năm sau nữa", NOW).targetYears())
+        .containsExactly(2027, 2028);
+  }
+
   @Test
   void none_and_null() {
     assertThat(TimingIntent.NONE.timing()).isFalse();
