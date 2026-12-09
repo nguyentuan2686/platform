@@ -1,41 +1,41 @@
-# Runbook: web (Next.js BFF, tử vi site)
+# Runbook: web (Next.js BFF, site tử vi)
 
-Local test values live in `deploy/local/.env.example`; real values only via Sealed Secrets. Server-side secrets (`INTERNAL_API_TOKEN`, `ADMIN_API_TOKEN`, `SEPAY_WEBHOOK_SECRET`) never reach the browser; logs carry ids only, never birth data or emails.
+Giá trị test cho local nằm trong `deploy/local/.env.example`; giá trị thật chỉ qua Sealed Secrets. Secret phía server (`INTERNAL_API_TOKEN`, `ADMIN_API_TOKEN`, `SEPAY_WEBHOOK_SECRET`) không bao giờ tới trình duyệt; log chỉ mang id, không bao giờ có dữ liệu ngày sinh hay email.
 
-## 1. Environment
-| Var | Local (compose) | Prod |
+## 1. Biến môi trường
+| Biến | Local (compose) | Prod |
 |---|---|---|
-| `WEB_ORIGIN` | `http://localhost:3001` | the public https origin, **also as the Docker build arg** (canonical URLs and the sitemap are baked at build) |
-| `COOKIE_SECURE` | `0` | `1` (cookie becomes `__Host-tv_sid`, Secure) |
+| `WEB_ORIGIN` | `http://localhost:3001` | origin https công khai, **đồng thời là Docker build arg** (canonical URL và sitemap được cố định lúc build) |
+| `COOKIE_SECURE` | `0` | `1` (cookie thành `__Host-tv_sid`, Secure) |
 | `DEPLOY_ENV` | `local` | `prod` |
-| `DEV_PAYMENT_SIMULATOR` | `1` (compose only) | **never set**; `DEPLOY_ENV=prod` also force-disables it |
-| `ADMIN_ACCOUNT_IDS` | empty (nobody) | comma list of account UUIDs, env or Sealed Secret, never Git |
-| `ADMIN_API_TOKEN` | test value | Sealed Secret; empty makes `/vi/quan-tri` 404 |
-| `GOOGLE_LOGIN` | `0` | `1` (on since 2026-11-29) |
-| `FACEBOOK_LOGIN` | `0` | `1` once the Meta app exists (`login.md` §2) |
-| `EMAIL_RESET` | `1` (Mailpit) | `0` until an SMTP relay works: hides the optional email fields and reset-by-mail (`login.md` §3); email is never a way to log in |
-| `TURNSTILE_SITE_KEY` | empty | the public Turnstile site key, with identity-svc `TURNSTILE_SECRET` (`login.md` §1) |
-| `SEPAY_WEBHOOK_AUTH` / `SEPAY_WEBHOOK_SECRET` | test values | **not set on web in prod**: only the dev payment simulator uses them (force-disabled when `DEPLOY_ENV=prod`); the secret lives in payment-svc only |
+| `DEV_PAYMENT_SIMULATOR` | `1` (chỉ trong compose) | **không bao giờ đặt**; `DEPLOY_ENV=prod` cũng ép tắt nó |
+| `ADMIN_ACCOUNT_IDS` | rỗng (không ai) | danh sách UUID tài khoản cách nhau bằng dấu phẩy, qua env hoặc Sealed Secret, không bao giờ vào Git |
+| `ADMIN_API_TOKEN` | giá trị test | Sealed Secret; rỗng thì `/vi/quan-tri` trả 404 |
+| `GOOGLE_LOGIN` | `0` | `1` (bật từ 2026-11-29) |
+| `FACEBOOK_LOGIN` | `0` | `1` khi đã có app Meta (`login.md` §2) |
+| `EMAIL_RESET` | `1` (Mailpit) | `0` cho tới khi SMTP relay chạy: ẩn các ô email tùy chọn và đặt lại mật khẩu qua mail (`login.md` §3); email không bao giờ là cách đăng nhập |
+| `TURNSTILE_SITE_KEY` | rỗng | site key Turnstile công khai, đi cùng `TURNSTILE_SECRET` của identity-svc (`login.md` §1) |
+| `SEPAY_WEBHOOK_AUTH` / `SEPAY_WEBHOOK_SECRET` | giá trị test | **không đặt trên web ở prod**: chỉ trình giả lập thanh toán dev dùng chúng (bị ép tắt khi `DEPLOY_ENV=prod`); secret chỉ nằm ở payment-svc |
 | `QA_STREAM_TIMEOUT_MS` | `95000` | `95000` |
 
-## 2. Prod deploy
-1. Build the image with `--build-arg WEB_ORIGIN=https://<public domain>`; set the same `WEB_ORIGIN` at runtime (the CSRF Origin check compares against it). CI does both from `deploy/k8s/overlays/prod/domain/domain.yaml` (`scripts/web-origin.sh` for the build arg, the prod overlay replacements at runtime).
-2. The prod overlay sets `DEPLOY_ENV=prod`, `COOKIE_SECURE=1`, and no `DEV_PAYMENT_SIMULATOR`.
-3. Google login: add `${WEB_ORIGIN}/vi/dang-nhap/google` to identity-svc `OIDC_REDIRECT_URIS`, set the client id and secret there, then `GOOGLE_LOGIN=1` on web.
-4. Admin: put your account id in `ADMIN_ACCOUNT_IDS`, open `/vi/quan-tri` ("chưa khớp"; see `payments.md`).
-5. Xem số (`/vi/xem-so/*`, route `/api/xem-so`): no web setting; the 2-a-day quota and per-IP cap live in reading-tuvi (`NUMBER_CHECK_*`, key `NUMBER_CHECK_HMAC_KEY` in `reading-tuvi-secrets`), `/api/xem-so` is behind `web-strict` (20/min/IP). The number is only in POST bodies, never logged.
+## 2. Deploy prod
+1. Build image với `--build-arg WEB_ORIGIN=https://<public domain>`; đặt cùng `WEB_ORIGIN` lúc chạy (kiểm tra CSRF Origin so với giá trị này). CI làm cả hai từ `deploy/k8s/overlays/prod/domain/domain.yaml` (`scripts/web-origin.sh` cho build arg, replacements của prod overlay cho lúc chạy).
+2. Prod overlay đặt `DEPLOY_ENV=prod`, `COOKIE_SECURE=1`, và không có `DEV_PAYMENT_SIMULATOR`.
+3. Đăng nhập Google: thêm `${WEB_ORIGIN}/vi/dang-nhap/google` vào `OIDC_REDIRECT_URIS` của identity-svc, đặt client id và secret ở đó, rồi `GOOGLE_LOGIN=1` trên web.
+4. Admin: đưa account id của anh vào `ADMIN_ACCOUNT_IDS`, mở `/vi/quan-tri` ("chưa khớp"; xem `payments.md`).
+5. Xem số (`/vi/xem-so/*`, route `/api/xem-so`): không có cài đặt nào ở web; quota 2 lần/ngày và trần theo IP nằm ở reading-tuvi (`NUMBER_CHECK_*`, key `NUMBER_CHECK_HMAC_KEY` trong `reading-tuvi-secrets`), `/api/xem-so` nằm sau `web-strict` (20/phút/IP). Số chỉ nằm trong body POST, không bao giờ ghi log.
 
-## 3. Local full-stack run (weak machine)
-Heavy: one run at a time, no lgtm, order-svc or notify-svc.
-1. `docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --no-deps postgres redpanda mailpit chart-svc reading-tuvi identity-svc payment-svc web` (an old `pgdata` without the `identity`/`payment` dbs needs one `down -v`).
+## 3. Chạy full-stack ở local (máy yếu)
+Nặng: mỗi lần chỉ chạy một, không có lgtm, order-svc hay notify-svc.
+1. `docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --no-deps postgres redpanda mailpit chart-svc reading-tuvi identity-svc payment-svc web` (`pgdata` cũ chưa có db `identity`/`payment` thì cần chạy `down -v` một lần).
 2. `scripts/smoke-web.sh http://localhost:3001`.
-3. Full flow: `docker run --rm --network host -v "$PWD/services/web:/w" -w /w mcr.microsoft.com/playwright:v1.65.1-noble sh -c "npm ci && npx playwright test -c playwright.stack.config.ts"`.
-4. `docker stats --no-stream`, then `docker compose -f deploy/local/docker-compose.yml --profile app down -v`.
+3. Luồng đầy đủ: `docker run --rm --network host -v "$PWD/services/web:/w" -w /w mcr.microsoft.com/playwright:v1.65.1-noble sh -c "npm ci && npx playwright test -c playwright.stack.config.ts"`.
+4. `docker stats --no-stream`, rồi `docker compose -f deploy/local/docker-compose.yml --profile app down -v`.
 
-## 4. Owner to-dos (Tuấn), none blocks the merge
-1. SePay account and webhook, PayPal account (see `payments.md`).
-2. Turnstile keys and the Meta app for Facebook login (`login.md`).
-3. An email service for password-reset and verification mails (identity-svc `MAIL_*`, `login.md` §3).
-4. Groq and Gemini keys (see `llm-gateway.md`).
-5. Hosting and a domain (Plan 4).
-6. An accountant, and a lawyer review of the privacy, terms and refund pages (seller information for the e-commerce notice).
+## 4. Việc của chủ dự án (Tuấn), không việc nào chặn merge
+1. Tài khoản và webhook SePay, tài khoản PayPal (xem `payments.md`).
+2. Key Turnstile và app Meta cho đăng nhập Facebook (`login.md`).
+3. Một dịch vụ email cho mail đặt lại mật khẩu và mail xác minh (`MAIL_*` của identity-svc, `login.md` §3).
+4. Key Groq và Gemini (xem `llm-gateway.md`).
+5. Hosting và tên miền (Plan 4).
+6. Một kế toán, và luật sư rà soát các trang quyền riêng tư, điều khoản và hoàn tiền (thông tin người bán cho thông báo thương mại điện tử).
