@@ -11,6 +11,7 @@ resources:
   - cloudflared-secrets.sealedsecret.yaml
   - gdrive-secrets.sealedsecret.yaml
   - grafana-secrets.sealedsecret.yaml
+  - identity-svc-admin-secrets.sealedsecret.yaml
   - identity-svc-secrets.sealedsecret.yaml
   - namespace-edge.yaml
   - notify-grafana-secrets.sealedsecret.yaml
