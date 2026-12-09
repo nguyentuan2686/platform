@@ -1,63 +1,63 @@
-# Runbook: daily Excel report (bao-cao-YYYY-MM-DD.xlsx to Google Drive)
+# Runbook: báo cáo Excel hằng ngày (bao-cao-YYYY-MM-DD.xlsx lên Google Drive)
 
-Audience: Tuấn. Spec: `docs/superpowers/specs/2026-11-28-logs-payments-telegram-design.md` §3.
+Dành cho: Tuấn. Spec: `docs/superpowers/specs/2026-11-28-logs-payments-telegram-design.md` §3.
 
-## What it does
-- notify-svc builds `bao-cao-YYYY-MM-DD.xlsx` at **23:00 Asia/Ho_Chi_Minh**, covering **00:00–23:00 of that day**.
-  The hour 23:00–24:00 is in no report.
-- Sheets: Tổng quan (verdicts), Ổn định, Tài nguyên, Doanh thu, LLM, Lưu lượng. There is no user data in any sheet.
-- It uploads the file to your Drive folder. A re-run of the same day replaces the file of that name. Nothing goes to
-  Telegram (only the top-up messages do).
-- One report per day: table `daily_reports` in the `notify` database. If the pod was down at 23:00, the report is
-  built when it comes back. If Prometheus or Grafana is down, the report waits until 23:45, then is written with the
-  missing lines marked `không lấy được`. A failing upload is retried for 6 hours, then recorded as `upload_failed`.
-- Until the four `GDRIVE_*` values exist, the report is generated and the upload skipped. The log says `GDRIVE_* not
-  all set` (WARN at startup) and `daily report generated; GDRIVE_* not configured, upload skipped`; the day is
-  recorded as `skipped_no_drive`.
-- Preview without prod: every CI run of notify-svc uploads the artifact **`bao-cao-mau`** (`bao-cao-mau.xlsx`, built
-  from fixture data). Open the run in GitHub Actions, then Artifacts.
+## Báo cáo làm gì
+- notify-svc tạo `bao-cao-YYYY-MM-DD.xlsx` lúc **23:00 Asia/Ho_Chi_Minh**, cho khoảng **00:00–23:00 của ngày đó**.
+  Khung 23:00–24:00 không nằm trong báo cáo nào.
+- Các sheet: Tổng quan (đánh giá), Ổn định, Tài nguyên, Doanh thu, LLM, Lưu lượng. Không sheet nào có dữ liệu người dùng.
+- File được tải lên thư mục Drive của anh. Chạy lại cùng ngày thì thay file cùng tên. Không gửi gì lên
+  Telegram (chỉ tin nạp tiền mới gửi).
+- Mỗi ngày một báo cáo: bảng `daily_reports` trong database `notify`. Nếu pod đang sập lúc 23:00, báo cáo được
+  tạo khi pod chạy lại. Nếu Prometheus hoặc Grafana sập, báo cáo chờ tới 23:45, rồi ghi với các dòng
+  thiếu đánh dấu `không lấy được`. Tải lên lỗi thì thử lại trong 6 giờ, rồi ghi nhận là `upload_failed`.
+- Chừng nào chưa có đủ bốn giá trị `GDRIVE_*`, báo cáo vẫn được tạo nhưng không tải lên. Log ghi `GDRIVE_* not
+  all set` (WARN lúc khởi động) và `daily report generated; GDRIVE_* not configured, upload skipped`; ngày đó
+  được ghi là `skipped_no_drive`.
+- Xem trước không cần prod: mỗi lần CI chạy notify-svc đều tải lên artifact **`bao-cao-mau`** (`bao-cao-mau.xlsx`, tạo
+  từ dữ liệu fixture). Mở lần chạy trong GitHub Actions, rồi vào Artifacts.
 
-## One-time setup (about 15 minutes, all in your own Google account)
-Why OAuth and not a service account: a service account has no storage quota in a personal My Drive, so it cannot own
-files there. The app uses your account with the narrow scope `drive.file`: it sees only the files it created itself.
+## Cài đặt một lần (khoảng 15 phút, toàn bộ trong tài khoản Google của anh)
+Vì sao dùng OAuth mà không dùng service account: service account không có quota lưu trữ trong My Drive cá nhân, nên
+không sở hữu được file ở đó. App dùng tài khoản của anh với scope hẹp `drive.file`: nó chỉ thấy các file do chính nó tạo.
 
-1. **Enable the Drive API** on the project: https://console.cloud.google.com/apis/library/drive.googleapis.com?project=project-85e5e65e-2862-4292-a94 → Enable.
-2. **OAuth consent screen** (Google Auth Platform → Branding / Audience):
-   - User type **External**; app name e.g. `xemtuvingay-report`; your Gmail as support and developer contact.
+1. **Bật Drive API** cho project: https://console.cloud.google.com/apis/library/drive.googleapis.com?project=project-85e5e65e-2862-4292-a94 → Enable (Bật).
+2. **OAuth consent screen** (màn hình đồng ý OAuth; Google Auth Platform → Branding / Audience):
+   - User type **External**; tên app ví dụ `xemtuvingay-report`; Gmail của anh làm support và developer contact.
    - Data access → Add scope `https://www.googleapis.com/auth/drive.file` (non-sensitive).
-   - Audience: while it is **Testing**, add your Gmail under Test users. Then click **Publish app → In production**.
-     Important: a refresh token of an app left in Testing expires after 7 days. Published but unverified is fine for
-     your own account with this scope (Google shows an "unverified app" warning once; click Advanced → continue).
-3. **OAuth client**: Clients → Create client → Application type **Desktop app** → name `bao-cao`. Copy the Client ID
-   and Client secret.
-4. **Drive folder**: in drive.google.com create a folder e.g. `Báo cáo xemtuvingay`, open it, and copy the id at the
-   end of the URL (`https://drive.google.com/drive/folders/<FOLDER_ID>`).
-5. **Fill the gitignored env file** (in `C:\Claude_AI`, Git Bash):
+   - Audience: khi app còn ở **Testing**, thêm Gmail của anh vào Test users. Sau đó bấm **Publish app → In production**.
+     Quan trọng: refresh token của app để ở Testing sẽ hết hạn sau 7 ngày. Đã publish nhưng chưa verify thì vẫn ổn cho
+     chính tài khoản của anh với scope này (Google hiện cảnh báo "unverified app" một lần; bấm Advanced → continue).
+3. **OAuth client**: Clients → Create client → Application type **Desktop app** → tên `bao-cao`. Chép Client ID
+   và Client secret.
+4. **Thư mục Drive**: trong drive.google.com tạo một thư mục, ví dụ `Báo cáo xemtuvingay`, mở nó và chép id ở
+   cuối URL (`https://drive.google.com/drive/folders/<FOLDER_ID>`).
+5. **Điền file env đã gitignore** (trong `C:\Claude_AI`, Git Bash):
    ```
    bash scripts/gdrive-oauth.sh
    ```
-   The first run creates `deploy/k8s/overlays/prod/secrets.local/gdrive-secrets.env` with empty keys. Open it in an
-   editor and paste `GDRIVE_CLIENT_ID=...`, `GDRIVE_CLIENT_SECRET=...` and `GDRIVE_FOLDER_ID=...`. Never paste them in
-   a chat.
-6. **Get the refresh token**: run `bash scripts/gdrive-oauth.sh` again. It prints a Google link. Open it, choose your
-   Gmail and click Allow. The browser shows "Xong". The script writes `GDRIVE_REFRESH_TOKEN` into the same file and
-   prints no secret. (It runs Python in Docker and listens on `127.0.0.1:8765` only. Another port: `--port 8899`.)
-7. **Seal and deploy**: tell Claude "gdrive-secrets.env đã điền". Claude seals it
-   (`scripts/seal-secrets.sh --only gdrive-secrets`), commits the SealedSecret, and the PR's deploy restarts
-   notify-svc. After a re-seal: `sudo kubectl -n apps rollout restart deployment/notify-svc`.
+   Lần chạy đầu tạo `deploy/k8s/overlays/prod/secrets.local/gdrive-secrets.env` với các key rỗng. Mở file bằng
+   editor và dán `GDRIVE_CLIENT_ID=...`, `GDRIVE_CLIENT_SECRET=...` và `GDRIVE_FOLDER_ID=...`. Không bao giờ dán chúng vào
+   chat.
+6. **Lấy refresh token**: chạy lại `bash scripts/gdrive-oauth.sh`. Script in ra một link Google. Mở link, chọn
+   Gmail của anh và bấm Allow. Trình duyệt hiện "Xong". Script ghi `GDRIVE_REFRESH_TOKEN` vào cùng file và
+   không in ra secret nào. (Script chạy Python trong Docker và chỉ nghe trên `127.0.0.1:8765`. Muốn port khác: `--port 8899`.)
+7. **Seal và deploy**: nói với Claude "gdrive-secrets.env đã điền". Claude seal file
+   (`scripts/seal-secrets.sh --only gdrive-secrets`), commit SealedSecret, và lần deploy của PR đó restart
+   notify-svc. Sau khi re-seal: `sudo kubectl -n apps rollout restart deployment/notify-svc`.
 
-## Check that it works
-- After 23:00: the file appears in the folder. The notify-svc log has `daily report done` with `status=uploaded` (or
+## Kiểm tra hoạt động
+- Sau 23:00: file xuất hiện trong thư mục. Log notify-svc có `daily report done` với `status=uploaded` (hoặc
   `replaced`).
 - `sudo kubectl -n apps logs deploy/notify-svc | grep -i "daily report"`
-- Regenerate a day (for example after fixing the Drive setup): delete its row, and the next minute's tick rebuilds and
-  replaces the file (until the next day's 23:00):
+- Tạo lại báo cáo một ngày (ví dụ sau khi sửa cài đặt Drive): xóa dòng của ngày đó, lượt chạy ở phút kế tiếp sẽ tạo lại và
+  thay file (cho tới 23:00 của ngày hôm sau):
   `sudo kubectl -n data exec -it postgres-0 -- psql -U postgres -d notify -c "DELETE FROM daily_reports WHERE day = '2026-11-28'"`
 
-## Troubleshooting
-- `token refresh answered 400`: the refresh token was revoked or expired (an app left in Testing, or Google account
-  → Security → Third-party access removed). Run step 6 again, then step 7.
-- `files.list answered 404` / `files.create answered 404`: wrong `GDRIVE_FOLDER_ID`, or the folder is not yours.
-- A sheet line says `không lấy được`: Prometheus or Grafana did not answer by 23:45. See the lgtm pod
+## Xử lý sự cố
+- `token refresh answered 400`: refresh token đã bị thu hồi hoặc hết hạn (app để ở Testing, hoặc trong tài khoản Google
+  → Security → Third-party access đã gỡ quyền). Chạy lại bước 6, rồi bước 7.
+- `files.list answered 404` / `files.create answered 404`: sai `GDRIVE_FOLDER_ID`, hoặc thư mục không phải của anh.
+- Một dòng trong sheet ghi `không lấy được`: Prometheus hoặc Grafana không trả lời trước 23:45. Xem pod lgtm
   (`docs/runbooks/alerts.md`).
-- Lưu lượng says `chưa đủ dữ liệu so sánh`: fewer than 3 earlier days of request data (normal in the first days).
+- Sheet Lưu lượng ghi `chưa đủ dữ liệu so sánh`: có ít hơn 3 ngày trước đó có dữ liệu request (bình thường trong những ngày đầu).
