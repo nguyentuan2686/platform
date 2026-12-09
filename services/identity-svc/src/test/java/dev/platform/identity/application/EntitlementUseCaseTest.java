@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import dev.platform.identity.domain.AdminPolicy;
 import dev.platform.identity.domain.Calendar;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.PassKind;
@@ -35,7 +36,17 @@ class EntitlementUseCaseTest {
   @BeforeEach
   void setUp() {
     TransactionOperations tx = TransactionOperations.withoutTransaction();
-    useCase = new EntitlementUseCase(ledger, profiles, astroProfiles, clock, tx);
+    useCase =
+        new EntitlementUseCase(
+            ledger,
+            profiles,
+            astroProfiles,
+            new InMemoryPorts.Accounts(),
+            new InMemoryPorts.Credentials(),
+            AdminPolicy.none(),
+            new InMemoryPorts.AdminUses(),
+            clock,
+            tx);
     payments = new PaymentGrantUseCase(ledger, ledger, clock, tx);
     account = ledger.newAccount();
   }

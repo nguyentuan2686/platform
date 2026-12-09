@@ -51,6 +51,8 @@ spec:
             - secretRef: {name: identity-svc-secrets}
             # TURNSTILE_SECRET, FACEBOOK_APP_SECRET; optional: missing = bot check skipped / Facebook off, with a WARN.
             - secretRef: {name: identity-svc-auth-secrets, optional: true}
+            # ADMIN_USERNAMES, ADMIN_EMAILS; optional: missing = no admin accounts (every question is charged).
+            - secretRef: {name: identity-svc-admin-secrets, optional: true}
           resources:
             requests: {cpu: 100m, memory: 512Mi}
             limits: {memory: 512Mi}

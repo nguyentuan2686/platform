@@ -263,6 +263,17 @@ describe("QaAsk", () => {
     expect(screen.queryByRole("link", { name: "Đăng nhập để nạp lượt" })).toBeNull();
   });
 
+  it("an admin account asks a paid question with the unlimited balance on the button, no buy link", async () => {
+    fetchMock.mockImplementation(async () => problem(409, "daily_cap"));
+    view({ isGuest: false, canPay: true, unlimited: true });
+    expect(screen.queryByRole("button", { name: "Dùng 1 lượt để hỏi" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Nạp lượt" })).toBeNull();
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Hỏi (Admin · không giới hạn)" }));
+    await screen.findByRole("alert");
+    expect(sent()).toMatchObject({ kind: "PAID" });
+  });
+
   it("an account without credits is pointed to buy", () => {
     view({ isGuest: false, canPay: false });
     expect(screen.getByRole("link", { name: "Nạp lượt" }).getAttribute("href")).toBe("/vi/mua");

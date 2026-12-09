@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getViewer, type Viewer } from "@/lib/session";
 import "@/styles/viewer.css";
@@ -24,9 +25,10 @@ export async function BalanceChip() {
       </Link>
     );
   }
-  const { credits, pass } = viewer.entitlements;
+  const { credits, pass, admin } = viewer.entitlements;
   const activePass = pass && Date.parse(pass.ends_at) > Date.now() ? pass : null;
-  const chip = <span className="balance-chip">{activePass ? PASS_LABEL[activePass.kind] : `Còn ${credits} lượt`}</span>;
+  const label = admin ? ADMIN_BALANCE : activePass ? PASS_LABEL[activePass.kind] : `Còn ${credits} lượt`;
+  const chip = <span className="balance-chip">{label}</span>;
   const name = viewer.displayName?.trim() || viewer.username?.trim() || "";
   if (!name) return chip;
   return (

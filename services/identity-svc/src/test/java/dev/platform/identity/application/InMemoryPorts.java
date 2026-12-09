@@ -746,4 +746,39 @@ final class InMemoryPorts {
       bonuses.add(accountId);
     }
   }
+
+  static final class AdminUses implements AdminUsePort {
+    record Row(UUID accountId, UUID readingId, String topic, Instant at, Instant refundedAt) {}
+
+    final Map<UUID, Row> rows = new HashMap<>();
+
+    @Override
+    public Optional<Use> find(UUID readingId) {
+      return Optional.ofNullable(rows.get(readingId))
+          .map(r -> new Use(r.accountId(), r.readingId(), r.refundedAt()));
+    }
+
+    @Override
+    public int countSince(UUID accountId, Instant since) {
+      return (int)
+          rows.values().stream()
+              .filter(r -> r.accountId().equals(accountId) && !r.at().isBefore(since))
+              .count();
+    }
+
+    @Override
+    public boolean record(UUID accountId, UUID readingId, String topic, Instant at) {
+      return rows.putIfAbsent(readingId, new Row(accountId, readingId, topic, at, null)) == null;
+    }
+
+    @Override
+    public void markRefunded(UUID readingId, Instant at) {
+      rows.computeIfPresent(
+          readingId,
+          (id, r) ->
+              r.refundedAt() != null
+                  ? r
+                  : new Row(r.accountId(), r.readingId(), r.topic(), r.at(), at));
+    }
+  }
 }

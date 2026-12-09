@@ -9,6 +9,7 @@ import dev.platform.identity.adapter.out.oidc.FacebookOauthAdapter;
 import dev.platform.identity.adapter.out.oidc.NimbusOidcAdapter;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcAccountTokenRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcAdminUseRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcAstroProfileRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcCredentialRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcLedgerRepository;
@@ -52,6 +53,7 @@ import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareRepositoryPort;
 import dev.platform.identity.application.ShareUseCase;
 import dev.platform.identity.application.SiteMailSettings;
+import dev.platform.identity.domain.AdminPolicy;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PasswordPolicy;
 import dev.platform.identity.domain.Site;
@@ -227,9 +229,38 @@ class IdentityConfiguration {
       LedgerPort ledger,
       ProfileRepositoryPort profiles,
       AstroProfileRepositoryPort astroProfiles,
+      AccountRepositoryPort accounts,
+      CredentialRepositoryPort credentials,
+      AdminPolicy admins,
+      JdbcClient jdbc,
       Clock clock,
       TransactionOperations tx) {
-    return new EntitlementUseCase(ledger, profiles, astroProfiles, clock, tx);
+    return new EntitlementUseCase(
+        ledger,
+        profiles,
+        astroProfiles,
+        accounts,
+        credentials,
+        admins,
+        new JdbcAdminUseRepository(jdbc),
+        clock,
+        tx);
+  }
+
+  /**
+   * Admins (questions not charged, hidden daily cap): tử vi accounts listed by username or verified
+   * email in env only. A malformed entry fails startup; only the counts are logged.
+   */
+  @Bean
+  AdminPolicy adminPolicy(
+      @Value("${identity.admin.usernames:}") String usernames,
+      @Value("${identity.admin.emails:}") String emails,
+      @Value("${identity.admin.daily-cap:200}") int dailyCap) {
+    AdminPolicy policy = AdminPolicy.parse(usernames, emails, dailyCap);
+    if (!policy.empty()) {
+      log.info("admin accounts configured {}", policy);
+    }
+    return policy;
   }
 
   @Bean

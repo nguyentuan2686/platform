@@ -1,5 +1,6 @@
 package dev.platform.identity.application;
 
+import dev.platform.identity.domain.AdminPolicy;
 import dev.platform.identity.domain.AstroTopic;
 import dev.platform.identity.domain.ConsumeDecision;
 import dev.platform.identity.domain.CreditSource;
@@ -29,6 +30,10 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   private final LedgerPort ledger;
   private final ProfileRepositoryPort profiles;
   private final AstroProfileRepositoryPort astroProfiles;
+  private final AccountRepositoryPort accounts;
+  private final CredentialRepositoryPort credentials;
+  private final AdminPolicy admins;
+  private final AdminUsePort adminUses;
   private final Clock clock;
   private final TransactionOperations tx;
 
@@ -36,13 +41,38 @@ public class EntitlementUseCase implements EntitlementGrantPort {
       LedgerPort ledger,
       ProfileRepositoryPort profiles,
       AstroProfileRepositoryPort astroProfiles,
+      AccountRepositoryPort accounts,
+      CredentialRepositoryPort credentials,
+      AdminPolicy admins,
+      AdminUsePort adminUses,
       Clock clock,
       TransactionOperations tx) {
     this.ledger = ledger;
     this.profiles = profiles;
     this.astroProfiles = astroProfiles;
+    this.accounts = accounts;
+    this.credentials = credentials;
+    this.admins = admins;
+    this.adminUses = adminUses;
     this.clock = clock;
     this.tx = tx;
+  }
+
+  /**
+   * Whether the account is an admin: decided only from server config against the account's site,
+   * its username/password login name and its verified email (account.email; a pending email that
+   * waits for its link is never read). Nothing from the request takes part.
+   */
+  private boolean isAdmin(UUID accountId, Site site) {
+    if (admins.empty() || site != Site.TUVI) {
+      return false;
+    }
+    return admins.isAdmin(
+        site,
+        credentials
+            .findByAccount(accountId)
+            .map(CredentialRepositoryPort.StoredCredential::username),
+        accounts.findEmail(accountId));
   }
 
   /** Once per account: the unique {@code (signup_bonus, account id)} key. */
@@ -81,7 +111,8 @@ public class EntitlementUseCase implements EntitlementGrantPort {
         features.add("yearly_reading");
       }
     }
-    return new EntitlementView(e.credits(), pass, List.copyOf(features));
+    boolean admin = accounts.siteOf(accountId).map(site -> isAdmin(accountId, site)).orElse(false);
+    return new EntitlementView(e.credits(), pass, List.copyOf(features), admin);
   }
 
   public List<LedgerEntryView> ledger(Subject subject) {
@@ -111,6 +142,16 @@ public class EntitlementUseCase implements EntitlementGrantPort {
             throw new InvalidCreditTopicException();
           }
           Instant now = clock.instant();
+          var adminUse = adminUses.find(readingId);
+          if (adminUse.isPresent()) {
+            if (!adminUse.get().accountId().equals(accountId)) {
+              throw new CreditConflictException("reading_conflict");
+            }
+            if (adminUse.get().refundedAt() != null) {
+              throw new CreditConflictException("reading_refunded");
+            }
+            return new ConsumeResult(CreditSource.ADMIN, load(accountId, now).credits());
+          }
           var existing = ledger.find("consume", readingId.toString());
           if (existing.isPresent()) {
             if (!existing.get().accountId().equals(accountId)) {
@@ -129,6 +170,9 @@ public class EntitlementUseCase implements EntitlementGrantPort {
                   : profiles.find(owner).isPresent();
           if (!hasProfile) {
             throw new CreditConflictException("no_profile");
+          }
+          if (isAdmin(accountId, site)) {
+            return consumeAsAdmin(accountId, readingId, topic, now);
           }
           Entitlements e = load(accountId, now);
           return switch (e.decide(now, VIETNAM)) {
@@ -157,7 +201,28 @@ public class EntitlementUseCase implements EntitlementGrantPort {
         });
   }
 
-  /** Returns the unit to the source it came from. Repeats are no-ops; an unknown reading is 404. */
+  /**
+   * An admin's question: checked before passes and credits, never a ledger row and never a balance
+   * change; only the hidden daily cap (every admin question of the Vietnam day, refunded ones
+   * included, since each may have cost a model call). Runs under the account row lock, so
+   * concurrent consumes cannot pass the cap together.
+   */
+  private ConsumeResult consumeAsAdmin(UUID accountId, UUID readingId, String topic, Instant now) {
+    int today = adminUses.countSince(accountId, Entitlements.startOfDay(now, VIETNAM));
+    if (admins.decide(today) instanceof ConsumeDecision.Denied denied) {
+      throw new CreditConflictException(denied.reason());
+    }
+    if (!adminUses.record(accountId, readingId, topic, now)) {
+      throw new CreditConflictException("reading_conflict");
+    }
+    ledger.lockBirth(accountId, now);
+    return new ConsumeResult(CreditSource.ADMIN, load(accountId, now).credits());
+  }
+
+  /**
+   * Returns the unit to the source it came from. Repeats are no-ops; an unknown reading is 404. An
+   * admin question has nothing to return: it is only marked refunded.
+   */
   public void refund(UUID readingId) {
     refund(readingId, null);
   }
@@ -165,10 +230,17 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   public void refund(UUID readingId, Site expectedSite) {
     tx.executeWithoutResult(
         status -> {
-          var consumed =
-              ledger
-                  .find("consume", readingId.toString())
-                  .orElseThrow(ConsumptionNotFoundException::new);
+          var consumedOrNot = ledger.find("consume", readingId.toString());
+          if (consumedOrNot.isEmpty()) {
+            var adminUse = adminUses.find(readingId).orElseThrow(ConsumptionNotFoundException::new);
+            var site = ledger.lockAccount(adminUse.accountId());
+            if (expectedSite != null && site.filter(expectedSite::equals).isEmpty()) {
+              throw new ConsumptionNotFoundException();
+            }
+            adminUses.markRefunded(readingId, clock.instant());
+            return;
+          }
+          var consumed = consumedOrNot.get();
           var site = ledger.lockAccount(consumed.accountId());
           if (expectedSite != null && site.filter(expectedSite::equals).isEmpty()) {
             throw new ConsumptionNotFoundException();

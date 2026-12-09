@@ -18,8 +18,9 @@ import { getChart } from "@/lib/upstream";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Hỏi thầy", robots: { index: false, follow: false } };
 
-/** A credit, or a pass that is running and still has questions (null = unlimited). */
+/** An admin account, a credit, or a pass that is running and still has questions (null = unlimited). */
 function canPayFor(e: Entitlements): boolean {
+  if (e.admin === true) return true;
   const pass = e.pass;
   const passOk = pass !== null && Date.parse(pass.ends_at) > Date.now() && (pass.questions_left === null || pass.questions_left > 0);
   return e.credits > 0 || passOk;
@@ -90,6 +91,7 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
       </div>
       <QaAsk
         canPay={viewer.kind === "account" && canPayFor(viewer.entitlements)}
+        unlimited={viewer.kind === "account" && viewer.entitlements.admin === true}
         freeLeft={freeLeft}
         needsConsent={needsConsent}
         isGuest={viewer.kind === "guest"}

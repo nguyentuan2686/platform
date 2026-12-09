@@ -519,20 +519,22 @@ class ContractTest {
             new EntitlementView(
                 0,
                 new EntitlementView.PassView(PassKind.YEAR, EXPIRES, null),
-                java.util.List.of("daily_detail", "yearly_reading")));
+                java.util.List.of("daily_detail", "yearly_reading")),
+            new EntitlementView(1, null, java.util.List.of(), true));
     when(entitlements.ledger(any()))
         .thenReturn(
             java.util.List.of(
                 new LedgerEntryView(-1, CreditSource.CREDIT, "consume", "TaiLoc", EXPIRES),
                 new LedgerEntryView(1, CreditSource.CREDIT, "signup_bonus", null, EXPIRES)));
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       JsonNode view =
           body(mvc.perform(get("/me/entitlements").header("Authorization", "Bearer a")), 200);
       assertThat(ContractSupport.componentSchema("Entitlements").validate(view)).isEmpty();
       if (i == 0) {
         assertThat(view.get("pass").get("questions_left").asInt()).isEqualTo(1);
       }
+      assertThat(view.get("admin").asBoolean()).isEqualTo(i == 3);
     }
     JsonNode ledger = body(mvc.perform(get("/me/ledger").header("Authorization", "Bearer a")), 200);
     assertThat(ledger).hasSize(2);
@@ -558,7 +560,8 @@ class ContractTest {
   @Test
   void internal_credit_operations_match_the_spec() throws Exception {
     when(entitlements.consume(any(), eq(READING), eq("TaiLoc"), any()))
-        .thenReturn(new ConsumeResult(CreditSource.CREDIT, 3));
+        .thenReturn(
+            new ConsumeResult(CreditSource.CREDIT, 3), new ConsumeResult(CreditSource.ADMIN, 3));
 
     JsonNode consumed = body(mvc.perform(json("/internal/credits/consume", CONSUME_BODY)), 200);
     JsonNode refunded =
@@ -572,6 +575,9 @@ class ContractTest {
     assertThat(ContractSupport.componentSchema("RefundResult").validate(refunded)).isEmpty();
     assertThat(ContractSupport.componentSchema("ReversalResult").validate(reversed)).isEmpty();
     assertThat(consumed.get("credits_left").asInt()).isEqualTo(3);
+    JsonNode admin = body(mvc.perform(json("/internal/credits/consume", CONSUME_BODY)), 200);
+    assertThat(ContractSupport.componentSchema("ConsumeResult").validate(admin)).isEmpty();
+    assertThat(admin.get("source").asString()).isEqualTo("ADMIN");
     assertThat(
             ContractSupport.componentSchema("ConsumeRequest")
                 .validate(JsonMapper.shared().readTree(CONSUME_BODY)))
