@@ -1,0 +1,72 @@
+# Grafana from the owner's phone: https://giamsat.<APP_DOMAIN> -> lgtm:3000 (docs/runbooks/go-live.md "Grafana trên
+# điện thoại"). Two locks: Cloudflare Access at the edge (an Access application on giamsat.<APP_DOMAIN>, set in the
+# Cloudflare dashboard BEFORE the tunnel's public hostname), then Grafana's own login (admin password from grafana-secrets).
+#
+# Defense in depth, so this route is useless without Access: Cloudflare Access adds Cf-Access-Jwt-Assertion (the signed
+# Access token) and Cf-Access-Authenticated-User-Email to every request it let through. The Grafana route only matches
+# when both are present; any other request for the host hits the fallback route, whose deny-all middleware answers 403.
+# Fail-closed: if the header route were dropped, the host would answer 403 (or 404), never Grafana.
+# LIMIT: this is a PRESENCE check only. Traefik does not verify the JWT signature, audience or expiry, so a client that
+# reaches Traefik with forged headers (possible only if the Access application is missing or misconfigured: the tunnel is
+# the only way in) still gets Grafana's login page, nothing more. Full verification is a follow-up: cloudflared can
+# validate the Access JWT itself for this hostname (tunnel public hostname -> Access -> enforce JWT validation, team name +
+# AUD tag), or a Traefik forwardAuth / plugin checking it against https://<team>.cloudflareaccess.com/cdn-cgi/access/certs.
+#
+# Hosts: giamsat.<APP_DOMAIN>, derived in kustomization.yaml from ../domain (replacements), never written here.
+# Checked by scripts/k8s-validate.sh (prod-ingress: a route to lgtm needs the Access header match or the deny-all
+# middleware; prod-domain: the host is giamsat.<APP_DOMAIN>).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-host
+  namespace: observability
+  annotations:
+    config.kubernetes.io/local-config: "true" # replacement source only, never rendered
+data:
+  GRAFANA_HOST: giamsat.app.example.invalid # the part after "giamsat." is replaced by APP_DOMAIN
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: grafana
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: lgtm
+    app.kubernetes.io/part-of: platform
+spec:
+  routes:
+    # Access let the request through: Grafana (its own login comes next).
+    - kind: Rule
+      match: Host(`giamsat.app.example.invalid`) && HeaderRegexp(`Cf-Access-Jwt-Assertion`, `.+`) && HeaderRegexp(`Cf-Access-Authenticated-User-Email`, `.+`)
+      priority: 1000
+      middlewares: [{name: ratelimit-grafana}]
+      services: [{name: lgtm, port: 3000}]
+    # Anything else for this host: 403 from cf-access-required before any backend is called.
+    - kind: Rule
+      match: Host(`giamsat.app.example.invalid`)
+      priority: 900
+      middlewares: [{name: ratelimit-grafana}, {name: cf-access-required}]
+      services: [{name: lgtm, port: 3000}]
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ratelimit-grafana
+  namespace: observability
+spec:
+  rateLimit: # one dashboard load fires dozens of queries: 20 req/s per client IP, bursts of 100
+    average: 20
+    burst: 100
+    period: 1s
+    sourceCriterion: {requestHeaderName: Cf-Connecting-IP}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: cf-access-required
+  namespace: observability
+spec:
+  # Deny-all: Traefik answers 403 Forbidden to a client outside the allow list, and 255.255.255.255 (limited broadcast)
+  # is never the source of a TCP connection. Used only on the fallback route above.
+  ipAllowList:
+    sourceRange: [255.255.255.255/32]

@@ -9,6 +9,7 @@ pub const DEFAULT_PAYMENTS_GROUP_ID: &str = "notify-svc-payments";
 pub const DEFAULT_TELEGRAM_API_URL: &str = "https://api.telegram.org";
 pub const DEFAULT_PROMETHEUS_URL: &str = "http://lgtm.observability.svc.cluster.local:9090";
 pub const DEFAULT_GRAFANA_URL: &str = "http://lgtm.observability.svc.cluster.local:3000";
+pub const DEFAULT_GRAFANA_USER: &str = "admin";
 pub const DEFAULT_GDRIVE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const DEFAULT_GDRIVE_API_URL: &str = "https://www.googleapis.com";
 /// The four keys of the optional `gdrive-secrets`; the report upload is on only when all are set.
@@ -75,6 +76,10 @@ pub struct Config {
     /// `PROMETHEUS_URL`, `GRAFANA_URL`: the daily summary's numbers (defaults: lgtm in the cluster).
     pub prometheus_url: String,
     pub grafana_url: String,
+    /// `GRAFANA_USER` (default `admin`) + `GRAFANA_PASSWORD`: basic auth for Grafana's API (anonymous access is off).
+    /// No password: Grafana is called without credentials and the report's alert section fails (401).
+    pub grafana_user: String,
+    pub grafana_password: Option<String>,
     /// `GDRIVE_*` (all four, else `None`): where the daily report is uploaded.
     pub gdrive: Option<GdriveConfig>,
     /// Which of the four `GDRIVE_*` keys are empty (names only), for the startup WARN.
@@ -94,6 +99,11 @@ impl fmt::Debug for Config {
             .field("telegram_api_url", &self.telegram_api_url)
             .field("prometheus_url", &self.prometheus_url)
             .field("grafana_url", &self.grafana_url)
+            .field("grafana_user", &self.grafana_user)
+            .field(
+                "grafana_password",
+                &self.grafana_password.as_ref().map(|_| "<redacted>"),
+            )
             .field("gdrive", &self.gdrive)
             .field("gdrive_missing", &self.gdrive_missing)
             .finish()
@@ -161,6 +171,8 @@ impl Config {
             telegram_api_url: or("TELEGRAM_API_URL", DEFAULT_TELEGRAM_API_URL),
             prometheus_url: or("PROMETHEUS_URL", DEFAULT_PROMETHEUS_URL),
             grafana_url: or("GRAFANA_URL", DEFAULT_GRAFANA_URL),
+            grafana_user: or("GRAFANA_USER", DEFAULT_GRAFANA_USER),
+            grafana_password: var("GRAFANA_PASSWORD"),
             gdrive,
             gdrive_missing,
         })
@@ -235,6 +247,23 @@ mod tests {
         let dbg = format!("{:?}", load(&REQUIRED).unwrap());
         assert!(!dbg.contains("s3cret"), "{dbg}");
         assert!(dbg.contains("kafka:9092"));
+    }
+
+    #[test]
+    fn grafana_login_is_optional_and_never_shown() {
+        let c = load(&REQUIRED).unwrap();
+        assert_eq!(
+            (c.grafana_user.as_str(), c.grafana_password),
+            ("admin", None)
+        );
+        let mut vars = REQUIRED.to_vec();
+        vars.push(("GRAFANA_PASSWORD", "gr4fana-pw"));
+        let c = load(&vars).unwrap();
+        assert_eq!(c.grafana_password.as_deref(), Some("gr4fana-pw"));
+        let dbg = format!("{c:?}");
+        assert!(!dbg.contains("gr4fana-pw"), "{dbg}");
+        vars.push(("GRAFANA_USER", "report"));
+        assert_eq!(load(&vars).unwrap().grafana_user, "report");
     }
 
     #[test]

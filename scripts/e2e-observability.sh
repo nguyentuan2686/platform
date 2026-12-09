@@ -83,19 +83,36 @@ probe_logs_with_trace() {
   printf '%s' "$ids" | grep -Ev '"0{32}"' >/dev/null
 }
 
+# Grafana login (base lgtm.yaml): anonymous access is off and the admin password comes from grafana-secrets. The e2e
+# value is read from the e2e overlay's test env file; GRAFANA_ADMIN_PASSWORD overrides it.
+GRAFANA_SECRETS_ENV="${GRAFANA_SECRETS_ENV:-deploy/k8s/overlays/e2e/secrets/grafana-secrets.env}"
+if [ -z "${GRAFANA_ADMIN_PASSWORD:-}" ] && [ -f "$GRAFANA_SECRETS_ENV" ]; then
+  GRAFANA_ADMIN_PASSWORD=$(sed -n 's/^GRAFANA_ADMIN_PASSWORD=//p' "$GRAFANA_SECRETS_ENV" | tr -d '\r')
+fi
+GRAFANA_AUTH="admin:${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is unset and $GRAFANA_SECRETS_ENV has none}"
+gget() { get "$1" -u "$GRAFANA_AUTH"; }
+
+# Without credentials Grafana refuses the API (401; the image default is anonymous Admin), with the admin login it answers.
+probe_grafana_login_required() {
+  local anon admin
+  anon=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$GRAFANA/api/dashboards/uid/platform-red" 2>&1)
+  admin=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -u "$GRAFANA_AUTH" "$GRAFANA/api/user" 2>&1)
+  printf 'anonymous=%s admin=%s' "$anon" "$admin"
+  [ "$anon" = "401" ] && [ "$admin" = "200" ]
+}
+
 probe_dashboards() {
   local uid code
   for uid in platform-red platform-messaging; do
-    code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$GRAFANA/api/dashboards/uid/$uid" 2>&1)
+    code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -u "$GRAFANA_AUTH" "$GRAFANA/api/dashboards/uid/$uid" 2>&1)
     printf '%s=%s ' "$uid" "$code"
     [ "$code" = "200" ] || return 1
   done
 }
 
 
-# Alert rules as code (deploy/k8s/platform/grafana/alerting), Grafana basic auth admin:admin (otel-lgtm image default).
+# Alert rules as code (deploy/k8s/platform/grafana/alerting), read with the admin login above.
 ALERT_UIDS="error-rate-high latency-p95-high pod-restart-loop consumer-lag-rising disk-usage-high deploy-failed backup-skipped mail-cap-reached mail-client-cap-hits log-pipeline-down"
-gget() { get "$1" -u admin:admin; }
 
 probe_alert_rules_loaded() {
   local r u missing=""
@@ -202,6 +219,7 @@ check no-agent-double-count probe_no_agent_double_count || failed=1
 check consumer-lag probe_consumer_lag || failed=1
 check outbox-lag probe_outbox_lag || failed=1
 check logs-with-trace probe_logs_with_trace || failed=1
+check grafana-login-required probe_grafana_login_required || failed=1
 check dashboards probe_dashboards || failed=1
 check alert-rules-loaded probe_alert_rules_loaded || failed=1
 check alert-rules-healthy probe_alert_rules_healthy || failed=1

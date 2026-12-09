@@ -34,6 +34,11 @@ spec:
             - {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
             - {name: OTEL_SERVICE_NAME, value: notify-svc}
             - {name: OTEL_METRIC_EXPORT_INTERVAL, value: "60000"}
+            # Grafana's admin password (the same value as grafana-secrets in ns observability), for the daily report's
+            # alert history: Grafana has no anonymous access. Optional: absent, that report section fails on its own.
+            - name: GRAFANA_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: notify-grafana-secrets, key: GRAFANA_ADMIN_PASSWORD, optional: true}
           envFrom:
             - secretRef: {name: notify-svc-secrets}
             # Telegram bot + chat for top-up messages; absent: messages are queued, not sent.

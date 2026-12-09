@@ -147,14 +147,16 @@ async fn start(
         );
         None
     };
+    if config.grafana_password.is_none() {
+        warn!("GRAFANA_PASSWORD unset: the daily report has no alert section (Grafana requires a login)");
+    }
     let report = ReportService::new(
         store.clone(),
         store,
-        Arc::new(ClusterReportSource::new(
-            client,
-            &config.prometheus_url,
-            &config.grafana_url,
-        )),
+        Arc::new(
+            ClusterReportSource::new(client, &config.prometheus_url, &config.grafana_url)
+                .with_grafana_login(&config.grafana_user, config.grafana_password.as_deref()),
+        ),
         Arc::new(XlsxRenderer),
         uploader,
         clock,

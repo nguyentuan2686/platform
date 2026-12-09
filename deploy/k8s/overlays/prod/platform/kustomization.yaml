@@ -5,7 +5,26 @@ kind: Kustomization
 resources:
   - ../../../platform
   - ops-reader.yaml # read-only operator access over the tailnet (go-live.md §6a)
+  - grafana-remote.yaml # Grafana at giamsat.<APP_DOMAIN>, behind Cloudflare Access (go-live.md "Grafana trên điện thoại")
+components:
+  - ../domain
 patches:
+  - target: {kind: ConfigMap, name: app-domain}
+    patch: |-
+      - {op: add, path: /metadata/namespace, value: observability} # unique id per slice in the aggregate (local-config, never rendered)
+  # Grafana behind https://giamsat.<APP_DOMAIN>: links and redirects use the public URL, the session cookie is HTTPS-only.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: lgtm, namespace: observability}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: lgtm
+                env:
+                  - {name: GF_SERVER_ROOT_URL, value: "https://giamsat.app.example.invalid"}
+                  - {name: GF_SECURITY_COOKIE_SECURE, value: "true"}
   - patch: |-
       $patch: delete
       apiVersion: v1
@@ -70,8 +89,28 @@ patches:
           metadata:
             annotations:
               platform.dev/alerting-secrets-rev: "1"
+              # grafana-secrets (admin password) is applied only at pod start (env + the grafana-admin-password init
+              # container). After a re-seal (rotation), bump this in a LATER PR, once the new value is unsealed: a roll
+              # in the sealing PR itself can win the race with the controller and start with the old password.
+              platform.dev/grafana-secrets-rev: "1"
           spec:
             initContainers:
               - name: alerting-render
                 envFrom:
                   - secretRef: {name: alerting-secrets}
+# giamsat.<APP_DOMAIN>: kustomize cannot concatenate, so APP_DOMAIN first replaces the part after "giamsat." in the
+# local-config grafana-host (delimiter "giamsat."), which then feeds the targets. Replacements run in order.
+replacements:
+  - source: {kind: ConfigMap, name: app-domain, fieldPath: data.APP_DOMAIN}
+    targets:
+      - select: {kind: ConfigMap, name: grafana-host}
+        fieldPaths: [data.GRAFANA_HOST]
+        options: {delimiter: "giamsat.", index: 1}
+  - source: {kind: ConfigMap, name: grafana-host, fieldPath: data.GRAFANA_HOST}
+    targets:
+      - select: {kind: IngressRoute, name: grafana}
+        fieldPaths: [spec.routes.0.match, spec.routes.1.match]
+        options: {delimiter: "`", index: 1} # Host(`giamsat.<APP_DOMAIN>`) && ...
+      - select: {kind: Deployment, name: lgtm}
+        fieldPaths: ["spec.template.spec.containers.[name=lgtm].env.[name=^GF_SERVER_ROOT_URL$].value"]
+        options: {delimiter: "/", index: 2} # https://giamsat.<APP_DOMAIN>

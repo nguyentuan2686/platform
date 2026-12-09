@@ -1,0 +1,17 @@
+# Self-test fixture: violates only the 'prod-ingress' policy check (the Access header match is negated, so requests
+# WITHOUT Cloudflare Access reach Grafana).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: rl, namespace: observability}
+spec:
+  rateLimit: {average: 20, burst: 40, sourceCriterion: {requestHeaderName: Cf-Connecting-IP}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata: {name: fixture, namespace: observability}
+spec:
+  routes:
+    - kind: Rule
+      match: Host(`giamsat.app.example.invalid`) && !HeaderRegexp(`Cf-Access-Jwt-Assertion`, `.+`)
+      middlewares: [{name: rl}]
+      services: [{name: lgtm, port: 3000}]

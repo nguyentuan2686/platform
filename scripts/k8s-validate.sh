@@ -171,8 +171,9 @@ JQ_SECRETSMANIFEST="$JQ_DEFS"'
       else empty end )'
 
 # prod-domain: Ingress hosts (rules and tls), IngressRoute Host(`...`) matchers, the host of WEB_ORIGIN / WEB_BASE_URL, the domain of MAIL_FROM and the
-# cloudflared --http-host-header value all equal $d (APP_DOMAIN). With $strict (the real overlay), the Ingress,
-# WEB_ORIGIN, WEB_BASE_URL and MAIL_FROM must exist, so a renamed field cannot silently escape the replacement.
+# cloudflared --http-host-header value all equal $d (APP_DOMAIN); an IngressRoute route to lgtm (Grafana) and the host of
+# GF_SERVER_ROOT_URL equal giamsat.$d. With $strict (the real overlay), the Ingress, WEB_ORIGIN, WEB_BASE_URL, MAIL_FROM,
+# the Grafana route and GF_SERVER_ROOT_URL must exist, so a renamed field cannot silently escape the replacement.
 JQ_PRODDOMAIN="$JQ_DEFS"'
 def hostof: (split("/") | .[2] // "");
 [ .[] | select(type == "object") as $o
@@ -181,10 +182,14 @@ def hostof: (split("/") | .[2] // "");
         (($o.spec.tls // [])[] | (.hosts // [])[] | {what: "Ingress", where: ($o | id), field: "tls[].hosts[]", got: .})
       else empty end),
       (if $o.kind == "IngressRoute" then
-        (($o.spec.routes // [])[] | (.match // "") as $m
-         | if ($m | contains("||")) then {what: "IngressRoute", where: ($o | id), field: "routes[].match", got: "(an || alternative matches other hosts)"}
-           elif ($m | test("Host\\(`[^`]*`\\)")) then ($m | [scan("Host\\(`([^`]*)`\\)")[0]][] | {what: "IngressRoute", where: ($o | id), field: "routes[].match Host", got: .})
-           else {what: "IngressRoute", where: ($o | id), field: "routes[].match Host", got: "(no Host matcher)"} end)
+        (($o.spec.routes // [])[]
+         # a route whose services are all lgtm (Grafana) serves giamsat.<APP_DOMAIN> (overlays/prod/platform/grafana-remote.yaml)
+         | (if ((.services // []) | length) > 0 and ((.services // []) | all((.name // "") == "lgtm"))
+            then {what: "GrafanaHost", want: "giamsat.\($d)"} else {what: "IngressRoute", want: $d} end) as $w
+         | (.match // "") as $m
+         | if ($m | contains("||")) then {what: $w.what, want: $w.want, where: ($o | id), field: "routes[].match", got: "(an || alternative matches other hosts)"}
+           elif ($m | test("Host\\(`[^`]*`\\)")) then ($m | [scan("Host\\(`([^`]*)`\\)")[0]][] | {what: $w.what, want: $w.want, where: ($o | id), field: "routes[].match Host", got: .})
+           else {what: $w.what, want: $w.want, where: ($o | id), field: "routes[].match Host", got: "(no Host matcher)"} end)
       else empty end),
       (if ($o.kind | IN("Pod","Deployment","StatefulSet","DaemonSet","Job","CronJob","ReplicaSet")) then
         (($o | podspec) | (.containers // []) + (.initContainers // []))[] as $c
@@ -192,14 +197,18 @@ def hostof: (split("/") | .[2] // "");
              | {what: .name, where: ($o | id), field: "env \(.name)", got: ((.value // "") | hostof)}),
             (($c.env // [])[] | select(.name == "MAIL_FROM")
              | {what: .name, where: ($o | id), field: "env MAIL_FROM domain", got: ((.value // "") | split("@") | .[1] // "")}),
+            (($c.env // [])[] | select(.name == "GF_SERVER_ROOT_URL")
+             | {what: .name, want: "giamsat.\($d)", where: ($o | id), field: "env GF_SERVER_ROOT_URL", got: ((.value // "") | hostof)}),
             ($c.args // [] | to_entries[]
              | if .value == "--http-host-header" then {what: "host-header", where: ($o | id), field: "args --http-host-header", got: ($c.args[.key + 1] // "")}
                elif (.value | type) == "string" and (.value | startswith("--http-host-header=")) then {what: "host-header", where: ($o | id), field: "args --http-host-header=", got: (.value | sub("^--http-host-header="; ""))}
                else empty end) )
       else empty end) )
 ] as $found
-| ($found[] | select(.got != $d) | "POLICY: prod-domain \(.where): \(.field) is \"\(.got)\", not APP_DOMAIN \"\($d)\""),
-  (if $strict then (["Ingress", "WEB_ORIGIN", "WEB_BASE_URL", "MAIL_FROM"][] as $w
+| ($found[] | (.want // $d) as $want | select(.got != $want)
+   | if $want == $d then "POLICY: prod-domain \(.where): \(.field) is \"\(.got)\", not APP_DOMAIN \"\($d)\""
+     else "POLICY: prod-domain \(.where): \(.field) is \"\(.got)\", not \"\($want)\" (derived from APP_DOMAIN \"\($d)\")" end),
+  (if $strict then (["Ingress", "WEB_ORIGIN", "WEB_BASE_URL", "MAIL_FROM", "GrafanaHost", "GF_SERVER_ROOT_URL"][] as $w
      | select(($found | map(.what) | index($w)) == null)
      | "POLICY: prod-domain build: no \($w) found (APP_DOMAIN replacement target missing)") else empty end)'
 
@@ -248,7 +257,9 @@ JQ_PRODINGRESS="$JQ_DEFS"'
         and ([$specs[] | select((.buffering.maxRequestBodyBytes // 0) > 0 and .buffering.maxRequestBodyBytes <= 65536)] | length) == 0
        then "POLICY: prod-ingress \($o | id): the payment-svc route needs a buffering Middleware with 0 < maxRequestBodyBytes <= 65536" else empty end)
   )),
-  # Traefik IngressRoute (header/method matches a plain Ingress cannot express): web:3000 only, each route behind a
+  # Traefik IngressRoute (header/method matches a plain Ingress cannot express): web:3000, or Grafana (lgtm:3000, ns
+  # observability) only on a route that matches the Cloudflare Access header (`HeaderRegexp(`Cf-Access-Jwt-Assertion`,
+  # `.+`)`, no `||`) or carries the deny-all ipAllowList (255.255.255.255/32: 403). Each route behind a
   # Cf-Connecting-IP rateLimit Middleware of this build (same namespace unless stated). TCP/UDP routes and Services
   # reachable from outside the cluster (LoadBalancer, NodePort, externalIPs) are never part of the public surface.
   ( $all[] | select(type == "object" and .kind == "IngressRoute") as $o
@@ -258,8 +269,13 @@ JQ_PRODINGRESS="$JQ_DEFS"'
        | ([($r.middlewares // [])[] | "\(.namespace // ($o | ns))-\(.name)@kubernetescrd"]) as $refs
        | ( (if ($r.kind // "") != "Rule" then "POLICY: prod-ingress \($o | id): route \($i) kind must be Rule" else empty end),
            (if (($r.services // []) | length) == 0 then "POLICY: prod-ingress \($o | id): route \($i) has no services" else empty end),
-           (($r.services // [])[] | select(((.name // "") == "web" and (.port // "") == 3000 and ((.kind // "Service") == "Service")) | not)
-            | "POLICY: prod-ingress \($o | id): route \($i) service \(.name // ""):\(.port // "") is not allowed (only web:3000)"),
+           (($r.match // "") as $m
+            | ([$refs[] | $mw[.] | select(. != null and (.ipAllowList.sourceRange // []) == ["255.255.255.255/32"])] | length > 0) as $denyall
+            | (($m | contains("||") | not) and ($m | test("(^|[^!])HeaderRegexp\\(`Cf-Access-Jwt-Assertion`, `\\.\\+`\\)"))) as $access
+            | ($r.services // [])[]
+            | select(((.kind // "Service") == "Service") and (((.name // "") == "web" and (.port // "") == 3000)
+                     or ((.name // "") == "lgtm" and (.port // "") == 3000 and ($o | ns) == "observability" and ($access or $denyall))) | not)
+            | "POLICY: prod-ingress \($o | id): route \($i) service \(.name // ""):\(.port // "") is not allowed (only web:3000, or observability lgtm:3000 behind a Cf-Access-Jwt-Assertion match or the deny-all ipAllowList)"),
            ($refs[] | select($mw[.] == null) | "POLICY: prod-ingress \($o | id): route \($i) middleware \(.) is not a Middleware of this build"),
            (if ([$refs[] | $mw[.] | select(. != null and .rateLimit != null and (.rateLimit.sourceCriterion.requestHeaderName // "") == "Cf-Connecting-IP")] | length) == 0
               then "POLICY: prod-ingress \($o | id): route \($i) needs a rateLimit Middleware with sourceCriterion.requestHeaderName Cf-Connecting-IP" else empty end) ) ) ),

@@ -1,0 +1,17 @@
+# Self-test fixture: violates only the 'prod-domain' policy check (the Grafana route serves APP_DOMAIN itself, not
+# giamsat.<APP_DOMAIN> of ./domain.yaml).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: rl, namespace: observability}
+spec:
+  rateLimit: {average: 20, burst: 40, sourceCriterion: {requestHeaderName: Cf-Connecting-IP}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata: {name: fixture, namespace: observability}
+spec:
+  routes:
+    - kind: Rule
+      match: Host(`app.example.com`) && HeaderRegexp(`Cf-Access-Jwt-Assertion`, `.+`)
+      middlewares: [{name: rl}]
+      services: [{name: lgtm, port: 3000}]

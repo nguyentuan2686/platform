@@ -212,6 +212,8 @@ fn config(db_url: String, kafka: &str) -> Config {
         telegram_api_url: NOWHERE.to_owned(),
         prometheus_url: NOWHERE.to_owned(),
         grafana_url: NOWHERE.to_owned(),
+        grafana_user: "admin".to_owned(),
+        grafana_password: None,
         gdrive: None,
         gdrive_missing: notify_svc::config::GDRIVE_KEYS.to_vec(),
     }
