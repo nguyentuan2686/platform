@@ -32,7 +32,7 @@ export default function Year2027() {
       {YEAR_INTRO.map((p) => (
         <p key={p}>{p}</p>
       ))}
-      <p className="house-ad">
+      <p className="inline-cta">
         <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} của riêng con`} />
       </p>
       <h2>Chọn tuổi của con</h2>

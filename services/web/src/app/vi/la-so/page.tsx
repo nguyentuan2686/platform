@@ -75,7 +75,7 @@ export default async function ChartPage() {
           )}
           {reading && <PalaceGlossary sections={reading.sections} />}
           {!hasPass && (
-            <p className="house-ad">
+            <p className="inline-cta">
               <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>
             </p>
           )}

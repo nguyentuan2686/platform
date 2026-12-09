@@ -153,7 +153,7 @@ export function BirthForm({
   return (
     <form action={action} onSubmit={check} className="slip birth-form" noValidate autoComplete="off">
       {fromSaved && saved && (
-        <div className="saved-banner" role="note">
+        <div className="saved-note" role="note">
           <p>
             <strong>Đây là lá số con đã lưu</strong> ({draftFromProfile(saved).date}, {draftFromProfile(saved).time},{" "}
             {saved.gender === "male" ? "Nam" : "Nữ"}).

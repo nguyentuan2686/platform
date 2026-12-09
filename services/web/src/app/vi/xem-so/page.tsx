@@ -38,7 +38,7 @@ export default function XemSoHub() {
           </li>
         ))}
       </ul>
-      <p className="house-ad">
+      <p className="inline-cta">
         <Link href="/vi" className="btn btn-ghost">
           Xem lá số tử vi của con
         </Link>

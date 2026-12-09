@@ -361,6 +361,23 @@ class KnowledgeQualityTest {
   }
 
   /**
+   * Owner, 2026-12-09: the Mệnh section of /vi/la-so opened with "Tóm lại, con dễ nóng tính…". A
+   * frame can be the first sentence of a section, so none opens with a closing word.
+   */
+  @Test
+  void no_frame_opens_with_a_closing_word() throws IOException {
+    java.util.regex.Pattern closing =
+        java.util.regex.Pattern.compile(
+            "^(?:tóm lại|nói tóm lại|tóm lại là|vậy nên|nói chung lại|rốt cuộc|cuối cùng)\\b");
+    for (JsonNode r : read(KNOWLEDGE.resolve("frames.vi.jsonl"))) {
+      String content = r.get("content").stringValue().toLowerCase(java.util.Locale.ROOT);
+      assertThat(closing.matcher(content).find())
+          .as("closing word opens %s", r.get("key").stringValue())
+          .isFalse();
+    }
+  }
+
+  /**
    * Number-check readings (spec §6): every {@code so:} catalog key has exactly one approved record
    * in {@code number.vi.jsonl}, cited as {@code original:number}, passing the content rules, with
    * no bettable digit pair like {@code 12-34} and no advice to change a bank or plate number.

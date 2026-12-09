@@ -55,7 +55,7 @@ export default async function ZodiacPage({ params }: Props) {
           <p>{z.sections[k]}</p>
         </section>
       ))}
-      <p className="house-ad">
+      <p className="inline-cta">
         <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} đi vào cung nào của con`} />
       </p>
       <p className="updated">{LUNAR_NOTE}</p>

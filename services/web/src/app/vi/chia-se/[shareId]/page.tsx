@@ -53,7 +53,7 @@ export default async function SharedChartPage({ params }: Props) {
       <Board chart={share.chart} variant="public" />
       <PalaceGlossary sections={share.reading.sections} />
       <Dialogue sections={share.reading.sections} />
-      <p className="house-ad">
+      <p className="inline-cta">
         <Link href="/vi" className="btn">
           Lập lá số miễn phí
         </Link>
