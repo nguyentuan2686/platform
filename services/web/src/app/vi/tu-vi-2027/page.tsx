@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { JsonLd } from "@/components/JsonLd";
 import { Year2027Cta } from "@/components/Year2027Cta";
+import { YearOverview } from "@/components/YearOverview";
 import { LUNAR_NOTE, YEAR, YEAR_INTRO, YEAR_PATH, ZODIAC } from "@/content/tuvi2027";
 import { cfg } from "@/lib/config";
 import { articleLd, breadcrumbLd, pageMeta } from "@/lib/seo";
@@ -35,19 +36,22 @@ export default function Year2027() {
       <p className="inline-cta">
         <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} của riêng con`} />
       </p>
-      <h2>Chọn tuổi của con</h2>
-      <ul className="zodiac-grid">
-        {ZODIAC.map((z) => (
-          <li key={z.slug}>
-            <Link href={`${YEAR_PATH}/${z.slug}`}>
-              <strong>Tuổi {z.chi}</strong>
-              <span>
-                {z.animal} · {z.relation}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {/* Static for crawlers and anonymous viewers; a viewer with a saved chart sees their own year here instead. */}
+      <YearOverview year={YEAR}>
+        <h2>Chọn tuổi của con</h2>
+        <ul className="zodiac-grid">
+          {ZODIAC.map((z) => (
+            <li key={z.slug}>
+              <Link href={`${YEAR_PATH}/${z.slug}`}>
+                <strong>Tuổi {z.chi}</strong>
+                <span>
+                  {z.animal} · {z.relation}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </YearOverview>
       <p className="updated">{LUNAR_NOTE}</p>
     </main>
   );

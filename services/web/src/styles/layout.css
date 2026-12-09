@@ -316,6 +316,11 @@ main .page-head { margin-top: 0; }
 .yearly .zodiac-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 1fr; align-items: stretch; }
 .yearly .zodiac-grid li { display: flex; }
 .yearly .zodiac-grid a { flex: 1; justify-content: flex-start; gap: 4px; min-height: 84px; }
+.yearly .year-areas { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.yearly .year-area { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--metal) 40%, transparent); border-radius: 10px; }
+.yearly .year-area h3 { margin: 0 0 6px; font-size: 16px; }
+.yearly .year-area p { margin: 0 0 6px; }
+.yearly .year-level { font-weight: 600; }
 .yearly .zodiac-grid strong { line-height: 1.2; }
 .yearly .zodiac-grid span { line-height: 1.35; }
 

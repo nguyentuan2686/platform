@@ -6,6 +6,7 @@ import { getProfile, putProfile, type Profile, type ProfileRequest } from "@/lib
 import { clearSessionCookie, ensureSession, readSessionToken } from "@/lib/session";
 import { logRefusalOrThrow } from "@/lib/degrade";
 import { getChart, UpstreamProblem, UpstreamValidation } from "@/lib/upstream";
+import { AFTER_BIRTH } from "@/lib/year2027";
 
 export type FormValues = { date: string; time: string; gender: string; zone: string; consent?: string; cal?: string; leap?: string };
 export type FormState = { errors: Partial<FormErrors>; unavailable?: boolean; values?: FormValues } | null;
@@ -87,5 +88,7 @@ export async function submitBirth(_prev: FormState, fd: FormData): Promise<FormS
     logRefusalOrThrow(e, "save-chart"); // down: logged by http.ts; an unexpected refusal: logged here
     return { errors: {}, unavailable: true, values };
   }
-  redirect("/vi/la-so");
+  // `sau` names a page from a fixed map (the 2027 page), never a URL
+  const sau = fd.get("sau");
+  redirect((typeof sau === "string" && Object.hasOwn(AFTER_BIRTH, sau) && AFTER_BIRTH[sau]) || "/vi/la-so");
 }

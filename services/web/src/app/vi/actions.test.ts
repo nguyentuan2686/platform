@@ -86,6 +86,15 @@ describe("submitBirth", () => {
     expect(m.redirect).toHaveBeenCalledWith("/vi/la-so");
   });
 
+  it("returns to the 2027 page when the form was opened from it, and nowhere else", async () => {
+    await expect(submitBirth(null, form({ sau: "tu-vi-2027" }))).rejects.toThrow("REDIRECT:/vi/tu-vi-2027");
+    for (const sau of ["https://evil.example", "/vi/tu-vi-2027", "//evil.example", "la-so-x", ""]) {
+      m.redirect.mockClear();
+      await expect(submitBirth(null, form({ sau }))).rejects.toThrow("REDIRECT:");
+      expect(m.redirect).toHaveBeenCalledWith("/vi/la-so");
+    }
+  });
+
   it("keeps the existing profile's calendar and label", async () => {
     m.readSessionToken.mockResolvedValue("old");
     m.ensureSession.mockResolvedValue("old");

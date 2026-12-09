@@ -26,14 +26,14 @@ describe("/vi/nam-2027", () => {
   it.each([
     ["anonymous", { kind: "anon" }, null],
     ["without a chart", { kind: "guest", guestId: "g", token: "t" }, null],
-  ])("sends a viewer %s to the birth form", async (_n, viewer, profile) => {
+  ])("sends a viewer %s to the birth form, back to the 2027 page after it", async (_n, viewer, profile) => {
     m.getViewer.mockResolvedValue(viewer);
     m.getProfile.mockResolvedValue(profile);
-    await expect(Year2027()).rejects.toThrow(/REDIRECT:\/vi$/);
+    await expect(Year2027()).rejects.toThrow("REDIRECT:/vi?sau=tu-vi-2027");
   });
 
   it("falls back to the form when identity is down", async () => {
     m.getViewer.mockRejectedValue(new UpstreamError());
-    await expect(Year2027()).rejects.toThrow(/REDIRECT:\/vi$/);
+    await expect(Year2027()).rejects.toThrow("REDIRECT:/vi?sau=tu-vi-2027");
   });
 });

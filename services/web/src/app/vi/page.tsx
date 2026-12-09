@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BirthForm } from "@/components/BirthForm";
+import { AFTER_BIRTH } from "@/lib/year2027";
 import { Guide } from "@/components/Guide";
 import { HomeFaq } from "@/components/HomeFaq";
 import { JsonLd } from "@/components/JsonLd";
@@ -45,7 +46,10 @@ async function homeViewer(): Promise<{ profile: Profile | null; name: string }> 
  * Home: on desktop the introduction and the birth form on the left, the FAQ (SEO, collapsed, scrolls
  * in its own column) on the right, within one laptop screen. Sections are in the top menu. Phones stack.
  */
-export default async function ViHome() {
+export default async function ViHome({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const sau = (await searchParams)?.sau;
+  // the 2027 pages open the form with ?sau=tu-vi-2027 so that saving lands back there (fixed map)
+  const after = typeof sau === "string" && Object.hasOwn(AFTER_BIRTH, sau) ? sau : undefined;
   const { profile, name } = await homeViewer();
   const saved = profile !== null;
   return (
@@ -72,7 +76,7 @@ export default async function ViHome() {
           </p>
         </section>
         <div className="home-form">
-          <BirthForm saved={profile ? profile.birth : null} viewerName={name} />
+          <BirthForm saved={profile ? profile.birth : null} viewerName={name} after={after} />
         </div>
         <aside className="home-side">
           <HomeFaq />
