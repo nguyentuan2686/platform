@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- Tài liệu hệ thống: từng service và thư viện. Lịch sử sửa ghi ở index.html#lich-su. -->
+<html lang="vi" data-updated="2026-12-10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kiến trúc và các service · xemtuvingay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Lão Thiên Cơ · platform</div>
+  <ol class="pages">
+    <li><a href="index.html">Tổng quan</a></li>
+    <li><a href="kien-truc.html" aria-current="page">Kiến trúc và các service</a></li>
+    <li><a href="luong.html">Các luồng nghiệp vụ</a></li>
+    <li><a href="bao-mat.html">Bảo mật, riêng tư, secret</a></li>
+    <li><a href="quan-sat.html">Log, trace, metrics</a></li>
+    <li><a href="van-hanh.html">Deploy và vận hành</a></li>
+    <li><a href="phat-trien.html">Quy trình phát triển</a></li>
+  </ol>
+  <p class="here">Trong trang này</p>
+  <ol>
+    <li><a href="#bang-tong">1. Bảng tổng</a></li>
+    <li><a href="#event">2. Event và Kafka topic</a></li>
+    <li><a href="#cau-truc">3. Một service Java bên trong</a></li>
+    <li><a href="#services">4. Từng service</a>
+      <ol>
+        <li><a href="#web">web</a></li>
+        <li><a href="#web-astro">web-astro</a></li>
+        <li><a href="#identity">identity-svc</a></li>
+        <li><a href="#payment">payment-svc</a></li>
+        <li><a href="#reading-tuvi">reading-tuvi</a></li>
+        <li><a href="#reading-astro">reading-astro</a></li>
+        <li><a href="#chart">chart-svc</a></li>
+        <li><a href="#astro-chart">astro-chart-svc</a></li>
+        <li><a href="#notify">notify-svc</a></li>
+        <li><a href="#order">order-svc</a></li>
+      </ol>
+    </li>
+    <li><a href="#libs">5. Thư viện dùng chung</a></li>
+    <li><a href="#mo-rong">6. Mở rộng hệ thống</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Kiến trúc và các service</h1>
+  <p class="lede">Mỗi service làm gì, endpoint chính, database, event phát và nhận, biến môi trường quan trọng. Endpoint đầy đủ nằm trong <code>contracts/openapi/&lt;svc&gt;.yaml</code>; event trong <code>contracts/events/</code>.</p>
+</header>
+
+<section id="bang-tong">
+  <h2><span class="no">1</span>Bảng tổng</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Service</th><th>Ngôn ngữ</th><th>Cổng</th><th>Database</th><th>Kafka</th><th>Prod?</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#web">web</a></td><td>Next.js</td><td>3000 (local 3001)</td><td>không</td><td>không</td><td><span class="pill ok">có</span></td></tr>
+      <tr><td><a href="#web-astro">web-astro</a></td><td>Next.js</td><td>3002</td><td>không</td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
+      <tr><td><a href="#identity">identity-svc</a></td><td>Java</td><td>8084</td><td><code>identity</code></td><td>nhận <code>payments.payment-succeeded.v1</code></td><td><span class="pill ok">có</span></td></tr>
+      <tr><td><a href="#payment">payment-svc</a></td><td>Java</td><td>8085</td><td><code>payment</code></td><td>phát <code>payments.payment-succeeded.v1</code> (outbox)</td><td><span class="pill ok">có</span></td></tr>
+      <tr><td><a href="#reading-tuvi">reading-tuvi</a></td><td>Java</td><td>8083</td><td><code>reading_tuvi</code></td><td>không</td><td><span class="pill ok">có</span></td></tr>
+      <tr><td><a href="#reading-astro">reading-astro</a></td><td>Java</td><td>8087</td><td><code>reading_astro</code></td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
+      <tr><td><a href="#chart">chart-svc</a></td><td>Rust</td><td>8082</td><td>không (hàm thuần)</td><td>không</td><td><span class="pill ok">có</span></td></tr>
+      <tr><td><a href="#astro-chart">astro-chart-svc</a></td><td>Rust</td><td>8086</td><td>không</td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
+      <tr><td><a href="#notify">notify-svc</a></td><td>Rust</td><td>8081</td><td><code>notify</code></td><td>nhận <code>orders.order-placed.v1</code> và <code>payments.payment-succeeded.v1</code></td><td><span class="pill ok">có</span></td></tr>
+      <tr><td><a href="#order">order-svc</a></td><td>Java</td><td>8080</td><td><code>orders</code></td><td>phát <code>orders.order-placed.v1</code> (outbox)</td><td><span class="pill ok">có</span> (demo)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Prod (<code>deploy/k8s/overlays/prod/apps/kustomization.yaml</code>) chạy đúng 7 service: order-svc, notify-svc, chart-svc, reading-tuvi, identity-svc, payment-svc, web. Postgres prod có 5 DB tương ứng: <code>orders</code>, <code>notify</code>, <code>reading_tuvi</code>, <code>identity</code>, <code>payment</code>. Mỗi service chỉ có user cho DB của mình (database per service); service khác muốn dữ liệu thì gọi API hoặc nghe event.</p>
+  <p>Mọi service HTTP có <code>/health/live</code> và <code>/health/ready</code>, log JSON một dòng một object, lỗi trả <code>application/problem+json</code> có <code>trace_id</code>, cấu hình bằng env (12-factor).</p>
+</section>
+
+<section id="event">
+  <h2><span class="no">2</span>Event và Kafka topic</h2>
+  <p>Event là JSON với vỏ chung <code>{event_id, event_type, occurred_at, data}</code>; header Kafka <code>traceparent</code> nối trace. Topic do bên phát khai báo lúc khởi động (bean <code>NewTopic</code>); Redpanda trên k8s tắt tự tạo topic. Thêm trường tùy chọn vào <code>data</code> vẫn ở v1; đổi tên, xóa hay đổi kiểu trường thì sang topic <code>&lt;tên&gt;.v2</code>, phát song song cho tới khi consumer chuyển xong.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Topic</th><th>Bên phát</th><th>Bên nhận (consumer group)</th><th>Để làm gì</th></tr></thead>
+    <tbody>
+      <tr><td><code>payments.payment-succeeded.v1</code></td><td>payment-svc (outbox)</td><td>identity-svc (<code>identity-svc</code>); notify-svc (<code>notify-svc-payments</code>)</td><td>cộng lượt/thẻ; ghi doanh thu + tin Telegram</td></tr>
+      <tr><td><code>payments.payment-succeeded.v1.DLT</code></td><td>identity-svc (khi message sai hợp đồng)</td><td>không ai (xem tay)</td><td>message không xử lý được</td></tr>
+      <tr><td><code>orders.order-placed.v1</code></td><td>order-svc (outbox)</td><td>notify-svc (<code>notify-svc</code>)</td><td>demo platform: ghi một notification</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="cau-truc">
+  <h2><span class="no">3</span>Một service Java bên trong</h2>
+  <p>Mỗi service Java chia ba gói theo kiến trúc lục giác (hexagonal), base package <code>dev.platform</code>:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Gói</th><th>Chứa</th><th>Luật</th></tr></thead>
+    <tbody>
+      <tr><td><code>domain</code></td><td>quy tắc nghiệp vụ thuần (record, value object)</td><td>không import Spring hay framework nào; ArchUnit kiểm</td></tr>
+      <tr><td><code>application</code></td><td>use case, port (interface) ra ngoài</td><td>coverage ≥ 80% cùng <code>domain</code></td></tr>
+      <tr><td><code>adapter/in</code></td><td>controller REST, Kafka listener, job nền</td><td>constructor injection, không <code>@Autowired</code> field</td></tr>
+      <tr><td><code>adapter/out</code></td><td>JDBC, HTTP client tới service khác, mã hóa, LLM</td><td>schema đổi bằng Flyway</td></tr>
+    </tbody>
+  </table></div>
+  <p>Không có <code>@Scheduled</code>: mọi job nền là một class <code>SmartLifecycle</code> chạy <code>ScheduledExecutorService</code> một luồng với fixed delay (dễ tắt bằng env, dễ test).</p>
+</section>
+
+<section id="services">
+  <h2><span class="no">4</span>Từng service</h2>
+
+  <h3 id="web">web (Next.js, <code>services/web</code>)</h3>
+  <p><b>Việc:</b> toàn bộ giao diện tử vi (<code>/vi/...</code>) và BFF. Trang SSR gọi backend trực tiếp; thao tác của người dùng chạy bằng Server Action hoặc route <code>/api/*</code>. Không có DB.</p>
+  <h4>Route API (src/app/api)</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Route</th><th>Gọi backend</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /api/qa/readings</code></td><td>reading-tuvi <code>POST /tuvi/qa/readings</code> (SSE), tạo khách ở identity <code>POST /guests</code> nếu cần</td></tr>
+      <tr><td><code>GET /api/qa/readings/[id]</code></td><td>reading-tuvi <code>GET /tuvi/qa/readings/{id}</code></td></tr>
+      <tr><td><code>POST /api/qa/readings/[id]/follow-ups</code></td><td>reading-tuvi <code>POST /tuvi/qa/readings/{id}/follow-ups</code> (SSE)</td></tr>
+      <tr><td><code>POST /api/xem-so</code>, <code>GET /api/xem-so/quota</code></td><td>reading-tuvi <code>/tuvi/number-check</code>, <code>/tuvi/number-check/quota</code></td></tr>
+      <tr><td><code>GET /api/year/[year]</code></td><td>reading-tuvi <code>GET /tuvi/year/{year}</code></td></tr>
+      <tr><td><code>GET /api/orders/[id]</code></td><td>payment-svc <code>GET /orders/{id}</code> (trang thanh toán hỏi trạng thái)</td></tr>
+      <tr><td><code>POST /api/auth/google</code>, <code>POST /api/auth/facebook</code></td><td>identity <code>/auth/{google|facebook}/authorization</code></td></tr>
+      <tr><td><code>POST /api/auth/link/[provider]</code></td><td>identity <code>/me/identities/{provider}/authorization</code></td></tr>
+      <tr><td><code>POST /api/dev/sepay</code></td><td>bộ giả lập chuyển khoản cho dev; luôn tắt khi <code>DEPLOY_ENV=prod</code></td></tr>
+      <tr><td><code>GET /health/live</code>, <code>/health/ready</code>; <code>GET /vi/dang-nhap/{google,facebook}</code> (callback OAuth); <code>GET /vi/chia-se/[shareId]/the.png</code></td><td>ngoài <code>/api</code></td></tr>
+    </tbody>
+  </table></div>
+  <h4>Trang chính (src/app/vi)</h4>
+  <p><code>/vi</code> (form lá số), <code>la-so</code>, <code>hom-nay</code>, <code>hoi</code> và <code>hoi/[readingId]</code> (Hỏi thầy), <code>lich-su</code> (câu đã hỏi), <code>xem-so/[loai]</code>, <code>tu-vi-2027</code> và <code>nam-2027</code>, <code>kien-thuc</code> (kiến thức sao, cung), <code>mua</code>, <code>thanh-toan/[orderId]</code>, <code>tai-khoan</code> (+ <code>giao-dich</code>, <code>xac-minh-email</code>), <code>dang-nhap</code> (+ <code>khoi-phuc</code>, <code>ma-khoi-phuc</code>, <code>dat-lai-mat-khau</code>), <code>chia-se/[shareId]</code>, <code>quan-tri</code> (+ <code>hoi-dap</code>, <code>hoi-dap/[id]</code>), <code>xoa-du-lieu</code>, <code>chinh-sach-rieng-tu</code>, <code>dieu-khoan</code>, <code>hoan-tien</code>.</p>
+  <h4>Env quan trọng (src/lib/config.ts, deploy/k8s/base/web)</h4>
+  <p><code>CHART_SVC_URL</code>, <code>READING_URL</code>, <code>IDENTITY_SVC_URL</code>, <code>PAYMENT_SVC_URL</code> (DNS nội bộ cluster); <code>INTERNAL_API_TOKEN</code>, <code>ADMIN_API_TOKEN</code> (từ <code>web-secrets</code>); <code>ADMIN_ACCOUNT_IDS</code> (thêm người vào <code>/vi/quan-tri</code> ngoài cờ <code>admin</code> của identity; prod rỗng); <code>WEB_ORIGIN</code> (kiểm CSRF, canonical URL; nướng lúc build và đặt lại lúc chạy); <code>COOKIE_SECURE</code>; <code>GOOGLE_LOGIN</code> (prod 1), <code>FACEBOOK_LOGIN</code>, <code>EMAIL_RESET</code> (prod 0), <code>TURNSTILE_SITE_KEY</code>; <code>QA_STREAM_TIMEOUT_MS</code> (95000); <code>DEV_PAYMENT_SIMULATOR</code>, <code>DEPLOY_ENV</code>; <code>KNOWLEDGE_DIR</code> (trang kiến thức đọc kho lúc build).</p>
+  <p>Gọi backend qua <code>src/lib/http.ts</code> (<code>upstreamHeaders</code>): <code>X-Internal-Token</code>, <code>Authorization: Bearer &lt;session&gt;</code>, <code>X-Admin-Token</code> khi là thao tác quản trị; <code>X-Client-Ip</code> chỉ gửi ở luồng mật khẩu và xem số. Module theo backend: <code>identity.ts</code>, <code>payment.ts</code>, <code>qa.ts</code>, <code>numberCheck.ts</code>, <code>year.ts</code>, <code>qaAdmin.ts</code> (trang quản trị Hỏi đáp), <code>upstream.ts</code>. Web tử vi không gửi <code>X-Site</code> (identity hiểu là <code>tuvi</code>).</p>
+
+  <h3 id="web-astro">web-astro (Next.js, <code>services/web-astro</code>) <span class="pill warn">chưa lên prod</span></h3>
+  <p>Trang chiêm tinh "Người Giữ Sao" (next-intl, bản <code>/vi</code> xem trước, tắt index). Cổng 3002, gọi identity (gửi <code>X-Site: astro</code>), astro-chart-svc, reading-astro, payment. Cookie phiên <code>__Host-astro_sid</code>. CI chạy test và Lighthouse nhưng không publish ảnh (<code>publish: false</code>).</p>
+
+  <h3 id="identity">identity-svc (Java, :8084, DB <code>identity</code>)</h3>
+  <p><b>Việc:</b> khách, tài khoản, phiên, đăng nhập (mật khẩu, Google, Facebook; magic link vẫn còn endpoint nhưng web không dùng), hồ sơ sinh (mã hóa), chia sẻ lá số, sổ lượt và thẻ. Hai trang (<code>tuvi</code>, <code>astro</code>) tách tài khoản theo header <code>X-Site</code>. Mọi endpoint cần <code>X-Internal-Token</code> (chỉ <code>/health/**</code> mở).</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Nhóm</th><th>Endpoint</th></tr></thead>
+    <tbody>
+      <tr><td>Khách, phiên</td><td><code>POST /guests</code>, <code>GET /me</code>, <code>DELETE /sessions/current</code>, <code>PUT /me/display-name</code></td></tr>
+      <tr><td>Mật khẩu</td><td><code>POST /auth/password/{signup,login,recover,reset-requests,resets}</code>, <code>POST /auth/email-verifications/verify</code></td></tr>
+      <tr><td>Google, Facebook</td><td><code>GET /auth/{google,facebook}/authorization</code>, <code>POST /auth/{google,facebook}/callback</code></td></tr>
+      <tr><td>Magic link (không dùng)</td><td><code>POST /auth/magic-links</code>, <code>POST /auth/magic-links/verify</code></td></tr>
+      <tr><td>Phương thức đăng nhập</td><td><code>GET /me/login-methods</code>, <code>POST /me/password</code>, <code>POST /me/credential</code>, <code>POST /me/recovery-code</code>, <code>PUT /me/email</code>, <code>/me/identities/{provider}/…</code> (liên kết, gỡ)</td></tr>
+      <tr><td>Hồ sơ sinh</td><td><code>GET|PUT|DELETE /me/profile</code>, <code>GET|PUT|DELETE /me/astro-profile</code></td></tr>
+      <tr><td>Chia sẻ</td><td><code>PUT|GET|DELETE /me/profile/share</code>, <code>GET /shares/{share_id}</code></td></tr>
+      <tr><td>Lượt, thẻ</td><td><code>GET /me/entitlements</code>, <code>GET /me/ledger</code></td></tr>
+      <tr><td>Nội bộ (reading, payment gọi)</td><td><code>POST /internal/credits/consume</code>, <code>/internal/credits/refund</code>, <code>/internal/credits/reversals</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Migration:</b> V1 tài khoản, khách, phiên, magic link, OIDC; V2 hồ sơ lá số; V3 <code>credit_ledger</code>, <code>pass</code>, <code>processed_event</code>; V4 link chia sẻ; V5, V6 magic link (index, cột client); V7 phương thức đăng nhập (<code>account_credential</code>, <code>account_identity</code>, <code>account_token</code>, <code>auth_throttle</code>); V8 cột <code>site</code>; V9 hồ sơ chiêm tinh; V10 <code>admin_use</code>.</p>
+  <p><b>Kafka:</b> <code>PaymentSucceededListener</code> (group <code>identity-svc</code>) đọc <code>payments.payment-succeeded.v1</code>; lỗi hợp đồng vào DLT ngay; lỗi khác thử lại backoff 1 s → 60 s, không giới hạn số lần. Không phát event.</p>
+  <p><b>Env:</b> <code>INTERNAL_API_TOKEN</code>, <code>PROFILE_ENC_KEY</code>; <code>ADMIN_USERNAMES</code>, <code>ADMIN_EMAILS</code>, <code>ADMIN_DAILY_CAP</code> (200); mail <code>MAIL_HOST</code>, <code>MAIL_PORT</code>, <code>MAIL_USERNAME</code>, <code>MAIL_PASSWORD</code>, <code>MAIL_FROM</code>, <code>MAIL_DAILY_CAP</code> (200); <code>WEB_BASE_URL</code>, <code>ASTRO_*</code>; <code>OIDC_GOOGLE_*</code>, <code>OIDC_REDIRECT_URIS</code>, <code>OIDC_FACEBOOK_*</code>, <code>FACEBOOK_APP_SECRET</code>; <code>TURNSTILE_SECRET</code>; <code>PASSWORD_HASH_PERMITS</code> (4), <code>PASSWORD_HASH_WAIT</code> (5s). Không có job nền.</p>
+
+  <h3 id="payment">payment-svc (Java, :8085, DB <code>payment</code>)</h3>
+  <p><b>Việc:</b> bảng giá theo trang, đơn hàng trả bằng VietQR/SePay (PayPal chỉ ở chế độ giả), giao dịch chưa khớp, yêu cầu hoàn tiền; phát event thanh toán thành công.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Nhóm</th><th>Endpoint</th><th>Bảo vệ</th></tr></thead>
+    <tbody>
+      <tr><td>Cho web</td><td><code>GET /products</code>, <code>POST /orders</code>, <code>GET /orders</code>, <code>GET /orders/{id}</code>, <code>POST /orders/{id}/refund-requests</code></td><td><code>X-Internal-Token</code></td></tr>
+      <tr><td>Quản trị</td><td><code>GET /admin/unmatched-transactions</code>, <code>POST …/{id}/assign</code>, <code>POST …/{id}/resolve</code>, <code>GET /admin/refund-requests</code>, <code>POST …/{id}/complete</code></td><td><code>X-Admin-Token</code> = <code>ADMIN_API_TOKEN</code> (<code>AdminTokenFilter</code>; thiếu token thì mọi lời gọi 401)</td></tr>
+      <tr><td>Webhook</td><td><code>POST /webhooks/sepay</code> (public qua Ingress), <code>POST /webhooks/paypal</code> (không có Ingress)</td><td><code>Authorization: Apikey …</code> hoặc HMAC <code>X-SePay-Signature</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Migration:</b> V1 bảng giá, đơn; V2 <code>provider_transaction</code>, <code>refund_request</code>; V3 cột <code>site</code> trong bảng giá. <b>Kafka:</b> phát <code>payments.payment-succeeded.v1</code> qua outbox. <b>Job:</b> outbox relay 500 ms; <code>SepayReconcileJob</code> mỗi <code>SEPAY_RECONCILE_INTERVAL</code> (5 phút) khi <code>SEPAY_RECONCILE_ENABLED=true</code> (đang tắt).</p>
+  <p><b>Env:</b> <code>INTERNAL_API_TOKEN</code>, <code>ADMIN_API_TOKEN</code>, <code>ORDER_PAYMENT_WINDOW</code> (30 phút), <code>SEPAY_BANK_CODE</code>/<code>SEPAY_ACCOUNT_NUMBER</code>/<code>SEPAY_ACCOUNT_NAME</code> (tài khoản nhận trên VietQR), <code>SEPAY_WEBHOOK_AUTH</code> (<code>apikey</code>), <code>SEPAY_WEBHOOK_SECRET</code>, <code>SEPAY_API_*</code>, <code>VIETQR_IMAGE_URL_TEMPLATE</code>, <code>PAYPAL_MODE</code> (<code>fake</code>), <code>IDENTITY_SVC_URL</code> (thu hồi lượt khi hoàn tiền).</p>
+
+  <h3 id="reading-tuvi">reading-tuvi (Java, :8083, DB <code>reading_tuvi</code>)</h3>
+  <p><b>Việc:</b> luận giải tử vi (cơ bản, hôm nay, năm), xem số hợp mệnh, Hỏi thầy có LLM, API xem lại hỏi đáp cho trang quản trị. Dựng trên <code>reading-core</code>; phần riêng tử vi là quy tắc khóa kho, dữ kiện lá số, prompt, bộ lọc câu trả lời (<code>AnswerFilter</code>), <code>QuestionScope</code>, <code>QuestionIntent</code>. Gọi chart-svc (lá số), identity (hồ sơ, trừ/hoàn lượt) và các LLM provider.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Endpoint</th><th>Bảo vệ</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /tuvi/readings/basic</code>, <code>POST /tuvi/readings/today</code></td><td>mở trong cluster (không Ingress)</td></tr>
+      <tr><td><code>GET /tuvi/year/{year}</code></td><td>token nội bộ + Bearer</td></tr>
+      <tr><td><code>POST /tuvi/number-check</code>, <code>GET /tuvi/number-check/quota</code></td><td>token nội bộ</td></tr>
+      <tr><td><code>POST|GET|DELETE /tuvi/qa/readings</code>, <code>GET /tuvi/qa/readings/{id}</code>, <code>POST /tuvi/qa/readings/{id}/follow-ups</code>, <code>GET /tuvi/qa/free-quota</code></td><td>token nội bộ + Bearer</td></tr>
+      <tr><td><code>GET /tuvi/admin/qa</code>, <code>GET /tuvi/admin/qa/stats</code>, <code>GET /tuvi/admin/qa/{id}</code>, <code>PUT /tuvi/admin/qa/{id}/review</code> (trang quản trị Hỏi đáp)</td><td>token nội bộ + <code>X-Admin-Token</code> (<code>ADMIN_API_TOKEN</code> đọc từ <code>web-secrets</code>; chưa đặt thì luôn 401) + <code>X-Admin-Account</code> cho log audit</td></tr>
+      <tr><td><code>POST /internal/qa/merge</code></td><td>token nội bộ</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Migration:</b> V1 <code>knowledge</code>, <code>knowledge_meta</code>, <code>basic_reading_cache</code>; V2 phiên bản render của cache; V3 <code>llm_usage</code>, <code>llm_provider_state</code>; V4 <code>qa_reading</code>, <code>qa_message</code>, <code>qa_answer_cache</code>; V5 <code>qa_deleted_reading</code>; V6 <code>number_check_usage</code>; V7 <code>answer_source</code>, <code>model_called</code>; V8 <code>qa_free_call</code>; V9 <code>qa_review</code> (đánh giá của anh) và <code>qa_reading.prompt_version</code>. Không dùng Kafka.</p>
+  <p><b>Job:</b> <code>QaJobs</code> (luồng <code>qa-jobs</code>): thử lại/hoàn lượt mỗi <code>QA_JOB_INTERVAL</code> (1 phút), dọn dữ liệu cũ mỗi 6 giờ; <code>NumberJobs</code> xóa lượt xem số cũ mỗi ngày. Kho tư liệu nạp từ <code>KNOWLEDGE_DIR</code> lúc khởi động (readiness DOWN tới khi nạp xong) vào DB, rồi được phục vụ từ một <b>snapshot trong bộ nhớ</b> (PR #121): một map bất biến <code>(khóa, ngôn ngữ) → nội dung</code> nạp bằng một câu SQL, thay nguyên khối khi <code>knowledge_meta.version</code> đổi (kiểm tối đa mỗi <code>KNOWLEDGE_REFRESH_INTERVAL</code>, 30 s, hoặc ngay khi bộ nhập báo kho đổi). Trước đó mỗi đoạn kho là một câu SELECT: một lần luận cơ bản chạy 89 câu (N+1, thấy rõ trong Tempo); nay 3 câu cho lần đầu, 1 câu cho các lần sau. Nạp lỗi thì ghi log và tạm quay về truy vấn từng khóa.</p>
+  <p><b>Env:</b> LLM: <code>LLM_PROVIDERS</code> (prod <code>claude,gemini,groq,openrouter,cerebras</code>), <code>ANTHROPIC_API_KEY</code>/<code>_MODEL</code> (<code>claude-haiku-5-5</code>)/<code>_MONTHLY_BUDGET_USD</code>, <code>&lt;GROQ|GEMINI|OPENROUTER|CEREBRAS|LLM_PAID&gt;_API_KEY</code>, <code>_MODEL</code>, <code>_DAILY_REQUEST_LIMIT</code>…, <code>LLM_RATE_LIMIT_BACKOFF</code> (1 giờ), <code>LLM_TIMEOUT</code> (20 s), <code>LLM_FAKE_MODE</code>. Hỏi thầy: <code>QA_ENC_KEY</code>, <code>QA_FREE_DAILY_PER_SUBJECT</code> (3), <code>QA_FREE_GLOBAL_DAILY_CAP</code> (500), <code>QA_FREE_MODEL_DAILY_PER_SUBJECT</code> (10), <code>QA_RETRY_WINDOW</code> (24 giờ), <code>QA_CONSUME_REFUND_GRACE</code> (2 phút), <code>QA_WORKERS</code>, <code>QA_STREAM_TIMEOUT</code>, <code>QA_FREE_RETENTION</code> (90 ngày). Xem số: <code>NUMBER_CHECK_HMAC_KEY</code>, <code>NUMBER_CHECK_DAILY_PER_SUBJECT</code>, <code>NUMBER_CHECK_DAILY_PER_IP</code>. Khác: <code>KNOWLEDGE_DIR</code>, <code>CHART_SVC_URL</code>, <code>IDENTITY_SVC_URL</code>, <code>QA_EVAL_CAPTURE_DIR</code> (chỉ local).</p>
+
+  <h3 id="reading-astro">reading-astro (Java, :8087, DB <code>reading_astro</code>) <span class="pill warn">chưa lên prod</span></h3>
+  <p>Bản chiêm tinh của reading: <code>POST /astro/readings/basic</code>, <code>/astro/readings/today</code>, và Hỏi đáp "Người Giữ Sao" (<code>/astro/qa/...</code>, chỉ bật khi <code>QA_ENABLED=true</code>). Gọi astro-chart-svc và identity. Dùng một provider OpenAI-compatible qua <code>QA_PROVIDER</code> (<code>none</code>/<code>fake</code>/<code>openai</code>) và <code>QA_OPENAI_*</code>, không dùng <code>LLM_PROVIDERS</code>. Migration V1 kho, V2 Q&amp;A, V3 <code>qa_free_call</code>. Có trong overlay e2e (kind), không có trong overlay prod.</p>
+
+  <h3 id="chart">chart-svc (Rust, :8082, không DB)</h3>
+  <p><code>POST /tuvi/chart</code> (lá số 12 cung) và <code>POST /tuvi/daily</code> (lưu niên, lưu nguyệt, lưu nhật). Env: <code>PORT</code>, <code>OTEL_*</code>. Không Kafka.</p>
+  <details><summary>Chi tiết engine chart-svc</summary>
+    <p>Rust, không DB, là hàm thuần: cùng input trả JSON giống hệt từng byte. Dùng crate <code>x-iztro</code> cho an sao, lịch âm theo thuật toán Hồ Ngọc Đức (UTC+7 cho lịch Việt, UTC+8 cho lịch Trung Hoa), luật phái Việt chép từ <code>lasotuvi</code> (MIT). Giờ 23:xx tính sang ngày hôm sau là giờ Tý. Hỗ trợ năm 1900–2100, có golden test đối chiếu.</p>
+    <p>Lịch được chọn theo giao diện: giao diện tiếng Việt mặc định lịch Việt. Người dùng đổi được trong trang tài khoản, cho tới khi hồ sơ bị khóa.</p>
+    <p><code>POST /tuvi/daily</code> trả ba lớp lưu (năm, tháng, ngày). Lớp năm có thêm <code>stars</code>: lưu Hồng Loan, lưu Thiên Hỷ, lưu Đào Hoa của năm đó và cung bản mệnh mà mỗi sao rơi vào. Cách an theo chi của năm: Hồng Loan theo bài "an Hồng Loan Thiên Hỷ" của Tử Vi Đẩu Số Toàn Thư (Mão khởi Tý, đếm ngược), Thiên Hỷ ở cung đối diện, Đào Hoa theo tam hợp của chi năm (giống Đào Hoa bản mệnh). reading-tuvi dùng chúng cho kết luận từng năm của Hỏi thầy.</p>
+    <p>Log của chart-svc không bao giờ chứa ngày sinh (tối đa năm âm lịch); test <code>engine_failure_log.rs</code> kiểm.</p>
+  </details>
+
+  <h3 id="astro-chart">astro-chart-svc (Rust, :8086, không DB) <span class="pill warn">chưa lên prod</span></h3>
+  <p><code>POST /astro/chart</code> (bản đồ sao natal: 12 thiên thể, 12 đỉnh nhà, nhiệt đới/Placidus) và <code>POST /astro/transits</code> (dữ kiện "Hôm nay"). Có CI, image, kind e2e; chưa có Ingress và chưa vào prod.</p>
+
+  <h3 id="notify">notify-svc (Rust, :8081, DB <code>notify</code>)</h3>
+  <p><b>Việc:</b> nghe event và báo cho chủ dự án. HTTP chỉ có <code>GET /notifications</code> (dùng cho demo order). Migration <code>0001_notifications</code>, <code>0002_payments_telegram</code> (<code>payments</code>, <code>telegram_outbox</code>), <code>0003_daily_reports</code>; platform-core thêm <code>platform.processed_event</code>.</p>
+  <ul>
+    <li>Nhận <code>orders.order-placed.v1</code> (group <code>KAFKA_GROUP_ID</code>, mặc định <code>notify-svc</code>): ghi notification (demo).</li>
+    <li>Nhận <code>payments.payment-succeeded.v1</code> (group <code>KAFKA_PAYMENTS_GROUP_ID</code>, mặc định <code>notify-svc-payments</code>): ghi doanh thu theo <code>order_id</code>, xếp tin Telegram vào <code>telegram_outbox</code>.</li>
+    <li>Vòng <code>telegram_loop</code> mỗi 15 s gửi tin (thử lại tăng dần tới 1 giờ, bỏ sau 24 giờ). Vòng <code>report_loop</code> mỗi 60 s: sau 23:00 giờ VN tạo báo cáo Excel một lần mỗi ngày và tải lên Google Drive.</li>
+    <li>Tin tổng kết hằng ngày qua Telegram: comment và migration có nhắc (<code>summary:&lt;date&gt;</code>) nhưng <span class="todo">chưa làm</span> (không code nào xếp tin này).</li>
+  </ul>
+  <p><b>Env:</b> <code>DB_URL</code>, <code>KAFKA_BOOTSTRAP_SERVERS</code>, <code>TELEGRAM_BOT_TOKEN</code> + <code>TELEGRAM_CHAT_ID</code> (cả hai hoặc không), <code>PROMETHEUS_URL</code>, <code>GRAFANA_URL</code>, <code>GRAFANA_USER</code>, <code>GRAFANA_PASSWORD</code>, <code>GDRIVE_CLIENT_ID</code>/<code>_CLIENT_SECRET</code>/<code>_REFRESH_TOKEN</code>/<code>_FOLDER_ID</code> (đủ bốn mới tải lên).</p>
+
+  <h3 id="order">order-svc (Java, :8080, DB <code>orders</code>): service demo</h3>
+  <p>Service đầu tiên của platform (Plan 1, <code>docs/superpowers/plans/2026-11-23-plan-1-foundation-and-order-svc.md</code>), làm trước khi có nghiệp vụ tử vi, để chứng minh khung chạy đầu-cuối: <code>POST /orders</code> ghi đơn và event <code>orders.order-placed.v1</code> qua outbox, notify-svc (Rust) nhận và ghi notification. Nó không liên quan tới đơn mua lượt (đó là payment-svc), web không gọi nó, không có Ingress. Vẫn chạy trên prod và trong kind e2e vì là phép thử sống cho outbox, consumer Rust, trace xuyên Java → Kafka → Rust và dashboard messaging (<code>scripts/smoke-flow.sh</code>). Không có token nội bộ.</p>
+</section>
+
+<section id="libs">
+  <h2><span class="no">5</span>Thư viện dùng chung</h2>
+
+  <h3>platform-starter (<code>libs/java/platform-starter</code>)</h3>
+  <p>Spring Boot starter mà mọi service Java kéo vào; tự cấu hình qua <code>PlatformWebAutoConfiguration</code>, <code>OutboxAutoConfiguration</code>, <code>MessagingMetricsAutoConfiguration</code> và file <code>platform-defaults.properties</code> (độ ưu tiên thấp nhất, service ghi đè được).</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Phần</th><th>Làm gì</th></tr></thead>
+    <tbody>
+      <tr><td><code>PlatformLogFormatter</code></td><td>Log JSON trên stdout: <code>timestamp, level, service, trace_id, span_id, message</code>, thêm <code>error{type, stack}</code> khi có exception và <code>ctx</code> cho MDC khác. Bật bằng <code>logging.structured.format.console</code>; không có file logback XML nào.</td></tr>
+      <tr><td>Health</td><td><code>/health/live</code>; <code>/health/ready</code> = readiness + DB + topic Kafka (khi có Kafka). Actuator base path <code>/</code>.</td></tr>
+      <tr><td>Lỗi</td><td><code>PlatformProblemHandler</code>: Problem Details <code>type=urn:problem:&lt;slug&gt;</code> kèm <code>trace_id</code> của span hiện tại; không lộ stack trace hay tên class.</td></tr>
+      <tr><td><code>InternalTokenFilter</code></td><td>Kiểm <code>X-Internal-Token</code> (constant-time) khi <code>INTERNAL_API_TOKEN</code> có giá trị; đường mở khai trong <code>platform.internal-token.open-paths</code> (mặc định <code>/health/**</code>). Đường chứa <code>..</code>, <code>;</code>, <code>%</code>, <code>\</code>, <code>//</code> không bao giờ được coi là mở.</td></tr>
+      <tr><td>Outbox</td><td>Bảng <code>outbox_event</code> (migration riêng của platform, bảng lịch sử <code>platform_schema_history</code>); <code>JdbcOutboxWriter</code> ghi trong transaction của caller; <code>OutboxRelay</code> quét <code>FOR UPDATE SKIP LOCKED</code> mỗi 500 ms, gửi idempotent producer <code>acks=all</code>, kèm <code>traceparent</code>.</td></tr>
+      <tr><td>Metric</td><td><code>platform.outbox.lag</code>, <code>messaging.process.duration</code> (theo topic, consumer group, kết quả); gửi qua OTel.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chống trùng event (<code>processed_event</code>) không nằm trong starter: identity-svc tự có bảng này (migration V3).</p>
+
+  <h3>reading-core (<code>libs/java/reading-core</code>)</h3>
+  <p>Lõi dùng chung cho mọi service "reading" (tử vi, chiêm tinh): service cụ thể cung cấp <code>KnowledgeKeyPolicy</code> và <code>QaSitePlugin</code>.</p>
+  <ul>
+    <li><b>LLM gateway</b> (<code>application/llm</code>): <code>LlmGateway</code> thử provider theo thứ tự, bỏ qua provider sai tier, đang nghỉ sau 429, hết hạn mức ngày hoặc hết ngân sách tháng; adapter <code>AnthropicLlmAdapter</code>, <code>OpenAiCompatibleLlmAdapter</code>; metric <code>OtelLlmMetricsAdapter</code>. Danh sách provider dựng ở reading-tuvi (<code>LlmConfiguration</code>).</li>
+    <li><b>Hỏi đáp</b> (<code>application/qa</code>): <code>QaPipeline</code> (chuẩn bị, trừ lượt, sinh câu trả lời), <code>QaRetryUseCase</code> (thử lại, hoàn lượt), <code>QaRetentionUseCase</code>, <code>QaMergeUseCase</code> (chuyển lịch sử khách sang tài khoản), <code>FreeQuota</code>; <code>qa/admin/QaAdminUseCase</code> + <code>JdbcQaAdminRepository</code> (danh sách, tìm chữ, chi tiết, đánh giá, thống kê cho trang quản trị, ghi log audit); domain <code>QuestionGuard</code>, <code>PiiScrubber</code>, <code>QuestionNormalizer</code>.</li>
+    <li><b>Lưu trữ</b>: <code>JdbcQaRepository</code>, <code>JdbcQaAnswerCache</code>, <code>JdbcLlmUsage</code>, mã hóa <code>AesGcmQaCipherAdapter</code>.</li>
+    <li><b>Kho tư liệu</b>: <code>JsonlKnowledgeImporter</code> + <code>KnowledgeImportRunner</code> (nạp lúc khởi động), <code>JdbcKnowledgeRepository</code> (snapshot trong bộ nhớ, PR #121).</li>
+  </ul>
+
+  <h3>platform-core (<code>libs/rust/platform-core</code>)</h3>
+  <p>Chuẩn tương ứng cho Rust: <code>telemetry::init</code> (tracing + opentelemetry, xuất OTLP HTTP khi có <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, propagator W3C), log JSON cùng trường (<code>json_layer.rs</code>), middleware HTTP đọc <code>traceparent</code>, consumer Kafka đọc <code>traceparent</code> từ header, chạy idempotent theo <code>platform.processed_event</code>, health, Problem Details (<code>ApiError</code>), metric <code>http.server.request.duration</code> và <code>messaging.process.duration</code>.</p>
+
+  <h3>Đang tách hay chưa</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Ý định</th><th>Trên main</th></tr></thead>
+    <tbody>
+      <tr><td><code>llm-core</code>: tách LLM gateway ra khỏi reading-core</td><td><span class="todo">chưa làm</span>: root <code>pom.xml</code> chỉ có platform-starter, reading-core, order-svc, reading-tuvi, identity-svc, payment-svc, reading-astro</td></tr>
+      <tr><td><code>web-core</code>: phần chung của web và web-astro</td><td><span class="todo">chưa làm</span>: không có workspace npm hay thư mục package chung</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="mo-rong">
+  <h2><span class="no">6</span>Mở rộng hệ thống</h2>
+  <p class="sub">Thêm domain, thêm web app, chịu nhiều traffic hơn: dễ tới đâu với code và manifest trên main hôm nay.</p>
+
+  <h3 id="mo-rong-domain">6.1 Thêm trang / domain</h3>
+  <p>identity-svc và payment-svc đã tách theo <b>trang</b> (site): tài khoản, khách, phiên, liên kết email, hồ sơ sinh (identity, migration V8/V9) và bảng giá (payment, V3) đều có cột <code>site</code>; web-astro gửi <code>X-Site: astro</code>, header vắng nghĩa là <code>tuvi</code>. Nhưng tập trang được phép là cố định trong DB: <code>CHECK (site IN ('tuvi', 'astro'))</code>. Trang thứ ba cần:</p>
+  <ol class="steps">
+    <li>Migration ở identity-svc và payment-svc nới ràng buộc <code>site</code>, cấu hình theo trang (redirect URI, <code>*_WEB_BASE_URL</code>, <code>*_MAIL_FROM</code>, như các biến <code>ASTRO_*</code> hiện có), bảng giá cho trang mới.</li>
+    <li>Phía Cloudflare: thêm public hostname vào tunnel (tunnel dùng chung được). Phía Traefik: thêm rule host trong Ingress của web mới và các middleware rate limit.</li>
+    <li>Google OAuth: thêm redirect URI (hoặc client mới) cho domain mới; Turnstile: site key cho domain mới; Access nếu có trang quản trị riêng.</li>
+    <li>Một service reading và web cho trang đó (xem 6.2).</li>
+  </ol>
+  <div class="note"><b>Giới hạn hiện tại:</b> overlay prod chỉ có <b>một</b> <code>APP_DOMAIN</code> (<code>deploy/k8s/overlays/prod/domain/domain.yaml</code>); Kustomize chép nó vào Ingress host, <code>WEB_ORIGIN</code>, <code>WEB_BASE_URL</code>, <code>MAIL_FROM</code> và host <code>giamsat</code>. Domain thứ hai (vd. cho chiêm tinh) phải thêm một biến domain và các replacement tương ứng; chưa làm.</div>
+
+  <h3 id="mo-rong-web">6.2 Thêm web app</h3>
+  <p>Hôm nay <code>web</code> và <code>web-astro</code> là hai ứng dụng Next.js độc lập, mỗi cái tự có code đăng nhập, phiên/cookie, gọi payment, mua lượt và (ở web) trang quản trị. Thêm web thứ ba theo cách hiện tại nghĩa là chép lại phần đó. Kế hoạch là gói chung <code>web-core</code> và template/script <code>new-app.sh</code> để dựng web mới từ khuôn: <span class="pill warn">đang làm</span>, chưa có trên main (không có workspace npm, không có <code>scripts/new-app.sh</code>). Service backend thì đã có khuôn: <code>scripts/new-service.sh</code> (<a href="phat-trien.html#service-moi">Phát triển</a>).</p>
+
+  <h3 id="mo-rong-traffic">6.3 Nhiều traffic hơn: từng thành phần</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Thành phần</th><th>Hôm nay</th><th>Đường nâng cấp</th></tr></thead>
+    <tbody>
+      <tr><td>Cloudflare (CDN)</td><td>Repo không có cache rule nào. Mặc định Cloudflare cache file tĩnh theo đuôi (js, css, ảnh: <code>/_next/static</code>), không cache HTML. web đặt <code>no-store</code> cho trang chia sẻ và các API theo người dùng; ảnh OG chia sẻ <code>max-age=300</code>.</td><td>Thêm cache rule cho trang tĩnh SEO (<code>/vi/kien-thuc</code>, <code>/vi/tu-vi-2027</code> phần tĩnh) để edge trả thay vì VM. Không bao giờ cache trang có cookie phiên.</td></tr>
+      <tr><td>Service (web, identity, payment, reading, chart)</td><td>Không giữ state trong bộ nhớ ngoài cache (phiên trong DB của identity, trạng thái provider LLM và job Hỏi thầy trong DB có lease nên nhiều replica phối hợp được). Mọi Deployment <code>replicas: 1</code>; không có HorizontalPodAutoscaler hay PodDisruptionBudget. k3s có sẵn metrics-server (bootstrap chỉ tắt servicelb) nên HPA theo CPU dùng được.</td><td>Tăng <code>replicas</code> trong overlay prod (web, reading-tuvi trước tiên), rồi thêm HPA. Mỗi replica Java tốn ~384–512 MiB và khởi động chậm (probe 600 s): tính RAM trước.</td></tr>
+      <tr><td>Node k3s</td><td>Một VM 2 vCPU / 12 GB (<code>tuvi-prod-1</code>), mọi thứ trên đó. <b>Đây là giới hạn đầu tiên</b>: CPU khi nhiều JVM cùng chạy, RAM khi thêm replica, và một điểm chết duy nhất.</td><td>Nâng VM (dễ nhất: bootstrap chạy lại được trên host mới, go-live.md §9); sau đó thêm node agent k3s. Postgres/Redpanda dùng PVC local nên phải ở lại node cũ hoặc chuyển ra ngoài.</td></tr>
+      <tr><td>Postgres</td><td>StatefulSet một instance (Postgres 17), 5 DB, backup 03:00 lên R2 (14 ngày).</td><td>Thêm pooler (PgBouncer) khi nhiều replica mở nhiều kết nối → read replica → Postgres managed. Vì mỗi service một DB và chỉ nối qua <code>DB_URL</code>/<code>DB_*</code>, chuyển từng DB là <code>pg_dump</code>/<code>pg-restore</code> rồi đổi secret, không sửa code.</td></tr>
+      <tr><td>Redpanda</td><td>StatefulSet một node (<code>--smp=1 --memory=512M</code>); lưu lượng event rất nhỏ (một event mỗi lần nạp tiền).</td><td>Consumer idempotent theo <code>event_id</code> và outbox giữ event khi broker lỗi, nên mất broker chỉ làm chậm, không mất dữ liệu. Cần thêm thì cluster 3 node hoặc Kafka managed (đổi <code>KAFKA_BOOTSTRAP_SERVERS</code>).</td></tr>
+      <tr><td>LLM</td><td>Gói miễn phí: Gemini, Groq, OpenRouter (hạn mức/ngày 450, 900, 45 theo mặc định), Claude và Cerebras chưa có key. Trần FREE chung 500 câu/ngày.</td><td>Gateway đã có fallback theo thứ tự và ngân sách tháng cho provider trả phí: thêm key trả phí (Claude, <code>LLM_PAID_*</code>, model trả phí của OpenRouter) chỉ bằng secret + env, rồi nâng <code>QA_FREE_GLOBAL_DAILY_CAP</code> và các <code>*_DAILY_REQUEST_LIMIT</code>. Theo dõi chi phí bằng metric <code>llm.cost.micro_usd</code> và báo cáo hằng ngày.</td></tr>
+      <tr><td>Observability</td><td>Một pod <code>lgtm</code> (1 GiB, PVC 5 Gi) chứa Grafana, Loki, Tempo, Prometheus.</td><td>Tách thành từng thành phần, hoặc chuyển sang Grafana Cloud/backend managed bằng cách đổi exporter <code>otlphttp</code> trong <code>otel-collector-config.yaml</code>; service không đổi gì vì chỉ gửi tới collector.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Thứ tự nên làm</h4>
+  <ol class="steps">
+    <li><b>Nhìn Grafana trước:</b> dashboard <code>platform-red</code> (p95, lỗi), sheet Tài nguyên của báo cáo hằng ngày, cảnh báo <code>latency-p95-high</code>, <code>disk-usage-high</code>, <code>pod-restart-loop</code>. Chỉ mở rộng phần thật sự nghẽn.</li>
+    <li><b>Nâng VM</b> (nhiều vCPU/RAM hơn): một lần chuyển host, không đổi kiến trúc.</li>
+    <li><b>Tăng replicas, rồi HPA</b> cho web và reading-tuvi.</li>
+    <li><b>Postgres managed</b> (kèm pooler) khi DB là nút thắt hoặc cần HA.</li>
+    <li><b>Thêm node</b> k3s khi một máy không còn đủ, sau khi dữ liệu có trạng thái đã ra khỏi node.</li>
+  </ol>
+</section>
+<div class="pager"><a href="index.html">← Tổng quan</a><a href="luong.html">Các luồng nghiệp vụ →</a></div>
+</main>
+</div>
+</body>
+</html>

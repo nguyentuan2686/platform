@@ -1,0 +1,154 @@
+<!doctype html>
+<!-- Tài liệu hệ thống: quy trình phát triển, stack local, đo chất lượng, thêm service. Lịch sử sửa ghi ở index.html#lich-su. -->
+<html lang="vi" data-updated="2026-12-10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quy trình phát triển · xemtuvingay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Lão Thiên Cơ · platform</div>
+  <ol class="pages">
+    <li><a href="index.html">Tổng quan</a></li>
+    <li><a href="kien-truc.html">Kiến trúc và các service</a></li>
+    <li><a href="luong.html">Các luồng nghiệp vụ</a></li>
+    <li><a href="bao-mat.html">Bảo mật, riêng tư, secret</a></li>
+    <li><a href="quan-sat.html">Log, trace, metrics</a></li>
+    <li><a href="van-hanh.html">Deploy và vận hành</a></li>
+    <li><a href="phat-trien.html" aria-current="page">Quy trình phát triển</a></li>
+  </ol>
+  <p class="here">Trong trang này</p>
+  <ol>
+    <li><a href="#quy-trinh">1. Một tính năng đi thế nào</a></li>
+    <li><a href="#bai-hoc">2. Bài học (lessons loop)</a></li>
+    <li><a href="#local">3. Chạy stack local</a></li>
+    <li><a href="#kiem-tra">4. Lệnh kiểm tra</a></li>
+    <li><a href="#qa-eval">5. Đo chất lượng Hỏi thầy</a></li>
+    <li><a href="#service-moi">6. Thêm service mới</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Quy trình phát triển</h1>
+  <p class="lede">Anh đưa yêu cầu, Claude làm trọn vòng. Luật đầy đủ nằm trong <code>CLAUDE.md</code> ở gốc repo; trang này tóm tắt để biết mỗi bước sinh ra cái gì và tìm ở đâu.</p>
+</header>
+
+<section id="quy-trinh">
+  <h2><span class="no">1</span>Một tính năng đi thế nào</h2>
+  <div class="flow" role="img" aria-label="Quy trình">
+    <div><b>Brainstorm</b>làm rõ với anh</div><i>→</i>
+    <div><b>Spec</b><code>docs/superpowers/specs/</code></div><i>→</i>
+    <div><b>Plan</b><code>docs/superpowers/plans/</code></div><i>→</i>
+    <div><b>TDD</b>đỏ → xanh → refactor</div><i>→</i>
+    <div><b>Review</b></div><i>→</i>
+    <div><b>Verify</b>chạy build/test, xem output</div><i>→</i>
+    <div><b>PR → CI</b><code>ci-gate</code> xanh</div><i>→</i>
+    <div><b>Merge</b>squash</div><i>→</i>
+    <div><b>Verify deploy</b>CD + verify-deploy</div><i>→</i>
+    <div><b>Retro</b>khi có lỗi</div>
+  </div>
+  <ul>
+    <li><b>Trunk-based:</b> nhánh ngắn → PR → CI xanh → Claude squash-merge. Không cần người review khi CI xanh. Không ai push thẳng <code>main</code> (trừ bot CD, chỉ trong <code>deploy/k8s/overlays/</code>).</li>
+    <li>Không nói "xong" khi chưa chạy lệnh kiểm tra và đọc kết quả. Trước mỗi commit đọc <code>git diff --stat</code>: không xóa nhầm, không file ngoài phạm vi.</li>
+    <li>Quyết định kiến trúc lớn ghi ADR trong <code>docs/adr/</code> (0002 nền tảng, 0003 LLM gateway, 0004 k8s và observability, 0005 GitOps CD).</li>
+    <li>PR đổi hợp đồng, deploy/k8s, Argo CD, bootstrap, workflow, migration DB hay route <code>app/api</code> của web phải sửa bộ trang <code>docs/system/</code> và thêm một dòng Lịch sử (CI job <code>system-docs</code>).</li>
+    <li>Quy ước code: Java 21, gói lục giác + ArchUnit, constructor injection, record cho DTO, Problem Details, không catch rỗng hay không log (web: <code>catchPolicy.test.ts</code>), coverage ≥ 80% cho <code>domain</code> và <code>application</code>, mỗi service một DB, Flyway. Rust: skill <code>rust-service-conventions</code>, mọi lệnh cargo qua Docker.</li>
+    <li>Test chờ trạng thái cuối có hạn chót, không sleep cố định; flake lặp lại thì sửa, không chạy lại.</li>
+  </ul>
+</section>
+
+<section id="bai-hoc">
+  <h2><span class="no">2</span>Bài học (lessons loop)</h2>
+  <p>Mọi lỗi (CI đỏ, test hỏng bất ngờ, bug trên prod, deploy hỏng) sinh một file <code>docs/lessons/YYYY-MM-DD-&lt;slug&gt;.md</code> theo mẫu trong <code>docs/lessons/README.md</code>: Triệu chứng, Nguyên nhân gốc, Cách sửa, Bắt sớm hơn thế nào, Mức nâng cấp.</p>
+  <ol class="steps">
+    <li>Lần đầu: chỉ ghi bài học.</li>
+    <li>Lần thứ hai: thêm một luật vào <code>CLAUDE.md</code> (hoặc skill liên quan).</li>
+    <li>Tự động hóa được: biến thành check cứng (lint, ArchUnit, bước CI, hook). Ví dụ: <code>check-pipe-early-close.sh</code> sau ba lần SIGPIPE; <code>check-system-docs.sh</code>.</li>
+  </ol>
+</section>
+
+<section id="local">
+  <h2><span class="no">3</span>Chạy stack local</h2>
+  <p>Máy dev yếu (2 core / 12 GB): giữ stack local ≤ khoảng 3 GB, việc nặng (kind, bootstrap) chỉ chạy trong CI. Không cài Rust hay Node trên máy: dùng Docker.</p>
+  <pre class="code"><code>docker compose -f deploy/local/docker-compose.yml up -d                 # Postgres + Redpanda + otel-lgtm
+docker compose -f deploy/local/docker-compose.yml --profile app up -d --build   # thêm các service</code></pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Service</th><th>Profile</th><th>Cổng (127.0.0.1)</th><th>mem_limit</th></tr></thead>
+    <tbody>
+      <tr><td>postgres</td><td>mặc định</td><td>5432</td><td>256m</td></tr>
+      <tr><td>redpanda</td><td>mặc định</td><td>19092</td><td>768m</td></tr>
+      <tr><td>lgtm (Grafana local)</td><td>mặc định</td><td>3000, 4317, 4318</td><td>1024m</td></tr>
+      <tr><td>order-svc</td><td>app</td><td>8080</td><td>768m</td></tr>
+      <tr><td>notify-svc</td><td>app</td><td>8081</td><td>128m</td></tr>
+      <tr><td>chart-svc</td><td>app</td><td>8082</td><td>64m</td></tr>
+      <tr><td>reading-tuvi</td><td>app</td><td>8083</td><td>384m</td></tr>
+      <tr><td>identity-svc</td><td>app</td><td>8084</td><td>512m</td></tr>
+      <tr><td>payment-svc</td><td>app</td><td>8085</td><td>512m</td></tr>
+      <tr><td>astro-chart-svc</td><td>app</td><td>8086</td><td>64m</td></tr>
+      <tr><td>reading-astro</td><td>app</td><td>8087</td><td>512m</td></tr>
+      <tr><td>mailpit</td><td>app</td><td>1025 (SMTP), 8025 (UI)</td><td>64m</td></tr>
+      <tr><td>web</td><td>app</td><td>3001 → 3000</td><td>256m</td></tr>
+      <tr><td>web-astro</td><td>astro-web</td><td>3002</td><td>384m</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chỉ bật phần cần: thêm <code>--no-deps &lt;tên service…&gt;</code>. Ví dụ Hỏi thầy: <code>postgres redpanda mailpit chart-svc identity-svc reading-tuvi</code>; thanh toán: <code>postgres redpanda mailpit identity-svc payment-svc</code>. Đừng bật reading-astro cùng toàn bộ profile app. Có volume <code>pgdata</code> từ trước F1.3 thì chạy <code>down -v</code> một lần để <code>init-db.sql</code> tạo đủ DB. Secret test nằm trong <code>deploy/local/.env.example</code>.</p>
+  <h4>Smoke test</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Lệnh</th><th>Kiểm</th></tr></thead>
+    <tbody>
+      <tr><td><code>scripts/smoke-flow.sh http://localhost:8080 http://localhost:8081</code></td><td>demo: <code>POST /orders</code> → notification xuất hiện</td></tr>
+      <tr><td><code>scripts/smoke-chart.sh http://localhost:8082</code></td><td>lá số 12 cung</td></tr>
+      <tr><td><code>scripts/smoke-reading.sh http://localhost:8083</code></td><td>luận cơ bản (15 mục, cuối là <code>disclaimer</code>), hôm nay, xem số</td></tr>
+      <tr><td><code>scripts/smoke-qa.sh</code></td><td>Hỏi thầy FREE và PAID trên provider giả</td></tr>
+      <tr><td><code>scripts/smoke-identity-payment.sh</code></td><td>khách → đăng nhập → đơn CREDIT_5 → SePay giả → 6 lượt; webhook lặp không đổi gì</td></tr>
+      <tr><td><code>scripts/smoke-web.sh http://localhost:3001</code></td><td>web sống, trang chính có "Lão Thiên Cơ"</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="kiem-tra">
+  <h2><span class="no">4</span>Lệnh kiểm tra</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Phần</th><th>Lệnh</th></tr></thead>
+    <tbody>
+      <tr><td>Java</td><td><code>mvn -q verify</code> (build, test, Spotless, coverage); <code>mvn spotless:apply</code> để format</td></tr>
+      <tr><td>Rust</td><td><code>scripts/cargo.sh fmt --check</code>, <code>clippy --all-targets -- -D warnings</code>, <code>deny check</code>, <code>test</code> (PowerShell: <code>scripts/cargo.ps1</code>)</td></tr>
+      <tr><td>web</td><td>trong container <code>node:22-alpine</code>: <code>npm ci &amp;&amp; npm run lint &amp;&amp; npm run typecheck &amp;&amp; npm test &amp;&amp; npm run build &amp;&amp; npm run check:bundle</code>; e2e Playwright: <code>npm run e2e</code> trong image Playwright (bắt buộc chạy khi đổi trang, form, nhãn mà e2e dùng)</td></tr>
+      <tr><td>k8s</td><td><code>docker run --rm -v "$PWD:/w" -w /w alpine/k8s:1.33.4 bash scripts/k8s-validate.sh</code></td></tr>
+      <tr><td>Cảnh báo</td><td><code>bash scripts/alerts-promtool.sh</code></td></tr>
+      <tr><td>Script</td><td><code>scripts/test/*.test.sh</code> (vd. <code>bash scripts/test/check-system-docs.test.sh</code>)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="qa-eval">
+  <h2><span class="no">5</span>Đo chất lượng Hỏi thầy (<code>tools/qa-eval</code>)</h2>
+  <p>Bộ đánh giá chạy <b>chỉ trên máy local</b>, không bao giờ nhắm prod hay dùng key prod. Hỏi các câu trong <code>questions.vi.jsonl</code> (dạng câu FREE, kèm câu nối tiếp) trên 5 lá số giả (<code>charts.json</code>), rồi chấm theo thang 100 điểm.</p>
+  <ol class="steps">
+    <li>Đặt <code>GEMINI_API_KEY</code> (key dev) vào <code>tools/qa-eval/.env</code>.</li>
+    <li>Bật reading-tuvi kèm file <code>-f tools/qa-eval/compose.eval.yml</code> (đặt <code>QA_EVAL_CAPTURE_DIR=/captures</code> để ghi prompt; chỉ có tác dụng khi <code>DEPLOY_ENV=local</code>, không manifest k8s nào đặt biến này).</li>
+    <li>Chạy: <code>docker run --rm --network host -v "$PWD/tools/qa-eval:/e" -w /e -e PAUSE_MS=7000 node:22-alpine node run.mjs</code> (<code>ONLY=</code> để chạy một phần).</li>
+    <li>Ghi nhận xét chấm, rồi <code>node score.mjs runs/&lt;stamp&gt;.json</code>.</li>
+  </ol>
+  <p>Ngưỡng: điểm trung bình ≥ 85, không câu nào bịa, tối đa 2 câu từ chối sai, mọi câu phải từ chối đều bị từ chối. Một thay đổi prompt hay bộ lọc chỉ được ship khi điểm trung bình không giảm và không câu nào tụt quá 10 điểm. Thiết kế: <code>docs/superpowers/specs/2026-12-07-qa-quality-loop-design.md</code>.</p>
+</section>
+
+<section id="service-moi">
+  <h2><span class="no">6</span>Thêm service mới</h2>
+  <ol class="steps">
+    <li><code>scripts/new-service.sh --lang java|rust --name &lt;tên&gt; --port &lt;8086-8999&gt;</code> (tên có ít nhất một dấu gạch, 3–30 ký tự). Script render từ <code>templates/</code> và đăng ký: Maven/Cargo (+ Cargo.lock), job CI và <code>ci-gate</code>, k8s base + overlay e2e, dependabot, compose, OpenAPI stub (chèn ở các comment <code>new-service: &lt;point&gt;</code>). Service mới đã có sẵn health, log JSON, trace, metric, Dockerfile. Chạy bị từ chối thì không đổi gì.</li>
+    <li>Merge; CI trên main publish ảnh. Đặt package GHCR thành public.</li>
+    <li>PR tiếp theo: <code>scripts/new-service.sh --prod &lt;tên&gt;</code>: kiểm kéo ảnh ẩn danh được, rồi thêm vào overlay prod (<code>newTag: main</code>) và danh sách <code>SERVICES</code> của CD.</li>
+    <li>Việc tay còn lại (skill <code>new-service</code>): database, topic Kafka, secret (thêm dòng <code>secrets.tsv</code> rồi seal), smoke test, cập nhật bộ trang này.</li>
+  </ol>
+  <p>CI job <code>scaffold</code> render và build service mẫu trên mỗi thay đổi template (không bao giờ commit chúng); test: <code>scripts/test/new-service.test.sh</code>.</p>
+</section>
+<div class="pager"><a href="van-hanh.html">← Deploy và vận hành</a><a href="index.html">Về tổng quan →</a></div>
+</main>
+</div>
+</body>
+</html>
