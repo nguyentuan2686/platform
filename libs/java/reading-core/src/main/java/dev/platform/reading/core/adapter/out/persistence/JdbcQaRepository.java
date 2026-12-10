@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -98,27 +99,49 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   private final JdbcTemplate jdbc;
 
+  /** Written to {@code qa_reading.prompt_version} at insert; null: the column is not written. */
+  private final Integer promptVersion;
+
+  /** For a site whose schema has no {@code prompt_version} column. */
   public JdbcQaRepository(JdbcTemplate jdbc) {
+    this(jdbc, null);
+  }
+
+  /** Records {@code promptVersion} (the site's current prompt version) on every new reading. */
+  public JdbcQaRepository(JdbcTemplate jdbc, Integer promptVersion) {
     this.jdbc = jdbc;
+    this.promptVersion = promptVersion;
   }
 
   @Override
   public boolean insert(QaReading r, NewMessage first) {
+    boolean versioned = promptVersion != null;
+    Object[] base = {
+      r.id(),
+      r.subjectKind(),
+      r.subjectId(),
+      r.kind().name(),
+      r.topicKey(),
+      r.lang(),
+      r.chartHash(),
+      r.status().name(),
+      r.refusalReason(),
+      ts(r.createdAt())
+    };
+    Object[] args = base;
+    if (versioned) {
+      args = Arrays.copyOf(base, base.length + 1);
+      args[base.length] = promptVersion;
+    }
     int rows =
         jdbc.update(
             "insert into qa_reading (id, subject_kind, subject_id, kind, topic, lang, chart_hash,"
-                + " status, refusal_reason, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                + " on conflict (id) do nothing",
-            r.id(),
-            r.subjectKind(),
-            r.subjectId(),
-            r.kind().name(),
-            r.topicKey(),
-            r.lang(),
-            r.chartHash(),
-            r.status().name(),
-            r.refusalReason(),
-            ts(r.createdAt()));
+                + " status, refusal_reason, created_at"
+                + (versioned ? ", prompt_version" : "")
+                + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+                + (versioned ? ", ?" : "")
+                + ") on conflict (id) do nothing",
+            args);
     if (rows == 0) {
       return false;
     }

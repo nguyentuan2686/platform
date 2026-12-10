@@ -1,25 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { notFound } from "next/navigation";
-import { cfg } from "@/lib/config";
 import { assignUnmatched, completeRefundRequest, resolveUnmatched, type Resolution } from "@/lib/payment";
 import { unmatchedReasonLabel } from "@/lib/products";
-import { getViewer } from "@/lib/session";
 import { logRefusalOrThrow } from "@/lib/degrade";
 import { UpstreamProblem } from "@/lib/upstream";
+import { requireAdmin } from "./admin";
 
 /** Never carries the admin token or upstream detail: labels only. */
 export type AdminState = { ok: string; error?: never } | { error: string; ok?: never } | null;
 
 const PAGE = "/vi/quan-tri";
 const RESOLUTIONS: readonly Resolution[] = ["REFUNDED_MANUALLY", "IGNORED"];
-
-/** Every admin action re-checks first: an account in ADMIN_ACCOUNT_IDS, with ADMIN_API_TOKEN set. */
-async function requireAdmin(): Promise<void> {
-  const viewer = await getViewer();
-  if (viewer.kind !== "account" || !viewer.isAdmin || !cfg().adminToken) notFound();
-}
 
 function txId(fd: FormData): number | null {
   const raw = fd.get("id");

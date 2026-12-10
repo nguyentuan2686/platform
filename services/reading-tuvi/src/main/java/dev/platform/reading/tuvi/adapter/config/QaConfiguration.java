@@ -22,6 +22,7 @@ import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
 import dev.platform.reading.tuvi.application.qa.QaFrames;
 import dev.platform.reading.tuvi.application.qa.QaService;
+import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
 import dev.platform.starter.telemetry.PlatformMeter;
 import io.opentelemetry.api.OpenTelemetry;
 import java.security.SecureRandom;
@@ -41,7 +42,7 @@ class QaConfiguration {
 
   @Bean
   QaRepositoryPort qaRepository(JdbcTemplate jdbc) {
-    return new JdbcQaRepository(jdbc);
+    return new JdbcQaRepository(jdbc, PromptBuilder.PROMPT_VERSION);
   }
 
   @Bean

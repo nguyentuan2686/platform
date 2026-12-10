@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { cfg } from "@/lib/config";
+import Link from "next/link";
 import { formatDateTimeVn, formatVnd } from "@/lib/format";
 import { listRefundRequests, listUnmatched } from "@/lib/payment";
 import { unmatchedReasonLabel } from "@/lib/products";
-import { getViewer } from "@/lib/session";
 import { AssignForm, CompleteRefundForm, ResolveForm } from "./AdminForms";
+import { requireAdmin } from "./admin";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Quản trị", robots: { index: false, follow: false } };
 
-/** Operator queues. 404 (not 403) for everyone but ADMIN_ACCOUNT_IDS, and when no admin token is set. */
+/** Operator queues. 404 (not 403) for everyone but an admin account, and when no admin token is set. */
 export default async function AdminPage() {
-  const viewer = await getViewer();
-  if (viewer.kind !== "account" || !viewer.isAdmin || !cfg().adminToken) notFound();
+  await requireAdmin();
   const [unmatched, refunds] = await Promise.all([listUnmatched(), listRefundRequests()]);
 
   return (
     <main className="admin">
+      <nav className="admin-tabs" aria-label="Mục quản trị">
+        <span aria-current="page">Thanh toán</span>
+        <Link href="/vi/quan-tri/hoi-dap">Hỏi đáp</Link>
+      </nav>
       <h1 className="h-display">Quản trị</h1>
 
       <h2 className="h-display tx-h">Chưa khớp</h2>

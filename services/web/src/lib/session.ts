@@ -72,6 +72,7 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   try {
     const who = await me(token);
     if (who.kind === "guest") return { kind: "guest", guestId: who.guest_id, token };
+    const ent = await entitlements(token);
     return {
       kind: "account",
       accountId: who.account_id,
@@ -79,8 +80,9 @@ export const getViewer = cache(async (): Promise<Viewer> => {
       displayName: who.display_name ?? "",
       username: who.username ?? "",
       token,
-      entitlements: await entitlements(token),
-      isAdmin: cfg().adminIds.has(who.account_id),
+      entitlements: ent,
+      // ADMIN_ACCOUNT_IDS here, or identity-svc's own admin list (ADMIN_EMAILS / ADMIN_USERNAMES): both server-side only.
+      isAdmin: cfg().adminIds.has(who.account_id) || ent.admin === true,
     };
   } catch (e) {
     if (e instanceof UpstreamProblem && e.status === 401) return { kind: "anon" };

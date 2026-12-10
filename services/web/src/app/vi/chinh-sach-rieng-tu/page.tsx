@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <main className="legal">
       <h1>Chính sách riêng tư</h1>
-      <p className="updated">Cập nhật ngày 29/11/2026</p>
+      <p className="updated">Cập nhật ngày 10/12/2026</p>
 
       <h2>Dữ liệu chúng tôi thu thập</h2>
       <ul>
@@ -49,6 +49,11 @@ export default function PrivacyPage() {
       <p>
         Các cuộc trò chuyện miễn phí được lưu tối đa 90 ngày rồi tự động xóa. Câu hỏi trả phí được giữ trong lịch sử
         của bạn cho đến khi bạn xóa.
+      </p>
+      <p>
+        Để cải thiện chất lượng câu trả lời, người vận hành trang có thể đọc câu hỏi và câu trả lời của Lão Thiên Cơ,
+        không kèm ngày giờ sinh, tên, email hay mã tài khoản của người hỏi, và ghi lại đánh giá của mình. Đánh giá đó
+        bị xóa cùng cuộc trò chuyện.
       </p>
 
       <h2>Chuyển dữ liệu ra nước ngoài để luận giải bằng AI</h2>

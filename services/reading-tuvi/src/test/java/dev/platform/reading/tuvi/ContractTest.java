@@ -12,6 +12,15 @@ import dev.platform.reading.core.application.qa.QaConflictException;
 import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaMergeUseCase;
 import dev.platform.reading.core.application.qa.QaStatus;
+import dev.platform.reading.core.application.qa.admin.AdminItem;
+import dev.platform.reading.core.application.qa.admin.AdminKind;
+import dev.platform.reading.core.application.qa.admin.AdminPage;
+import dev.platform.reading.core.application.qa.admin.AdminSource;
+import dev.platform.reading.core.application.qa.admin.AdminStats;
+import dev.platform.reading.core.application.qa.admin.AdminThread;
+import dev.platform.reading.core.application.qa.admin.QaAdminUseCase;
+import dev.platform.reading.core.application.qa.admin.Rating;
+import dev.platform.reading.core.application.qa.admin.Review;
 import dev.platform.reading.tuvi.adapter.in.web.QaController;
 import dev.platform.reading.tuvi.adapter.in.web.QaMergeController;
 import dev.platform.reading.tuvi.adapter.in.web.ReadingController;
@@ -57,7 +66,8 @@ import tools.jackson.databind.json.JsonMapper;
   QaController.class,
   QaMergeController.class,
   dev.platform.reading.tuvi.adapter.in.web.NumberCheckController.class,
-  dev.platform.reading.tuvi.adapter.in.web.YearController.class
+  dev.platform.reading.tuvi.adapter.in.web.YearController.class,
+  dev.platform.reading.tuvi.adapter.in.web.QaAdminController.class
 })
 @Import({
   PlatformWebAutoConfiguration.class,
@@ -71,6 +81,93 @@ class ContractTest {
 
   @MockitoBean QaService qa;
   @MockitoBean QaMergeUseCase qaMerge;
+  @MockitoBean QaAdminUseCase qaAdmin;
+
+  private ResultActions adminCall(
+      org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req)
+      throws Exception {
+    return mvc.perform(req.header("X-Internal-Token", INTERNAL).header("X-Admin-Account", "acc-1"));
+  }
+
+  @Test
+  void admin_qa_bodies_match_the_spec_schema() throws Exception {
+    Instant at = Instant.parse("2026-12-10T03:00:00Z");
+    LocalDate day = LocalDate.of(2026, 12, 10);
+    Review review = new Review(Rating.BAD, null, at);
+    when(qaAdmin.list(any(), any()))
+        .thenReturn(
+            new AdminPage(
+                List.of(
+                    new AdminItem(
+                        QA_ID,
+                        at,
+                        "TaiLoc",
+                        AdminKind.ADMIN,
+                        AdminSource.LLM,
+                        "groq",
+                        2,
+                        "Tài lộc?",
+                        Rating.GOOD),
+                    new AdminItem(
+                        QA_ID,
+                        at,
+                        "TaiLoc",
+                        AdminKind.FREE,
+                        AdminSource.REFUSED,
+                        null,
+                        1,
+                        null,
+                        null)),
+                day.minusDays(6),
+                day,
+                1,
+                20,
+                2,
+                false,
+                new AdminPage.Search(2, 2000, false)));
+    when(qaAdmin.thread(any(), any()))
+        .thenReturn(
+            new AdminThread(
+                QA_ID,
+                at,
+                "TaiLoc",
+                AdminKind.PAID,
+                AdminSource.LLM,
+                "ANSWERED",
+                null,
+                10,
+                List.of(
+                    new AdminThread.Turn(0, "Hỏi", "Đáp", AdminSource.LLM, "groq", at, at),
+                    new AdminThread.Turn(1, "Thêm", null, null, null, at, null)),
+                review));
+    when(qaAdmin.review(any(), any(), any(), any())).thenReturn(review);
+    var window = new AdminStats.Window(Map.of(AdminSource.LLM, 3), 3, 0.0, 1500L, null);
+    when(qaAdmin.stats()).thenReturn(new AdminStats(window, window));
+
+    JsonNode list = JsonMapper.shared().readTree(okBody(adminCall(get("/tuvi/admin/qa?q=x"))));
+    JsonNode thread =
+        JsonMapper.shared().readTree(okBody(adminCall(get("/tuvi/admin/qa/" + QA_ID))));
+    JsonNode stats = JsonMapper.shared().readTree(okBody(adminCall(get("/tuvi/admin/qa/stats"))));
+    JsonNode saved =
+        JsonMapper.shared()
+            .readTree(
+                okBody(
+                    adminCall(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/tuvi/admin/qa/" + QA_ID + "/review")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"rating\":\"bad\"}"))));
+
+    assertThat(ContractSupport.componentSchema("QaAdminList").validate(list)).isEmpty();
+    assertThat(ContractSupport.componentSchema("QaAdminThread").validate(thread)).isEmpty();
+    assertThat(ContractSupport.componentSchema("QaAdminStats").validate(stats)).isEmpty();
+    assertThat(ContractSupport.componentSchema("QaAdminReview").validate(saved)).isEmpty();
+    assertThat(stats.get("today").get("by_source").get("failed").asInt()).isZero();
+    JsonNode bad = JsonMapper.shared().readTree("{\"items\":[{}],\"turns\":[{}],\"today\":1}");
+    for (String s : List.of("QaAdminList", "QaAdminThread", "QaAdminStats", "QaAdminReview")) {
+      assertThat(ContractSupport.componentSchema(s).validate(bad)).as(s).isNotEmpty();
+    }
+  }
 
   @MockitoBean dev.platform.reading.tuvi.application.number.NumberCheckService numberCheck;
 
@@ -251,7 +348,11 @@ class ContractTest {
             "POST /internal/qa/merge",
             "POST /tuvi/number-check",
             "GET /tuvi/number-check/quota",
-            "GET /tuvi/year/{year}");
+            "GET /tuvi/year/{year}",
+            "GET /tuvi/admin/qa",
+            "GET /tuvi/admin/qa/stats",
+            "GET /tuvi/admin/qa/{id}",
+            "PUT /tuvi/admin/qa/{id}/review");
     assertThat(served).containsAll(declared);
   }
 

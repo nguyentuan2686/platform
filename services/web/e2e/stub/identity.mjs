@@ -335,7 +335,9 @@ export function handle(req, res, body, send) {
         return true;
       }
       const acc = [...accounts.values()].find((a) => a.account_id === who.account_id);
-      send(res, 200, { credits: acc?.credits ?? 0, pass: acc?.pass ?? null, features: [] });
+      // like ADMIN_USERNAMES of identity-svc: a login name starting "admin." is an admin account
+      const admin = typeof who.username === "string" && who.username.startsWith("admin.");
+      send(res, 200, { credits: acc?.credits ?? 0, pass: acc?.pass ?? null, features: [], ...(admin ? { admin: true } : {}) });
       return true;
     }
     case "GET /me/login-methods": {
