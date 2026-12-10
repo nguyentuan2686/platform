@@ -897,10 +897,14 @@ paths:
   /internal/credits/consume:
     post:
       operationId: consumeCredit
-      summary: Spend one unit (year pass, month pass, then credits) for a reading. Idempotent on reading_id.
+      summary: Spend one unit (admin, year pass, month pass, then credits) for a reading. Idempotent on reading_id.
       description: >-
         For reading-svc. The account needs a chart profile. The first success locks the account's
-        birth data. A repeated reading_id answers the same 200 without a second charge.
+        birth data. A repeated reading_id answers the same 200 without a second charge. An admin
+        account (tử vi site, username in ADMIN_USERNAMES or verified email in ADMIN_EMAILS) gets
+        source ADMIN: nothing is spent and no ledger entry is written; after ADMIN_DAILY_CAP admin
+        questions in the Vietnam day it is 409 `daily_cap`. Refunding an ADMIN reading returns
+        nothing and only blocks reusing its reading_id.
       parameters:
         - $ref: '#/components/parameters/CreditSite'
       requestBody:
@@ -1228,9 +1232,14 @@ components:
         calendar: {type: string, enum: [VN, CN]}
     Entitlements:
       type: object
-      required: [credits, pass, features]
+      required: [credits, pass, features, admin]
       properties:
         credits: {type: integer, minimum: 0}
+        admin:
+          type: boolean
+          description: >-
+            True for an admin account (server config only): questions are not charged, up to a hidden
+            daily cap. Grants nothing else.
         pass:
           type: [object, 'null']
           required: [kind, ends_at, questions_left]
@@ -1265,7 +1274,7 @@ components:
       type: object
       required: [source, credits_left]
       properties:
-        source: {type: string, enum: [CREDIT, PASS]}
+        source: {type: string, enum: [CREDIT, PASS, ADMIN]}
         credits_left: {type: integer, minimum: 0}
     RefundRequest:
       type: object

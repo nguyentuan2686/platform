@@ -41,6 +41,13 @@ describe("BalanceChip", () => {
     expect(await text()).toBe("Thẻ năm");
   });
 
+  it("shows an admin account as unlimited instead of its credits or pass", async () => {
+    getViewer.mockResolvedValue(account({ credits: 3, pass: { kind: "MONTH", ends_at: future(), questions_left: 2 }, features: [], admin: true }));
+    expect(await text()).toBe("Admin · không giới hạn");
+    getViewer.mockResolvedValue(account({ credits: 3, pass: null, features: [], admin: false }));
+    expect(await text()).toBe("Còn 3 lượt");
+  });
+
   it("ignores an expired pass", async () => {
     getViewer.mockResolvedValue(account({ credits: 0, pass: { kind: "YEAR", ends_at: past(), questions_left: null }, features: [] }));
     expect(await text()).toBe("Còn 0 lượt");

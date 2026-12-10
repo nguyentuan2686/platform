@@ -6,7 +6,9 @@ import dev.platform.identity.domain.PassKind;
 import java.time.Instant;
 import java.util.List;
 
-public record EntitlementResponse(int credits, PassBody pass, List<String> features) {
+/** {@code admin}: the account's questions are not charged (server config only). */
+public record EntitlementResponse(
+    int credits, PassBody pass, List<String> features, boolean admin) {
 
   public record PassBody(
       PassKind kind,
@@ -18,6 +20,6 @@ public record EntitlementResponse(int credits, PassBody pass, List<String> featu
         view.pass() == null
             ? null
             : new PassBody(view.pass().kind(), view.pass().endsAt(), view.pass().questionsLeft());
-    return new EntitlementResponse(view.credits(), pass, view.features());
+    return new EntitlementResponse(view.credits(), pass, view.features(), view.admin());
   }
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteChart } from "@/components/DeleteChart";
 import { ProfileCard, type ChartSummary } from "@/components/ProfileCard";
+import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, loginMethods, type LoginMethods, type Profile } from "@/lib/identity";
 import { LoginMethodsSection } from "@/components/LoginMethodsSection";
@@ -76,7 +77,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const methods = await methodsOf(viewer.token);
   const sp = await searchParams;
   const c = cfg();
-  const { credits } = viewer.entitlements;
+  const { credits, admin } = viewer.entitlements;
 
   return (
     <main className="account">
@@ -106,7 +107,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           <div className="t">Số lượt còn lại</div>
           <div className="s">Lượt không hết hạn</div>
         </div>
-        <span className="r">{credits} lượt</span>
+        <span className="r">{admin ? ADMIN_BALANCE : `${credits} lượt`}</span>
       </div>
       <nav className="account-links" aria-label="Thanh toán">
         <Link href="/vi/mua" className="tag">

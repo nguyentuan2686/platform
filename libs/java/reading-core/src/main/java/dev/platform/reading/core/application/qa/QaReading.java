@@ -30,6 +30,18 @@ public record QaReading(
     AnswerSource answerSource) {
 
   /**
+   * identity-svc's consume source for an admin account's question (never charged). Stored in {@code
+   * credit_source}, it marks the readings an admin made, so stats and reviews can leave them out
+   * ({@code credit_source = 'ADMIN'}).
+   */
+  public static final String ADMIN_SOURCE = "ADMIN";
+
+  /** Asked by an admin account (not charged); see {@link #ADMIN_SOURCE}. */
+  public boolean admin() {
+    return ADMIN_SOURCE.equals(creditSource);
+  }
+
+  /**
    * Still owed an answer or a refund, so never deletable: {@link QaStatus#IN_PROGRESS}, or a
    * charged PAID reading that is refunded after its outcome is stored (a model refusal, an
    * extractive answer) whose refund has not been recorded yet. The JDBC adapter mirrors this

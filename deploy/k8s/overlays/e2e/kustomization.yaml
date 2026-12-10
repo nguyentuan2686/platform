@@ -52,6 +52,7 @@ secretGenerator:
   - {name: reading-astro-secrets, namespace: apps, envs: [secrets/reading-astro-secrets.env]}
   - {name: identity-svc-secrets, namespace: apps, envs: [secrets/identity-svc-secrets.env]}
   - {name: identity-svc-auth-secrets, namespace: apps, envs: [secrets/identity-svc-auth-secrets.env]} # optional in prod
+  - {name: identity-svc-admin-secrets, namespace: apps, envs: [secrets/identity-svc-admin-secrets.env]} # optional in prod
   - {name: payment-svc-secrets, namespace: apps, envs: [secrets/payment-svc-secrets.env]}
   - {name: web-secrets, namespace: apps, envs: [secrets/web-secrets.env]}
   - {name: web-astro-secrets, namespace: apps, envs: [secrets/web-astro-secrets.env]}

@@ -159,6 +159,57 @@ class QaPipelineTest {
   }
 
   @Test
+  void an_admin_question_takes_the_paid_path_and_the_reading_is_marked_admin() {
+    when(identity.consume(subject.id(), id, TOPIC))
+        .thenReturn(new ConsumeOutcome.Charged(QaReading.ADMIN_SOURCE));
+    when(repo.markCharged(id, QaReading.ADMIN_SOURCE)).thenReturn(true);
+    when(gateway.complete(any())).thenReturn(new LlmCompletion("answer", "model", 1, 1));
+
+    var job = (Prepared.Job) pipeline.prepare(command(QaKind.PAID, QUESTION));
+
+    assertThat(job.followUpsLeft()).isEqualTo(2);
+    assertThat(pipeline.generate(job)).isInstanceOf(QaOutcome.Answered.class);
+    // the free quota and its global cap are never consulted; the charge goes through identity
+    verify(store, never()).insertFree(any(), any(), any(), any());
+    verify(identity, times(1)).consume(subject.id(), id, TOPIC);
+    verify(repo).markCharged(id, "ADMIN");
+    verify(gateway, times(1)).complete(any());
+  }
+
+  @Test
+  void a_reading_is_admin_only_when_identity_answered_admin() {
+    QaReading created =
+        QaReading.create(
+            id, subject, QaKind.PAID, TOPIC, LANG, "hash", QaStatus.PENDING, null, NOW);
+    assertThat(created.admin()).isFalse();
+    assertThat(withSource(created, "ADMIN").admin()).isTrue();
+    assertThat(withSource(created, "CREDIT").admin()).isFalse();
+    assertThat(withSource(created, "PASS").admin()).isFalse();
+  }
+
+  private static QaReading withSource(QaReading r, String source) {
+    return new QaReading(
+        r.id(),
+        r.subjectKind(),
+        r.subjectId(),
+        r.kind(),
+        r.topicKey(),
+        r.lang(),
+        r.chartHash(),
+        r.status(),
+        r.refusalReason(),
+        source,
+        r.attempts(),
+        r.nextAttemptAt(),
+        r.retryUntil(),
+        r.lastError(),
+        r.createdAt(),
+        r.answeredAt(),
+        r.refundedAt(),
+        r.answerSource());
+  }
+
+  @Test
   void exhausted_paid_reading_is_refunded_by_the_retry_job_once() {
     when(gateway.complete(any())).thenThrow(new AllProvidersExhaustedException());
     when(repo.markRetrying(eq(id), eq(1), any(), any(), eq("all_providers_exhausted")))

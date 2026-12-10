@@ -8,6 +8,7 @@ import { FollowUpBox } from "@/components/FollowUpBox";
 import { QaLive, QaResult } from "@/components/QaResult";
 import { TopicGrid } from "@/components/TopicGrid";
 import { SETTLED, useQaStream, type QaView } from "@/components/useQaStream";
+import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import type { Topic } from "@/lib/identity";
 import { newUuid } from "@/lib/ids";
 import type { QaKind } from "@/lib/qa";
@@ -48,8 +49,11 @@ export function QaAsk({
   context,
   initialTopic,
   initialQuestion,
+  unlimited = false,
 }: {
   canPay: boolean;
+  /** An admin account: the paid ask shows the unlimited balance instead of spending a credit. */
+  unlimited?: boolean;
   freeLeft: number;
   needsConsent: boolean;
   isGuest: boolean;
@@ -215,7 +219,7 @@ export function QaAsk({
           <div className="qa-buttons">
             {canPay && (
               <button type="button" className="btn" onClick={() => void submit("PAID")}>
-                Dùng 1 lượt để hỏi
+                {unlimited ? `Hỏi (${ADMIN_BALANCE})` : "Dùng 1 lượt để hỏi"}
               </button>
             )}
             <button

@@ -216,6 +216,9 @@ services:
       FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
       OIDC_FACEBOOK_REDIRECT_URIS: ${OIDC_FACEBOOK_REDIRECT_URIS:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      # Tử vi admins (questions not charged); empty = none. Local test values only, e.g. local-test-admin.
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     ports:

@@ -43,6 +43,14 @@ platform:
 
 identity:
   web-base-url: ${WEB_BASE_URL:http://localhost:3001}
+  # Admins of the tử vi site: questions are not charged (source ADMIN), at most ADMIN_DAILY_CAP a Vietnam day.
+  # Comma-separated, case-insensitive: usernames of username/password logins, verified account emails (Google,
+  # magic link, a confirmed password-account email; never a pending one). Empty = no admins. Prod: the Sealed Secret
+  # identity-svc-admin-secrets. A malformed entry fails startup.
+  admin:
+    usernames: ${ADMIN_USERNAMES:}
+    emails: ${ADMIN_EMAILS:}
+    daily-cap: ${ADMIN_DAILY_CAP:200}
   profile:
     # base64 of 32 bytes (AES-256); startup fails when missing or the wrong length.
     enc-key: ${PROFILE_ENC_KEY:}

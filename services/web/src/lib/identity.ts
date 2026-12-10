@@ -15,6 +15,8 @@ export type Entitlements = {
   credits: number;
   pass: { kind: PassKind; ends_at: string; questions_left: number | null } | null;
   features: ("daily_detail" | "yearly_reading")[];
+  /** Questions are not charged (identity's server config only); optional for older identity responses. */
+  admin?: boolean;
 };
 export type Topic = "TinhDuyen" | "SuNghiep" | "TaiLoc" | "SucKhoe" | "GiaDao" | "VanNam";
 export type LedgerEntry = {
