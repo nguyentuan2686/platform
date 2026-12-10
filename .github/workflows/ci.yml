@@ -97,10 +97,16 @@ jobs:
               - 'contracts/events/payment-succeeded.v1.schema.json'
               - 'libs/java/**'
             web:
+              - 'packages/web-core/**' # the shared web core (npm workspace) and the root manifest and lockfile
+              - 'package.json'
+              - 'package-lock.json'
               - 'services/web/**'
               - 'knowledge/tuvi/**'
               - 'deploy/k8s/overlays/prod/domain/**' # the build-time WEB_ORIGIN (scripts/web-origin.sh)
             web_astro:
+              - 'packages/web-core/**'
+              - 'package.json'
+              - 'package-lock.json'
               - 'services/web-astro/**'
               - 'contracts/openapi/web-astro.yaml'
             astro_chart_svc:
