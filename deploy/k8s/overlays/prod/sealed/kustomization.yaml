@@ -10,8 +10,10 @@ resources:
   - alerting-secrets.sealedsecret.yaml
   - cloudflared-secrets.sealedsecret.yaml
   - gdrive-secrets.sealedsecret.yaml
+  - grafana-secrets.sealedsecret.yaml
   - identity-svc-secrets.sealedsecret.yaml
   - namespace-edge.yaml
+  - notify-grafana-secrets.sealedsecret.yaml
   - notify-svc-secrets.sealedsecret.yaml
   - notify-telegram-secrets.sealedsecret.yaml
   - ops-secrets.sealedsecret.yaml

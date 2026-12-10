@@ -58,4 +58,6 @@ secretGenerator:
   - {name: postgres-secrets, namespace: data, envs: [secrets/postgres-secrets.env]}
   - {name: postgres-astro-secrets, namespace: data, envs: [secrets/postgres-astro-secrets.env]} # optional in prod (astrology site not live)
   - {name: alerting-secrets, namespace: observability, envs: [secrets/alerting-secrets.env]} # optional in prod; here it drives the contact-point e2e check
+  - {name: grafana-secrets, namespace: observability, envs: [secrets/grafana-secrets.env]} # Grafana admin password (e2e-observability logs in with it)
+  - {name: notify-grafana-secrets, namespace: apps, envs: [secrets/notify-grafana-secrets.env]} # optional in prod; notify-svc reads Grafana alert history
   - {name: ops-secrets, namespace: data, envs: [secrets/ops-secrets.env]} # optional in prod; here it points the backup/heartbeat at MinIO

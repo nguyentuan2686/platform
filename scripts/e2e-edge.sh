@@ -10,6 +10,9 @@
 #   rate-limit       a burst on /webhooks/sepay from one client IP gets 429; another client IP still passes
 #   strict-limit     a burst on /vi/dang-nhap gets 429 within 25 requests; / for that IP still passes
 #   action-limit     a burst of Server Action POSTs (header Next-Action) to / gets 429 within 40; a plain POST / passes
+#   grafana-access   Host giamsat.<APP_DOMAIN> (IngressRoute grafana of prod-platform, the real lgtm synced by Argo CD):
+#                    with both Cloudflare Access headers it reaches Grafana; without them, or with only one, 403
+#   grafana-login    through that route Grafana still refuses an anonymous API call (401)
 # The 401 of payment-svc for a webhook without the key is checked against the real service in the kind job
 # (scripts/k8s-e2e.sh, webhook-auth). Prints `OK <check>` / `FAIL <check>: <reason>`; the first failure exits 1.
 set -euo pipefail
@@ -126,6 +129,32 @@ done
 [ "$n429" -gt 0 ] || fail action-limit "40 Server Action POSTs from one client IP got no 429"
 [ "$(req 192.0.2.7 POST /)" = "200 stub-web" ] || fail action-limit "a POST / without Next-Action was limited by the action limit"
 echo "OK action-limit ($n429 of 40 limited)"
+
+# grafana: giamsat.<APP_DOMAIN> -> the real lgtm (prod-platform is synced in CI mode). Header values are not verified
+# by Traefik (presence check only), so any non-empty value stands in for Cloudflare Access here.
+greq() { # greq <path> [curl args...]: prints the HTTP status
+  local path="$1" code
+  shift
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: giamsat.$domain" \
+    -H "Cf-Connecting-IP: 192.0.2.8" "$@" "http://127.0.0.1:$PORT$path")" || code=000
+  printf '%s\n' "$code"
+}
+access=(-H 'Cf-Access-Jwt-Assertion: e2e.unverified.jwt' -H 'Cf-Access-Authenticated-User-Email: e2e@example.invalid')
+deadline=$((SECONDS + 300)) # lgtm may still be starting
+until [ "$(greq /api/health "${access[@]}")" = 200 ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail grafana-access "GET /api/health with the Access headers never got 200 from Grafana: $(greq /api/health "${access[@]}")"
+  sleep 3
+done
+got="$(greq /api/health)"
+[ "$got" = 403 ] || fail grafana-access "no Access headers got $got, want 403"
+got="$(greq /api/health -H 'Cf-Access-Jwt-Assertion: e2e.unverified.jwt')"
+[ "$got" = 403 ] || fail grafana-access "only Cf-Access-Jwt-Assertion got $got, want 403"
+got="$(greq /api/health -H 'Cf-Access-Authenticated-User-Email: e2e@example.invalid')"
+[ "$got" = 403 ] || fail grafana-access "only Cf-Access-Authenticated-User-Email got $got, want 403"
+echo "OK grafana-access"
+got="$(greq /api/dashboards/uid/platform-red "${access[@]}")"
+[ "$got" = 401 ] || fail grafana-login "anonymous dashboard API through the Access route got $got, want 401"
+echo "OK grafana-login"
 
 kubectl -n apps delete deploy/stub-web deploy/stub-payment-svc svc/web svc/payment-svc --wait=false >/dev/null
 kubectl delete -f "$tmp/edge.yaml" --wait=false >/dev/null

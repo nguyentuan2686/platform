@@ -98,6 +98,8 @@ Save the output as `deploy/k8s/overlays/prod/sealed/sealing-cert.crt` in your ch
 Then fill one file per secret in `deploy/k8s/overlays/prod/secrets.local/<name>.env` (`KEY=value` lines). The names and keys are in `deploy/k8s/overlays/prod/secrets.tsv`:
 - The 7 required app/data secrets. Generate passwords and tokens with `openssl rand -hex 32`, and the AES keys (`QA_ENC_KEY`, `PROFILE_ENC_KEY`) and the xem-số HMAC key `NUMBER_CHECK_HMAC_KEY` (in `reading-tuvi-secrets`) with `openssl rand -base64 32`. `INTERNAL_API_TOKEN` must be the same value in every secret that has it, and the `*_DB_PASSWORD` values in `postgres-secrets` must match `DB_PASSWORD` of the matching service. A key ending in `?` may be empty. `identity-svc-secrets` also holds the SMTP relay login `MAIL_USERNAME` and `MAIL_PASSWORD` (from the provider; never in a manifest). Both may stay empty for the quick-tunnel preview: login mail then fails with 503 until a relay is set.
 - `alerting-secrets`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+- `grafana-secrets`: `GRAFANA_ADMIN_PASSWORD`, mật khẩu của user `admin` trong Grafana. Sinh bằng `openssl rand -base64 24` và lưu vào password manager. Đây là secret bắt buộc: thiếu nó thì pod `lgtm` không khởi động (Grafana không bao giờ chạy với mật khẩu mặc định `admin:admin`). Xem mục "Grafana trên điện thoại" ở §8.
+- `notify-grafana-secrets` (tùy chọn): `GRAFANA_ADMIN_PASSWORD`, đúng giá trị như trong `grafana-secrets`. notify-svc dùng nó để đọc lịch sử cảnh báo cho báo cáo Excel hằng ngày.
 - `ops-secrets`: the `S3_*` values and both Healthchecks URLs.
 - `cloudflared-secrets`: `TUNNEL_TOKEN`, only with a named tunnel.
 
@@ -248,7 +250,7 @@ The ServiceAccount `ops-reader` (`deploy/k8s/overlays/prod/platform/ops-reader.y
    docker run --rm --network container:ts-prod -e HTTPS_PROXY=socks5://127.0.0.1:1055 -e KUBECONFIG=/k -v "$HOME\Downloads\ops-reader.kubeconfig:/k:ro" alpine/k8s:1.33.4 kubectl get pods -A
    ```
    Logs: the same command with `kubectl -n apps logs deploy/reading-tuvi --since=1h`.
-5. Grafana: `docker run --rm -d --name grafana-pf --network container:ts-prod -e HTTPS_PROXY=socks5://127.0.0.1:1055 -e KUBECONFIG=/k -v "$HOME\Downloads\ops-reader.kubeconfig:/k:ro" alpine/k8s:1.33.4 kubectl -n observability port-forward --address 0.0.0.0 svc/lgtm 3000:3000`, then open http://localhost:3000 (published on 127.0.0.1 only).
+5. Grafana: `docker run --rm -d --name grafana-pf --network container:ts-prod -e HTTPS_PROXY=socks5://127.0.0.1:1055 -e KUBECONFIG=/k -v "$HOME\Downloads\ops-reader.kubeconfig:/k:ro" alpine/k8s:1.33.4 kubectl -n observability port-forward --address 0.0.0.0 svc/lgtm 3000:3000`, then open http://localhost:3000 (published on 127.0.0.1 only). Đăng nhập Grafana bằng user `admin` và mật khẩu `GRAFANA_ADMIN_PASSWORD` (trong password manager; `ops-reader` không đọc được Secret).
 6. Done: `docker rm -f grafana-pf ts-prod`.
 
 ## 7. First deploy
@@ -285,8 +287,10 @@ sudo kubectl -n observability rollout status deployment/lgtm --timeout=5m
 sudo kubectl -n observability logs deploy/lgtm -c alerting-render     # "rules + telegram contact point + policy rendered"
 sudo kubectl -n observability port-forward svc/lgtm 13000:3000 >/dev/null 2>&1 & pf=$!
 until curl -fsS -o /dev/null http://127.0.0.1:13000/api/health; do sleep 2; done
-curl -fsS -u admin:admin http://127.0.0.1:13000/api/v1/provisioning/contact-points | grep -o '"name":"telegram"'   # prints "name":"telegram"
-kill "$pf"
+# mật khẩu admin của Grafana lấy từ grafana-secrets, chỉ nằm trong biến của shell này, không in ra màn hình
+pw=$(sudo kubectl -n observability get secret grafana-secrets -o jsonpath='{.data.GRAFANA_ADMIN_PASSWORD}' | base64 -d)
+curl -fsS -u "admin:$pw" http://127.0.0.1:13000/api/v1/provisioning/contact-points | grep -o '"name":"telegram"'   # prints "name":"telegram"
+unset pw; kill "$pf"
 ```
 Without that contact point every alert goes to Grafana's default email receiver, which has no SMTP: silent. Then:
 1. Open Grafana through SSH from your computer:
@@ -294,7 +298,7 @@ Without that contact point every alert goes to Grafana's default email receiver,
    gcloud compute ssh tuvi-prod-1 --zone asia-southeast1-b -- -L 3000:localhost:3000 \
      'sudo kubectl -n observability port-forward svc/lgtm 3000:3000'
    ```
-   Then open http://localhost:3000.
+   Then open http://localhost:3000. Đăng nhập bằng user `admin` và mật khẩu `GRAFANA_ADMIN_PASSWORD` (password manager). Từ điện thoại thì dùng `https://giamsat.<APP_DOMAIN>` (mục "Grafana trên điện thoại" bên dưới).
 2. Go to Alerting -> Contact points -> `telegram` -> **Test**. A message must arrive in the chat.
 
 Restore drill. Wait for one 03:00 backup, or run it once now. On the host:
@@ -308,6 +312,36 @@ Healthchecks.io shows `heartbeat` up within 5 minutes and `backup` after the fir
 
 ### Edge limits (Traefik, `deploy/k8s/overlays/prod/apps/middlewares.yaml`)
 Per client IP (`Cf-Connecting-IP`, set by Cloudflare): every page 20 req/s (burst 40); login (`/vi/dang-nhap`, `/api/auth`) and Q&A (`/api/qa`) 20 per minute; every Next.js Server Action POST (header `Next-Action`, IngressRoute `web-actions`: an action runs whatever the URL path, so this also bounds a login action POSTed elsewhere) 60 per minute (burst 30); the SePay webhook 60 per minute with a 64 KiB body cap. Above a limit Traefik answers 429. identity-svc also caps magic-link mail at 20 per client IP (IPv4 address or IPv6 /64, sent by web as `X-Client-Ip`; silent, so one client cannot spend the whole global cap) and at `MAIL_DAILY_CAP` (200) per rolling 24 h over all addresses (429, alert `mail-cap-reached`; many distinct IPs can still reach it until Turnstile is on the login form). Many users behind one carrier NAT share an IP: if real users hit 429 on login, raise `ratelimit-strict` in a PR. The CI job `bootstrap` proves the routing and the limits through k3s's Traefik (`scripts/e2e-edge.sh`).
+
+### Grafana trên điện thoại
+
+Grafana của prod mở ở `https://giamsat.<APP_DOMAIN>` (hiện là `https://giamsat.xemtuvingay.com`; đổi `APP_DOMAIN` trong `deploy/k8s/overlays/prod/domain/domain.yaml` thì địa chỉ này đổi theo). Có hai lớp khóa:
+- **Cloudflare Access** ở edge: phải đăng nhập bằng email Google của anh thì request mới đi vào tunnel.
+- **Đăng nhập của Grafana**: user `admin`, mật khẩu `GRAFANA_ADMIN_PASSWORD` trong `grafana-secrets` (§4). Không có truy cập ẩn danh, không cho tự đăng ký.
+
+Traefik chỉ chuyển tới Grafana những request có header mà Access gắn vào (`Cf-Access-Jwt-Assertion` và `Cf-Access-Authenticated-User-Email`). Mọi request khác tới `giamsat` nhận 403 (`deploy/k8s/overlays/prod/platform/grafana-remote.yaml`). Traefik chỉ kiểm tra header có mặt, không kiểm tra chữ ký JWT. Vì vậy Access là lớp bảo vệ chính, và bước (a) luôn phải xong trước bước (b).
+
+Mật khẩu admin: mỗi lần pod `lgtm` khởi động, init container `grafana-admin-password` đặt lại mật khẩu admin theo `grafana-secrets` (Grafana lưu `grafana.db` trên volume `lgtm-data`, nên biến môi trường một mình không đổi được mật khẩu của một DB đã có). Không cần chạy `grafana cli` trên host. Muốn đổi mật khẩu: seal lại `grafana-secrets` và `notify-grafana-secrets` với cùng giá trị mới. Sau khi PR đó đã deploy, mở một PR khác tăng `platform.dev/grafana-secrets-rev` trong `deploy/k8s/overlays/prod/platform/kustomization.yaml`; Argo CD sẽ khởi động lại lgtm. Không tăng trong chính PR seal: pod có thể khởi động trước khi controller giải mã xong và lấy mật khẩu cũ. Sau đó chạy `sudo kubectl -n apps rollout restart deployment/notify-svc` trên host. Đừng đổi mật khẩu trong giao diện Grafana: lần khởi động sau nó bị đặt lại theo secret.
+
+`notify-grafana-secrets` (ns `apps`, tùy chọn) chứa cùng mật khẩu đó cho notify-svc: báo cáo Excel 23:00 đọc lịch sử cảnh báo qua API của Grafana, mà Grafana không còn cho truy cập ẩn danh. Thiếu secret này thì báo cáo vẫn tạo, chỉ thiếu phần cảnh báo.
+
+Trước khi làm: `grafana-secrets` và `notify-grafana-secrets` đã được seal (§4) và PR đó đã deploy xong, tức `lgtm` đang chạy với mật khẩu mới. notify-svc chỉ đọc secret lúc khởi động, nên chạy `sudo kubectl -n apps rollout restart deployment/notify-svc` trên host một lần sau khi deploy.
+
+Các bước trong Cloudflare dashboard (https://dash.cloudflare.com), làm đúng thứ tự:
+
+1. **(a) Tạo Access application trước.** Vào **Zero Trust** (bảng quản trị Zero Trust) → **Access** → **Applications** (danh sách ứng dụng được bảo vệ) → **Add an application** (thêm ứng dụng) → **Self-hosted** (ứng dụng tự host):
+   - **Application name** (tên): `giamsat`.
+   - **Session Duration** (thời gian giữ phiên đăng nhập): `24 hours`.
+   - **Application domain** (tên miền được bảo vệ): subdomain `giamsat`, domain `xemtuvingay.com`, path để trống.
+   - **Policies** (chính sách) → **Add a policy** (thêm chính sách): tên `chu-du-an`, **Action** (hành động) `Allow` (cho phép), **Include** (điều kiện) → **Emails** (theo email) = email Google của anh. Không thêm email nào khác.
+   - **Login methods** (cách đăng nhập): **Google** nếu đã thêm Google ở Zero Trust → Settings → Authentication; nếu chưa thì **One-time PIN** (mã dùng một lần, gửi về email).
+   - **Save** (lưu). Danh sách Applications phải có `giamsat` với domain `giamsat.xemtuvingay.com`.
+2. **(b) Chỉ sau khi (a) đã lưu, mới thêm hostname vào tunnel.** **Networks** (mạng) → **Tunnels** → chọn tunnel đang chạy của prod → **Public Hostname** (hostname công khai) → **Add a public hostname** (thêm hostname):
+   - Subdomain `giamsat`, Domain `xemtuvingay.com`, Path để trống.
+   - **Service** (đích): Type `HTTP`, URL `traefik.kube-system.svc.cluster.local:80` (giống hostname của trang web).
+   - **Save hostname** (lưu). Cloudflare tự tạo bản ghi DNS cho `giamsat`.
+3. **(c) Mở trên điện thoại.** Vào `https://giamsat.xemtuvingay.com`. Trang đăng nhập của Cloudflare Access hiện ra: đăng nhập bằng email Google của anh (hoặc nhập mã PIN gửi về email). Sau đó là trang đăng nhập của Grafana: user `admin`, mật khẩu `GRAFANA_ADMIN_PASSWORD` từ password manager. Không đổi gì khác: không đổi mật khẩu, không tạo user, không sửa dashboard hay cảnh báo trong giao diện (những thứ đó nằm trong Git).
+4. **(d) Kiểm tra.** Mở cùng địa chỉ trong một cửa sổ ẩn danh (private) và không đăng nhập: phải thấy trang đăng nhập của Cloudflare, không bao giờ thấy Grafana. Nếu thấy trang Grafana mà chưa qua Cloudflare: xóa ngay public hostname `giamsat` trong tunnel (bước b), rồi xem lại bước (a).
 
 ## 9. Rollback and moving to a new host
 

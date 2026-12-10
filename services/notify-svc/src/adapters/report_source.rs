@@ -37,6 +37,8 @@ pub struct ClusterReportSource {
     client: reqwest::Client,
     prometheus: String,
     grafana: String,
+    /// Basic auth for Grafana's API (user, password); `None`: no credentials (Grafana then answers 401).
+    grafana_login: Option<(String, String)>,
 }
 
 type Sample = (Value, f64);
@@ -82,7 +84,15 @@ impl ClusterReportSource {
             client,
             prometheus: prometheus_url.trim_end_matches('/').to_owned(),
             grafana: grafana_url.trim_end_matches('/').to_owned(),
+            grafana_login: None,
         }
+    }
+
+    /// Grafana's login (anonymous access is off in the cluster); no password: call without credentials.
+    #[must_use]
+    pub fn with_grafana_login(mut self, user: &str, password: Option<&str>) -> Self {
+        self.grafana_login = password.map(|p| (user.to_owned(), p.to_owned()));
+        self
     }
 
     async fn prom(&self, path: &str, params: &[(&str, String)]) -> anyhow::Result<Vec<PromSeries>> {
@@ -332,7 +342,7 @@ impl ReportSourcePort for ClusterReportSource {
         to: OffsetDateTime,
     ) -> anyhow::Result<Vec<AlertSpan>> {
         let ms = |t: OffsetDateTime| (t.unix_timestamp_nanos() / 1_000_000).to_string();
-        let items: Vec<Value> = self
+        let mut req = self
             .client
             .get(format!("{}/api/annotations", self.grafana))
             .query(&[
@@ -340,7 +350,11 @@ impl ReportSourcePort for ClusterReportSource {
                 ("from", &ms(from)),
                 ("to", &ms(to)),
                 ("limit", "5000"),
-            ])
+            ]);
+        if let Some((user, password)) = &self.grafana_login {
+            req = req.basic_auth(user, Some(password));
+        }
+        let items: Vec<Value> = req
             .send()
             .await
             .map_err(reqwest::Error::without_url)
@@ -884,12 +898,16 @@ mod tests {
             )
             .route(
                 "/api/annotations",
-                get(|| async {
+                // Grafana with anonymous access off: basic auth admin:test-pw, else 401.
+                get(|headers: axum::http::HeaderMap| async move {
+                    if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some("Basic YWRtaW46dGVzdC1wdw==") {
+                        return Err(axum::http::StatusCode::UNAUTHORIZED);
+                    }
                     let t = |h: i64| i64::try_from((FROM + Duration::hours(h)).unix_timestamp_nanos() / 1_000_000).unwrap();
-                    Json(json!([
+                    Ok(Json(json!([
                         {"alertId": 1, "alertName": "Error rate high", "newState": "Alerting", "prevState": "Pending", "time": t(10), "tags": []},
                         {"alertId": 1, "alertName": "Error rate high", "newState": "Normal", "prevState": "Alerting", "time": t(11), "tags": []}
-                    ]))
+                    ])))
                 }),
             );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -905,7 +923,8 @@ mod tests {
             crate::adapters::outbound::http_client().unwrap(),
             &url,
             &url,
-        );
+        )
+        .with_grafana_login("admin", Some("test-pw"));
         let to = FROM + Duration::hours(23);
 
         let st = s.stability(FROM, to).await.unwrap();
@@ -956,6 +975,19 @@ mod tests {
         assert_eq!(t.len(), 4);
         assert_eq!(t[0].today.len(), 23);
         assert_eq!(t[0].today[22], 42.0, "the point at 23:00 is hour 22");
+    }
+
+    #[tokio::test]
+    async fn grafana_without_or_with_a_wrong_login_is_an_error() {
+        let url = upstream().await;
+        let client = || crate::adapters::outbound::http_client().unwrap();
+        let to = FROM + Duration::hours(23);
+        let anonymous =
+            ClusterReportSource::new(client(), &url, &url).with_grafana_login("admin", None);
+        assert!(anonymous.alerts(FROM, to).await.is_err());
+        let wrong = ClusterReportSource::new(client(), &url, &url)
+            .with_grafana_login("admin", Some("nope"));
+        assert!(wrong.alerts(FROM, to).await.is_err());
     }
 
     #[tokio::test]

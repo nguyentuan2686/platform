@@ -42,6 +42,35 @@ spec:
           volumeMounts:
             - {name: grafana-alerting, mountPath: /alerting, readOnly: true}
             - {name: provisioning-alerting, mountPath: /provisioning-alerting}
+        # Grafana applies GF_SECURITY_ADMIN_PASSWORD only when it creates grafana.db, and grafana.db lives on the lgtm-data
+        # volume (/data/grafana/data). So on every start with an existing grafana.db, this resets the admin password to the
+        # grafana-secrets value: a volume first started with the image default admin:admin cannot keep it, and a rotation
+        # is re-seal + restart. A fresh volume skips (no admin user yet): the env var sets it at first start.
+        - name: grafana-admin-password
+          image: grafana/otel-lgtm:0.41.1@sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5 # the lgtm image itself: no extra pull
+          command:
+            - bash
+            - -c
+            - |
+              set -euo pipefail
+              if [ ! -f "$GF_PATHS_DATA/grafana.db" ]; then
+                echo "no grafana.db yet: GF_SECURITY_ADMIN_PASSWORD sets the admin password at first start"
+                exit 0
+              fi
+              cd /otel-lgtm/grafana
+              printf '%s' "$GRAFANA_ADMIN_PASSWORD" | ./bin/grafana cli --homepath /otel-lgtm/grafana admin reset-admin-password --password-from-stdin >/dev/null
+              echo "grafana admin password set from grafana-secrets"
+          env:
+            - {name: GF_PATHS_DATA, value: /data/grafana/data} # as the image's run-grafana.sh sets it
+            - {name: GF_PATHS_PLUGINS, value: /data/grafana/plugins}
+            - name: GRAFANA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: grafana-secrets, key: GRAFANA_ADMIN_PASSWORD}
+          resources:
+            requests: {cpu: 50m, memory: 512Mi} # grafana cli loads the full Grafana (and runs pending DB migrations)
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
       containers:
         - name: lgtm
           image: grafana/otel-lgtm:0.41.1@sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5
@@ -59,6 +88,13 @@ spec:
             - {name: PROMETHEUS_EXTRA_ARGS, value: --storage.tsdb.retention.time=15d}
             - {name: LOKI_EXTRA_ARGS, value: "-store.retention=720h -compactor.retention-enabled=true -compactor.working-directory=/data/loki/retention -compactor.delete-request-store=filesystem"}
             - {name: TEMPO_EXTRA_ARGS, value: "-backend-scheduler.provider.work.compaction.block-retention=168h -backend-worker.compaction.block-retention=168h"}
+            # Login required: the image defaults to anonymous Admin access (its run-grafana.sh). The admin password comes
+            # from grafana-secrets (sealed in prod, deploy/k8s/overlays/prod/secrets.tsv; e2e: a local-test value). No sign-up.
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: grafana-secrets, key: GRAFANA_ADMIN_PASSWORD}
           readinessProbe:
             httpGet: {path: /api/health, port: grafana}
             periodSeconds: 10
