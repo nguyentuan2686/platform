@@ -1,18 +1,26 @@
+# Build context: repo root.  docker build -f services/web-astro/Dockerfile -t web-astro:local .
 FROM node:22-alpine AS build
 WORKDIR /src
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY services/web-astro/package.json services/web-astro/package-lock.json ./
-RUN npm ci
-COPY services/web-astro/ ./
-RUN npm run build
+# npm workspace (root package.json): the root lockfile and every workspace manifest (npm ci checks them all), then
+# only this app's dependency tree, the shared core (packages/web-core) included.
+COPY package.json package-lock.json ./
+COPY packages/web-core/package.json packages/web-core/
+COPY services/web/package.json services/web/
+COPY services/web-astro/package.json services/web-astro/
+RUN npm ci --workspace services/web-astro --include-workspace-root=false
+COPY packages/web-core/ packages/web-core/
+COPY services/web-astro/ services/web-astro/
+RUN npm run build --workspace services/web-astro
 
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3002 HOSTNAME=0.0.0.0
-COPY --from=build --chown=node:node /src/.next/standalone ./
-COPY --from=build --chown=node:node /src/.next/static ./.next/static
-COPY --from=build --chown=node:node /src/public ./public
-COPY --from=build --chown=node:node /src/data ./data
+# The standalone output keeps the workspace layout (outputFileTracingRoot = repo root): server.js is under services/web-astro.
+COPY --from=build --chown=node:node /src/services/web-astro/.next/standalone ./
+COPY --from=build --chown=node:node /src/services/web-astro/.next/static ./services/web-astro/.next/static
+COPY --from=build --chown=node:node /src/services/web-astro/public ./services/web-astro/public
+COPY --from=build --chown=node:node /src/services/web-astro/data ./services/web-astro/data
 USER node
 EXPOSE 3002
-CMD ["node", "server.js"]
+CMD ["node", "services/web-astro/server.js"]

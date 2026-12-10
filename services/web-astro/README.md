@@ -12,7 +12,7 @@ Mở http://localhost:3002/vi. Khi chạy riêng bằng npm, trỏ WEB_ASTRO_ORI
 
 ## Kiểm tra
 
-Từ thư mục dịch vụ, chạy npm ci, npm run lint, npm run typecheck, npm test, npm run build và npm run check:bundle. Chạy npm run e2e để kiểm tra điều hướng và các fixture. Thêm ASTRO_STACK=1 cùng PLAYWRIGHT_BASE_URL nếu stack local đã sẵn sàng.
+Web là một npm workspace: chạy npm ci ở gốc repo, phần dùng chung (phiên, đăng nhập, gọi dịch vụ, log) nằm ở packages/web-core và được cấu hình trong src/lib/site.ts. Từ thư mục dịch vụ, chạy npm run lint, npm run typecheck, npm test, npm run build và npm run check:bundle. Chạy npm run e2e để kiểm tra điều hướng và các fixture. Thêm ASTRO_STACK=1 cùng PLAYWRIGHT_BASE_URL nếu stack local đã sẵn sàng.
 
 ## Nguồn tra nơi sinh
 

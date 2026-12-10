@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { api, message, requestProblem } from "@/lib/client";
-import { streamEvents } from "@/lib/sse";
+import { readSseStream } from "@platform/web-core/sse";
 
 const topics = [
   ["TinhCach","Tính cách"], ["TinhDuyen","Tình duyên"], ["SuNghiep","Sự nghiệp"], ["TaiLoc","Tài lộc"],
@@ -50,11 +50,11 @@ export function QaWorkspace({ chartUrl, accountUrl }: { chartUrl: string; accoun
       });
       if (!response.ok) throw await requestProblem(response);
       if (!response.body) throw new Error("Missing Q&A body");
-      await streamEvents(response.body, (event) => {
+      await readSseStream(response.body, (event) => {
         const data = event.data as { reading_id?: string; text?: string; disclaimer?: string; note?: string };
-        if (event.name === "meta") id = data.reading_id ?? "";
-        else if (event.name === "delta" && typeof data.text === "string") setAnswer((previous) => previous + data.text);
-        else if (["done","refused","queued","busy"].includes(event.name)) {
+        if (event.event === "meta") id = data.reading_id ?? "";
+        else if (event.event === "delta" && typeof data.text === "string") setAnswer((previous) => previous + data.text);
+        else if (["done","refused","queued","busy"].includes(event.event)) {
           complete = true;
           setDisclaimer(data.disclaimer ?? "");
           setNotice(data.note ?? data.text ?? "");
@@ -68,6 +68,7 @@ export function QaWorkspace({ chartUrl, accountUrl }: { chartUrl: string; accoun
       }
       await refresh(controller.signal);
     } catch (error) {
+      // catch-ok: browser code; the error is shown with a retry
       if (controller.signal.aborted) return;
       setError(message(error));
       setRetry(payload);
@@ -90,7 +91,7 @@ export function QaWorkspace({ chartUrl, accountUrl }: { chartUrl: string; accoun
     try {
       const detail = await api<Detail>("qa/readings/" + entry.reading_id);
       setCurrent(detail); setDisclaimer(detail.disclaimer); setNotice(detail.notice ?? "");
-    } catch (error) { setError(message(error)); }
+    } catch (error) { setError(message(error)); /* catch-ok: browser code; the error is shown to the user */ }
   }
   function reset() { setCurrent(undefined); setAnswer(""); setQuestion(""); setNotice(""); setDisclaimer(""); setRetry(undefined); setError(""); }
   return <div className="workspace-grid">

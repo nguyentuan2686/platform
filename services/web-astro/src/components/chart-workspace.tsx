@@ -38,6 +38,7 @@ export function ChartWorkspace() {
         if (computed.status === "rejected") setError(message(computed.reason));
         else if (interpretation.status === "rejected") setError(message(interpretation.reason));
       } catch (error) {
+        // catch-ok: browser code; the error is shown to the user (a 404 is "no profile yet")
         if (!controller.signal.aborted && !(error instanceof RequestProblem && error.status === 404)) setError(message(error));
       } finally {
         if (!controller.signal.aborted) setBusy(false);
@@ -77,7 +78,7 @@ export function ChartWorkspace() {
       if (interpretation.status === "fulfilled") setReading(interpretation.value);
       if (computed.status === "rejected") setError(message(computed.reason));
       else if (interpretation.status === "rejected") setError(message(interpretation.reason));
-    } catch (error) { setError(message(error)); }
+    } catch (error) { setError(message(error)); /* catch-ok: browser code; the error is shown to the user */ }
     finally { setBusy(false); }
   }
   return <div className="workspace-grid">
