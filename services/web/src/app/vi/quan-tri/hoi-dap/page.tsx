@@ -14,7 +14,8 @@ import {
   type AdminQaWindow,
 } from "@/lib/qaAdmin";
 import { TOPICS, topicLabel } from "@/lib/topics";
-import { requireAdmin } from "../admin";
+import { AdminShell } from "@platform/web-core/ui/AdminShell";
+import { ADMIN_NAV_LABEL, ADMIN_SECTIONS, requireAdmin } from "../admin";
 import { KIND_LABEL, RATING_LABEL, SOURCE_LABEL, percent, seconds } from "./labels";
 
 export const dynamic = "force-dynamic";
@@ -86,12 +87,7 @@ export default async function AdminQaPage({ searchParams }: { searchParams: Sear
   const data = await load(accountId, f);
 
   return (
-    <main className="admin">
-      <nav className="admin-tabs" aria-label="Mục quản trị">
-        <Link href="/vi/quan-tri">Thanh toán</Link>
-        <span aria-current="page">Hỏi đáp</span>
-      </nav>
-      <h1 className="h-display">Hỏi đáp</h1>
+    <AdminShell sections={ADMIN_SECTIONS} current="qa" label={ADMIN_NAV_LABEL} title="Hỏi đáp">
 
       {"error" in data ? (
         <p className="field-error" role="alert">
@@ -189,6 +185,6 @@ export default async function AdminQaPage({ searchParams }: { searchParams: Sear
           </p>
         </>
       )}
-    </main>
+    </AdminShell>
   );
 }

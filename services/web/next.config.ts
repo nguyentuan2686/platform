@@ -1,7 +1,12 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // The shared core (packages/web-core, an npm workspace) ships TypeScript source: Next compiles it with the app.
+  transpilePackages: ["@platform/web-core"],
+  // The workspace root: the standalone output keeps the repo layout (.next/standalone/services/web/server.js).
+  outputFileTracingRoot: path.join(__dirname, "..", ".."),
   poweredByHeader: false,
   // Metadata (title, description, canonical) always in <head>. By default Next 15 streams it into
   // <body> on dynamic pages such as /vi, where Search Console saw no canonical and kept /vi out of

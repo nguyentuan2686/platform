@@ -19,7 +19,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
-vi.mock("@/lib/session", () => ({
+vi.mock("@platform/web-core/session", () => ({
   getViewer: () => m.getViewer(),
   clearSessionCookie: () => m.clearSessionCookie(),
 }));
@@ -32,12 +32,12 @@ vi.mock("@/lib/identity", () => ({
   verifyEmail: (...a: unknown[]) => m.verifyEmail(...a),
   setDisplayName: (...a: unknown[]) => m.setDisplayName(...a),
 }));
-vi.mock("@/lib/loginCookies", () => ({
+vi.mock("@platform/web-core/loginCookies", () => ({
   RECOVERY_CODE_PATH: "/vi/dang-nhap/ma-khoi-phuc",
   setShownRecoveryCode: (c: string) => m.setShownRecoveryCode(c),
   rememberNext: (n: string) => m.rememberNext(n),
 }));
-vi.mock("@/lib/clientIp", () => ({ clientIp: () => m.clientIp() }));
+vi.mock("@platform/web-core/clientIp", () => ({ clientIp: () => m.clientIp() }));
 vi.mock("@/lib/qa", () => ({ deleteReadings: vi.fn() }));
 
 import {

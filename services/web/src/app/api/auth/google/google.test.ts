@@ -15,12 +15,12 @@ const m = vi.hoisted(() => ({
   mergeGuest: vi.fn(),
 }));
 
-vi.mock("@/lib/session", () => ({
+vi.mock("@platform/web-core/session", () => ({
   loginGuest: (o: unknown) => m.loginGuest(o),
   readSessionToken: () => m.readSessionToken(),
   setSessionCookie: (t: string, e: string) => m.setSessionCookie(t, e),
 }));
-vi.mock("@/lib/loginCookies", () => ({
+vi.mock("@platform/web-core/loginCookies", () => ({
   rememberNext: (n: unknown) => m.rememberNext(n),
   takeNext: () => m.takeNext(),
   setOidcState: (s: string) => m.setOidcState(s),
@@ -28,11 +28,11 @@ vi.mock("@/lib/loginCookies", () => ({
   bindLoginToSession: (s: string) => m.bindLoginToSession(s),
   takeLoginBinding: (s?: string) => m.takeLoginBinding(s),
 }));
-vi.mock("@/lib/identity", () => ({
+vi.mock("@platform/web-core/identity", () => ({
   googleAuthorization: (r: string, b?: string) => m.googleAuthorization(r, b),
   googleCallback: (c: string, s: string, b?: string) => m.googleCallback(c, s, b),
 }));
-vi.mock("@/lib/qa", () => ({ mergeGuest: (g: string, a: string) => m.mergeGuest(g, a) }));
+vi.mock("@platform/web-core/qaMerge", () => ({ mergeGuest: (g: string, a: string) => m.mergeGuest(g, a) }));
 
 import { POST } from "@/app/api/auth/google/route";
 import { GET } from "@/app/vi/dang-nhap/google/route";

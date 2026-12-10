@@ -20,11 +20,11 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
-vi.mock("@/lib/session", () => ({
+vi.mock("@platform/web-core/session", () => ({
   loginGuest: (o: unknown) => m.loginGuest(o),
   setSessionCookie: (t: string, e: string) => m.setSessionCookie(t, e),
 }));
-vi.mock("@/lib/loginCookies", () => ({
+vi.mock("@platform/web-core/loginCookies", () => ({
   RECOVERY_CODE_PATH: "/vi/dang-nhap/ma-khoi-phuc",
   rememberNext: (n: unknown) => m.rememberNext(n),
   takeNext: () => m.takeNext(),
@@ -38,8 +38,8 @@ vi.mock("@/lib/identity", () => ({
   requestPasswordReset: (...a: unknown[]) => m.requestPasswordReset(...a),
   resetPassword: (...a: unknown[]) => m.resetPassword(...a),
 }));
-vi.mock("@/lib/qa", () => ({ mergeGuest: (g: string, a: string) => m.mergeGuest(g, a) }));
-vi.mock("@/lib/clientIp", () => ({ clientIp: () => m.clientIp() }));
+vi.mock("@platform/web-core/qaMerge", () => ({ mergeGuest: (g: string, a: string) => m.mergeGuest(g, a) }));
+vi.mock("@platform/web-core/clientIp", () => ({ clientIp: () => m.clientIp() }));
 
 import {
   ackRecoveryCode,

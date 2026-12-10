@@ -99,12 +99,4 @@ describe("qa json", () => {
     expect((await qa.freeQuota("b")).remaining).toBe(2);
     expect(last().url).toBe(`${BASE}/tuvi/qa/free-quota`);
   });
-
-  it("merges a guest's history without a bearer", async () => {
-    next = () => json(200, { moved: 2 });
-    expect(await qa.mergeGuest("g", "a")).toEqual({ moved: 2 });
-    expect(last()).toMatchObject({ url: `${BASE}/internal/qa/merge`, method: "POST", body: { guest_id: "g", account_id: "a" } });
-    expect(last().headers.has("authorization")).toBe(false);
-    expect(last().headers.get("x-internal-token")).toBe("local-test-internal");
-  });
 });

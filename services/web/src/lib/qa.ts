@@ -24,7 +24,6 @@ export type QaReading = QaReadingSummary & {
   messages: QaMessage[];
 };
 export type FreeQuota = { limit: number; used: number; remaining: number };
-export type MergeResult = { moved: number };
 
 async function stream(path: string, bearer: string, body: unknown, signal: AbortSignal): Promise<Response> {
   let res: Response;
@@ -63,11 +62,4 @@ export function deleteReadings(bearer: string): Promise<void> {
 }
 export function freeQuota(bearer: string): Promise<FreeQuota> {
   return callJson<FreeQuota>("reading", "/tuvi/qa/free-quota", { bearer });
-}
-/** Moves a guest's Q&A history to the account it logged into (internal token only). */
-export function mergeGuest(guestId: string, accountId: string): Promise<MergeResult> {
-  return callJson<MergeResult>("reading", "/internal/qa/merge", {
-    method: "POST",
-    body: { guest_id: guestId, account_id: accountId },
-  });
 }

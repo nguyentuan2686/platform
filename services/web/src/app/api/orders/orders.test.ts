@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getViewer = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/session", () => ({ getViewer: () => getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => getViewer() }));
 
 import { GET } from "@/app/api/orders/[id]/route";
 

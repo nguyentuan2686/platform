@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ ensureSession: vi.fn(), readSessionToken: vi.fn(), clearSessionCookie: vi.fn() }));
-vi.mock("@/lib/session", () => session);
+vi.mock("@platform/web-core/session", () => session);
 const hdrs = vi.hoisted(() => ({ values: new Map<string, string>() }));
 vi.mock("next/headers", () => ({ headers: async () => ({ get: (n: string) => hdrs.values.get(n) ?? null }) }));
 

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { logRefusalOrThrow } from "@/lib/degrade";
 import { formatDateTimeVn } from "@/lib/format";
 import { UpstreamProblem } from "@/lib/http";
 import { adminQaThread, type AdminQaThread } from "@/lib/qaAdmin";
 import { topicLabel } from "@/lib/topics";
-import { requireAdmin } from "../../admin";
+import { AdminShell } from "@platform/web-core/ui/AdminShell";
+import { ADMIN_NAV_LABEL, ADMIN_SECTIONS, requireAdmin } from "../../admin";
 import { ReviewForm } from "../ReviewForm";
 import { KIND_LABEL, SOURCE_LABEL, statusLabel, took } from "../labels";
 
@@ -34,11 +34,11 @@ export default async function AdminQaThreadPage({ params }: { params: Promise<{ 
   const t = await load(accountId, id);
 
   return (
-    <main className="admin">
-      <nav className="admin-tabs" aria-label="Mục quản trị">
-        <Link href="/vi/quan-tri">Thanh toán</Link>
-        <Link href="/vi/quan-tri/hoi-dap">‹ Danh sách hỏi đáp</Link>
-      </nav>
+    <AdminShell
+      sections={ADMIN_SECTIONS.filter((s) => s.key !== "qa")}
+      extra={[{ label: "‹ Danh sách hỏi đáp", href: "/vi/quan-tri/hoi-dap" }]}
+      label={ADMIN_NAV_LABEL}
+    >
       {"error" in t ? (
         <p className="field-error" role="alert">
           {t.error}
@@ -77,6 +77,6 @@ export default async function AdminQaThreadPage({ params }: { params: Promise<{ 
           <ReviewForm readingId={t.reading_id} rating={t.review?.rating ?? null} note={t.review?.note ?? ""} />
         </>
       )}
-    </main>
+    </AdminShell>
   );
 }

@@ -10,8 +10,8 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
-vi.mock("@/lib/payment", () => ({ requestRefund: (o: string, a: string) => m.requestRefund(o, a) }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/payment", () => ({ requestRefund: (o: string, a: string) => m.requestRefund(o, a) }));
 
 import { refundAction } from "@/app/vi/tai-khoan/giao-dich/actions";
 import { UpstreamError, UpstreamProblem, UpstreamValidation } from "@/lib/http";

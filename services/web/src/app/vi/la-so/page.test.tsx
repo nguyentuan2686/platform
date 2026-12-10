@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
   getShare: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 vi.mock("@/lib/identity", () => ({
   getProfile: (b: string) => m.getProfile(b),
   getShare: (b: string) => m.getShare(b),

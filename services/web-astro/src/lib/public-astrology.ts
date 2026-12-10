@@ -1,4 +1,6 @@
 import "server-only";
+import "./site";
+import { log } from "@platform/web-core/log";
 import { zodiac } from "./astro";
 
 import { periods, periodDates, vietnamDate } from "./public-calendar";
@@ -21,9 +23,9 @@ async function moonAt(date: string): Promise<PublicMoon | undefined> {
       } }),
     });
     if (response.ok) return (await response.json()).moon;
-    console.warn("Public astrology data unavailable", response.status);
-  } catch {
-    console.warn("Public astrology engine unavailable");
+    log("warn", "public astrology data unavailable", { upstream: "astro-chart-svc", status: String(response.status) });
+  } catch (e) {
+    log("warn", "public astrology engine unavailable", { upstream: "astro-chart-svc", status: e instanceof Error && e.name === "TimeoutError" ? "timeout" : "unreachable" });
   }
 }
 

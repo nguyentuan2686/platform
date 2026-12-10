@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { OrderStatus } from "@/components/OrderStatus";
-import { VietQrPanel } from "@/components/VietQrPanel";
+import { VietQrPanel } from "@platform/web-core/ui/VietQrPanel";
 import { cfg } from "@/lib/config";
 import { formatVnd } from "@/lib/format";
 import { isUuid } from "@/lib/ids";

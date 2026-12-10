@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       dir:
-        description: Service directory containing package.json, e.g. services/web
+        description: Service directory containing package.json, e.g. services/web (an npm workspace of the root package.json)
         type: string
         required: true
       image:
@@ -45,9 +45,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ${{ inputs.dir }}/package-lock.json
+          cache-dependency-path: package-lock.json
+      # npm workspace (root package.json, one root lockfile): this app and the shared core it builds on.
       - name: Install (lockfile only)
-        run: npm ci
+        working-directory: .
+        run: npm ci --workspace "$APP_DIR" --workspace packages/web-core
+        env:
+          APP_DIR: ${{ inputs.dir }}
+      - name: Shared core (packages/web-core) lint, typecheck, tests (>= 80% lines)
+        working-directory: packages/web-core
+        run: npm run lint && npm run typecheck && npm test
       - name: Lint
         run: npm run lint
       - name: Typecheck
@@ -73,8 +80,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ${{ inputs.dir }}/package-lock.json
-      - run: npm ci
+          cache-dependency-path: package-lock.json
+      - name: Install (lockfile only)
+        working-directory: .
+        run: npm ci --workspace "$APP_DIR"
+        env:
+          APP_DIR: ${{ inputs.dir }}
       - name: Build
         run: npm run build
       - name: Install Playwright Chromium

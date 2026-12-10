@@ -1,14 +1,15 @@
 import "server-only";
-import { notFound } from "next/navigation";
-import { cfg } from "@/lib/config";
-import { getViewer } from "@/lib/session";
+import "@/lib/site";
+import type { AdminSection } from "@platform/web-core/ui/AdminShell";
 
-/**
- * The admin pages and actions call this first: an account that is admin (ADMIN_ACCOUNT_IDS, or identity's own admin
- * list), with ADMIN_API_TOKEN set. Everyone else gets 404 (not 403), so the pages are not discoverable.
- */
-export async function requireAdmin(): Promise<{ accountId: string }> {
-  const viewer = await getViewer();
-  if (viewer.kind !== "account" || !viewer.isAdmin || !cfg().adminToken) notFound();
-  return { accountId: viewer.accountId };
-}
+/** 404 for everyone but an admin account, and when ADMIN_API_TOKEN is unset (the core's guard). */
+export { requireAdmin } from "@platform/web-core/admin";
+
+/** The tử vi admin sections plugged into the core's AdminShell: the payments queue and the Hỏi đáp review. */
+export const ADMIN_SECTIONS: readonly AdminSection[] = [
+  { key: "payments", label: "Thanh toán", href: "/vi/quan-tri" },
+  { key: "qa", label: "Hỏi đáp", href: "/vi/quan-tri/hoi-dap" },
+];
+
+/** Accessible name of the admin tab list. */
+export const ADMIN_NAV_LABEL = "Mục quản trị";

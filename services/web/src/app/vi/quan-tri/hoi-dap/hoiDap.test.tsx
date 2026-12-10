@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: () => m.notFound() }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 
 import AdminQaPage from "@/app/vi/quan-tri/hoi-dap/page";
 import AdminQaThreadPage from "@/app/vi/quan-tri/hoi-dap/[id]/page";

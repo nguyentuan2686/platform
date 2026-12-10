@@ -14,7 +14,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
-vi.mock("@/lib/session", () => ({
+vi.mock("@platform/web-core/session", () => ({
   getViewer: () => m.getViewer(),
   clearSessionCookie: () => m.clearSessionCookie(),
 }));

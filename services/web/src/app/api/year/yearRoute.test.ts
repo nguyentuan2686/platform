@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ readSessionToken: vi.fn() }));
-vi.mock("@/lib/session", () => session);
+vi.mock("@platform/web-core/session", () => session);
 
 import { GET } from "@/app/api/year/[year]/route";
 
