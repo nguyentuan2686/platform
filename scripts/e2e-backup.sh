@@ -10,6 +10,15 @@ DBS="orders notify reading_tuvi identity payment"
 JOB_DEADLINE_S="${E2E_BACKUP_JOB_DEADLINE_S:-300}"
 fail() { echo "FAIL $1: ${2:-}" >&2; exit 1; }
 
+# job_from_cron CRONJOB NAME: a one-off Job from a CronJob, without the ownerReference `kubectl create job --from` adds.
+# An owned Job counts toward the CronJob's successfulJobsHistoryLimit, so a scheduled run finishing meanwhile (the
+# heartbeat runs every 5 min, history 1) garbage-collects it before wait_job reads it (lesson 2026-12-10).
+job_from_cron() {
+  local spec
+  spec=$(kubectl -n data create job --from="cronjob/$1" "$2" --dry-run=client -o yaml)
+  yq 'del(.metadata.ownerReferences)' <<<"$spec" | kubectl -n data apply -f - >/dev/null
+}
+
 # wait_job NAME DEADLINE_S -> 0 on Complete (logs printed), 1 on Failed/timeout (logs printed)
 wait_job() {
   local name="$1" end=$((SECONDS + $2)) conds
@@ -57,7 +66,7 @@ echo "OK backup-counts"
 
 # 3. one backup run
 kubectl -n data delete job pg-backup-e2e --ignore-not-found >/dev/null
-kubectl -n data create job --from=cronjob/pg-backup pg-backup-e2e >/dev/null
+job_from_cron pg-backup pg-backup-e2e
 wait_job pg-backup-e2e "$JOB_DEADLINE_S" || fail backup-job "pg-backup-e2e did not complete"
 log=$(kubectl -n data logs job/pg-backup-e2e --all-containers --prefix=false)
 grep -q 'backup: uploaded 5 dumps to pg/' <<<"$log" || fail backup-job "no 'uploaded 5 dumps' line: $log"
@@ -75,13 +84,13 @@ done
 
 # 5. heartbeat with HEALTHCHECKS_URL (MinIO's liveness endpoint stands in for the external service)
 kubectl -n data delete job hb-e2e hb-e2e-unset --ignore-not-found >/dev/null
-kubectl -n data create job --from=cronjob/heartbeat hb-e2e >/dev/null
+job_from_cron heartbeat hb-e2e
 wait_job hb-e2e "$JOB_DEADLINE_S" || fail heartbeat "hb-e2e did not complete"
 echo "OK heartbeat"
 
 # 6. without the URL the heartbeat skips
 kubectl -n data patch secret ops-secrets --type=json -p '[{"op":"remove","path":"/data/HEALTHCHECKS_URL"}]' >/dev/null
-kubectl -n data create job --from=cronjob/heartbeat hb-e2e-unset >/dev/null
+job_from_cron heartbeat hb-e2e-unset
 wait_job hb-e2e-unset "$JOB_DEADLINE_S" || fail heartbeat-unset "hb-e2e-unset did not complete"
 hb_log=$(kubectl -n data logs job/hb-e2e-unset)
 grep -q 'skipping' <<<"$hb_log" || fail heartbeat-unset "log has no 'skipping': $hb_log"
