@@ -16,6 +16,32 @@ describe("/vi/tu-vi-2027", () => {
   });
 });
 
+describe("/vi/tu-vi-2027 with a saved chart", () => {
+  it("drops the 'general by sign' note, the chart call to action and the lunar note once the viewer's own year shows", async () => {
+    const { vi } = await import("vitest");
+    const { waitFor } = await import("@testing-library/react");
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({
+        year: 2027,
+        can_chi: "Đinh Mùi",
+        flow_palace: "Phụ Mẫu",
+        areas: [{ topic: "VanNam", level: "binh", level_vi: "bình", summary: "Vận năm của con ở mức bình.", reasons: [] }],
+      }),
+    ));
+    try {
+      render(<Year />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Năm 2027 (Đinh Mùi) của con" })).toBeTruthy());
+      const text = document.body.textContent ?? "";
+      expect(text).not.toContain("nét chung theo con giáp");
+      expect(text).not.toContain("con giáp của năm âm lịch trước");
+      expect(screen.queryByRole("link", { name: /Lập lá số miễn phí|Xem năm 2027 của riêng con/ })).toBeNull();
+      expect(text).toContain("Năm 2027 là năm Đinh Mùi");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("/vi/tu-vi-2027/[slug]", () => {
   it("pre-renders the 12 signs", () => {
     expect(generateStaticParams()).toHaveLength(12);

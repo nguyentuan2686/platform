@@ -56,7 +56,8 @@ import tools.jackson.databind.json.JsonMapper;
   ReadingController.class,
   QaController.class,
   QaMergeController.class,
-  dev.platform.reading.tuvi.adapter.in.web.NumberCheckController.class
+  dev.platform.reading.tuvi.adapter.in.web.NumberCheckController.class,
+  dev.platform.reading.tuvi.adapter.in.web.YearController.class
 })
 @Import({
   PlatformWebAutoConfiguration.class,
@@ -72,6 +73,8 @@ class ContractTest {
   @MockitoBean QaMergeUseCase qaMerge;
 
   @MockitoBean dev.platform.reading.tuvi.application.number.NumberCheckService numberCheck;
+
+  @MockitoBean dev.platform.reading.tuvi.application.year.YearOverviewService yearOverview;
 
   private ResultActions qaGet(String path) throws Exception {
     return mvc.perform(
@@ -247,7 +250,8 @@ class ContractTest {
             "GET /tuvi/qa/free-quota",
             "POST /internal/qa/merge",
             "POST /tuvi/number-check",
-            "GET /tuvi/number-check/quota");
+            "GET /tuvi/number-check/quota",
+            "GET /tuvi/year/{year}");
     assertThat(served).containsAll(declared);
   }
 

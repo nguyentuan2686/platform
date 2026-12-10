@@ -19,7 +19,7 @@ export async function PassBanner() {
   const n = renewalNotice(viewer.entitlements.pass, new Date());
   if (!n) return null;
   return (
-    <p className="pass-banner" role="status">
+    <p className="pass-note" role="status">
       {KIND[n.kind]} của con còn {n.daysLeft} ngày (đến {formatDateVn(n.endsAt)}).{" "}
       <Link href="/vi/mua">Gia hạn</Link>
     </p>

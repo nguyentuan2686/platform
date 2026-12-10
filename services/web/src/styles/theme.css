@@ -247,10 +247,10 @@ a.balance-chip { text-decoration: none; }
 .order-status { margin: 16px 0 0; display: flex; flex-direction: column; gap: 10px; }
 .order-status-text p { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--paper); }
 .order-paid { color: var(--metal-soft); font-weight: 600; }
-.pass-banner { width: 100%; max-width: 520px; margin: 0 auto; padding: 8px 20px; font-size: 13px; color: var(--paper); background: color-mix(in srgb, var(--accent) 28%, transparent); }
-.pass-banner a { color: var(--metal-soft); }
-.house-ad { margin: 14px 0 0; font-size: 13.5px; text-align: center; }
-.house-ad a { color: var(--metal-soft); }
+.pass-note { width: 100%; max-width: 520px; margin: 0 auto; padding: 8px 20px; font-size: 13px; color: var(--paper); background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.pass-note a { color: var(--metal-soft); }
+.inline-cta { margin: 14px 0 0; font-size: 13.5px; text-align: center; }
+.inline-cta a { color: var(--metal-soft); }
 .account-links { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
 .tx-h { font-size: 20px; margin: 22px 0 8px; }
 .tx-wrap { overflow-x: auto; }
@@ -322,14 +322,14 @@ a.balance-chip { text-decoration: none; }
 .share-status { min-height: 1.2em; margin: 8px 0 0; font-size: 12.5px; color: var(--metal-soft); }
 .public-chart h1 { margin-bottom: 4px; }
 .public-chart .public-meta { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
-.public-chart .house-ad { margin: 18px 0 0; }
-.public-chart .house-ad a.btn { display: flex; text-decoration: none; }
+.public-chart .inline-cta { margin: 18px 0 0; }
+.public-chart .inline-cta a.btn { display: flex; text-decoration: none; }
 
 .knowledge .knowledge-voice { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
 .knowledge .knowledge-list { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 0; padding: 0; list-style: none; }
 .knowledge .knowledge-list a { color: var(--metal-soft); }
-.knowledge .house-ad { margin: 18px 0 0; }
-.knowledge .house-ad a.btn { display: flex; text-decoration: none; }
+.knowledge .inline-cta { margin: 18px 0 0; }
+.knowledge .inline-cta a.btn { display: flex; text-decoration: none; }
 .yearly .zodiac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 10px 0 14px; padding: 0; list-style: none; }
 .yearly .zodiac-grid a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--metal); border-radius: var(--radius-sm); color: var(--paper); text-decoration: none; background: var(--ink-soft); }
 .yearly .zodiac-grid strong { font-family: var(--display); font-size: 18px; color: var(--metal-soft); font-weight: normal; }

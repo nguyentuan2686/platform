@@ -41,6 +41,14 @@ describe("BirthForm", () => {
     expect(screen.getByRole("button", { name: "Xin Lão Thiên Cơ xem giúp" })).toBeTruthy();
   });
 
+  it("carries the page to land on after saving only when one is given", () => {
+    const { container, unmount } = render(<BirthForm after="tu-vi-2027" />);
+    expect(container.querySelector<HTMLInputElement>('input[type="hidden"][name="sau"]')?.value).toBe("tu-vi-2027");
+    unmount();
+    const plain = render(<BirthForm />);
+    expect(plain.container.querySelector('input[name="sau"]')).toBeNull();
+  });
+
   it("spreads 15081994 over dd/mm/yyyy, posts 15/08/1994 and echoes the lunar date", () => {
     render(<BirthForm />);
     typeDate("15081994");

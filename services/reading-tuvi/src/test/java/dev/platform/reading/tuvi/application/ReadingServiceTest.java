@@ -509,7 +509,7 @@ class ReadingServiceTest {
 
     List<String> lines = section(service.basic(BIRTH), "menh").lines();
 
-    assertThat(lines).noneMatch(l -> l.startsWith("Tóm lại") || l.startsWith("Ta nói vậy"));
+    assertThat(lines).noneMatch(l -> l.startsWith("Nhìn chung") || l.startsWith("Ta nói vậy"));
     assertThat(lines).contains("NAPAM.");
   }
 
@@ -519,30 +519,30 @@ class ReadingServiceTest {
     // strength lead: it is the first strength
     assertThat(service.traitLines(summary(List.of(BEN_BI, NE_NEP), CA_NE, BEN_BI, null)))
         .containsExactly(
-            "Tóm lại, con là người Pben_bi, lại Pne_nep, nhưng dễ Pca_ne; con nên Aca_ne.",
+            "Nhìn chung, con là người Pben_bi, lại Pne_nep, nhưng dễ Pca_ne; con nên Aca_ne.",
             "Ta nói vậy vì mệnh X.");
     assertThat(service.traitLines(summary(List.of(BEN_BI), null, BEN_BI, null)))
         .first()
-        .isEqualTo("Tóm lại, con là người Pben_bi; ta mong con giữ được những nét đó.");
+        .isEqualTo("Nhìn chung, con là người Pben_bi; ta mong con giữ được những nét đó.");
     // weakness lead (the owner's Sơn Đầu Hỏa example): said first, its advice closes
     assertThat(service.traitLines(summary(List.of(NE_NEP, NHAN_HAU), CA_NE, NONG_TINH, null)))
         .first()
         .isEqualTo(
-            "Tóm lại, con dễ Pnong_tinh nhưng là người Pne_nep, lại Pnhan_hau; con cũng dễ"
+            "Nhìn chung, con dễ Pnong_tinh nhưng là người Pne_nep, lại Pnhan_hau; con cũng dễ"
                 + " Pca_ne. Con nên Anong_tinh.");
     assertThat(service.traitLines(summary(List.of(), null, NONG_TINH, null)))
         .first()
-        .isEqualTo("Tóm lại, con dễ Pnong_tinh; con nên Anong_tinh.");
+        .isEqualTo("Nhìn chung, con dễ Pnong_tinh; con nên Anong_tinh.");
     // an opposite star trait: bề ngoài (stars) … trong lòng (nạp âm) …
     assertThat(service.traitLines(summary(List.of(CHU_DAO), null, NONG_TINH, DIEM_TINH)))
         .first()
         .isEqualTo(
-            "Tóm lại, bề ngoài con Pdiem_tinh nhưng trong lòng dễ Pnong_tinh; con cũng là người"
+            "Nhìn chung, bề ngoài con Pdiem_tinh nhưng trong lòng dễ Pnong_tinh; con cũng là người"
                 + " Pchu_dao. Con nên Anong_tinh.");
     assertThat(service.traitLines(summary(List.of(), null, DIEM_TINH, NONG_TINH)))
         .first()
         .isEqualTo(
-            "Tóm lại, bề ngoài con dễ Pnong_tinh nhưng trong lòng là người Pdiem_tinh. Con nên"
+            "Nhìn chung, bề ngoài con dễ Pnong_tinh nhưng trong lòng là người Pdiem_tinh. Con nên"
                 + " Anong_tinh.");
     // no lead and a single strength: nothing fits
     assertThat(service.traitLines(summary(List.of(BEN_BI), null, null, null))).isEmpty();

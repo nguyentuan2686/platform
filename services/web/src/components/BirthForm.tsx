@@ -80,10 +80,13 @@ export function BirthForm({
   initialState = null,
   saved = null,
   viewerName = "",
+  after,
 }: {
   initialState?: FormState;
   saved?: BirthLike | null;
   viewerName?: string;
+  /** A page the form lands on after saving, from AFTER_BIRTH (sent as the hidden `sau` field). */
+  after?: string;
 }) {
   const [state, action, pending] = useActionState(submitBirth, initialState);
   const errors = state?.errors ?? {};
@@ -152,8 +155,9 @@ export function BirthForm({
 
   return (
     <form action={action} onSubmit={check} className="slip birth-form" noValidate autoComplete="off">
+      {after && <input type="hidden" name="sau" value={after} />}
       {fromSaved && saved && (
-        <div className="saved-banner" role="note">
+        <div className="saved-note" role="note">
           <p>
             <strong>Đây là lá số con đã lưu</strong> ({draftFromProfile(saved).date}, {draftFromProfile(saved).time},{" "}
             {saved.gender === "male" ? "Nam" : "Nữ"}).

@@ -39,7 +39,7 @@ export function KnowledgeArticle({ origin, kind, page, others }: Props) {
       {page.content.split(/\n{2,}/).map((para) => (
         <p key={para}>{para}</p>
       ))}
-      <p className="house-ad">
+      <p className="inline-cta">
         <Link href="/vi" className="btn btn-ghost">
           Lập lá số miễn phí để xem {page.name} trong lá số của con
         </Link>

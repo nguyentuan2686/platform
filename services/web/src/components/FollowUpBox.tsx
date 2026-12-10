@@ -64,14 +64,19 @@ export function FollowUpBox({
     // One id per distinct question: a retry after a drop replays the stored answer, never a second one.
     if (messageId.current?.key !== q) messageId.current = { key: q, id: newUuid() };
     const id = messageId.current.id;
-    const previous = view.phase === "done" ? { question: asked, text: view.sentences.join("") } : null;
+    if (view.phase === "streaming") return; // already sending
+    // The finished turn joins the history before the next one starts, so it stays on screen while
+    // that one streams (owner, 2026-12-09: the second follow-up vanished while the third streamed).
+    if (view.phase === "done") {
+      const previous = { question: asked, text: view.sentences.join("") };
+      setTurns((t) => [...t, previous]);
+    }
     setAsked(q);
     const res = await start(`/api/qa/readings/${encodeURIComponent(readingId)}/follow-ups`, {
       message_id: id,
       question: q,
     });
     if (res === null) return; // already sending
-    if (previous) setTurns((t) => [...t, previous]);
     if (res.phase === "done") {
       setText("");
       messageId.current = null;

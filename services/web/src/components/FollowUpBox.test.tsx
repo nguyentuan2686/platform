@@ -88,6 +88,41 @@ describe("FollowUpBox", () => {
     await waitFor(() => expect(screen.getByText("Hôm nay ta mỏi rồi, con để mai quay lại hỏi ta nhé.")).toBeTruthy());
   });
 
+  // Owner, 2026-12-09: "khi đang hỏi câu thứ 3 thì câu thứ 2 nó mất": the finished follow-up was
+  // only moved into the history once the next one had ended.
+  it("keeps every finished follow-up visible, in order, while the next one streams and after it", async () => {
+    const res = (s: string) => new Response(enc.encode(s), { status: 200, headers: { "content-type": "text/event-stream" } });
+    const first = 'event: meta\ndata: {"follow_ups_left":1}\n\nevent: delta\ndata: {"text":"Lời đáp thứ nhất."}\n\nevent: done\ndata: {"reading_id":"x","seq":1,"disclaimer":"L."}\n\n';
+    let release: (() => void) | null = null;
+    const second = () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(enc.encode('event: meta\ndata: {"follow_ups_left":0}\n\n'));
+          release = () => {
+            c.enqueue(enc.encode('event: delta\ndata: {"text":"Lời đáp thứ hai."}\n\nevent: done\ndata: {"reading_id":"x","seq":2,"disclaimer":"L."}\n\n'));
+            c.close();
+          };
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+    };
+    fetchMock.mockImplementationOnce(async () => res(first)).mockImplementationOnce(async () => second());
+    render(<FollowUpBox readingId={RID} left={2} />);
+    ask("Câu hỏi tiếp thứ nhất?");
+    await waitFor(() => expect(screen.getByText("Lời đáp thứ nhất.")).toBeTruthy());
+    ask("Câu hỏi tiếp thứ hai?");
+    await waitFor(() => expect(screen.getByText("Câu hỏi tiếp thứ hai?")).toBeTruthy());
+    // while the second streams, the first turn stays
+    expect(screen.getByText("Câu hỏi tiếp thứ nhất?")).toBeTruthy();
+    expect(screen.getByText("Lời đáp thứ nhất.")).toBeTruthy();
+    await waitFor(() => expect(release).not.toBeNull());
+    release!();
+    await waitFor(() => expect(screen.getByText("Lời đáp thứ hai.")).toBeTruthy());
+    const asks = [...document.querySelectorAll(".ask")].map((e) => e.textContent);
+    expect(asks).toEqual(["Câu hỏi tiếp thứ nhất?", "Câu hỏi tiếp thứ hai?"]);
+    expect(screen.getByText("Lời đáp thứ nhất.")).toBeTruthy();
+  });
+
   it("announces a follow-up's progress in a polite live region mounted before it is asked", async () => {
     render(<FollowUpBox readingId={RID} left={2} />);
     const live = screen.getByTestId("qa-live");

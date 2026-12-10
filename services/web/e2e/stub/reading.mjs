@@ -26,6 +26,28 @@ const FOLLOW_UP = [
 ];
 const QUEUED_TEXT = "Thầy đang bận, bài luận sẽ có trong Lịch sử khi xong.";
 const BUSY_TEXT = "Thầy đang bận, con thử lại sau một lát nhé.";
+
+/** GET /tuvi/year/{year}: six areas in the contract's order, fixed levels. */
+const YEAR_AREAS = [
+  ["VanNam", "binh", "bình", "Vận năm của con ở mức bình, năm êm đềm."],
+  ["TinhDuyen", "thuan", "thuận", "Tình duyên của con thuận, dễ gặp người hợp ý."],
+  ["SuNghiep", "trac_tro", "trắc trở", "Sự nghiệp của con có phần trắc trở, con nên kiên trì."],
+  ["TaiLoc", "binh", "bình", "Tài lộc của con ở mức bình, thu chi cân bằng."],
+  ["SucKhoe", "binh", "bình", "Sức khỏe của con ở mức bình, con nên ngủ đủ."],
+  ["GiaDao", "thuan", "thuận", "Gia đạo của con thuận, trong nhà êm ấm."],
+];
+const yearOverview = (year) => ({
+  year,
+  can_chi: "Đinh Mùi",
+  flow_palace: "Thiên Di",
+  areas: YEAR_AREAS.map(([topic, level, level_vi, summary]) => ({
+    topic,
+    level,
+    level_vi,
+    summary,
+    reasons: topic === "VanNam" ? ["Hóa Lộc năm (Thái Âm) vào lưu niên (cung Thiên Di) – hóa Lộc vào lưu niên làm cả năm của con dễ chịu hơn."] : [],
+  })),
+});
 const REFUSED_TEXT = "Chuyện bệnh tật ta không luận, con hãy hỏi thầy thuốc.";
 
 /** reading_id -> { id, subject, kind, topic, status, created_at, follow_ups_left, notice, retry_until, messages } */
@@ -275,6 +297,23 @@ export async function handle(req, res, body, send) {
       return true;
     }
     return false;
+  }
+
+  const year = /^\/tuvi\/year\/(\d{4})$/.exec(path);
+  if (req.method === "GET" && year) {
+    // the caller's own year: 409 no_profile without a saved chart, as reading-tuvi
+    const want = process.env.STUB_INTERNAL_TOKEN;
+    const who = identity.subjectOf(bearer(req));
+    if ((want && req.headers["x-internal-token"] !== want) || !who) {
+      send(res, 401, problem(401), "application/problem+json");
+      return true;
+    }
+    if (!identity.hasProfile(who.id)) {
+      send(res, 409, problem(409, "no_profile"), "application/problem+json");
+      return true;
+    }
+    send(res, 200, yearOverview(Number(year[1])));
+    return true;
   }
 
   if (path === "/tuvi/number-check" || path === "/tuvi/number-check/quota") {

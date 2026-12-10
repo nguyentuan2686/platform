@@ -358,6 +358,54 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /tuvi/year/{year}:
+    get:
+      operationId: getYearOverview
+      summary: The caller's own year in six areas (no LLM, not charged)
+      description: >-
+        For the caller's saved chart (read from identity-svc, never sent): each area's computed
+        year level, the same verdict Q&A states on its "KẾT LUẬN NĂM" line, worded by the
+        knowledge base, with at most two reasons. Only the current Vietnam year and the next one.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The overview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YearOverview'
+        '400':
+          description: A year that is not four digits, or not this year or the next (field `year`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing internal token, missing bearer or unknown session.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: No saved chart (`reason` `no_profile`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: identity-svc or chart-svc failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /tuvi/number-check:
     post:
       operationId: checkNumber
@@ -645,6 +693,46 @@ components:
         (extractive), or the chart facts alone when the knowledge base had nothing either (facts).
         extractive and facts are never charged, not counted as a free chat, no follow-ups. Null
         until answered.
+    YearOverview:
+      type: object
+      required: [year, can_chi, flow_palace, areas]
+      additionalProperties: false
+      properties:
+        year:
+          type: integer
+        can_chi:
+          type: string
+          description: The year's stem and branch, e.g. "Đinh Mùi".
+        flow_palace:
+          type: string
+          description: The natal palace the year's lưu niên falls in, in Vietnamese.
+        areas:
+          type: array
+          description: VanNam, TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, in this order.
+          minItems: 6
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/YearArea'
+    YearArea:
+      type: object
+      required: [topic, level, level_vi, summary, reasons]
+      additionalProperties: false
+      properties:
+        topic:
+          $ref: '#/components/schemas/QaTopic'
+        level:
+          type: string
+          enum: [rat_thuan, thuan, binh, trac_tro, nhieu_trac_tro]
+        level_vi:
+          type: string
+          description: The level word (rất thuận, thuận, bình, trắc trở, nhiều trắc trở).
+        summary:
+          type: string
+        reasons:
+          type: array
+          maxItems: 2
+          items:
+            type: string
     QaFreeQuota:
       type: object
       required: [limit, used, remaining]
