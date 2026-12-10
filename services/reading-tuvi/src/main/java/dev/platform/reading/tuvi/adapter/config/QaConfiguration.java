@@ -1,10 +1,10 @@
 package dev.platform.reading.tuvi.adapter.config;
 
+import dev.platform.llm.application.LlmGateway;
 import dev.platform.reading.core.adapter.in.schedule.QaJobs;
 import dev.platform.reading.core.adapter.out.crypto.AesGcmQaCipherAdapter;
 import dev.platform.reading.core.adapter.out.persistence.JdbcQaAnswerCache;
 import dev.platform.reading.core.adapter.out.persistence.JdbcQaRepository;
-import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.core.application.qa.QaAnswerCachePort;
 import dev.platform.reading.core.application.qa.QaMergeUseCase;
 import dev.platform.reading.core.application.qa.QaMetricsPort;

@@ -3,10 +3,10 @@ package dev.platform.reading.tuvi.adapter.out.llm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmTier;
-import dev.platform.reading.core.application.llm.LlmUnavailableException;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmTier;
+import dev.platform.llm.domain.LlmUnavailableException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

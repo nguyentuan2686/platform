@@ -2,6 +2,9 @@
 
 Chạy local dùng `LLM_PROVIDERS=fake`; không cần key. Key thật chỉ đi qua Sealed Secrets hoặc shell của anh, không bao giờ vào Git, chat hay log.
 
+## 0. Mã nguồn: thư viện `llm-core`
+Gateway, provider (Claude, OpenAI-compatible), giới hạn ngày, ngân sách tháng, backoff 429, bảng `llm_usage` và metric `llm_*` nằm trong `libs/java/llm-core` (gói `dev.platform.llm`), dùng chung cho mọi app Java. reading-tuvi bật bằng `platform.llm.enabled: true` (đã đặt trong `application.yml`); các env var dưới đây giữ nguyên tên. Service mới: thêm dependency `llm-core`, đặt `PLATFORM_LLM_ENABLED=true` cùng các env này; có DB thì chép DDL hai bảng trong Javadoc `JdbcLlmUsage` vào migration của service. Thiết kế: `docs/superpowers/specs/2026-12-10-llm-core-design.md`. reading-astro vẫn tự dựng gateway từ `QA_*`.
+
 ## 1. Việc của chủ dự án trước khi dùng provider thật (Tuấn)
 Không việc nào chặn merge F1.4; mọi thứ chạy trên provider fake cho tới khi làm xong.
 1. Tạo Groq API key (console.groq.com) và Gemini API key (Google AI Studio). Chỉ bàn giao dưới dạng Sealed Secrets.

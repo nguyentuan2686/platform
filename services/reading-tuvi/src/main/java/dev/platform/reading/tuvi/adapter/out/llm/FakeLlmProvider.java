@@ -1,10 +1,10 @@
 package dev.platform.reading.tuvi.adapter.out.llm;
 
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmProviderPort;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmUnavailableException;
+import dev.platform.llm.application.LlmProviderPort;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmUnavailableException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

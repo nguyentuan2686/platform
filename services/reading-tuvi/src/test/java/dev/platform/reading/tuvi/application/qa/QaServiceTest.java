@@ -6,10 +6,10 @@ import static dev.platform.reading.tuvi.application.qa.QaFakes.followGood;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmTier;
-import dev.platform.reading.core.application.llm.PaidPricing;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmTier;
+import dev.platform.llm.domain.PaidPricing;
 import dev.platform.reading.core.application.qa.AccountRequiredException;
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.ConsumeOutcome;

@@ -1,10 +1,10 @@
 package dev.platform.reading.tuvi.application.qa;
 
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmProviderPort;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmUnavailableException;
-import dev.platform.reading.core.application.llm.LlmUsagePort;
+import dev.platform.llm.application.LlmProviderPort;
+import dev.platform.llm.application.LlmUsagePort;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmUnavailableException;
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.ConsumeOutcome;
 import dev.platform.reading.core.application.qa.IdentitySubject;

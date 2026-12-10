@@ -19,6 +19,7 @@
 
   <modules>
     <module>libs/java/platform-starter</module>
+    <module>libs/java/llm-core</module>
     <module>libs/java/reading-core</module>
     <module>services/order-svc</module>
     <module>services/reading-tuvi</module>

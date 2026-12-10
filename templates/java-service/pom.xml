@@ -22,6 +22,14 @@
       <artifactId>platform-starter</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- LLM calls (opt-in): uncomment, set PLATFORM_LLM_ENABLED=true, LLM_PROVIDERS and the provider keys
+         (docs/runbooks/llm-gateway.md); with a database, add the llm_usage tables (DDL in llm-core JdbcLlmUsage).
+    <dependency>
+      <groupId>dev.platform</groupId>
+      <artifactId>llm-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>

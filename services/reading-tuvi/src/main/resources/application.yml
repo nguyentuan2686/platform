@@ -12,6 +12,8 @@ spring:
     locations: classpath:db/migration
 
 platform:
+  # LLM gateway from llm-core (LLM_PROVIDERS and the provider keys: docs/runbooks/llm-gateway.md).
+  llm.enabled: true
   # Empty = internal-token filter off (local use only); set INTERNAL_API_TOKEN everywhere else.
   # Also sent to identity-svc on every call.
   internal-token: ${INTERNAL_API_TOKEN:}
