@@ -1,11 +1,11 @@
 package dev.platform.reading.core.application.qa;
 
-import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.AllProvidersExhaustedException;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmTier;
 import dev.platform.reading.core.application.qa.QaOutcome.Answered;
 import dev.platform.reading.core.application.qa.QaOutcome.Busy;
 import dev.platform.reading.core.application.qa.QaOutcome.Queued;

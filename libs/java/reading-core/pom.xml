@@ -13,6 +13,11 @@
   <name>reading-core</name>
   <dependencies>
     <dependency>
+      <groupId>dev.platform</groupId>
+      <artifactId>llm-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot</artifactId>
       <optional>true</optional>

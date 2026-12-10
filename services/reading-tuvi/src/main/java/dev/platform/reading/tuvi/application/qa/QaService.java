@@ -1,6 +1,6 @@
 package dev.platform.reading.tuvi.application.qa;
 
-import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.llm.application.LlmGateway;
 import dev.platform.reading.core.application.qa.FreeQuota;
 import dev.platform.reading.core.application.qa.QaAnswerCachePort;
 import dev.platform.reading.core.application.qa.QaCapturePort;

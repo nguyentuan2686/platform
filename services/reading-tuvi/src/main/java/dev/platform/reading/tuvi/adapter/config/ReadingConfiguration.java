@@ -1,10 +1,8 @@
 package dev.platform.reading.tuvi.adapter.config;
 
+import dev.platform.llm.application.LlmGateway;
 import dev.platform.reading.core.adapter.out.knowledge.JsonlKnowledgeImporter;
 import dev.platform.reading.core.adapter.out.knowledge.KnowledgeImportRunner;
-import dev.platform.reading.core.adapter.out.persistence.JdbcLlmUsage;
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmUsagePort;
 import dev.platform.reading.tuvi.adapter.out.chart.ChartSvcClient;
 import dev.platform.reading.tuvi.adapter.out.knowledge.JdbcKnowledgeRepository;
 import dev.platform.reading.tuvi.application.ChartPort;
@@ -23,11 +21,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 /** Wires the framework-free application service to its adapters. */
 @Configuration(proxyBeanMethods = false)
 class ReadingConfiguration {
-
-  @Bean
-  LlmUsagePort llmUsage(JdbcTemplate jdbc) {
-    return new JdbcLlmUsage(jdbc);
-  }
 
   @Bean
   JsonlKnowledgeImporter knowledgeImporter(JdbcTemplate jdbc, PlatformTransactionManager tx) {

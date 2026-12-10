@@ -2,9 +2,9 @@ package dev.platform.reading.tuvi.adapter.out.llm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmTier;
 import dev.platform.reading.core.domain.qa.AnswerLimits;
 import dev.platform.reading.core.domain.qa.FilterResult.Pass;
 import dev.platform.reading.core.domain.qa.FilterResult.Reject;
