@@ -8,8 +8,8 @@ const m = vi.hoisted(() => ({
   }),
 }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
-vi.mock("@/lib/payment", () => ({ createOrder: (a: string, p: string) => m.createOrder(a, p) }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/payment", () => ({ createOrder: (a: string, p: string) => m.createOrder(a, p) }));
 
 import { buyAction } from "@/app/vi/mua/actions";
 import { UpstreamError, UpstreamProblem, UpstreamValidation } from "@/lib/http";

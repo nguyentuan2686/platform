@@ -8,7 +8,7 @@ const m = vi.hoisted(() => ({
   getProfile: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 vi.mock("@/lib/identity", () => ({ getProfile: (t: string) => m.getProfile(t) }));
 
 import Year2027 from "@/app/vi/nam-2027/page";

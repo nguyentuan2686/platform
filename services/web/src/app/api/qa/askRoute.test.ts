@@ -5,7 +5,7 @@ const session = vi.hoisted(() => ({
   getViewer: vi.fn(),
   readSessionToken: vi.fn(),
 }));
-vi.mock("@/lib/session", () => session);
+vi.mock("@platform/web-core/session", () => session);
 const jar = vi.hoisted(() => ({ values: new Map<string, string>(), sets: [] as unknown[][] }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { AdminShell } from "@platform/web-core/ui/AdminShell";
 import { formatDateTimeVn, formatVnd } from "@/lib/format";
 import { listRefundRequests, listUnmatched } from "@/lib/payment";
 import { unmatchedReasonLabel } from "@/lib/products";
 import { AssignForm, CompleteRefundForm, ResolveForm } from "./AdminForms";
-import { requireAdmin } from "./admin";
+import { ADMIN_NAV_LABEL, ADMIN_SECTIONS, requireAdmin } from "./admin";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Quản trị", robots: { index: false, follow: false } };
@@ -15,12 +15,7 @@ export default async function AdminPage() {
   const [unmatched, refunds] = await Promise.all([listUnmatched(), listRefundRequests()]);
 
   return (
-    <main className="admin">
-      <nav className="admin-tabs" aria-label="Mục quản trị">
-        <span aria-current="page">Thanh toán</span>
-        <Link href="/vi/quan-tri/hoi-dap">Hỏi đáp</Link>
-      </nav>
-      <h1 className="h-display">Quản trị</h1>
+    <AdminShell sections={ADMIN_SECTIONS} current="payments" label={ADMIN_NAV_LABEL} title="Quản trị">
 
       <h2 className="h-display tx-h">Chưa khớp</h2>
       {unmatched.length === 0 ? (
@@ -57,6 +52,6 @@ export default async function AdminPage() {
           ))}
         </ul>
       )}
-    </main>
+    </AdminShell>
   );
 }

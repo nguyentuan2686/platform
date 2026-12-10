@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: () => m.notFound() }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 
 import AdminPage from "@/app/vi/quan-tri/page";
 import { assignAction, completeRefundAction, resolveAction } from "@/app/vi/quan-tri/actions";

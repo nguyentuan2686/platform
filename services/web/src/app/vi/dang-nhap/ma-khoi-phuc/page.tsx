@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CopyButton } from "@/components/CopyButton";
+import { CopyButton } from "@platform/web-core/ui/CopyButton";
 import { readShownRecoveryCode } from "@/lib/loginCookies";
 import { ackRecoveryCode } from "../passwordActions";
 import "@/styles/auth.css";

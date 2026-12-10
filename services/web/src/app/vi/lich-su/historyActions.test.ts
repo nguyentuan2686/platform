@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 vi.mock("@/lib/qa", () => ({ deleteReadings: (t: string) => m.deleteReadings(t) }));
 
 import { deleteHistoryAction } from "@/app/vi/lich-su/actions";
