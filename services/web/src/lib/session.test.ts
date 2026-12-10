@@ -159,6 +159,17 @@ describe("getViewer", () => {
     expect((await getViewer()).kind === "account" && (await getViewer())).toMatchObject({ isAdmin: true });
   });
 
+  it("isAdmin also when identity's entitlements say admin (ADMIN_EMAILS), never from anything else", async () => {
+    jar.values.set("tv_sid", "at");
+    identity.me.mockResolvedValue({ kind: "account", account_id: "acc-1" });
+    identity.entitlements.mockResolvedValue({ ...ENT, admin: true });
+    expect(await getViewer()).toMatchObject({ kind: "account", isAdmin: true });
+    identity.entitlements.mockResolvedValue({ ...ENT, admin: "true" });
+    expect(await getViewer()).toMatchObject({ kind: "account", isAdmin: false });
+    identity.entitlements.mockResolvedValue({ ...ENT, admin: false });
+    expect(await getViewer()).toMatchObject({ kind: "account", isAdmin: false });
+  });
+
   it("is anon when /me answers 401", async () => {
     jar.values.set("tv_sid", "revoked");
     identity.me.mockRejectedValue(new UpstreamProblem(401));

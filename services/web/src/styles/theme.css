@@ -266,6 +266,34 @@ a.balance-chip { text-decoration: none; }
 .admin-item .s { color: var(--muted); }
 .admin-form { margin: 8px 0 0; }
 .admin-ok { margin: 6px 0 0; font-size: 12.5px; color: var(--metal-soft); }
+/* Admin Hỏi đáp review: one column on a phone, filters in two columns from 560px. */
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 0 0; font-size: 13.5px; font-family: var(--plain); }
+.admin-tabs a { color: var(--metal-soft); }
+.admin-tabs [aria-current="page"] { color: var(--paper); font-weight: 600; }
+.qa-stats { display: grid; gap: 4px 16px; margin: 8px 0 12px; }
+.qa-stat .t, .qa-stat .s { margin: 0 0 2px; font-size: 13px; }
+.qa-stat .s, .admin .s { color: var(--muted); }
+.qa-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; align-items: end; margin: 8px 0 4px; }
+.qa-filter .tag { justify-self: start; margin: 0 0 12px; }
+@media (min-width: 560px) {
+  .qa-stats { grid-template-columns: 1fr 1fr; }
+  .qa-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qa-filter-q { grid-column: 1 / -1; }
+}
+.qa-item-link { display: flex; flex-direction: column; gap: 3px; color: inherit; text-decoration: none; }
+.qa-item-link .t, .qa-item-link .s { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.qa-first { color: var(--paper) !important; }
+.qa-rating-good { color: var(--metal-soft); }
+.qa-rating-bad { color: #f0a39b; }
+.qa-pager { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0; font-size: 13.5px; }
+.qa-meta { margin: 0 0 6px; font-size: 13px; overflow-wrap: anywhere; }
+.qa-thread { margin: 12px 0 0; padding: 0; list-style: none; }
+.qa-turn { padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--metal) 18%, transparent); }
+.qa-turn p { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+.qa-a { white-space: pre-wrap; line-height: 1.6; }
+.qa-review textarea { resize: vertical; }
+.qa-review-buttons { display: flex; gap: 10px; }
+.qa-review-buttons .tag[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 30%, transparent); border-color: var(--metal); }
 
 /* F1.5b Task 5: Hoi thay (topic Q&A), reading page, history */
 .ask-page h1, .reading-page h1, .history h1 { font-size: 26px; margin: 14px 0 10px; }

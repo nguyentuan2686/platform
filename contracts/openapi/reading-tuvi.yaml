@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: reading-tuvi
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Tu Vi reading service. Turns chart-svc facts into Vietnamese text spoken by the character
     Lão Thiên Cơ (he says "ta", calls the reader "con"). Text comes only from the knowledge
@@ -530,8 +530,199 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /tuvi/admin/qa:
+    get:
+      operationId: adminListQa
+      summary: The owner's Q&A review list (newest first)
+      description: >-
+        For the web admin page only (server-side, admin token; reading-tuvi has no ingress rule).
+        Never returns birth data, the chart, the asker's subject or account id, or an email. `q`
+        is an accent- and case-insensitive substring over the decrypted questions and answers of
+        the filtered window; at most `search.limit` (2,000) of its newest readings are scanned and
+        `search.truncated` says when the window held more. Each call logs
+        `qa admin list admin=<X-Admin-Account> ...` (no text).
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminAccount'
+        - name: from
+          in: query
+          description: First Vietnam day (inclusive); default `to` minus 6 days. At most 92 days.
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          description: Last Vietnam day (inclusive); default today.
+          schema: {type: string, format: date}
+        - name: topic
+          in: query
+          schema:
+            $ref: '#/components/schemas/QaTopic'
+        - name: source
+          in: query
+          schema:
+            $ref: '#/components/schemas/QaAdminSource'
+        - name: kind
+          in: query
+          schema:
+            $ref: '#/components/schemas/QaAdminKind'
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 200}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaAdminList'
+        '400':
+          description: A malformed filter, page or size, or a missing X-Admin-Account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid internal or admin token (always 401 while ADMIN_API_TOKEN is unset).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /tuvi/admin/qa/stats:
+    get:
+      operationId: adminQaStats
+      summary: Counts by source, refusal rate and answer latency, today and the last 7 days
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminAccount'
+      responses:
+        '200':
+          description: The header figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaAdminStats'
+        '400':
+          description: A missing X-Admin-Account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid internal or admin token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /tuvi/admin/qa/{id}:
+    get:
+      operationId: adminGetQa
+      summary: One reading's full thread for review
+      description: >-
+        Every turn's decrypted question and answer, no birth data, chart, prompt or asker. Logs
+        `qa admin view reading_id=<id> admin=<X-Admin-Account>` (no text).
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminAccount'
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaAdminThread'
+        '400':
+          description: A missing X-Admin-Account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid internal or admin token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No such reading (or a malformed id).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /tuvi/admin/qa/{id}/review:
+    put:
+      operationId: adminReviewQa
+      summary: Store the owner's rating and note (replaces any earlier one)
+      description: >-
+        Stored in `qa_review`, deleted with the reading (retention or the user's own delete).
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminAccount'
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QaAdminReviewRequest'
+      responses:
+        '200':
+          description: The stored review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaAdminReview'
+        '400':
+          description: A bad rating, a note over 1,000 characters or a missing X-Admin-Account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid internal or admin token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No such reading.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
+  parameters:
+    AdminAccount:
+      name: X-Admin-Account
+      in: header
+      required: true
+      description: The admin's account id, for the audit log only.
+      schema: {type: string, pattern: '^[A-Za-z0-9-]{1,64}$'}
   securitySchemes:
+    adminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+      description: ADMIN_API_TOKEN, held by the web server only (the same value as payment-svc's).
     internalToken:
       type: apiKey
       in: header
@@ -550,6 +741,164 @@ components:
     QaStatus:
       type: string
       enum: [PENDING, ANSWERED, RETRYING, REFUND_PENDING, REFUNDED, REFUSED, FAILED]
+    QaAdminSource:
+      type: string
+      description: >-
+        The stored answer source when answered (llm, extractive, facts); else refused (a refusal
+        reason), pending (PENDING/RETRYING) or failed.
+      enum: [llm, extractive, facts, refused, failed, pending]
+    QaAdminKind:
+      type: string
+      description: free, paid, or admin (asked by an admin account, not charged).
+      enum: [free, paid, admin]
+    QaAdminRating:
+      type: string
+      enum: [good, bad]
+    QaAdminReviewRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          $ref: '#/components/schemas/QaAdminRating'
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+    QaAdminReview:
+      type: object
+      required: [rating, note, reviewed_at]
+      additionalProperties: false
+      properties:
+        rating:
+          $ref: '#/components/schemas/QaAdminRating'
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+        reviewed_at:
+          type: string
+          format: date-time
+    QaAdminItem:
+      type: object
+      required: [reading_id, created_at, topic, kind, source, provider, turns, first_question, rating]
+      additionalProperties: false
+      properties:
+        reading_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        topic: {type: string}
+        kind:
+          $ref: '#/components/schemas/QaAdminKind'
+        source:
+          $ref: '#/components/schemas/QaAdminSource'
+        provider:
+          type: [string, 'null']
+          description: Who answered the first message (a model name, cache, extractive or facts).
+        turns: {type: integer, minimum: 0}
+        first_question:
+          type: [string, 'null']
+          description: Cut to 160 characters (+ "…"); null when it cannot be decrypted.
+        rating:
+          oneOf:
+            - $ref: '#/components/schemas/QaAdminRating'
+            - type: 'null'
+    QaAdminList:
+      type: object
+      required: [from, to, page, size, total, has_more, search, items]
+      additionalProperties: false
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        page: {type: integer, minimum: 1}
+        size: {type: integer, minimum: 1, maximum: 50}
+        total:
+          type: integer
+          minimum: 0
+          description: Matching readings (with q, among the scanned ones only).
+        has_more: {type: boolean}
+        search:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [scanned, limit, truncated]
+              additionalProperties: false
+              properties:
+                scanned: {type: integer, minimum: 0}
+                limit: {type: integer, minimum: 1}
+                truncated: {type: boolean}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QaAdminItem'
+    QaAdminTurn:
+      type: object
+      required: [seq, question, answer, source, provider, created_at, answered_at]
+      additionalProperties: false
+      properties:
+        seq: {type: integer, minimum: 0}
+        question: {type: [string, 'null']}
+        answer: {type: [string, 'null']}
+        source:
+          oneOf:
+            - $ref: '#/components/schemas/QaAdminSource'
+            - type: 'null'
+        provider: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+        answered_at: {type: [string, 'null'], format: date-time}
+    QaAdminThread:
+      type: object
+      required: [reading_id, created_at, topic, kind, source, status, refusal_reason, prompt_version, turns, review]
+      additionalProperties: false
+      properties:
+        reading_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        topic: {type: string}
+        kind:
+          $ref: '#/components/schemas/QaAdminKind'
+        source:
+          $ref: '#/components/schemas/QaAdminSource'
+        status:
+          $ref: '#/components/schemas/QaStatus'
+        refusal_reason: {type: [string, 'null']}
+        prompt_version:
+          type: [integer, 'null']
+          description: The site's prompt version when asked; null for readings from before it was recorded.
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/QaAdminTurn'
+        review:
+          oneOf:
+            - $ref: '#/components/schemas/QaAdminReview'
+            - type: 'null'
+    QaAdminWindow:
+      type: object
+      required: [total, by_source, refusal_rate, avg_latency_ms, p95_latency_ms]
+      additionalProperties: false
+      properties:
+        total: {type: integer, minimum: 0}
+        by_source:
+          type: object
+          required: [llm, extractive, facts, refused, failed, pending]
+          additionalProperties: false
+          properties:
+            llm: {type: integer, minimum: 0}
+            extractive: {type: integer, minimum: 0}
+            facts: {type: integer, minimum: 0}
+            refused: {type: integer, minimum: 0}
+            failed: {type: integer, minimum: 0}
+            pending: {type: integer, minimum: 0}
+        refusal_rate: {type: number, minimum: 0, maximum: 1}
+        avg_latency_ms:
+          type: [integer, 'null']
+          description: Question stored to model answer stored (retry-job answers included).
+        p95_latency_ms: {type: [integer, 'null']}
+    QaAdminStats:
+      type: object
+      required: [today, week]
+      additionalProperties: false
+      properties:
+        today:
+          $ref: '#/components/schemas/QaAdminWindow'
+        week:
+          $ref: '#/components/schemas/QaAdminWindow'
     QaAskRequest:
       type: object
       required: [reading_id, kind, topic, question, lang]

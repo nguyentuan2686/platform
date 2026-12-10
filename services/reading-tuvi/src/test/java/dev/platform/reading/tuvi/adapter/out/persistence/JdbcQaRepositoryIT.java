@@ -646,4 +646,25 @@ class JdbcQaRepositoryIT {
     assertThat(jdbc.queryForList("select cache_key from qa_answer_cache", String.class))
         .containsExactly("new");
   }
+
+  @Test
+  void insert_records_the_prompt_version_only_when_the_repository_has_one() {
+    UUID without = insert(QaStatus.PENDING);
+    repo = new JdbcQaRepository(jdbc, 10);
+    UUID with = insert(QaStatus.PENDING);
+
+    String sql = "select prompt_version from qa_reading where id = ?";
+    assertThat(jdbc.queryForObject(sql, Integer.class, without)).isNull();
+    assertThat(jdbc.queryForObject(sql, Integer.class, with)).isEqualTo(10);
+  }
+
+  @Test
+  void deleting_a_reading_deletes_its_review() {
+    UUID id = insert(QaStatus.ANSWERED);
+    jdbc.update("insert into qa_review (reading_id, rating) values (?, 'good')", id);
+
+    jdbc.update("delete from qa_reading where id = ?", id);
+
+    assertThat(jdbc.queryForObject("select count(*) from qa_review", Integer.class)).isZero();
+  }
 }

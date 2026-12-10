@@ -22,6 +22,13 @@ describe("legal pages", () => {
     for (const s of ["ngày giờ sinh", "AES", "90 ngày", "ẩn danh", "nước ngoài", "xóa"]) expect(t).toContain(s);
   });
 
+  it("privacy says the operator may read Q&A without the birth data, and ratings go with the chat", () => {
+    const t = textOf(<Privacy />);
+    for (const s of ["người vận hành", "không kèm ngày giờ sinh", "chất lượng", "đánh giá", "bị xóa cùng"]) {
+      expect(t).toContain(s);
+    }
+  });
+
   it("terms cover the cultural positioning, no giải hạn/cúng/bùa and 18+ to buy", () => {
     const t = textOf(<Terms />);
     for (const s of ["văn hóa", "giải trí", "giải hạn", "cúng", "bùa", "18 tuổi"]) expect(t).toContain(s);
