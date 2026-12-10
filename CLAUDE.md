@@ -21,7 +21,7 @@ Cargo.toml, rust-toolchain.toml, deny.toml, tools/rust-dev/Dockerfile   # Rust w
 contracts/{openapi/<svc>.yaml, events/<event>.schema.json, knowledge/}
 knowledge/tuvi/   # reading-tuvi knowledge base (jsonl), imported at startup
 services/{order-svc (Java), notify-svc (Rust), chart-svc (Rust), astro-chart-svc (Rust), reading-tuvi (Java), identity-svc (Java), payment-svc (Java), web (Next.js)}
-libs/{java/{platform-starter,reading-core}, rust/platform-core}
+libs/{java/{platform-starter,reading-core,llm-core}, rust/platform-core}   # llm-core: shared LLM gateway (providers, failover, budgets, usage, metrics), opt-in auto-config platform.llm.enabled
 templates/{java-service, rust-service, k8s, contracts, registration}   # rendered by scripts/new-service.sh (tokens __SERVICE__ etc.); registration/ snippets go in at `new-service: <point>` marker comments
 deploy/{local/docker-compose.yml, k8s/{base,platform,components/{cloudflared-quick,cloudflared-named},overlays/{e2e,prod/{platform,tunnel,apps,sealed,domain}}}, argocd/{root.yaml,apps/}}   # k8s: Kustomize; overlays/e2e = CI kind test values; overlays/prod = Argo CD slices (prod-sealed/-platform/-tunnel/-apps), secrets.tsv = prod secret inventory, domain/domain.yaml = APP_DOMAIN
 infra/bootstrap/   # idempotent prod host setup (x86/ARM): ufw, k3s, Tailscale, Sealed Secrets, Argo CD, gitops root; pins in versions.env
