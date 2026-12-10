@@ -37,8 +37,8 @@
     <google-java-format.version>1.28.0</google-java-format.version>
     <jacoco.version>0.8.16</jacoco.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
-    <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
-    <greenmail.version>2.1.15</greenmail.version>
+    <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
+    <greenmail.version>2.1.17</greenmail.version>
     <!-- >= 1.85: CVE-2025-14813, CVE-2026-8763 (Trivy CRITICAL). Managed below so no module drifts back. -->
     <bouncycastle.version>1.87</bouncycastle.version>
   </properties>
