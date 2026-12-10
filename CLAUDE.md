@@ -38,7 +38,7 @@ docs/{system, adr, superpowers/{specs,plans}, runbooks, lessons}   # system/inde
 - Records for DTOs and value objects.
 - Reading services implement `KnowledgeKeyPolicy` and `QaSitePlugin` and provide their Spring wiring for `reading-core`.
 - HTTP errors via RFC 9457 Problem Details; never stack traces or exception class names in responses.
-- Never an empty or log-less catch (Java and web): a catch rethrows, maps an expected upstream status, or hands the error to a shared handler that logs or rethrows (web: `degradeOrThrow` / `logRefusalOrThrow` in `lib/degrade.ts`, `upstreamFailure`, `authFormError` in `lib/authErrors.ts`). A deliberate swallow (browser code, parsing untrusted input) carries a `catch-ok: <reason>` comment. Web hard check: `src/catchPolicy.test.ts` + ESLint `no-empty`.
+- Never an empty or log-less catch (Java and web): a catch rethrows, maps an expected upstream status, or hands the error to a shared handler that logs or rethrows (web: `degradeOrThrow` / `logRefusalOrThrow` in `lib/degrade.ts`, `upstreamFailure`, `authFormError` in `lib/authErrors.ts`). A deliberate swallow (browser code, parsing untrusted input) carries a `catch-ok: <reason>` comment. Web hard check: `packages/web-core/src/testing/catchPolicy.ts`, run over each web app (`src/catchPolicy.test.ts`) and over the core itself, + ESLint `no-empty`.
 - Coverage gate: >= 80% line coverage for `domain` and `application`.
 - Database per service; schema changes via Flyway migrations.
 
