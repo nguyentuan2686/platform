@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -57,6 +58,7 @@ public class JsonlKnowledgeImporter {
   private final KnowledgeKeyPolicy policy;
   private final JdbcTemplate jdbc;
   private final TransactionTemplate tx;
+  private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
   public JsonlKnowledgeImporter(
       KnowledgeKeyPolicy policy, JdbcTemplate jdbc, PlatformTransactionManager txManager) {
@@ -65,9 +67,21 @@ public class JsonlKnowledgeImporter {
     this.tx = new TransactionTemplate(txManager);
   }
 
+  /**
+   * Runs {@code listener} after every committed import that inserted or updated a record (e.g. to
+   * drop a {@link JdbcKnowledgeRepository} snapshot at once).
+   */
+  public void onChange(Runnable listener) {
+    changeListeners.add(listener);
+  }
+
   public ImportResult importDir(Path dir) {
     List<Record> records = parseAll(dir);
-    return tx.execute(status -> apply(records));
+    ImportResult result = tx.execute(status -> apply(records));
+    if (result.inserted() + result.updated() > 0) {
+      changeListeners.forEach(Runnable::run);
+    }
+    return result;
   }
 
   private ImportResult apply(List<Record> records) {

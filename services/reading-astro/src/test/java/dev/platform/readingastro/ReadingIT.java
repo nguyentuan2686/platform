@@ -60,6 +60,8 @@ class ReadingIT {
     registry.add("astro-chart-svc.url", ReadingIT::upstreamUrl);
     registry.add("platform.internal-token", () -> INTERNAL);
     registry.add("knowledge.dir", CORPUS::toString);
+    // check knowledge_meta.version on every lookup, so a test can stand in for another pod's import
+    registry.add("knowledge.refresh-interval", () -> "PT0S");
     registry.add("qa.enabled", () -> true);
     registry.add("qa.provider", () -> "fake");
     registry.add("qa.enc-key", () -> "bG9jYWwtdGVzdC1hc3Ryby1xYS0wMTIzNDU2Nzg5MDE=");
@@ -178,6 +180,7 @@ class ReadingIT {
     try {
       for (String status : new String[] {"draft", "hidden"}) {
         jdbc.update("update knowledge set status = ? where key = ? and lang = 'vi'", status, key);
+        bumpKnowledgeVersion();
         var response = reading("basic", "{\"lang\":\"vi\"}", "known", INTERNAL);
         assertThat(response.statusCode()).isEqualTo(200);
         var sun = JSON.readTree(response.body()).path("sections").get(1);
@@ -186,7 +189,13 @@ class ReadingIT {
       }
     } finally {
       jdbc.update("update knowledge set status = 'approved' where key = ? and lang = 'vi'", key);
+      bumpKnowledgeVersion();
     }
+  }
+
+  /** What an import (here: by another pod) does after changing rows. */
+  private void bumpKnowledgeVersion() {
+    jdbc.update("update knowledge_meta set version = version + 1 where id = 1");
   }
 
   private String find(String key) {

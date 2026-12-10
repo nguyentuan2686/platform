@@ -61,3 +61,5 @@ knowledge:
   dir: ${KNOWLEDGE_DIR:}
   # local preview only: also serve draft records so the owner can review new texts; never in k8s.
   serve-drafts: ${KNOWLEDGE_SERVE_DRAFTS:false}
+  # how often the in-memory knowledge snapshot checks knowledge_meta.version for a newer import
+  refresh-interval: ${KNOWLEDGE_REFRESH_INTERVAL:PT30S}

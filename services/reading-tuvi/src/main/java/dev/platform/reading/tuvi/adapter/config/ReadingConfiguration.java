@@ -6,12 +6,14 @@ import dev.platform.reading.core.adapter.out.persistence.JdbcLlmUsage;
 import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.core.application.llm.LlmUsagePort;
 import dev.platform.reading.tuvi.adapter.out.chart.ChartSvcClient;
+import dev.platform.reading.tuvi.adapter.out.knowledge.JdbcKnowledgeRepository;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.ReadingCachePort;
 import dev.platform.reading.tuvi.application.ReadingService;
 import dev.platform.reading.tuvi.application.phrasing.LlmPhrasing;
 import dev.platform.reading.tuvi.application.phrasing.PhrasingPort;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +38,18 @@ class ReadingConfiguration {
   KnowledgeImportRunner knowledgeImportRunner(
       JsonlKnowledgeImporter importer, @Value("${knowledge.dir:}") String dir) {
     return new KnowledgeImportRunner(importer, dir);
+  }
+
+  /** Snapshot-backed knowledge; dropped at once when the importer changes the table. */
+  @Bean
+  KnowledgePort knowledgePort(
+      JdbcTemplate jdbc,
+      JsonlKnowledgeImporter importer,
+      @Value("${knowledge.serve-drafts:false}") boolean serveDrafts,
+      @Value("${knowledge.refresh-interval:PT30S}") Duration refresh) {
+    var repository = new JdbcKnowledgeRepository(jdbc, serveDrafts, refresh);
+    importer.onChange(repository::invalidate);
+    return repository;
   }
 
   @Bean
