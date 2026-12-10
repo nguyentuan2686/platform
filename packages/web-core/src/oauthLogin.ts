@@ -24,6 +24,8 @@ import { svcName, UpstreamProblem } from "./http";
 
 type Provider = {
   name: string;
+  /** The only origin identity-svc may send the browser to for this provider. */
+  origin: string;
   enabled: () => boolean;
   callbackPath: () => string;
   errorPath: () => string;
@@ -35,6 +37,7 @@ type Provider = {
 const PROVIDERS: Record<LoginProvider, Provider> = {
   google: {
     name: "Google",
+    origin: "https://accounts.google.com",
     enabled: () => coreConfig().googleLogin,
     callbackPath: () => site().routes.google.callbackPath,
     errorPath: () => site().routes.google.errorPath,
@@ -43,6 +46,7 @@ const PROVIDERS: Record<LoginProvider, Provider> = {
   },
   facebook: {
     name: "Facebook",
+    origin: "https://www.facebook.com",
     enabled: () => coreConfig().facebookLogin,
     callbackPath: () => site().routes.facebook.callbackPath,
     errorPath: () => site().routes.facebook.errorPath,
@@ -75,8 +79,8 @@ function sameState(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** The provider URL, refusing anything that is not https (logged without the URL). */
-function safeProviderUrl(raw: string): URL | null {
+/** The provider URL, refusing anything but https on the provider's own host without userinfo (logged without the URL). */
+function safeProviderUrl(raw: string, p: Provider): URL | null {
   let url: URL;
   try {
     url = new URL(raw);
@@ -87,6 +91,10 @@ function safeProviderUrl(raw: string): URL | null {
   }
   if (url.protocol !== "https:") {
     log("error", "oauth authorization url refused", { upstream: svcName("identity"), reason: "not_https" });
+    return null;
+  }
+  if (url.origin !== p.origin || url.username || url.password) {
+    log("error", "oauth authorization url refused", { upstream: svcName("identity"), reason: "foreign_host" });
     return null;
   }
   return url;
@@ -122,7 +130,7 @@ export async function startLogin(req: Request, name: LoginProvider): Promise<Res
   try {
     const guest = await loginGuest({ create: true });
     const auth = await p.authorize(redirectUri(name), guest?.token);
-    url = safeProviderUrl(auth.authorization_url);
+    url = safeProviderUrl(auth.authorization_url, p);
     if (!url) return seeOther(p.errorPath());
     await setOidcState(auth.state, p.callbackPath());
     session = guest?.token ?? (await readSessionToken());
@@ -149,7 +157,7 @@ export async function startLink(req: Request, name: LoginProvider): Promise<Resp
   if (viewer.kind !== "account") return seeOther(`${site().routes.loginPath}?next=${site().routes.accountPath}`);
   try {
     const auth = await startIdentityLink(name, viewer.token, redirectUri(name));
-    const url = safeProviderUrl(auth.authorization_url);
+    const url = safeProviderUrl(auth.authorization_url, p);
     if (!url) return seeOther(site().routes.linkErrorPath);
     await setOidcState(LINK_PREFIX + auth.state, p.callbackPath());
     return seeOther(url.toString());

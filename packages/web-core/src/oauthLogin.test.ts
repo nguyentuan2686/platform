@@ -110,6 +110,26 @@ describe("Facebook login", () => {
     expect((await startFacebook(post("/api/auth/facebook", "https://evil.example"))).status).toBe(403);
   });
 
+  it.each([
+    ["another host", "https://evil.example/v21.0/dialog/oauth?state=" + STATE],
+    ["the other provider's host", "https://accounts.google.com/o/oauth2/v2/auth?state=" + STATE],
+    ["userinfo", "https://user:pw@www.facebook.com/v21.0/dialog/oauth?state=" + STATE],
+  ])("refuses an authorization URL with %s, without logging the URL", async (_case, url) => {
+    m.facebookAuthorization.mockResolvedValue({ authorization_url: url, state: STATE });
+    const res = await startFacebook(post("/api/auth/facebook"));
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/vi/dang-nhap?loi=facebook`);
+    expect(m.setOidcState).not.toHaveBeenCalled();
+    expect(JSON.parse(String(out.mock.calls[0][0]))).toMatchObject({ level: "error", reason: "foreign_host" });
+    expect(String(out.mock.calls[0][0])).not.toContain(new URL(url).host);
+  });
+
+  it("refuses a link whose authorization URL is on another host", async () => {
+    m.startIdentityLink.mockResolvedValue({ authorization_url: "https://evil.example/x?state=" + STATE, state: STATE });
+    const res = await startLinkRoute(post("/api/auth/link/facebook"), params("facebook"));
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/vi/tai-khoan?loi=lien-ket`);
+    expect(m.setOidcState).not.toHaveBeenCalled();
+  });
+
   it("the callback logs in, merges the guest and lands on next", async () => {
     m.takeOidcState.mockResolvedValue(STATE);
     const res = await facebookBack(back("/vi/dang-nhap/facebook", `code=cc&state=${STATE}`));
