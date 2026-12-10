@@ -69,11 +69,11 @@ class AstroQaConfiguration {
       JdbcTemplate jdbc,
       ReadingHttpSources identity,
       QaRepositoryPort repository,
+      JdbcKnowledgeRepository knowledge,
       Clock clock,
       QaSettings settings,
       LlmGateway gateway,
       @Value("${qa.enc-key:}") String key) {
-    var knowledge = new JdbcKnowledgeRepository(jdbc, "tropical-v1", false);
     var plugin =
         new AstroQaPlugin(
             identity, identity, k -> knowledge.find(k, "vi"), knowledge::version, clock);

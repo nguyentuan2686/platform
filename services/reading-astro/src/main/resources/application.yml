@@ -27,6 +27,8 @@ astro-chart-svc:
 
 knowledge:
   dir: ${KNOWLEDGE_DIR:knowledge/astro}
+  # how often the in-memory knowledge snapshot checks knowledge_meta.version for a newer import
+  refresh-interval: ${KNOWLEDGE_REFRESH_INTERVAL:PT30S}
 
 qa:
   enabled: ${QA_ENABLED:false}

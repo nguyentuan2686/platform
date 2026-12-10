@@ -5,6 +5,8 @@ import dev.platform.reading.core.adapter.out.knowledge.JsonlKnowledgeImporter;
 import dev.platform.reading.core.adapter.out.knowledge.KnowledgeImportRunner;
 import dev.platform.readingastro.adapter.out.ReadingHttpSources;
 import dev.platform.readingastro.application.ReadingService;
+import java.time.Clock;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,9 +42,20 @@ class AstroConfiguration {
     return new KnowledgeImportRunner(importer, dir);
   }
 
+  /** Snapshot-backed knowledge, shared by readings and Q&A; dropped at once after an import. */
   @Bean
-  ReadingService readingService(JdbcTemplate jdbc) {
-    var repository = new JdbcKnowledgeRepository(jdbc, "tropical-v1", false);
+  JdbcKnowledgeRepository astroKnowledge(
+      JdbcTemplate jdbc,
+      JsonlKnowledgeImporter importer,
+      @Value("${knowledge.refresh-interval:PT30S}") Duration refresh) {
+    var repository =
+        new JdbcKnowledgeRepository(jdbc, "tropical-v1", false, refresh, Clock.systemUTC());
+    importer.onChange(repository::invalidate);
+    return repository;
+  }
+
+  @Bean
+  ReadingService readingService(JdbcKnowledgeRepository repository) {
     return new ReadingService(key -> repository.find(key, "vi"));
   }
 }
