@@ -30,14 +30,16 @@ export default function Year2027() {
       <Breadcrumbs crumbs={CRUMBS} />
       <h1>{TITLE}</h1>
       <p className="knowledge-voice">Lão Thiên Cơ nói về năm Đinh Mùi</p>
-      {YEAR_INTRO.map((p) => (
+      {YEAR_INTRO.slice(0, -1).map((p) => (
         <p key={p}>{p}</p>
       ))}
-      <p className="inline-cta">
-        <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} của riêng con`} />
-      </p>
-      {/* Static for crawlers and anonymous viewers; a viewer with a saved chart sees their own year here instead. */}
+      {/* Static for crawlers and anonymous viewers; a viewer with a saved chart sees their own year here instead,
+          so the "general by sign" note, the chart CTA and the lunar note live inside the fallback too. */}
       <YearOverview year={YEAR}>
+        <p>{YEAR_INTRO[YEAR_INTRO.length - 1]}</p>
+        <p className="inline-cta">
+          <Year2027Cta year={YEAR} newLabel={`Lập lá số miễn phí để xem năm ${YEAR} của riêng con`} />
+        </p>
         <h2>Chọn tuổi của con</h2>
         <ul className="zodiac-grid">
           {ZODIAC.map((z) => (
@@ -51,8 +53,8 @@ export default function Year2027() {
             </li>
           ))}
         </ul>
+        <p className="updated">{LUNAR_NOTE}</p>
       </YearOverview>
-      <p className="updated">{LUNAR_NOTE}</p>
     </main>
   );
 }
