@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- Tài liệu hệ thống: các luồng nghiệp vụ. Lịch sử sửa ghi ở index.html#lich-su. -->
+<html lang="vi" data-updated="2026-12-10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Các luồng nghiệp vụ · xemtuvingay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Lão Thiên Cơ · platform</div>
+  <ol class="pages">
+    <li><a href="index.html">Tổng quan</a></li>
+    <li><a href="kien-truc.html">Kiến trúc và các service</a></li>
+    <li><a href="luong.html" aria-current="page">Các luồng nghiệp vụ</a></li>
+    <li><a href="bao-mat.html">Bảo mật, riêng tư, secret</a></li>
+    <li><a href="quan-sat.html">Log, trace, metrics</a></li>
+    <li><a href="van-hanh.html">Deploy và vận hành</a></li>
+    <li><a href="phat-trien.html">Quy trình phát triển</a></li>
+  </ol>
+  <p class="here">Trong trang này</p>
+  <ol>
+    <li><a href="#la-so">1. Lập lá số và luận cơ bản</a></li>
+    <li><a href="#dang-nhap">2. Đăng nhập, gộp khách</a></li>
+    <li><a href="#dang-nhap-mat-khau">2b. Mật khẩu, Facebook, liên kết</a></li>
+    <li><a href="#hoi-thay">3. Hỏi thầy</a></li>
+    <li><a href="#nap-tien">4. Nạp tiền SePay</a></li>
+    <li><a href="#quan-tri">5. Quản trị</a></li>
+    <li><a href="#xem-so">6. Xem số hợp mệnh</a></li>
+    <li><a href="#nam-cua-con">7. Năm 2027 của riêng con</a></li>
+    <li><a href="#chia-se">8. Chia sẻ lá số</a></li>
+    <li><a href="#xoa">9. Xóa dữ liệu</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Các luồng nghiệp vụ</h1>
+  <p class="lede">Mỗi luồng: tóm tắt các bước, bảng các lời gọi giữa service, rồi chi tiết quy tắc. "web" luôn là Next.js BFF; mọi lời gọi từ web tới backend kèm <code>X-Internal-Token</code> và (khi có phiên) <code>Authorization: Bearer &lt;session&gt;</code>.</p>
+</header>
+
+<section id="la-so">
+  <h2><span class="no">1</span>Lập lá số và luận cơ bản</h2>
+  <p class="sub">Miễn phí. Chỉ một lời gọi LLM cho câu kết luận cả đời (xem chi tiết).</p>
+  <ol class="steps">
+    <li>Form trang chủ <code>/vi</code> gọi Server Action <code>submitBirth</code> (<code>app/vi/actions.ts</code>).</li>
+    <li>Chưa có cookie thì web tạo khách: <code>POST /guests</code> ở identity-svc, rồi đặt cookie.</li>
+    <li>Web lưu hồ sơ: <code>PUT /me/profile</code>. identity-svc mã hóa ngày giờ sinh bằng AES-256-GCM (<code>PROFILE_ENC_KEY</code>, AAD = id hồ sơ) trước khi ghi DB.</li>
+    <li>Chuyển sang <code>/vi/la-so</code>. Trang SSR đọc hồ sơ (<code>GET /me/profile</code>) rồi gọi song song ba thứ: <code>chart-svc /tuvi/chart</code>, <code>reading-tuvi /tuvi/readings/basic</code>, <code>reading-tuvi /tuvi/readings/today</code>.</li>
+    <li>reading-tuvi tự gọi chart-svc, chọn danh sách khóa kho (ví dụ <code>tuvi:star=TuVi:palace=Menh:...</code>), ghép 15 mục luận theo khung lời Lão Thiên Cơ (mục cuối là <code>disclaimer</code>), cache theo <code>chart_hash</code> trong bảng <code>basic_reading_cache</code> (khóa gồm cả phiên bản kho và phiên bản render; không hết hạn).</li>
+  </ol>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Từ → tới</th><th>Lời gọi</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Trình duyệt → web</td><td>Server Action <code>submitBirth</code></td><td>ngày, giờ, giới tính, nơi sinh</td></tr>
+      <tr><td>2</td><td>web → identity</td><td><code>POST /guests</code></td><td>chỉ khi chưa có phiên</td></tr>
+      <tr><td>3</td><td>web → identity</td><td><code>PUT /me/profile</code></td><td>mã hóa AES-GCM rồi ghi <code>chart_profile</code></td></tr>
+      <tr><td>4</td><td>web → trình duyệt</td><td>redirect <code>/vi/la-so</code></td><td></td></tr>
+      <tr><td>5</td><td>web → identity</td><td><code>GET /me/profile</code></td><td></td></tr>
+      <tr><td>6</td><td>web → chart-svc, reading-tuvi (song song)</td><td><code>POST /tuvi/chart</code>, <code>POST /tuvi/readings/basic</code>, <code>POST /tuvi/readings/today</code></td><td></td></tr>
+      <tr><td>7</td><td>reading-tuvi → chart-svc</td><td><code>POST /tuvi/chart</code>, <code>POST /tuvi/daily</code></td><td>trả 15 mục luận + 4 mảng Hôm nay</td></tr>
+      <tr><td>8</td><td>web → trình duyệt</td><td>HTML</td><td>bàn 12 cung SVG + hội thoại</td></tr>
+    </tbody>
+  </table></div>
+  <details><summary>Kết luận theo đời trong luận giải cơ bản (reading-tuvi)</summary>
+    <p>Sáu cung chủ đề (Mệnh, Phu Thê, Quan Lộc, Tài Bạch, Tật Ách, Phụ Mẫu) có một câu kết luận về cả đời, đặt sau câu giới thiệu chung của cung. Máy tính điểm 0–10 cho tiền, trung và hậu vận từ Tứ Hóa, đại hạn, Tuần/Triệt và chính tinh trong cung (bảng <code>MainStarStages</code>, mỗi dòng dẫn câu luận giải đã duyệt), rồi lấy xu hướng. Câu mẫu lấy từ kho (<code>tuvi:frame=lifestage_*</code>). Mỗi lần dựng luận giải có <b>một lời gọi LLM</b> (gói miễn phí, qua cùng gateway với Hỏi thầy) để diễn đạt lại các câu ấy. Model chỉ thấy điểm và sự kiện đã tính, và câu trả lời bị loại nếu đổi mức, thêm sao hay nêu điểm. LLM lỗi hoặc hết lượt thì hiện câu mẫu và không lưu cache. Không câu nào lặp lại hai lần trong một bài.</p>
+  </details>
+  <p>Chi tiết engine an sao, lịch âm: <a href="kien-truc.html#chart">chart-svc</a>.</p>
+</section>
+
+<section id="dang-nhap">
+  <h2><span class="no">2</span>Đăng nhập và gộp khách vào tài khoản</h2>
+  <p>Với trang chiêm tinh, BFF <code>web-astro</code> gửi <code>X-Site: astro</code> cho <code>identity-svc</code>. Header vắng hoặc rỗng dùng <code>tuvi</code> (web tử vi không gửi header này). Hai trang có tài khoản, phiên, liên kết email và cấu hình redirect riêng. Hồ sơ chiêm tinh qua <code>/me/astro-profile</code> lưu dữ kiện sinh ở dạng mã hóa. Khi cộng lượt, identity đối chiếu trang của giao dịch với trang của tài khoản.</p>
+  <p>Trên web chỉ có hai cách vào: <b>tên đăng nhập + mật khẩu</b> (mục 2b) và <b>SSO</b> Google (Facebook khi có app Meta). Không có đăng nhập bằng link hay mã gửi qua email. Email (không bắt buộc) chỉ dùng để đặt lại mật khẩu. <b>Magic link:</b> các endpoint cũ (<code>POST /auth/magic-links</code>, <code>/auth/magic-links/verify</code>) vẫn còn trong identity-svc (cùng metric và cảnh báo giới hạn thư) nhưng web không có route hay link nào tới chúng; sẽ xóa ở một PR sau.</p>
+  <ol class="steps">
+    <li>Khách (đã lập lá số, đã hỏi thầy) đăng ký hoặc đăng nhập ở <code>/vi/dang-nhap</code>. Server Action gửi kèm Bearer khách và <code>X-Client-Ip</code> (từ <code>Cf-Connecting-IP</code>).</li>
+    <li>identity-svc gộp hồ sơ khách vào tài khoản khi tài khoản chưa có lá số (<code>guest.merged_into</code>); web gọi thêm <code>reading-tuvi /internal/qa/merge</code> để gộp lịch sử hỏi thầy (<code>completeLogin</code> trong <code>src/lib/login.ts</code>; idempotent; lỗi gộp chỉ ghi log, vẫn đăng nhập).</li>
+    <li>Với Google/Facebook, web gắn lần bắt đầu đăng nhập vào trình duyệt bằng cookie <code>__Host-tv_login</code> (15 phút); chỉ callback từ chính trình duyệt đó mới gộp dữ liệu khách. Trạng thái OAuth nằm trong cookie <code>tv_oidc</code> (10 phút).</li>
+    <li>Cookie phiên được thay bằng phiên tài khoản (<code>__Host-tv_sid</code>), không dùng lại phiên khách. Phiên khách sống 180 ngày, phiên tài khoản 30 ngày.</li>
+  </ol>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Từ → tới</th><th>Lời gọi</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Trình duyệt → web</td><td>Đăng ký / Đăng nhập (tên + mật khẩu) hoặc callback <code>/vi/dang-nhap/google</code></td></tr>
+      <tr><td>2</td><td>web → identity</td><td><code>POST /auth/password/signup|login</code> (Bearer khách, <code>X-Client-Ip</code>, Turnstile) hoặc <code>POST /auth/google/callback</code></td></tr>
+      <tr><td>3</td><td>identity (nội bộ)</td><td>Argon2id, khóa tạm theo tên/IP, gộp hồ sơ khách, tạo phiên tài khoản</td></tr>
+      <tr><td>4</td><td>web → reading-tuvi</td><td><code>POST /internal/qa/merge {guest_id, account_id}</code></td></tr>
+      <tr><td>5</td><td>web → trình duyệt</td><td><code>Set-Cookie: __Host-tv_sid</code> (phiên tài khoản)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Thư:</b> chỉ dùng cho xác minh email và link đặt lại mật khẩu. Trên prod chưa có SMTP relay (<code>MAIL_HOST</code> vẫn là <code>smtp.example.invalid</code>), nên web để <code>EMAIL_RESET=0</code>: ẩn ô email và form gửi link đặt lại; người dùng dùng mã khôi phục.</div>
+
+  <h3 id="dang-nhap-mat-khau">2b. Tên đăng nhập + mật khẩu, Facebook, liên kết</h3>
+  <p>Trang <code>/vi/dang-nhap</code> có hai tab <b>Đăng nhập | Đăng ký</b>, nút "Tiếp tục với Google/Facebook" (chỉ hiện khi <code>GOOGLE_LOGIN</code>/<code>FACEBOOK_LOGIN</code>=1) (không có đăng nhập qua email). Spec: <code>docs/superpowers/specs/2026-11-29-auth-password-facebook-design.md</code>.</p>
+  <ol class="steps">
+    <li><b>Đăng ký</b> (<code>POST /auth/password/signup</code>): tên 3–30 ký tự <code>[a-z0-9._-]</code> không phân biệt hoa thường, mật khẩu ≥ 10 ký tự, không nằm trong danh sách mật khẩu phổ biến. Mật khẩu băm Argon2id (19 MiB, t=2, tối đa 4 phép băm cùng lúc). Luôn trả một <b>mã khôi phục</b> (hiện một lần ở <code>/vi/dang-nhap/ma-khoi-phuc</code>, chỉ lưu SHA-256). Email không bắt buộc; nếu có thì chờ link xác minh (24 giờ) rồi mới thành email của tài khoản.</li>
+    <li><b>Đăng nhập</b> (<code>POST /auth/password/login</code>): sai tên hay sai mật khẩu đều trả cùng một 401. Khóa tạm theo HMAC của tên (5 lần sai → 30 giây, nhân đôi, tối đa 1 giờ) và theo IP (30 lần); tên không tồn tại bị khóa y hệt, nên không dò được ai có tài khoản. Bảng <code>auth_throttle</code> chỉ chứa HMAC.</li>
+    <li><b>Quên mật khẩu</b>: nhập mã khôi phục (<code>/vi/dang-nhap/khoi-phuc</code>), đặt mật khẩu mới, nhận mã mới, mọi phiên cũ bị thu hồi. Nếu tài khoản có email đã xác minh và có SMTP (<code>EMAIL_RESET=1</code>): link đặt lại gửi vào email đó (30 phút, giới hạn số thư theo email/IP, luôn trả 202); không có email thì dùng mã khôi phục. Đây là luồng email duy nhất.</li>
+    <li><b>Cloudflare Turnstile</b> chặn bot ở đăng ký, đăng nhập và khôi phục: web hiện widget khi có <code>TURNSTILE_SITE_KEY</code>, identity-svc kiểm tra với <code>TURNSTILE_SECRET</code> (thiếu = bỏ qua, có WARN).</li>
+    <li><b>Facebook</b>: OAuth 2.0, redirect <code>https://&lt;APP_DOMAIN&gt;/vi/dang-nhap/facebook</code>, đọc Graph <code>/me?fields=id,name,email</code> kèm <code>appsecret_proof</code>. Tài khoản tìm theo <code>account_identity('facebook', id)</code>; email Facebook trùng tài khoản có sẵn thì <b>không</b> tự gộp (tạo tài khoản mới không email). Trang <code>/vi/xoa-du-lieu</code> là trang hướng dẫn xóa dữ liệu Meta yêu cầu.</li>
+    <li><b>Liên kết</b> Google/Facebook từ Tài khoản (<code>/api/auth/link/&lt;provider&gt;</code> → <code>POST /me/identities/&lt;provider&gt;/authorization</code>): chỉ với phiên của chính tài khoản đó; danh tính đã thuộc tài khoản khác thì báo 409, không chuyển. Gỡ liên kết bị từ chối nếu là cách đăng nhập cuối cùng.</li>
+    <li>DB (Flyway V7): <code>account.email</code> cho phép NULL, thêm <code>account_credential</code>, <code>account_identity</code>, <code>account_token</code>, <code>auth_throttle</code>. <code>account.google_sub</code> đã chép sang <code>account_identity</code>; trigger chép tiếp khi pod cũ còn ghi; cột bị xóa ở một migration sau.</li>
+  </ol>
+</section>
+
+<section id="hoi-thay">
+  <h2><span class="no">3</span>Hỏi thầy (Q&amp;A có LLM)</h2>
+  <p>Hai loại: <b>FREE</b> (3 câu/ngày/người, trần chung 500/ngày, chỉ dùng provider miễn phí; cũng được hỏi nối tiếp 2 câu, mỗi câu nối tiếp tính 1 câu miễn phí trong ngày) và <b>PAID</b> (trừ 1 lượt, kèm 2 câu hỏi nối tiếp cùng chủ đề, không tính thêm; khách phải đăng nhập). Chủ đề: tình duyên, sự nghiệp, tài lộc, sức khỏe, gia đạo, vận năm. Chủ đề được luận là chủ đề người dùng chọn, trừ khi câu hỏi nói rõ một chủ đề khác (<code>AnsweredTopic</code>: chọn Sức khỏe mà hỏi "tình duyên năm sau" thì luận và lưu theo Tình duyên); web tô sáng chủ đề đó. Ngày tính theo giờ Việt Nam.</p>
+  <ol class="steps">
+    <li>Trình duyệt gửi <code>POST /api/qa/readings</code> với <code>reading_id</code> (UUID do client sinh, dùng làm khóa idempotent), loại, chủ đề và câu hỏi.</li>
+    <li>web kiểm tra CSRF, kiểm tra cookie đồng ý gửi dữ liệu cho nhà cung cấp AI (<code>tv_ai_ok</code>), tạo session khách nếu cần, rồi mở stream SSE tới reading-tuvi (<code>POST /tuvi/qa/readings</code>).</li>
+    <li>reading-tuvi chạy phần chuẩn bị theo thứ tự: <b>guard câu hỏi</b> (<code>QuestionGuard</code>: che PII, từ chối tự hại, cờ bạc, y tế, giải hạn, lời khuyên đầu tư hay đoán giá...; câu tài lộc có nhắc lỗ hay cho vay vẫn được luận kèm một câu nhắc), hỏi identity <code>GET /me</code>, <code>reading_id</code> đã có thì phát lại (id PAID đã xóa → 409 <code>reading_conflict</code>), rồi <b>phân loại phạm vi</b> (<code>QuestionScope</code>, trước mọi lời gọi LLM): câu hợp tử vi (có ý định con hoặc từ neo như lá số, mệnh, vận hạn, năm nay, hợp tuổi) thì luận; câu chuyện vặt hằng ngày (ăn gì, mặc gì, đi đường nào) thì được chỉ sang "Vận hôm nay" (<code>/vi/la-so#hom-nay</code>); câu ngoài tử vi (viết code, thời tiết, bài tập, giá vàng...) thì từ chối kèm câu hỏi mẫu của chủ đề; câu mơ hồ thì để model quyết. Thứ tự ưu tiên: từ neo tử vi rõ ràng thắng tất cả ("Tôi tuổi Dần ... nhiệt độ" vẫn được luận); việc ngoài tử vi (viết code, viết email, dịch, món ăn) thắng một từ sự kiện trơn ("viết code ..., à tôi sắp phỏng vấn" bị từ chối); câu chỉ có ý định mà model đáp ngoài phạm vi thì được từ chối lịch sự, không trích kho. Mọi lời từ chối hay chuyển hướng đều <b>không trừ lượt và không tính câu miễn phí</b>. Metric <code>qa_scope_total{scope}</code>. Sau đó mới đọc hồ sơ (identity <code>GET /me/profile</code>), gọi chart-svc, ghi hàng <code>qa_reading</code>, và với PAID thì <b>trừ lượt</b> qua identity <code>/internal/credits/consume</code>.</li>
+    <li>Câu hỏi được ánh xạ sang <b>ý định con</b> (<code>QuestionIntent</code>: chuyển việc, cưới hỏi, con cái, mua nhà... gồm cả không dấu và teen-code như <code>ck</code>, <code>bh</code>) để chọn thêm cung và biết câu hỏi về thời điểm. Log và metric <code>qa_intent_total{intent}</code> chỉ ghi id ý định (hoặc <code>none</code>), không bao giờ ghi nội dung câu hỏi.</li>
+    <li>Prompt chỉ gồm persona, chủ đề, dữ kiện cung và các đoạn kho được chọn theo khóa, cùng câu hỏi đã che PII. Không bao giờ có tên, email, ngày sinh hay chart_hash.</li>
+    <li><b>Cache câu trả lời:</b> câu hỏi đầu (không phải câu nối tiếp) tra bảng <code>qa_answer_cache</code> trước khi gọi LLM. Khóa là SHA-256 của <code>chart_hash|topic|kind|lang|phiên bản kho|PROMPT_VERSION|câu hỏi đã chuẩn hóa</code>; giá trị mã hóa AES-GCM. Trúng cache thì không gọi model. Mục cache bị xóa sau <code>QA_FREE_RETENTION</code> (90 ngày).</li>
+    <li>LLM gateway thử lần lượt theo <code>LLM_PROVIDERS</code> (prod: <code>claude,gemini,groq,openrouter,cerebras</code>; Claude dùng model <code>claude-haiku-5-5</code>, có ngân sách tháng riêng <code>ANTHROPIC_MONTHLY_BUDGET_USD</code>, chưa có key nên đang bị bỏ qua; Gemini trả lời trước, hết lượt hoặc 429 thì Groq, rồi OpenRouter (model free <code>google/gemma-4-31b-it:free</code>, đổi sang model trả phí như DeepSeek chỉ bằng env <code>OPENROUTER_*</code>), rồi Cerebras (chưa có key nên bị bỏ qua); PAID còn có thể rơi xuống <code>paid</code>). Có đủ câu trả lời mới chạy <code>AnswerFilter</code>; bị chặn thì sinh lại một lần. Sau đó trả về dạng SSE theo từng câu và nối disclaimer phía server.</li>
+    <li><b>Khi không model nào trả lời được</b> (hết provider, bị filter chặn hai lần, hoặc model đáp <code>NGOAI_PHAM_VI</code>/<code>KHONG_DU_TU_LIEU</code>): câu hỏi đầu được trả lời <b>trích từ kho tư liệu</b> (<code>ExtractiveAnswer</code>: mở đầu bằng kết luận năm hay kết luận cả đời, rồi cung, sao, đoạn kho và thời vận của chủ đề, tối đa khoảng 750 ký tự) kèm ghi chú <code>qa_extractive</code> ("thầy đang bận, đây là phần luận từ tư liệu"). Câu FREE kiểu này không bị tính vào 3 câu/ngày; nó chỉ tính vào trần chung (<code>QA_FREE_GLOBAL_DAILY_CAP</code>) và vào giới hạn ẩn chống lạm dụng mỗi người/mỗi lá số (<code>QA_FREE_MODEL_DAILY_PER_SUBJECT</code>, mặc định 10 câu/ngày, quá thì báo bận) khi đã thật sự gọi model (cột <code>qa_reading.model_called</code>). Câu PAID được <b>hoàn lượt</b> ngay và không có câu hỏi nối tiếp; dù việc hoàn lượt lỗi (<code>REFUND_PENDING</code>, rồi <code>REFUNDED</code>/<code>FAILED</code>), người dùng vẫn thấy câu trả lời kèm ghi chú. Cột <code>qa_reading.answer_source</code> (<code>llm</code>/<code>extractive</code>/<code>facts</code>, migration V7), sự kiện SSE <code>done</code> có <code>source</code> và <code>note</code>, metric <code>qa_answer_source_total{source}</code>. Kho đã phủ đủ mọi chuỗi tra cứu (test <code>QaKnowledgeCoverageTest</code>: 6192/6192); nếu vẫn không có đoạn kho nào thì chỉ kể các sao trên lá số kèm ghi chú <code>qa_no_material</code> (FREE, không tính lượt, <code>answer_source = facts</code>) hoặc chờ model (PAID, <code>RETRYING</code>), và ghi <code>qa_no_material_total{topic}</code> cùng log WARN chỉ có id khóa kho bị thiếu.</li>
+    <li>Câu hỏi và trả lời được lưu mã hóa AES-GCM (<code>QA_ENC_KEY</code>, AAD <code>&lt;reading_id&gt;:&lt;seq&gt;</code>). Log chỉ có id, trạng thái, provider, độ trễ và số token.</li>
+  </ol>
+
+  <h4>Sự kiện SSE gửi về trình duyệt</h4>
+  <p><code>meta</code> (chủ đề được luận…), <code>delta</code> (mỗi lần một câu), <code>done</code> (kèm <code>follow_ups_left</code>, <code>source</code>, <code>note</code>), <code>refused</code> (lý do từ chối), <code>queued</code> (kèm <code>retry_until</code>: câu PAID chờ thử lại), <code>busy</code> (kèm <code>reason</code>: <code>limit</code> hết lượt trong ngày, <code>retry</code> hỏi lại ngay), <code>error</code>.</p>
+
+  <h4>Câu hỏi nối tiếp</h4>
+  <ol class="steps">
+    <li>Trình duyệt gửi <code>POST /api/qa/readings/[id]/follow-ups</code> → reading-tuvi <code>POST /tuvi/qa/readings/{id}/follow-ups</code> (SSE). Tối đa 2 câu (seq 1–2) cho cả PAID và FREE.</li>
+    <li>PAID: không trừ thêm lượt. FREE: mỗi câu tính 1 câu miễn phí trong ngày (409 <code>free_quota</code> khi hết), ghi vào <code>qa_free_call</code>; câu lỗi hoặc bị từ chối bị xóa nhưng lời gọi model vẫn được đếm cho giới hạn ẩn.</li>
+    <li>Câu nối tiếp gửi kèm các lượt trước; phải nối với lượt trước và không lặp câu đã nói (luật <code>repeat</code>). Câu nói rõ chủ đề khác được luận theo chủ đề đó. Câu trả lời trích kho không có câu nối tiếp.</li>
+  </ol>
+
+  <h4>LLM gateway và fallback</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Tình huống</th><th>Gateway làm gì</th></tr></thead>
+    <tbody>
+      <tr><td>Provider không có API key</td><td>tắt ngay lúc khởi động (log WARN); service vẫn chạy</td></tr>
+      <tr><td>Sai tier (câu FREE gặp provider trả phí)</td><td>bỏ qua</td></tr>
+      <tr><td>Đã dùng hết hạn mức ngày của provider (<code>&lt;PREFIX&gt;_DAILY_REQUEST_LIMIT</code>: groq 900, gemini 450, openrouter 45, cerebras 900)</td><td>bỏ qua</td></tr>
+      <tr><td>Provider trả phí đã tiêu hết ngân sách tháng</td><td>bỏ qua; WARN khi chạm 80%</td></tr>
+      <tr><td>HTTP 429</td><td>đánh dấu provider nghỉ theo <code>Retry-After</code> (tối đa 1 ngày) hoặc <code>LLM_RATE_LIMIT_BACKOFF</code> (1 giờ); trạng thái lưu ở bảng <code>llm_provider_state</code> nên mọi replica cùng biết; chuyển provider sau</td></tr>
+      <tr><td>5xx, 400/401/403/404, timeout, không kết nối được, câu bị cắt</td><td>chuyển provider sau, không nghỉ</td></tr>
+      <tr><td>Hết provider</td><td><code>AllProvidersExhaustedException</code> → trả lời trích kho (xem bước 8)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Không có circuit breaker; cơ chế nghỉ sau 429 là cơ chế duy nhất. Lượt gọi và token được ghi ở bảng <code>llm_usage</code> (runbook <code>docs/runbooks/llm-gateway.md</code>).</p>
+
+  <h4>Bộ lọc câu trả lời (AnswerFilter)</h4>
+  <p>Luật (id ghi trong log <code>qa answer rejected … rule=</code>): nội dung <code>banned</code>, <code>advice</code>, <code>fear</code>, <code>citation</code>, <code>leak</code>, <code>contact</code>, <code>cjk</code> (chữ Hán/Nhật/Hàn lọt vào); hình thức <code>diacritic</code>, <code>voice</code>, <code>length</code>, <code>years</code>, <code>verdict</code>; riêng tử vi <code>grounding</code> (nêu sao Hóa không có trên lá số) và <code>repeat</code> (lặp câu đã nói: câu lặp bị bỏ trước, chỉ loại nếu còn chưa tới nửa bài). Bị loại thì model được hỏi lại một lần; vẫn loại thì trả lời trích kho hoặc kể sao (không tính lượt), không có cả hai thì coi là lỗi (PAID → <code>RETRYING</code>).</p>
+
+  <h4>Trạng thái một câu hỏi</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Từ</th><th>Sang</th><th>Khi nào</th></tr></thead>
+    <tbody>
+      <tr><td>(mới)</td><td><code>PREPARE</code></td><td><code>POST /tuvi/qa/readings</code></td></tr>
+      <tr><td><code>PREPARE</code></td><td><code>REFUSED</code></td><td>guard hoặc phạm vi từ chối (không trừ lượt)</td></tr>
+      <tr><td><code>PREPARE</code></td><td><code>CHARGED</code> → <code>GENERATING</code></td><td>PAID, consume ok</td></tr>
+      <tr><td><code>PREPARE</code></td><td><code>GENERATING</code></td><td>FREE trong quota</td></tr>
+      <tr><td><code>GENERATING</code></td><td><code>ANSWERED</code></td><td>LLM trả lời và qua filter; hoặc không model nào được, trả lời từ kho (PAID hoàn lượt)</td></tr>
+      <tr><td><code>GENERATING</code></td><td><code>RETRYING</code></td><td>lỗi khác, hoặc phần trích kho không qua filter</td></tr>
+      <tr><td><code>RETRYING</code></td><td><code>ANSWERED</code></td><td>job thử lại mỗi 1 phút</td></tr>
+      <tr><td><code>RETRYING</code></td><td><code>REFUND_PENDING</code> → <code>REFUNDED</code></td><td>quá 24 giờ; identity <code>/internal/credits/refund</code></td></tr>
+    </tbody>
+  </table></div>
+  <details><summary>Quy tắc trừ lượt ở identity-svc</summary>
+    <p>Mỗi lần trừ khóa hàng account. Thứ tự ưu tiên: thẻ năm còn hạn → thẻ tháng sắp hết hạn nhất → credits lẻ. Thẻ năm không giới hạn nhưng có trần ngầm 30 câu/ngày. Lần trừ đầu tiên khóa ngày giờ sinh của hồ sơ, để một tài khoản không xem hộ nhiều người.</p>
+    <p>Tài khoản admin (chỉ trang tử vi): tên đăng nhập nằm trong <code>ADMIN_USERNAMES</code> hoặc email đã xác minh (Google, link email, email của tài khoản mật khẩu sau khi bấm link; email đang chờ xác minh không tính) nằm trong <code>ADMIN_EMAILS</code>. Được xét trước thẻ và credits: nguồn <code>ADMIN</code>, không trừ gì, không ghi sổ <code>credit_ledger</code>, chỉ ghi bảng <code>admin_use</code> (migration V10) để đếm trần ngầm <code>ADMIN_DAILY_CAP</code> (mặc định 200 câu/ngày giờ VN, tính cả câu đã hoàn). <code>GET /me/entitlements</code> có <code>admin</code>; web hiện "Admin · không giới hạn" ở đầu trang, nút hỏi và Tài khoản. Câu của admin đi đường PAID (2 câu nối tiếp, không đụng quota miễn phí), <code>qa_reading.credit_source = 'ADMIN'</code> đánh dấu để thống kê loại ra. Hai danh sách chỉ đọc từ env (Sealed Secret <code>identity-svc-admin-secrets</code>), không từ request; ngoài không bị trừ lượt, cờ này còn mở trang quản trị (mục 5).</p>
+    <p>Trừ và hoàn đều idempotent theo <code>reading_id</code>. Khi lời gọi trừ bị timeout (có thể đã trừ), hệ thống lên lịch hoàn sau <code>QA_CONSUME_REFUND_GRACE</code> (2 phút).</p>
+  </details>
+  <div class="note"><b>Cần kiểm tra trên prod:</b> <code>ANTHROPIC_API_KEY</code> (tùy chọn, hiện chưa có trong <code>secrets.tsv</code>: Hỏi thầy chạy trên Gemini/Groq/OpenRouter miễn phí; muốn bật Claude thì xem runbook llm-gateway §2a), <code>GROQ_API_KEY</code>, <code>GEMINI_API_KEY</code> và <code>OPENROUTER_API_KEY</code> (đã seal) là khóa tùy chọn trong <code>reading-tuvi-secrets</code>. Provider không có key sẽ bị bỏ qua. Nếu không provider nào trả lời được, câu hỏi được trả lời từ kho tư liệu (PAID hoàn lượt). Em chưa kiểm tra giá trị trên cluster.</div>
+  <p>Đọc nội dung câu hỏi khi cần điều tra: log không có (cố ý); dùng trang quản trị <a href="#hoi-dap-admin"><code>/vi/quan-tri/hoi-dap</code></a> (mục 5).</p>
+</section>
+
+<section id="nap-tien">
+  <h2><span class="no">4</span>Nạp tiền qua SePay / VietQR</h2>
+  <p><code>payment-svc</code> lấy giá theo trang, mã gói và loại tiền. <code>GET /products?site=astro&amp;currency=VND</code> đọc bảng giá chiêm tinh. Khi tạo đơn hoặc tính lượt cần thu hồi để hoàn tiền, service dùng trang của đơn. Danh mục chiêm tinh khởi tạo với cùng mức giá tử vi, sau đó có thể chỉnh riêng.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Gói</th><th>Giá</th><th>Nhận được</th></tr></thead>
+    <tbody>
+      <tr><td><code>CREDIT_1</code></td><td>29.000đ</td><td>1 lượt, không hết hạn</td></tr>
+      <tr><td><code>CREDIT_5</code></td><td>119.000đ</td><td>5 lượt, không hết hạn</td></tr>
+      <tr><td><code>PASS_MONTH</code></td><td>49.000đ</td><td>30 ngày, xem ngày chi tiết + 2 câu hỏi</td></tr>
+      <tr><td><code>PASS_YEAR</code></td><td>399.000đ</td><td>365 ngày, mở tất cả, hỏi không giới hạn (trần 30/ngày)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Từ → tới</th><th>Lời gọi / việc</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Trình duyệt → web</td><td><code>buyAction(CREDIT_5)</code> (trang <code>/vi/mua</code>)</td></tr>
+      <tr><td>2</td><td>web → payment-svc</td><td><code>POST /orders</code> (<code>X-Internal-Token</code>, <code>account_id</code>, <code>site</code>, <code>product_code</code>, <code>adult_confirmed</code>) → mã đơn (vd. <code>TV8K2Q</code>), 119000 VND, đơn <code>PENDING</code></td></tr>
+      <tr><td>3</td><td>web → trình duyệt</td><td><code>/vi/thanh-toan/{id}</code>: ảnh VietQR (STK, số tiền, nội dung là mã đơn)</td></tr>
+      <tr><td>4</td><td>Người dùng → ngân hàng</td><td>chuyển khoản trong app ngân hàng</td></tr>
+      <tr><td>5</td><td>SePay → payment-svc</td><td><code>POST xemtuvingay.com/webhooks/sepay</code> (<code>Authorization: Apikey …</code>); qua Cloudflare, tunnel, Traefik (Ingress <code>payment-webhook</code>)</td></tr>
+      <tr><td>6</td><td>payment-svc</td><td>tách mã đơn, khớp số tiền; <b>một transaction</b>: <code>orders.status = PAID</code> + ghi <code>outbox_event</code>; trả 200</td></tr>
+      <tr><td>7</td><td>payment-svc → Redpanda</td><td><code>OutboxRelay</code> gửi <code>payments.payment-succeeded.v1</code> (header <code>traceparent</code>)</td></tr>
+      <tr><td>8</td><td>Redpanda → identity-svc</td><td><code>PaymentSucceededListener</code>: <code>processed_event(event_id)</code> chống trùng, +5 credits (<code>credit_ledger</code>) hoặc thẻ (<code>pass</code>)</td></tr>
+      <tr><td>9</td><td>Redpanda → notify-svc</td><td>group <code>notify-svc-payments</code>: lưu doanh thu (<code>order_id</code>), xếp tin Telegram vào outbox, gửi "💰 Nạp tiền: gói, số tiền, giờ" tới Telegram của anh</td></tr>
+      <tr><td>10</td><td>Trình duyệt → web</td><td>hỏi định kỳ <code>/api/orders/{id}</code> → "đã nhận tiền"</td></tr>
+    </tbody>
+  </table></div>
+  <details><summary>Ngoại lệ và đối soát</summary>
+    <ul>
+      <li><b>Webhook lặp</b> không gây hại: idempotent theo mã giao dịch của SePay, consumer idempotent theo <code>event_id</code> và cả <code>order_id</code>.</li>
+      <li><b>Không khớp</b> (thiếu mã, sai mã, chuyển thiếu, đơn đã trả): giao dịch vào hàng "chưa khớp". Anh xử lý tay ở <code>/vi/quan-tri</code> (gán đơn hoặc ghi đã hoàn; xem mục 5). Chuyển thừa vẫn PAID, ghi chú số dư.</li>
+      <li><b>Đơn</b> hiển thị hết hạn sau 30 phút (<code>ORDER_PAYMENT_WINDOW</code>), nhưng tiền đến muộn vẫn khớp được theo mã.</li>
+      <li><b>Mất webhook:</b> job đối soát gọi API SePay mỗi chu kỳ. Hiện đang tắt (<code>SEPAY_RECONCILE_ENABLED=false</code>) cho tới khi kiểm tra định dạng API thật.</li>
+      <li><b>Hoàn tiền</b> chỉ áp dụng cho gói lượt chưa dùng: identity thu lại lượt trước (<code>/internal/credits/reversals</code>), rồi anh chuyển trả bằng app ngân hàng và bấm hoàn tất.</li>
+      <li><b>Message lỗi hợp đồng</b> (sản phẩm hay account lạ) vào topic <code>payments.payment-succeeded.v1.DLT</code>.</li>
+      <li><b>Tin Telegram mỗi lần nạp</b> (notify-svc): chỉ gói, số tiền, giờ; không email, số điện thoại, tên, số tài khoản hay id. Một tin cho mỗi đơn dù event lặp. Event cũ hơn 1 giờ (lần đầu consumer đọc lại topic) chỉ tính doanh thu, không gửi tin. Telegram lỗi thì tin nằm trong outbox và gửi lại sau, quá 24 giờ thì bỏ.</li>
+      <li>Body webhook chứa nội dung chuyển khoản và số tài khoản người trả: không bao giờ được log.</li>
+    </ul>
+  </details>
+  <div class="note"><b>Vì sao dùng outbox?</b> Tương tự <code>@Transactional</code> ghi DB rồi gửi Kafka, nhưng không mất message khi gửi Kafka lỗi sau commit. Event nằm trong bảng <code>outbox_event</code> cùng transaction; <code>OutboxRelay</code> (platform-starter) quét bằng <code>FOR UPDATE SKIP LOCKED</code> mỗi 500 ms, gửi với acks=all, kèm header <code>traceparent</code> để trace nối xuyên service.</div>
+  <p>Runbook: <code>docs/runbooks/payments.md</code>. Thử local: <code>scripts/smoke-identity-payment.sh</code> (giả lập SePay bằng <code>scripts/sepay-simulate.sh</code>).</p>
+</section>
+
+<section id="quan-tri">
+  <h2><span class="no">5</span>Quản trị (<code>/vi/quan-tri</code>)</h2>
+  <p>Trang quản trị có hai mục: <b>Thanh toán</b> (giao dịch chưa khớp, hoàn tiền) và <b>Hỏi đáp</b> (xem lại câu hỏi, câu trả lời, chấm điểm). Dùng được trên điện thoại.</p>
+  <h4>Ai vào được</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Nguồn quyền admin</th><th>Khai ở đâu</th><th>Cho quyền gì</th><th>Trên prod</th></tr></thead>
+    <tbody>
+      <tr><td>Cờ <code>admin</code> của identity</td><td>identity-svc: <code>ADMIN_USERNAMES</code>, <code>ADMIN_EMAILS</code> (Sealed Secret <code>identity-svc-admin-secrets</code>), trả ra ở <code>GET /me/entitlements</code></td><td>Hỏi thầy không trừ lượt (trần ngầm 200/ngày), "Admin · không giới hạn", <b>và</b> vào <code>/vi/quan-tri</code></td><td>đã seal: tài khoản của anh có cờ này</td></tr>
+      <tr><td><code>ADMIN_ACCOUNT_IDS</code> của web</td><td>env web (danh sách UUID tài khoản)</td><td>chỉ vào <code>/vi/quan-tri</code></td><td>rỗng (không cần nữa)</td></tr>
+    </tbody>
+  </table></div>
+  <ol class="steps">
+    <li><code>src/lib/session.ts</code>: <code>viewer.isAdmin = ADMIN_ACCOUNT_IDS chứa account_id || entitlements.admin === true</code>.</li>
+    <li>Mọi trang và Server Action của <code>/vi/quan-tri</code> gọi <code>requireAdmin</code> (<code>app/vi/quan-tri/admin.ts</code>): trả <code>notFound()</code> (404) trừ khi người xem đăng nhập bằng tài khoản, <code>viewer.isAdmin</code> đúng, và <code>ADMIN_API_TOKEN</code> có giá trị. Người khác không biết trang tồn tại.</li>
+    <li>web gọi backend từ máy chủ (không bao giờ từ trình duyệt), kèm <code>X-Internal-Token</code> và <code>X-Admin-Token</code> = <code>ADMIN_API_TOKEN</code>. payment-svc và reading-tuvi đều có <code>AdminTokenFilter</code>: mọi đường chứa "admin" cần token này, so sánh constant-time; chưa đặt token thì luôn 401. Đường admin không có Ingress nên chỉ web trong cluster gọi được.</li>
+  </ol>
+  <h4>Mục Thanh toán (payment-svc)</h4>
+  <ul>
+    <li>Xem giao dịch chưa khớp (<code>GET /admin/unmatched-transactions</code>), "Gán đơn" (<code>POST …/{id}/assign {order_code}</code>), "Đóng" (<code>POST …/{id}/resolve {resolution: REFUNDED_MANUALLY|IGNORED, note}</code>), xem yêu cầu hoàn tiền (<code>GET /admin/refund-requests</code>), "Đã chuyển trả" (<code>POST …/{id}/complete</code>).</li>
+    <li>payment-svc ghi log INFO cho từng thao tác: <code>transaction {} assigned to order_id={}</code>, <code>transaction {} resolved as {}</code>, <code>refund request {} completed</code>.</li>
+  </ul>
+  <h4 id="hoi-dap-admin">Mục Hỏi đáp (<code>/vi/quan-tri/hoi-dap</code>, reading-tuvi)</h4>
+  <ol class="steps">
+    <li><b>Đầu trang:</b> số câu hôm nay và 7 ngày theo nguồn trả lời (mô hình AI, kho kiến thức, chỉ dữ kiện lá số, từ chối, lỗi, đang chờ), tỉ lệ từ chối, thời gian trả lời trung bình và p95 (từ lúc lưu câu hỏi tới lúc lưu câu trả lời của model, gồm cả lần job thử lại). API: <code>GET /tuvi/admin/qa/stats</code>.</li>
+    <li><b>Danh sách:</b> lọc theo khoảng ngày (mặc định 7, tối đa 92 ngày), chủ đề, nguồn, loại (miễn phí, trả phí, admin hỏi) và ô tìm chữ (không phân biệt hoa thường, có dấu hay không; tối đa 200 ký tự). Tìm chữ giải mã ngay trên reading-tuvi, chỉ quét tối đa 2.000 cuộc mới nhất trong khoảng ngày, và trang nói rõ khi bị cắt. Tối đa 50 dòng mỗi trang. API: <code>GET /tuvi/admin/qa</code>.</li>
+    <li><b>Chi tiết</b> (<code>/vi/quan-tri/hoi-dap/[id]</code>): cả cuộc trò chuyện, từng câu hỏi, câu trả lời, nguồn, model, thời gian trả lời, phiên bản prompt. Không trả ngày giờ sinh, lá số, prompt, id người hỏi hay email. API: <code>GET /tuvi/admin/qa/{id}</code>.</li>
+    <li><b>Chấm điểm:</b> nút <b>Tốt / Kém</b> kèm nhận xét (tối đa 1.000 ký tự). API: <code>PUT /tuvi/admin/qa/{id}/review</code>; ghi đè đánh giá cũ.</li>
+    <li><b>Dữ liệu:</b> migration V9 của reading-tuvi thêm bảng <code>qa_review</code> (<code>reading_id</code>, <code>rating</code> <code>good</code>/<code>bad</code>, <code>note</code>, <code>reviewed_at</code>; xóa dây chuyền theo <code>qa_reading</code>, nên mất cùng cuộc trò chuyện khi hết hạn 90 ngày hoặc người dùng xóa lịch sử) và cột <code>qa_reading.prompt_version</code> (câu cũ hơn để trống), để biết câu trả lời được chấm do phiên bản prompt nào sinh ra.</li>
+    <li><b>Audit:</b> web gửi thêm <code>X-Admin-Account</code> (id tài khoản của anh, chỉ để ghi log). Mỗi lần xem chi tiết ghi <code>qa admin view reading_id={} admin={}</code>; mỗi lần chấm ghi <code>qa admin review reading_id={} admin={} rating={}</code>; mỗi lần xem danh sách ghi <code>qa admin list admin={} items={} search={}</code> (<code>search</code> chỉ là <code>none</code>/<code>text</code>, không bao giờ là chữ đã tìm). Chính sách riêng tư đã ghi rõ việc chủ trang đọc lại hỏi đáp.</li>
+  </ol>
+  <p>Code: <code>QaAdminUseCase</code>, <code>JdbcQaAdminRepository</code> (reading-core, dùng chung cho mọi trang), <code>QaAdminController</code> và <code>AdminTokenFilter</code> (reading-tuvi), <code>src/lib/qaAdmin.ts</code> (web). Spec: <code>docs/superpowers/specs/2026-12-10-admin-qa-review-design.md</code>.</p>
+</section>
+
+<section id="xem-so">
+  <h2><span class="no">6</span>Xem số hợp mệnh</h2>
+  <ol class="steps">
+    <li><code>/vi/xem-so/{sim|so-tai-khoan|bien-so-xe}</code>: nhập dãy số, năm sinh, đánh dấu sinh trước Tết hay không, giới tính.</li>
+    <li>JS gửi <code>POST /api/xem-so</code> (luôn POST, không bao giờ đặt số lên URL). web kiểm tra CSRF và đảm bảo có session, rồi gọi <code>reading-tuvi /tuvi/number-check</code> kèm <code>X-Client-Ip</code>.</li>
+    <li>reading-tuvi chuẩn hóa số, chấm 6 tiêu chí trên thang 10 (ngũ hành, quẻ Kinh Dịch, âm dương, cung phi, số nút, cặp số dân gian), ghép lời luận từ <code>number.vi.jsonl</code>. Không dùng LLM.</li>
+    <li>Quota 2 số/người/ngày theo giờ Việt Nam, 20 số/IP/ngày. Xem lại đúng số cũ trong ngày không tính lượt. Hết lượt trả 409 <code>number_quota</code> (theo người) hoặc <code>number_quota_ip</code> (theo mạng), mỗi lý do có câu báo riêng. DB chỉ giữ HMAC-SHA256 của số và IP (<code>NUMBER_CHECK_HMAC_KEY</code>; IPv6 rút về /64), xóa sau 2 ngày.</li>
+  </ol>
+</section>
+
+<section id="nam-cua-con">
+  <h2><span class="no">7</span>Năm 2027 của riêng con</h2>
+  <ol class="steps">
+    <li><code>/vi/tu-vi-2027</code> vẫn là trang tĩnh (SEO): khách lạ và bot thấy 12 con giáp.</li>
+    <li>Trên trình duyệt, JS gọi <code>GET /api/year/2027</code>. web đọc cookie phiên, không tạo khách mới. Không có phiên hoặc chưa có lá số thì trả 204 và trang giữ lưới 12 con giáp. Chỉ cho năm nay và năm sau (400 nếu khác).</li>
+    <li>Có lá số: web gọi <code>reading-tuvi GET /tuvi/year/{year}</code> kèm <code>X-Internal-Token</code> và Bearer. reading-tuvi đọc ngày giờ sinh từ identity, lấy lá số và lưu niên của năm từ chart-svc. Với 6 mục (Vận năm, Tình duyên, Sự nghiệp, Tài lộc, Sức khỏe, Gia đạo), nó tính đúng mức kết luận năm mà Hỏi thầy dùng ("KẾT LUẬN NĂM"), lời mức đó và tối đa 2 lý do từ kho tư liệu.</li>
+    <li>Không gọi AI, không trừ lượt, không cần đồng ý AI. Nút "Hỏi thầy sâu hơn về năm 2027" mở Hỏi thầy (Vận năm, câu hỏi năm 2027).</li>
+    <li>Chưa có lá số: nút trên trang dẫn tới <code>/vi?sau=tu-vi-2027</code>. Lưu lá số xong, trang quay lại <code>/vi/tu-vi-2027</code> (bảng cố định, không theo URL người gửi).</li>
+  </ol>
+</section>
+
+<section id="chia-se">
+  <h2><span class="no">8</span>Chia sẻ lá số</h2>
+  <p>Server Action <code>createShareAction</code> gọi identity <code>PUT /me/profile/share</code>, nhận một share id ngẫu nhiên 16 byte (tạo lại vẫn trả id cũ). Trang <code>/vi/chia-se/[shareId]</code> (noindex, no-store) dùng token nội bộ gọi <code>GET /shares/{id}</code>, rồi tính lại lá số và luận cơ bản. Trang chỉ hiện năm can chi và giờ địa chi, không hiện ngày dương lịch đầy đủ. Thẻ ảnh OG nằm ở <code>the.png</code>. Tắt chia sẻ bằng <code>DELETE /me/profile/share</code>; id sai, đã tắt hoặc hồ sơ đã xóa thì trang không có gì.</p>
+</section>
+
+<section id="xoa">
+  <h2><span class="no">9</span>Xóa dữ liệu</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Người dùng làm</th><th>Ở đâu</th><th>Lời gọi</th></tr></thead>
+    <tbody>
+      <tr><td>Xóa lá số (và mọi câu đã hỏi)</td><td><code>/vi/tai-khoan</code>, nút "Xóa lá số" (phải xác nhận)</td><td>reading-tuvi <code>DELETE /tuvi/qa/readings</code>, rồi identity <code>DELETE /me/profile</code> (link chia sẻ mất theo), rồi về <code>/vi</code></td></tr>
+      <tr><td>Xóa lịch sử hỏi</td><td><code>/vi/lich-su</code></td><td>reading-tuvi <code>DELETE /tuvi/qa/readings</code> (id của câu PAID giữ lại dạng "bia mộ" trong <code>qa_deleted_reading</code> để không dùng lại id)</td></tr>
+      <tr><td>Tắt chia sẻ</td><td>trang lá số</td><td>identity <code>DELETE /me/profile/share</code></td></tr>
+      <tr><td>Gỡ liên kết Google/Facebook</td><td><code>/vi/tai-khoan</code></td><td>identity <code>DELETE /me/identities/{provider}</code></td></tr>
+      <tr><td>Đăng xuất</td><td>đầu trang</td><td>identity <code>DELETE /sessions/current</code></td></tr>
+      <tr><td>Xóa cả tài khoản</td><td><code>/vi/xoa-du-lieu</code> (trang hướng dẫn tĩnh)</td><td><span class="todo">chưa làm</span> endpoint tự xóa: người dùng gửi yêu cầu, xử lý tay trong 30 ngày; dữ liệu thanh toán giữ theo thời hạn kế toán</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tự động xóa và thời hạn lưu: xem <a href="bao-mat.html#luu-giu">Bảo mật → Lưu giữ và xóa</a>.</p>
+</section>
+<div class="pager"><a href="kien-truc.html">← Kiến trúc</a><a href="bao-mat.html">Bảo mật, riêng tư, secret →</a></div>
+</main>
+</div>
+</body>
+</html>

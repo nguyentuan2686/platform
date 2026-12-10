@@ -1,0 +1,334 @@
+<!doctype html>
+<!-- Tài liệu hệ thống: log, trace, metrics, cảnh báo, cách tra cứu. Lịch sử sửa ghi ở index.html#lich-su. -->
+<html lang="vi" data-updated="2026-12-10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Log, trace, metrics · xemtuvingay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Lão Thiên Cơ · platform</div>
+  <ol class="pages">
+    <li><a href="index.html">Tổng quan</a></li>
+    <li><a href="kien-truc.html">Kiến trúc và các service</a></li>
+    <li><a href="luong.html">Các luồng nghiệp vụ</a></li>
+    <li><a href="bao-mat.html">Bảo mật, riêng tư, secret</a></li>
+    <li><a href="quan-sat.html" aria-current="page">Log, trace, metrics</a></li>
+    <li><a href="van-hanh.html">Deploy và vận hành</a></li>
+    <li><a href="phat-trien.html">Quy trình phát triển</a></li>
+  </ol>
+  <p class="here">Trong trang này</p>
+  <ol>
+    <li><a href="#elk">1. So với ELK</a></li>
+    <li><a href="#log">2. Log đi từ đâu tới đâu</a></li>
+    <li><a href="#trace">3. Trace</a></li>
+    <li><a href="#metrics">4. Metrics, dashboard, cảnh báo</a></li>
+    <li><a href="#grafana">5. Vào Grafana</a></li>
+    <li><a href="#tim-log">6. Tìm log</a></li>
+    <li><a href="#xem-trace">7. Xem một trace</a></li>
+    <li><a href="#dong-log">8. Các dòng log đáng biết</a></li>
+    <li><a href="#khong-log">9. Thứ không có trong log</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Log, trace, metrics</h1>
+  <p class="lede">Hệ thống quan sát giải thích theo cách của người dùng ELK: log đi đường nào, <code>trace_id</code> từ đâu ra, xem ở đâu, gõ truy vấn gì. Mọi thứ chạy trong cluster, không tốn tiền dịch vụ ngoài.</p>
+</header>
+
+<section id="elk">
+  <h2><span class="no">1</span>So với ELK mà anh đã quen</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Việc</th><th>ELK / Log4j</th><th>Ở đây</th></tr></thead>
+    <tbody>
+      <tr><td>Ghi log trong app</td><td>Log4j/Logback + appender JSON (vd. logstash-encoder)</td><td>Logback (mặc định của Spring Boot) + <code>PlatformLogFormatter</code>: JSON một dòng trên <b>stdout</b>, không ghi file, không appender mạng</td></tr>
+      <tr><td>Thu log từ máy</td><td>Filebeat (+ Logstash để parse)</td><td><b>OpenTelemetry Collector</b> (DaemonSet <code>otel-collector</code>): receiver <code>filelog</code> đọc <code>/var/log/pods</code>, operator <code>json_parser</code>/<code>trace_parser</code> thay cho filter của Logstash</td></tr>
+      <tr><td>Kho log</td><td>Elasticsearch / OpenSearch</td><td><b>Loki</b> (trong pod <code>lgtm</code>)</td></tr>
+      <tr><td>Giao diện</td><td>Kibana (Discover)</td><td><b>Grafana</b> (Explore, Drilldown)</td></tr>
+      <tr><td>Ngôn ngữ truy vấn</td><td>KQL / Lucene</td><td><b>LogQL</b></td></tr>
+      <tr><td>Trace (APM)</td><td>Elastic APM agent</td><td><b>OpenTelemetry Java agent</b> → collector → <b>Tempo</b></td></tr>
+      <tr><td>Metric</td><td>Metricbeat</td><td>OTel SDK/agent đẩy OTLP → collector → <b>Prometheus</b> (PromQL)</td></tr>
+      <tr><td>Cảnh báo</td><td>Watcher / Kibana alerting</td><td>Grafana Alerting → Telegram</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Vì sao Loki thay vì Elasticsearch?</b> Elasticsearch đánh index toàn văn mọi trường, cần JVM vài GB heap. Loki chỉ đánh index vài <b>nhãn</b> (ở đây chủ yếu <code>service_name</code>), còn nội dung dòng log nén lại theo khối và chỉ quét khi truy vấn. Vì vậy cả Loki, Tempo, Prometheus và Grafana chạy chung một pod giới hạn 1 GiB RAM trên host 12 GB. Đổi lại: tìm toàn văn trên khoảng thời gian dài chậm hơn ES, nên luôn chọn <code>service_name</code> trước rồi mới lọc chữ.</p>
+  <div class="flow" role="img" aria-label="Đường đi của log, trace và metric">
+    <div><b>Service</b>log JSON ra stdout; trace + metric qua OTLP</div><i>→</i>
+    <div><b>Kubernetes</b>ghi stdout vào <code>/var/log/pods/…</code></div><i>→</i>
+    <div><b>otel-collector</b>filelog đọc file; OTLP nhận trace, metric (cổng 4317/4318)</div><i>→</i>
+    <div><b>lgtm :4318</b>Loki (log) · Tempo (trace) · Prometheus (metric)</div><i>→</i>
+    <div><b>Grafana</b>giamsat.xemtuvingay.com</div>
+  </div>
+</section>
+
+<section id="log">
+  <h2><span class="no">2</span>Log đi từ đâu tới đâu</h2>
+  <h3>2.1 Trong app: một dòng JSON trên stdout</h3>
+  <p>Hợp đồng chung cho mọi service (CLAUDE.md): mỗi dòng một object, các trường bắt buộc đúng tên <code>timestamp, level, service, trace_id, span_id, message</code>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Loại service</th><th>Ai sinh JSON</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>Java</td><td><code>libs/java/platform-starter/src/main/java/dev/platform/starter/logging/PlatformLogFormatter.java</code>, bật bằng <code>logging.structured.format.console</code> trong <code>platform-defaults.properties</code></td><td>Structured logging của Spring Boot trên Logback; không có <code>logback.xml</code>. Thêm <code>error{type, stack}</code> khi log kèm exception, <code>ctx</code> cho các MDC khác. <code>service</code> lấy từ <code>spring.application.name</code>.</td></tr>
+      <tr><td>Rust</td><td><code>libs/rust/platform-core/src/telemetry/json_layer.rs</code> (layer của <code>tracing-subscriber</code>)</td><td>Cùng trường; <code>error{type, message}</code>; mức log theo <code>RUST_LOG</code>.</td></tr>
+      <tr><td>web (Next.js)</td><td><code>services/web/src/lib/log.ts</code></td><td>Cùng trường nhưng <code>trace_id</code>, <code>span_id</code> luôn rỗng, <code>level</code> viết thường (<code>error</code>, <code>warn</code>, <code>info</code>).</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ví dụ dạng một dòng (giá trị minh họa):</p>
+  <pre class="code"><code>{"timestamp":"2026-12-10T03:15:42.118Z","level":"INFO","service":"reading-tuvi","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7","message":"qa answered reading_id=… kind=FREE topic=love seq=0 provider=gemini source=llm reason= declined_by= status=ANSWERED"}</code></pre>
+  <p><b><code>trace_id</code> vào log bằng cách nào?</b> Không có dòng <code>MDC.put</code> nào trong code. OpenTelemetry Java agent có instrumentation cho Logback: mỗi khi một sự kiện log được tạo trong lúc có span hiện tại, agent thêm <code>trace_id</code>, <code>span_id</code> vào bản MDC của sự kiện đó, và <code>PlatformLogFormatter</code> đọc ra (giải thích trong <code>platform-starter/.../web/TraceIds.java</code>). Log ở luồng nền không có span (vd. job thử lại) thì hai trường rỗng.</p>
+
+  <h3>2.2 Trên node: Kubernetes ghi stdout ra file</h3>
+  <p>containerd ghi stdout/stderr của mỗi container vào <code>/var/log/pods/&lt;namespace&gt;_&lt;pod&gt;_&lt;uid&gt;/&lt;container&gt;/0.log</code>, mỗi dòng có tiền tố thời gian và stream (định dạng CRI). Không service nào tự ghi file log.</p>
+
+  <h3>2.3 Collector: đọc, parse, gửi (giống Filebeat + Logstash)</h3>
+  <p>Cấu hình: <code>deploy/k8s/platform/observability/otel-collector-config.yaml</code> (image <code>otel/opentelemetry-collector-contrib:0.141.0</code>, DaemonSet một pod trên node). Receiver <code>filelog</code> đọc <code>/var/log/pods/apps_*/*/*.log</code> và log của CronJob heartbeat (<code>/var/log/pods/data_heartbeat-*/*/*.log</code>). Chuỗi operator:</p>
+  <pre class="code"><code>- type: container            # bỏ tiền tố CRI, ghép dòng bị cắt
+- type: json_parser          # dòng bắt đầu bằng "{" → các trường JSON thành attributes
+  if: 'body matches "^\\{"'
+  parse_from: body
+  parse_to: attributes
+  on_error: send
+- type: severity_parser      # attributes.level → mức log chuẩn
+  if: 'attributes.level != nil'
+  parse_from: attributes.level
+- type: trace_parser         # gắn trace_id/span_id chuẩn cho bản ghi
+  if: 'attributes.trace_id != nil and attributes.span_id != nil'
+  trace_id: {parse_from: attributes.trace_id}
+  span_id: {parse_from: attributes.span_id}
+- type: move                 # message thành nội dung dòng log
+  if: 'attributes.message != nil'
+  from: attributes.message
+  to: body
+- type: move                 # service thành resource service.name
+  if: 'attributes.service != nil'
+  from: attributes.service
+  to: resource["service.name"]</code></pre>
+  <p>Sau đó processor <code>memory_limiter</code> (256 MiB), <code>resource</code> (thêm <code>deployment.environment.name</code> từ <code>DEPLOY_ENV</code>), <code>batch</code>, rồi exporter <code>otlphttp</code> gửi tới <code>http://lgtm.observability.svc.cluster.local:4318</code>. Collector trong image lgtm chuyển tiếp: log → Loki, trace → Tempo, metric → Prometheus.</p>
+  <p><b>Bền khi restart:</b> extension <code>file_storage</code> lưu vị trí đọc từng file và hàng đợi gửi trên host (<code>/var/lib/otelcol</code>), nên restart collector không mất và không lặp log; log của pod đã xóa chỉ mất nếu collector cũng đang tắt đúng lúc đó.</p>
+  <div class="note"><b>Phạm vi:</b> collector chỉ đọc log của namespace <code>apps</code> (các service) và heartbeat. Log của Traefik, cloudflared, Postgres, Redpanda, Argo CD, chính lgtm không vào Loki; xem bằng <code>kubectl logs</code> (<a href="van-hanh.html#kubectl">Vận hành → kubectl</a>).</div>
+
+  <h3>2.4 Trong Loki: nhãn và structured metadata</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Trong Loki</th><th>Từ đâu</th><th>Dùng thế nào</th></tr></thead>
+    <tbody>
+      <tr><td>Nhãn <code>service_name</code> (index)</td><td>trường <code>service</code> → resource <code>service.name</code></td><td><code>{service_name="reading-tuvi"}</code>: luôn bắt đầu truy vấn bằng nhãn này</td></tr>
+      <tr><td>Nội dung dòng (line)</td><td>trường <code>message</code></td><td>lọc chữ: <code>|= "qa answered"</code>, regex <code>|~ "provider=(gemini|groq)"</code></td></tr>
+      <tr><td>Structured metadata: <code>level</code>, <code>trace_id</code>, <code>span_id</code>, <code>ctx</code>, <code>error</code>…</td><td>các trường JSON còn lại (attributes)</td><td>lọc bằng biểu thức nhãn sau dấu <code>|</code>: <code>| level="ERROR"</code>, <code>| trace_id="…"</code>; không cần <code>| json</code> vì nội dung dòng đã chỉ còn message</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Giữ bao lâu:</b> Loki giữ 30 ngày (<code>-store.retention=720h</code>). CronJob <code>log-export</code> lúc 00:30 xuất toàn bộ log ngày hôm trước (jsonl, gzip) lên cùng bucket R2 với backup (<code>&lt;bucket&gt;/logs/&lt;ngày&gt;.jsonl.gz</code>), giữ 90 ngày. CronJob <code>heartbeat</code> ghi một dòng mỗi 5 phút nên luôn có log; 15 phút không có log nào được gửi thì cảnh báo <code>log-pipeline-down</code>.</p>
+</section>
+
+<section id="trace">
+  <h2><span class="no">3</span>Trace</h2>
+  <h3>3.1 Java: OpenTelemetry Java agent</h3>
+  <p>Mọi Dockerfile Java (identity-svc, payment-svc, reading-tuvi, reading-astro, order-svc) tải agent bản 2.34.0, kiểm sha256 và gắn bằng <code>-javaagent</code> qua <code>JAVA_TOOL_OPTIONS</code> (JVM tự đọc biến này khi khởi động). Trích <code>services/reading-tuvi/Dockerfile</code>:</p>
+  <pre class="code"><code>ARG OTEL_AGENT_VERSION=2.34.0
+ARG OTEL_AGENT_SHA256=da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d
+ADD --chmod=644 https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar /otel/opentelemetry-javaagent.jar
+RUN echo "${OTEL_AGENT_SHA256}  /otel/opentelemetry-javaagent.jar" | sha256sum -c -
+...
+COPY --from=agent /otel/opentelemetry-javaagent.jar /otel/opentelemetry-javaagent.jar
+...
+    JAVA_TOOL_OPTIONS="-javaagent:/otel/opentelemetry-javaagent.jar -XX:MaxRAMPercentage=50" \
+    OTEL_SERVICE_NAME=reading-tuvi \
+    OTEL_LOGS_EXPORTER=none \
+    OTEL_METRICS_EXPORTER=otlp \
+    OTEL_TRACES_EXPORTER=otlp</code></pre>
+  <p><code>MaxRAMPercentage</code> là 50 ở identity, payment, reading-tuvi và 70 ở reading-astro, order-svc. Code Java không import thư viện OTel nào để tạo span: agent sửa <b>bytecode</b> lúc nạp class (bytecode instrumentation) và tự tạo span cho:</p>
+  <ul>
+    <li><b>Tomcat / Spring MVC</b>: mỗi request HTTP vào là một span server tên <code>POST /tuvi/qa/readings</code>; đọc <code>traceparent</code> từ header nếu có.</li>
+    <li><b>HTTP client</b> (RestClient, JDK HttpClient…): mỗi lời gọi sang service khác hay LLM provider là một span client và <b>tự gắn header <code>traceparent</code></b>.</li>
+    <li><b>JDBC / HikariCP</b>: mỗi câu SQL là một span (thấy câu nào chậm).</li>
+    <li><b>Kafka</b>: producer gắn <code>traceparent</code> vào header message; consumer đọc ra và nối span xử lý vào trace gốc. <code>OutboxRelay</code> lưu ngữ cảnh trace lúc ghi outbox để event gửi sau vẫn nối đúng trace.</li>
+    <li><b>Logback MDC</b>: thêm <code>trace_id</code>/<code>span_id</code> vào từng sự kiện log (mục 2.1).</li>
+  </ul>
+  <p><code>OTEL_LOGS_EXPORTER=none</code> vì log đã đi đường filelog (mục 2); bật OTLP cho log nữa thì Loki nhận mỗi dòng hai lần.</p>
+
+  <h3>3.2 Lan truyền giữa các service</h3>
+  <p>Header W3C <code>traceparent</code> dạng <code>00-&lt;trace_id 32 hex&gt;-&lt;span cha 16 hex&gt;-01</code> đi theo mọi lời gọi HTTP nội bộ và theo header Kafka. Nhờ đó một lần nạp tiền là <b>một trace</b>: payment-svc (webhook) → ghi DB → Redpanda → identity-svc (cộng lượt) và notify-svc. Một câu Hỏi thầy là một trace: reading-tuvi → identity (<code>GET /me</code>, consume) → chart-svc → LLM provider.</p>
+
+  <h3>3.3 Rust: tracing + opentelemetry</h3>
+  <p><code>platform-core</code> dùng crate <code>tracing</code>, <code>tracing-opentelemetry</code>, <code>opentelemetry-otlp</code> (HTTP). <code>telemetry::init</code> đặt propagator W3C và chỉ xuất khi có <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>. Middleware HTTP đọc <code>traceparent</code> vào span <code>"&lt;METHOD&gt; &lt;route&gt;"</code>; consumer Kafka đọc <code>traceparent</code>/<code>tracestate</code> từ header vào span <code>"&lt;topic&gt; process"</code>. Chiều ra (Rust gọi HTTP hay gửi Kafka kèm trace) chưa có, nhưng hiện các service Rust không gọi service nội bộ nào.</p>
+
+  <h3>3.4 web (Next.js): chưa có trace</h3>
+  <p><span class="todo">Chưa làm.</span> <code>services/web</code> không có package OpenTelemetry, không có <code>instrumentation.ts</code>, không gửi <code>traceparent</code>; log của web có <code>trace_id</code> rỗng. web-astro cũng vậy. Hệ quả: trace bắt đầu ở backend Java đầu tiên (vd. reading-tuvi), không thấy thời gian web xử lý hay chờ; hai lời gọi từ cùng một trang web là hai trace riêng. Muốn nối một lỗi trên web với backend thì so thời điểm và <code>reading_id</code>/<code>order_id</code> trong log.</p>
+
+  <h3>3.5 Biến môi trường OTel</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Biến</th><th>Giá trị</th><th>Đặt ở đâu</th></tr></thead>
+    <tbody>
+      <tr><td><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></td><td><code>http://otel-collector.observability.svc.cluster.local:4318</code></td><td><code>deploy/k8s/base/&lt;svc&gt;/deployment.yaml</code>, mọi service backend</td></tr>
+      <tr><td><code>OTEL_EXPORTER_OTLP_PROTOCOL</code></td><td><code>http/protobuf</code></td><td>như trên</td></tr>
+      <tr><td><code>OTEL_SERVICE_NAME</code></td><td>tên service (trở thành <code>service.name</code> trong Tempo, <code>job</code> trong Prometheus)</td><td>như trên + Dockerfile</td></tr>
+      <tr><td><code>OTEL_METRIC_EXPORT_INTERVAL</code></td><td><code>60000</code> (prod), <code>10000</code> (kind e2e)</td><td>base; overlay e2e vá</td></tr>
+      <tr><td><code>OTEL_LOGS_EXPORTER</code></td><td><code>none</code></td><td>Dockerfile và base của service Java</td></tr>
+      <tr><td><code>OTEL_METRICS_EXPORTER</code>, <code>OTEL_TRACES_EXPORTER</code></td><td><code>otlp</code></td><td>Dockerfile Java</td></tr>
+    </tbody>
+  </table></div>
+  <p>Collector nhận trace qua receiver <code>otlp</code> rồi chuyển cho Tempo trong lgtm. Tempo giữ trace 7 ngày.</p>
+  <div class="note bad"><b>Trace bị đứt khi nào:</b> một service không có OTel (web hôm nay), một HTTP client tự viết không được agent biết, code chạy trên thread tự tạo mà không chuyển context, hoặc message gửi Kafka không kèm header. Khi đó phía sau bắt đầu một trace mới, không nối được với phía trước.</div>
+</section>
+
+<section id="metrics">
+  <h2><span class="no">4</span>Metrics, dashboard, cảnh báo</h2>
+  <p>Service <b>đẩy</b> metric bằng OTLP mỗi 60 s (Java: agent; Rust: SDK) tới collector, collector đẩy sang Prometheus trong lgtm. Prometheus không scrape service; collector chỉ scrape Redpanda (consumer lag), chính nó và Argo CD, và đọc trạng thái node/container từ kubelet. Prometheus giữ 15 ngày. Tên metric đổi dấu chấm thành gạch dưới và thêm đơn vị (<code>platform.outbox.lag</code> → <code>platform_outbox_lag_seconds</code>); danh sách tên đang dùng: <code>deploy/k8s/platform/grafana/metric-names.txt</code>. Trong Prometheus, tên service nằm ở nhãn <code>job</code>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Nhóm</th><th>Metric</th></tr></thead>
+    <tbody>
+      <tr><td>HTTP (RED)</td><td><code>http_server_request_duration_seconds_*</code></td></tr>
+      <tr><td>Messaging</td><td><code>messaging_process_duration_seconds_*</code>, <code>platform_outbox_lag_seconds</code>, <code>redpanda_kafka_consumer_group_lag_max</code></td></tr>
+      <tr><td>LLM</td><td><code>llm.calls</code>, <code>llm.skips</code>, <code>llm.tokens</code>, <code>llm.cost.micro_usd</code>, <code>llm.budget.micro_usd</code>, <code>qa.answers</code></td></tr>
+      <tr><td>Hỏi thầy</td><td><code>qa_answer_source_total{source}</code>, <code>qa_intent_total{intent}</code>, <code>qa_scope_total{scope}</code>, <code>qa_no_material_total{topic}</code></td></tr>
+      <tr><td>identity</td><td><code>identity.login</code>, <code>identity_magic_link_daily_cap_reached_total</code>, <code>identity_magic_link_client_cap_reached_total</code></td></tr>
+      <tr><td>Vận hành</td><td><code>platform_backup_skipped</code>, <code>k8s_container_restarts</code>, filesystem của node, <code>argocd_app_info</code>, <code>otelcol_exporter_sent_log_records_total</code></td></tr>
+    </tbody>
+  </table></div>
+  <h4>Dashboard (deploy/k8s/platform/grafana/dashboards, nằm trong Git)</h4>
+  <ul>
+    <li><code>platform-red</code> "Platform / RED": Rate, Error % (5xx), Latency p95, các route nhiều request nhất; chọn service bằng biến <code>$service</code>.</li>
+    <li><code>platform-messaging</code> "Platform / Messaging": tốc độ consumer, % lỗi consumer, độ trễ xử lý p95, consumer group lag, outbox lag.</li>
+  </ul>
+  <h4>Cảnh báo (deploy/k8s/platform/grafana/alerting/rules.yaml)</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Luật</th><th>Kêu khi</th><th>Kéo dài</th></tr></thead>
+    <tbody>
+      <tr><td><code>error-rate-high</code></td><td>tỉ lệ 5xx &gt; 5% và &gt; 0.01 req/s theo service (bỏ <code>/health</code> và <code>/tuvi/qa/readings</code>)</td><td>1 phút</td></tr>
+      <tr><td><code>latency-p95-high</code></td><td>p95 &gt; 1 s và &gt; 0.05 req/s</td><td>5 phút</td></tr>
+      <tr><td><code>pod-restart-loop</code></td><td>≥ 3 lần restart trong 15 phút</td><td>ngay</td></tr>
+      <tr><td><code>consumer-lag-rising</code></td><td>lag &gt; 100 và vẫn tăng</td><td>10 phút</td></tr>
+      <tr><td><code>disk-usage-high</code></td><td>đĩa node &gt; 80%</td><td>10 phút</td></tr>
+      <tr><td><code>deploy-failed</code></td><td>một Argo CD app Degraded hoặc Missing</td><td>10 phút</td></tr>
+      <tr><td><code>backup-skipped</code></td><td>pg-backup bỏ qua trong 26 giờ qua</td><td>ngay</td></tr>
+      <tr><td><code>mail-cap-reached</code>, <code>mail-client-cap-hits</code></td><td>chạm trần thư tổng / &gt; 10 lần chạm trần theo IP trong 1 giờ</td><td>ngay</td></tr>
+      <tr><td><code>log-pipeline-down</code></td><td>15 phút không gửi được dòng log nào</td><td>5 phút</td></tr>
+    </tbody>
+  </table></div>
+  <p>Thông báo đi Telegram (contact point <code>telegram</code>, mẫu <code>telegram.vi</code>) khi có <code>alerting-secrets</code>: vài dòng tiếng Việt (🔴 Lỗi / ✅ Đã ổn, lỗi gì, dịch vụ, giờ Việt Nam); gom theo tên luật và service, nhắc lại mỗi 4 giờ. Mỗi luật có một mục xử lý trong <code>docs/runbooks/alerts.md</code>. Kiểm PromQL của luật bằng <code>bash scripts/alerts-promtool.sh</code>.</p>
+  <h4>Telegram cho chủ dự án và báo cáo hằng ngày (notify-svc)</h4>
+  <ul>
+    <li>Một tin mỗi lần nạp tiền (gói, số tiền, giờ). Không gửi gì khác.</li>
+    <li>23:00 giờ Việt Nam tạo <code>bao-cao-YYYY-MM-DD.xlsx</code> cho 00:00–23:00 hôm đó, gồm các sheet Tổng quan (đánh giá xanh/vàng/đỏ), Ổn định, Tài nguyên, Doanh thu, LLM, Lưu lượng (bất thường so với 7 ngày trước), rồi tải lên thư mục Google Drive của anh (OAuth của chính anh, scope <code>drive.file</code>; chạy lại cùng ngày thì thay file cũ). Số liệu đọc từ Prometheus, Grafana (lịch sử cảnh báo) và DB của notify-svc, chỉ đọc. Chưa có <code>gdrive-secrets</code> thì vẫn tạo file nhưng không tải lên (log WARN). Xem trước: artifact <code>bao-cao-mau</code> trong mỗi lần CI. Cài đặt một lần: <code>docs/runbooks/daily-report.md</code>.</li>
+    <li>CronJob <code>heartbeat</code> 5 phút một lần ping Healthchecks.io (khi có URL): VM chết thì mất ping và có cảnh báo từ bên ngoài.</li>
+  </ul>
+</section>
+
+<section id="grafana">
+  <h2><span class="no">5</span>Vào Grafana</h2>
+  <h4>Từ điện thoại hoặc laptop, qua internet</h4>
+  <ol class="steps">
+    <li>Mở <code>https://giamsat.xemtuvingay.com</code>.</li>
+    <li>Cloudflare Access hiện trang đăng nhập: nhập email của anh (email duy nhất được phép), nhận mã một lần (OTP) qua email hoặc chọn Google, nhập mã. Phiên Access giữ 24 giờ.</li>
+    <li>Tới trang đăng nhập Grafana: user <code>admin</code>, mật khẩu là <code>GRAFANA_ADMIN_PASSWORD</code> (bản gốc trong password manager; Sealed Secret <code>grafana-secrets</code>). Đừng đổi mật khẩu trong giao diện Grafana: lần khởi động sau init container đặt lại theo secret. Đổi đúng cách: <a href="van-hanh.html#grafana-pw">Vận hành → mật khẩu Grafana</a>.</li>
+  </ol>
+  <p>Kiểm định kỳ bằng cửa sổ ẩn danh: phải thấy trang đăng nhập Cloudflare, không bao giờ thấy Grafana ngay. Nếu thấy Grafana, xóa public hostname <code>giamsat</code> trong tunnel ngay (go-live.md, "Grafana trên điện thoại").</p>
+  <h4>Từ laptop qua tailnet (không cần Cloudflare)</h4>
+  <p>Dùng kubeconfig chỉ đọc <code>ops-reader</code> và container Tailscale <code>ts-prod</code>, rồi port-forward <code>svc/lgtm</code> 3000 về <code>http://localhost:3000</code> (các lệnh ở <a href="van-hanh.html#kubectl">Vận hành → kubectl</a>, go-live.md §6a).</p>
+</section>
+
+<section id="tim-log">
+  <h2><span class="no">6</span>Tìm log</h2>
+  <h3>6.1 Cách nhanh: Drilldown → Logs</h3>
+  <ol class="steps">
+    <li>Menu trái Grafana → <b>Drilldown</b> → <b>Logs</b> (Grafana Logs Drilldown: xem log không cần gõ truy vấn). Nếu bản Grafana trong image chưa có mục này, dùng Explore (6.2).</li>
+    <li>Chọn khoảng thời gian góc trên phải (vd. "Last 1 hour").</li>
+    <li>Màn hình liệt kê các service theo nhãn <code>service_name</code>; bấm <b>Show logs</b> ở service cần xem (vd. <code>reading-tuvi</code>).</li>
+    <li>Gõ chữ cần tìm vào ô tìm kiếm (vd. <code>qa answered</code>); lọc theo mức log (level) bằng bộ lọc hoặc tab Fields/Labels.</li>
+    <li>Bấm vào một dòng để mở chi tiết: thấy <code>trace_id</code>, <code>span_id</code>, <code>level</code> và các trường khác.</li>
+  </ol>
+  <h3>6.2 Explore với LogQL (như Discover của Kibana)</h3>
+  <p>Menu trái → <b>Explore</b> → chọn datasource <b>Loki</b> → chuyển sang chế độ <b>Code</b> → dán truy vấn → <b>Run query</b>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Muốn</th><th>LogQL</th></tr></thead>
+    <tbody>
+      <tr><td>Mọi log của một service</td><td><code>{service_name="reading-tuvi"}</code></td></tr>
+      <tr><td>Câu Hỏi thầy đã trả lời</td><td><code>{service_name="reading-tuvi"} |= "qa answered"</code></td></tr>
+      <tr><td>Câu trả lời bị bộ lọc loại, theo luật</td><td><code>{service_name="reading-tuvi"} |= "qa answer rejected" |~ "rule=(grounding|repeat)"</code></td></tr>
+      <tr><td>Lời gọi LLM của Gemini</td><td><code>{service_name="reading-tuvi"} |= "llm completed" |= "provider=gemini"</code></td></tr>
+      <tr><td>Mọi lỗi của mọi service</td><td><code>{service_name=~".+"} | level=~"(?i)error"</code> (Java, Rust ghi <code>ERROR</code>, web ghi <code>error</code>)</td></tr>
+      <tr><td>Lỗi và cảnh báo của một service</td><td><code>{service_name="payment-svc"} | level=~"ERROR|WARN"</code></td></tr>
+      <tr><td>Mọi dòng của một trace, qua mọi service</td><td><code>{service_name=~".+"} | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"</code></td></tr>
+      <tr><td>Theo một câu hỏi cụ thể</td><td><code>{service_name="reading-tuvi"} |= "reading_id=&lt;uuid&gt;"</code></td></tr>
+      <tr><td>Giao dịch SePay đã ghi</td><td><code>{service_name="payment-svc"} |= "provider transaction"</code></td></tr>
+      <tr><td>Đếm câu trả lời theo phút (vẽ biểu đồ)</td><td><code>sum(count_over_time({service_name="reading-tuvi"} |= "qa answered" [1m]))</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Khác ELK cần nhớ:</b> (1) luôn có <code>{service_name=...}</code> ở đầu; <code>=~".+"</code> nghĩa là "mọi service". (2) <code>|=</code> lọc chuỗi con phân biệt hoa thường, <code>|~</code> là regex. (3) Không cần <code>| json</code>: collector đã tách JSON, nội dung dòng chỉ còn <code>message</code>, các trường khác là structured metadata lọc trực tiếp bằng <code>| tên="giá trị"</code>. (4) Truy vấn khoảng thời gian dài trên mọi service sẽ chậm; thu hẹp thời gian trước.</div>
+  <p class="sub">Runbook <code>docs/runbooks/alerts.md</code> có truy vấn <code>{service_name="&lt;job&gt;"} |= "ERROR"</code>: vì nội dung dòng chỉ còn <code>message</code>, truy vấn này chỉ bắt được chữ ERROR trong câu log, không bắt theo mức log; dùng <code>| level="ERROR"</code> như bảng trên.</p>
+</section>
+
+<section id="xem-trace">
+  <h2><span class="no">7</span>Xem một trace</h2>
+  <ol class="steps">
+    <li>Lấy <code>trace_id</code>: từ một dòng log (mục 6), hoặc từ trường <code>trace_id</code> trong body lỗi <code>application/problem+json</code> mà backend trả về.</li>
+    <li>Explore → chọn datasource <b>Tempo</b> → tab <b>TraceQL</b> (hoặc "Search by trace ID") → dán <code>trace_id</code> → Run query.</li>
+    <li>Tìm trace theo service mà không có id: TraceQL <code>{resource.service.name="reading-tuvi" &amp;&amp; duration &gt; 2s}</code> (câu chậm), hoặc <code>{resource.service.name="payment-svc"} &gt;&gt; {resource.service.name="identity-svc"}</code> (trace đi từ payment sang identity; CI kiểm kiểu này với order-svc → notify-svc).</li>
+  </ol>
+  <h4>Đọc thác (waterfall)</h4>
+  <ul>
+    <li>Mỗi hàng là một span; thụt vào là span con. Thanh ngang là thời điểm bắt đầu và thời lượng trên trục thời gian chung.</li>
+    <li>Hàng đầu là span gốc (vd. <code>POST /tuvi/qa/readings</code> ở reading-tuvi). Bên dưới: span client HTTP tới identity, chart-svc, LLM provider; span SQL; span Kafka <code>publish</code>/<code>process</code>.</li>
+    <li>Chỗ chậm là thanh dài nhất mà không có con nào giải thích được thời gian của nó. Câu Hỏi thầy chậm gần như luôn là span HTTP tới LLM provider.</li>
+    <li>Nhiều span SQL giống nhau xếp hàng dưới một request là dấu hiệu N+1. Ví dụ thật: trước PR #121, một lần luận cơ bản chạy 89 câu SELECT (mỗi đoạn kho tư liệu một câu, cộng một câu đọc phiên bản kho) và Tempo hiện 89 span JDBC liền nhau. Nay <code>JdbcKnowledgeRepository</code> giữ kho trong bộ nhớ: 3 câu cho lần luận đầu, 1 câu cho các lần sau (đo bằng <code>KnowledgeStatementsIT</code>).</li>
+    <li>Span lỗi có dấu đỏ; bấm vào để xem attribute (<code>http.response.status_code</code>, exception).</li>
+    <li>Màu theo service; mỗi service đi qua đều có tên trong cột trái. Không thấy web trong trace là bình thường (mục 3.4).</li>
+  </ul>
+</section>
+
+<section id="dong-log">
+  <h2><span class="no">8</span>Các dòng log đáng biết</h2>
+  <p class="sub">Chép đúng từ code (Java dùng <code>{}</code> làm chỗ điền). Phần lớn ở <code>libs/java/reading-core/.../application/qa/QaPipeline.java</code>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Dòng log (message)</th><th>Mức</th><th>Nghĩa</th></tr></thead>
+    <tbody>
+      <tr><td><code>qa reading accepted reading_id={} kind={} topic={} chip={} intent={} scope={} status=PENDING</code></td><td>INFO</td><td>câu hỏi qua guard và phạm vi, đã ghi hàng; <code>chip</code> là chủ đề người dùng chọn, <code>topic</code> là chủ đề được luận</td></tr>
+      <tr><td><code>llm completed provider={} latency_ms={} prompt_tokens={} completion_tokens={} cache_write_tokens={} cache_read_tokens={}</code></td><td>INFO</td><td>một lời gọi LLM thành công (<code>LlmGateway</code>): provider nào trả lời, mất bao lâu, bao nhiêu token</td></tr>
+      <tr><td><code>qa answer rejected reading_id={} provider={} rule={}</code></td><td>INFO</td><td>câu trả lời bị <code>AnswerFilter</code> loại theo luật <code>rule</code>; model sẽ được hỏi lại một lần</td></tr>
+      <tr><td><code>qa answered reading_id={} kind={} topic={} seq=0 provider={} source={} reason={} declined_by={} status=ANSWERED</code></td><td>INFO</td><td>câu đầu đã trả lời; <code>source</code> = <code>llm</code>/<code>extractive</code>/<code>facts</code>; <code>reason</code>, <code>declined_by</code> có giá trị khi model từ chối hoặc phải trích kho</td></tr>
+      <tr><td><code>qa answered reading_id={} kind={} topic={} seq={} provider={} status=ANSWERED</code></td><td>INFO</td><td>câu hỏi nối tiếp (<code>seq</code> 1–2) đã trả lời</td></tr>
+      <tr><td><code>qa follow-up failed reading_id={} seq={} error={}</code></td><td>INFO</td><td>câu nối tiếp không trả lời được (không tính lượt)</td></tr>
+      <tr><td><code>qa question refused reading_id={} kind={} topic={} reason={}</code></td><td>INFO</td><td>guard/phạm vi từ chối; <code>reason</code> vd. <code>daily_trivia</code>, <code>DEATH</code></td></tr>
+      <tr><td><code>qa free {} reached reading_id={}</code></td><td>INFO</td><td>chạm trần chung hoặc giới hạn ẩn của câu FREE</td></tr>
+      <tr><td><code>qa model declined reading_id={} seq={} reason={} provider={}</code></td><td>INFO</td><td>model đáp ngoài phạm vi hoặc thiếu tư liệu</td></tr>
+      <tr><td><code>qa queued reading_id={} status=RETRYING error={}</code></td><td>INFO</td><td>câu PAID chưa trả lời được, job sẽ thử lại mỗi phút</td></tr>
+      <tr><td><code>qa generation failed reading_id={} error={}</code></td><td>WARN</td><td>lỗi khi sinh câu trả lời</td></tr>
+      <tr><td><code>qa consume failed, refund pending reading_id={}</code></td><td>WARN</td><td>trừ lượt ở identity lỗi/timeout; sẽ hoàn sau 2 phút</td></tr>
+      <tr><td><code>qa abandoned paid question reading_id={} status=REFUND_PENDING</code></td><td>WARN</td><td>quá 24 giờ vẫn chưa trả lời được (<code>QaRetryUseCase</code>), chuyển sang hoàn lượt</td></tr>
+      <tr><td><code>qa charged reading without row, refund failed reading_id={}</code></td><td>ERROR</td><td>đã trừ lượt mà không có hàng câu hỏi và hoàn lượt lỗi: cần xem tay</td></tr>
+      <tr><td><code>provider transaction {} {} via {}: {}</code></td><td>INFO</td><td>payment-svc ghi một giao dịch ngân hàng (provider, mã giao dịch, webhook/đối soát, kết quả khớp)</td></tr>
+      <tr><td><code>transaction {} assigned to order_id={}</code>, <code>transaction {} resolved as {}</code>, <code>refund request {} completed</code></td><td>INFO</td><td>thao tác của anh ở trang quản trị (payment-svc)</td></tr>
+      <tr><td><code>admin accounts configured {}</code></td><td>INFO</td><td>identity-svc lúc khởi động: số tài khoản admin không bị trừ lượt</td></tr>
+      <tr><td><code>event processed</code></td><td>INFO</td><td>notify-svc xử lý xong một event (CI dùng dòng này kiểm log có <code>trace_id</code>)</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Log audit của trang quản trị Hỏi đáp (reading-tuvi, <code>QaAdminUseCase</code>)</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Dòng log</th><th>Mức</th><th>Nghĩa</th></tr></thead>
+    <tbody>
+      <tr><td><code>qa admin view reading_id={} admin={}</code></td><td>INFO</td><td>anh mở chi tiết một cuộc hỏi đáp; <code>admin</code> là id tài khoản (header <code>X-Admin-Account</code>)</td></tr>
+      <tr><td><code>qa admin review reading_id={} admin={} rating={}</code></td><td>INFO</td><td>anh chấm Tốt/Kém (<code>good</code>/<code>bad</code>)</td></tr>
+      <tr><td><code>qa admin list admin={} items={} search={}</code></td><td>INFO</td><td>anh xem danh sách; <code>search</code> chỉ là <code>none</code> hoặc <code>text</code>, chữ tìm không vào log</td></tr>
+    </tbody>
+  </table></div>
+  <p>Xem ai đã đọc gì: <code>{service_name="reading-tuvi"} |= "qa admin"</code>.</p>
+</section>
+
+<section id="khong-log">
+  <h2><span class="no">9</span>Thứ không có trong log (cố ý)</h2>
+  <p>Câu hỏi, câu trả lời, prompt, ngày giờ sinh, email, tên, token, dãy số xem số, body webhook <b>không bao giờ</b> được ghi log, và có test giữ luật này (danh sách ở <a href="bao-mat.html#khong-log">Bảo mật</a>). Vì vậy tìm trong Grafana chỉ thấy <code>reading_id</code>, chủ đề, provider, trạng thái. Muốn đọc nội dung một câu hỏi cụ thể:</p>
+  <ol class="steps">
+    <li>Tìm <code>reading_id</code> trong Grafana (vd. từ dòng <code>qa answer rejected</code> hay <code>qa queued</code>), hoặc lọc theo ngày, chủ đề, nguồn ngay trên trang quản trị.</li>
+    <li>Mở <code>https://xemtuvingay.com/vi/quan-tri/hoi-dap</code> bằng tài khoản của anh, tìm cuộc đó (lọc, hoặc gõ chữ vào ô tìm), bấm vào để xem cả cuộc: câu hỏi, câu trả lời, nguồn, model, thời gian, phiên bản prompt.</li>
+    <li>Chấm Tốt/Kém kèm nhận xét nếu muốn; mỗi lần xem và chấm để lại một dòng audit <code>qa admin …</code> (mục 8).</li>
+  </ol>
+  <p>Chi tiết: <a href="luong.html#hoi-dap-admin">Luồng → Mục Hỏi đáp</a>.</p>
+</section>
+<div class="pager"><a href="bao-mat.html">← Bảo mật</a><a href="van-hanh.html">Deploy và vận hành →</a></div>
+</main>
+</div>
+</body>
+</html>
