@@ -18,7 +18,13 @@ describe("contentSecurityPolicy", () => {
     expect(d["object-src"]).toEqual(["'none'"]);
     expect(d["frame-ancestors"]).toEqual(["'none'"]);
     expect(d["base-uri"]).toEqual(["'self'"]);
-    expect(d["connect-src"]).toEqual(["'self'"]);
+    expect(d["connect-src"]).toEqual(["'self'", "https://cloudflareinsights.com"]);
+  });
+
+  it("lets the Cloudflare Web Analytics beacon the edge injects load and report", () => {
+    const d = directives(contentSecurityPolicy({ dev: false }));
+    expect(d["script-src"]).toContain("https://static.cloudflareinsights.com");
+    expect(d["connect-src"]).toContain("https://cloudflareinsights.com");
   });
 
   it("lets the Turnstile widget load its script and frame", () => {
