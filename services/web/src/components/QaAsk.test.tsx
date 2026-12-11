@@ -463,7 +463,7 @@ describe("QaAsk", () => {
     expect(sent()).toMatchObject({ topic: "SucKhoe" });
     expect((screen.getByRole("radio", { name: /Tình duyên/ }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("radio", { name: /Sức khỏe/ }) as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByText("Câu con hỏi nói về Tình duyên, nên ta luận theo chủ đề này.")).toBeTruthy();
+    expect(screen.getByText("Con chọn Sức khỏe, nhưng câu này hỏi về Tình duyên nên ta xem theo Tình duyên.")).toBeTruthy();
   });
 
   it("a retry after a drop keeps the reading id when the server moved the topic", async () => {

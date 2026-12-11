@@ -203,6 +203,7 @@ final class QaFakes {
       frames.put("qa_out_of_scope", "NGOÀI-LÁ-SỐ:");
       frames.put("qa_examples_tinhduyen", "VÍ-DỤ-TÌNH-DUYÊN");
       frames.put("qa_daily_trivia", "XEM-VẬN-HÔM-NAY");
+      frames.put("qa_chitchat", "HỎI-CỤ-THỂ:");
       frames.put("qa_insufficient", "CHƯA-ĐỦ");
       frames.put("qa_refuse_offtopic", "NGOÀI-LỀ");
       for (String r :

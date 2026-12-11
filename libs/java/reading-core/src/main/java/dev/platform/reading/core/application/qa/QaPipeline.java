@@ -405,6 +405,19 @@ public final class QaPipeline<C> implements QaRegenerationPort {
           refusedOutcome(reading.id(), refused.reason(), topic, reading.lang()));
     }
     String sanitized = PiiScrubber.scrub(((GuardResult.Ok) guard).sanitized());
+    // the same scope decision as a new question: a greeting, a complaint or an off-topic line is
+    // answered with the refusal text and never uses one of the thread's follow-ups or a free chat
+    // (chat 2026-12-11: each complaint used a follow-up and got the same reading again)
+    RefusalReason ruledOut = site.scope(sanitized, reading.lang()).refusal();
+    if (ruledOut != null) {
+      LOG.info("qa follow-up refused reading_id={} reason={}", reading.id(), ruledOut);
+      return new Prepared.Immediate(
+          reading.id(),
+          reading.kind(),
+          topic,
+          MAX_FOLLOW_UPS - used,
+          refusedOutcome(reading.id(), ruledOut, topic, reading.lang()));
+    }
     String question = site.cleanQuestion(cmd.question());
     topic = followUpTopic(reading, sanitized);
     Context<C> chart = site.prepare(cmd.bearer(), topic, sanitized, reading.lang());

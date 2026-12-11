@@ -111,3 +111,23 @@ OUT_OF_SCOPE	viết bài văn về chuyến du lịch Đà Lạt
 # a weak anchor (năm nay, tiền bạc) loses to the task verb "tóm tắt"; a strong anchor (tuổi Dần) beats "viết code".
 IN_SCOPE	Năm nay tiền bạc của tôi thế nào, tóm tắt giúp
 OUT_OF_SCOPE	viết code python cho người tuổi Dần
+# chat 2026-12-11: greetings, small talk and complaints with no question (CHITCHAT; overrides "none" lines of the intent corpus)
+CHITCHAT	Lô, đang làm gì đấy
+CHITCHAT	xin chào thầy
+CHITCHAT	thầy ơi con hỏi chút
+CHITCHAT	chào thầy ạ
+CHITCHAT	hello
+CHITCHAT	cảm ơn thầy
+CHITCHAT	cam on thay nhieu
+CHITCHAT	haha
+CHITCHAT	Tào lao
+CHITCHAT	Mịa, nói gì vậy
+CHITCHAT	vớ vẩn, trả lời sai bét
+CHITCHAT	tử vi gì mà tào lao
+CHITCHAT	lừa đảo à
+CHITCHAT	chán quá
+CHITCHAT	tra loi gi vay
+IN_SCOPE	chào thầy, năm nay sự nghiệp con thế nào
+IN_SCOPE	năm nay làm ăn tào lao quá, sang năm có khá hơn không
+IN_SCOPE	cảm ơn thầy, còn tình duyên năm sau thì sao
+AMBIGUOUS	con lo lắng quá

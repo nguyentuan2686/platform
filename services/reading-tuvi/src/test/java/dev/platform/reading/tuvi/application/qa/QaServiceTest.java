@@ -1193,6 +1193,47 @@ class QaServiceTest {
     assertThat(repo.countFollowUps(id)).isZero();
   }
 
+  // chat 2026-12-11: a greeting was answered with a love reading, and each complaint after it used
+  // a
+  // follow-up and got the same reading again
+  @Test
+  void greeting_is_nudged_without_a_model_call_or_a_charge() {
+    UUID id = UUID.randomUUID();
+
+    QaOutcome out = ask("acc", id, QaKind.PAID, "Lô, đang làm gì đấy");
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.CHITCHAT);
+    assertThat(((Refused) out).text()).isEqualTo("HỎI-CỤ-THỂ: VÍ-DỤ-TÌNH-DUYÊN");
+    assertThat(provider.requests).isEmpty();
+    assertThat(identity.consumed).isEmpty();
+  }
+
+  @Test
+  void complaint_follow_up_is_refused_and_keeps_the_follow_up() {
+    UUID id = UUID.randomUUID();
+    paid(id);
+    int calls = provider.requests.size();
+
+    QaOutcome out = followUp(id, "Mịa, tào lao, nói gì vậy");
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.CHITCHAT);
+    assertThat(repo.countFollowUps(id)).isZero();
+    assertThat(provider.requests).hasSize(calls);
+    // the next real question still gets an answer
+    assertThat(followUp(id, "Vậy năm sau thì sao")).isNotInstanceOf(Refused.class);
+  }
+
+  @Test
+  void complaint_on_a_free_chat_uses_no_free_chat() {
+    UUID id = UUID.randomUUID();
+    ask("guest", id, QaKind.FREE, Q);
+
+    QaOutcome out = freeFollowUp("guest", id, "Tào lao");
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.CHITCHAT);
+    assertThat(repo.countFollowUps(id)).isZero();
+  }
+
   @Test
   void follow_up_failure_not_counted() {
     UUID id = UUID.randomUUID();

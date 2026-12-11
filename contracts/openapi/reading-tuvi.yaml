@@ -1202,7 +1202,8 @@ components:
         SSE `event: refused`: declined without an answer; never charged and never counted as a free
         chat. off_topic comes from the scope decision (or the model, for an ambiguous question) and
         its text ends with example questions for the topic; daily_trivia (what to eat or wear) points
-        to the daily reading.
+        to the daily reading; chitchat (a greeting, small talk or a complaint with no question) asks for a
+        concrete question and ends with example questions.
       required: [reading_id, reason, text, disclaimer]
       additionalProperties: false
       properties:
@@ -1223,6 +1224,7 @@ components:
             - off_topic
             - insufficient
             - daily_trivia
+            - chitchat
         text:
           type: string
         disclaimer:

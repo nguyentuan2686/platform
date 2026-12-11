@@ -32,8 +32,8 @@ public class QaFrames {
    * The refusal text; an out-of-scope question also gets example questions for its {@code topic}.
    */
   public String forRefusal(RefusalReason reason, QaTopic topic) {
-    if (reason == RefusalReason.OFF_TOPIC) {
-      return frame("qa_out_of_scope")
+    if (reason == RefusalReason.OFF_TOPIC || reason == RefusalReason.CHITCHAT) {
+      return frame(reason == RefusalReason.CHITCHAT ? "qa_chitchat" : "qa_out_of_scope")
           + " "
           + frame("qa_examples_" + topic.name().toLowerCase(java.util.Locale.ROOT));
     }
@@ -49,6 +49,7 @@ public class QaFrames {
           case INSUFFICIENT -> "qa_insufficient";
           case INJECTION, OFF_TOPIC -> "qa_refuse_offtopic";
           case DAILY_TRIVIA -> "qa_daily_trivia";
+          case CHITCHAT -> "qa_chitchat";
         });
   }
 
