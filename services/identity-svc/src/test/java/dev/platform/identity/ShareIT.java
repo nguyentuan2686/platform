@@ -134,8 +134,9 @@ class ShareIT {
     assertThat(shared.get("birth").get("gender").asString()).isEqualTo("female");
     assertThat(shared.get("calendar").asString()).isEqualTo("VN");
 
-    // Log timestamps (2026-12-11T04:05:30.08Z) contain every HH:MM as MM:SS: mask them, or the check fails whenever
-    // the test runs at a matching second (lesson 2026-12-11-sharei-log-timestamp-flake).
+    // Log timestamps (2026-12-11T04:05:30.08Z) contain every HH:MM as MM:SS: mask them, or the
+    // check fails whenever the test runs at a matching second (lesson
+    // 2026-12-11-sharei-log-timestamp-flake).
     String logs =
         output.getAll().replaceAll("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z", "<ts>");
     assertThat(logs)
