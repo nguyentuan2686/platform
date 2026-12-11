@@ -344,6 +344,21 @@ So khớp:
    - Học sinh dưới 16 tuổi (ví dụ lớp 9) chưa dùng được app. Luồng cha mẹ đồng ý để sau.
 8. **Triển khai:** M1–M6 chỉ chạy local và CI (kind e2e), chưa lên prod. Lên prod để thử kín khi Tuấn đã có tên miền (M7). Không làm cơ chế mời.
 
+### Claude's call khi Tuấn vắng mặt (2026-12-12, Tuấn sửa được sau)
+
+9. **Người 16–17 tuổi:**
+   - Chỉ được đăng tin, được ghép và **nhắn tin với người 16–17 tuổi**, trong mảng học và hoạt động.
+   - Được xem mọi tin công khai.
+   - Đồ thất lạc / vật nuôi: được xem, **không** được đăng hay nhắn tin. Có thể nới ra sau khi có kiểm duyệt.
+10. **Email thông báo của find-svc:**
+    - Gửi qua SMTP cấu hình riêng (`FIND_MAIL_FROM`, `SMTP_*`); local dùng Mailpit.
+    - Lấy địa chỉ người nhận qua API nội bộ mới của identity-svc: `GET /internal/accounts/{id}/contact` (site `find`), chỉ trả email đã xác minh.
+11. **Web Push:**
+    - Khóa VAPID là secret. Bản e2e/local dùng khóa thử, khóa prod tạo ở M7.
+    - Thiếu khóa thì tắt đẩy, chỉ còn thông báo trong app và email.
+12. **Thứ tự danh sách tin:** tin đang được đẩy, rồi mới nhất. Phân trang bằng con trỏ (cursor).
+13. **Mỗi mốc là một PR riêng** vào `main`, tự merge khi CI xanh. Thay đổi identity-svc được CD đưa lên prod như thường lệ; tử vi và chiêm tinh không đổi hành vi.
+
 ## 14. Để builder quyết
 
 - Cách tách từ ghép 2–3 âm tiết và danh sách từ dừng.
