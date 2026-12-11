@@ -24,4 +24,11 @@ A change to a plugin's prompt, scope or evidence selection also runs that servic
 Grep the ITs for the changed behaviour's phrases first (`grep -rn "giải thích thêm" services/*/src/test`).
 
 ## Escalation
-none (first occurrence)
+rule (second occurrence, see below)
+
+## Second occurrence (same day)
+After the IT fix, main's `k8s-e2e` failed in `smoke-astro-qa` ("missing SSE event done"): the smoke script
+asked the same "Giải thích thêm giúp tôi nhé" follow-up. The script now asks about the Moon; it passed
+against a local stack (`alpine/k8s` image for jq, `--network host`). Escalated to a CLAUDE.md rule
+(Testing): a Q&A behaviour change greps the ITs, `scripts/smoke-*` and e2e specs for the changed
+phrases and runs what matches.
