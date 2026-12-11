@@ -18,6 +18,7 @@ Giá trị test cho local nằm trong `deploy/local/.env.example`; giá trị th
 | `SEPAY_WEBHOOK_AUTH` / `SEPAY_WEBHOOK_SECRET` | giá trị test | **không đặt trên web ở prod**: chỉ trình giả lập thanh toán dev dùng chúng (bị ép tắt khi `DEPLOY_ENV=prod`); secret chỉ nằm ở payment-svc |
 | `QA_STREAM_TIMEOUT_MS` | `95000` | `95000` |
 | `PAGE_VIEW_FLUSH_MS` | không đặt (60000) | không đặt (60000): nhịp web gửi lượt xem đã gom cho identity-svc; e2e đặt `1000` |
+| `NEXT_MANUAL_SIG_HANDLE` | không đặt (Next tự tắt, không gửi nốt lượt xem) | `true`, đặt sẵn trong image (Dockerfile): `lib/shutdown.ts` đóng server, gửi nốt lượt xem, rồi thoát |
 
 ## 2. Deploy prod
 1. Build image với `--build-arg WEB_ORIGIN=https://<public domain>`; đặt cùng `WEB_ORIGIN` lúc chạy (kiểm tra CSRF Origin so với giá trị này). CI làm cả hai từ `deploy/k8s/overlays/prod/domain/domain.yaml` (`scripts/web-origin.sh` cho build arg, replacements của prod overlay cho lúc chạy).

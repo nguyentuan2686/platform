@@ -100,6 +100,59 @@ describe("POST /api/pv", () => {
     expect(last.views[0].count).toBe(2);
   });
 
+  it("takes any 2xx as stored, even with a body it does not read", async () => {
+    await POST(post({ path: "/vi" }));
+    status = 200;
+    await flushPageViews();
+    status = 204;
+    calls = [];
+    await flushPageViews();
+    expect(calls).toEqual([]);
+  });
+
+  it("drops a batch whose request timed out (it may be stored already) instead of sending it twice", async () => {
+    await POST(post({ path: "/vi" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      }),
+    );
+    await flushPageViews();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(null, { status: 204 });
+      }),
+    );
+    calls = [];
+    await flushPageViews();
+    expect(calls).toEqual([]);
+    expect(out.mock.calls.map((c: unknown[]) => String(c[0])).join("")).toContain("page views dropped (flush outcome unknown)");
+  });
+
+  it("keeps a batch when identity-svc refused the connection (nothing was sent)", async () => {
+    await POST(post({ path: "/vi" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+      }),
+    );
+    await flushPageViews();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(null, { status: 204 });
+      }),
+    );
+    calls = [];
+    await flushPageViews();
+    expect(sentBodies()[0].views[0].count).toBe(1);
+  });
+
   it("drops a batch identity-svc refuses as invalid, logging the refusal", async () => {
     await POST(post({ path: "/vi" }));
     status = 400;

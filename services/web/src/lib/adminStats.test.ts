@@ -133,3 +133,25 @@ describe("contract guard", () => {
     expect((await settle(traffic(), "x")).ok).toBe(true);
   });
 });
+
+describe("contract guard, field types", () => {
+  it("refuses login-method counts that are not numbers (they would draw NaN% bars)", async () => {
+    const w = { total: 0, today: 0, d7: 0, d30: 0, prev_d7: 0, prev_d30: 0 };
+    const s = Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, value: 0 }));
+    const body = {
+      accounts: w,
+      guests: w,
+      sign_ins: w,
+      shares: w,
+      credits: { granted: w, consumed: w, outstanding: 0, active_passes: 0 },
+      accounts_by_method: { google: "3", facebook: 0, password: 0, email_only: 0 },
+      admin_questions: w,
+      saved_profiles: 0,
+      series: { accounts: s, guests: s, sign_ins: s },
+    };
+    next = () => json(200, body);
+    expect((await settle(identityStats(), "x")).ok).toBe(false);
+    next = () => json(200, { ...body, accounts_by_method: { google: 3, facebook: 0, password: 0, email_only: 0 } });
+    expect((await settle(identityStats(), "x")).ok).toBe(true);
+  });
+});

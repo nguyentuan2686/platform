@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PageViewAggregator, deviceOf, normalizePath, sourceOf, visitorHash, vnDay, type Batch } from "@/lib/pageViews";
+import { MAX_ROW_COUNT, PageViewAggregator, deviceOf, normalizePath, sourceOf, visitorHash, vnDay, type Batch } from "@/lib/pageViews";
 
 describe("normalizePath", () => {
   it("keeps known pages, without query, hash or trailing slash", () => {
@@ -16,12 +16,16 @@ describe("normalizePath", () => {
     expect(normalizePath("/vi/thanh-toan/0b7c8a40-1111-4b1b-8a7e-123456789abc")).toBe("/vi/thanh-toan/[id]");
   });
 
-  it("keeps content slugs that look like slugs", () => {
+  it("keeps only the slugs the app serves; any other slug is [slug]", () => {
     expect(normalizePath("/vi/kien-thuc/sao/tu-vi")).toBe("/vi/kien-thuc/sao/tu-vi");
     expect(normalizePath("/vi/tu-vi-2027/tuoi-ty")).toBe("/vi/tu-vi-2027/tuoi-ty");
     expect(normalizePath("/vi/xem-so/sim")).toBe("/vi/xem-so/sim");
     expect(normalizePath("/vi/kien-thuc/sao/<script>")).toBe("/vi/kien-thuc/sao/[slug]");
     expect(normalizePath(`/vi/kien-thuc/sao/${"a".repeat(80)}`)).toBe("/vi/kien-thuc/sao/[slug]");
+    expect(normalizePath("/vi/kien-thuc/sao/sao-gia-mao")).toBe("/vi/kien-thuc/sao/[slug]");
+    expect(normalizePath("/vi/kien-thuc/cung/menh")).toBe("/vi/kien-thuc/cung/menh");
+    expect(normalizePath("/vi/tu-vi-2027/tuoi-rong")).toBe("/vi/tu-vi-2027/[slug]");
+    expect(normalizePath("/vi/xem-so/so-nha")).toBe("/vi/xem-so/[slug]");
   });
 
   it("drops the admin console and the API, and files every other path under (khac)", () => {
@@ -139,14 +143,43 @@ describe("PageViewAggregator", () => {
     expect(agg.drain()).toEqual({ views: [], visitors: [] });
   });
 
-  it("files new paths and sources beyond the daily caps under (khac)", () => {
-    const agg = new PageViewAggregator({ maxPathsPerDay: 2, maxReferrersPerDay: 1 });
-    agg.record(view("/vi/a"));
-    agg.record(view("/vi/b"));
+  it("files new paths and unnamed hosts beyond the daily caps under (khac), never the named sources", () => {
+    const agg = new PageViewAggregator({ maxPathsPerDay: 2, maxHostsPerDay: 1 });
+    agg.record(view("/vi/a", { referrer: "a.example" }));
+    agg.record(view("/vi/b", { referrer: "b.example" }));
     agg.record(view("/vi/c", { referrer: "zalo" }));
+    agg.record(view("/vi/a", { referrer: "a.example" }));
     agg.record(view("/vi/a", { referrer: "bing" }));
-    const paths = agg.drain().views.map((v) => `${v.path} ${v.referrer}`);
-    expect(paths).toEqual(["/vi/a google", "/vi/b google", "/(khac) (khac)", "/vi/a (khac)"]);
+    const paths = agg.drain().views.map((v) => `${v.path} ${v.referrer} ${v.count}`);
+    expect(paths).toEqual(["/vi/a a.example 2", "/vi/b (khac) 1", "/(khac) zalo 1", "/vi/a bing 1"]);
+  });
+
+  it("caps the distinct visitors of a day, still counting their views, and warns", () => {
+    const warn = vi.fn();
+    const agg = new PageViewAggregator({ maxVisitorsPerDay: 2, warn });
+    for (const h of ["1", "2", "3", "4", "1"]) agg.record(view("/vi"), h.repeat(64));
+    agg.record(view("/vi", { day: "2026-12-12" }), "5".repeat(64));
+    const b = agg.drain();
+    expect(b.views.reduce((s, v) => s + v.count, 0)).toBe(6);
+    expect(b.visitors.map((v) => `${v.day} ${v.hash[0]}`)).toEqual(["2026-12-11 1", "2026-12-11 2", "2026-12-12 5"]);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ overDailyCap: 1 }));
+  });
+
+  it("keeps the visitor cap across flushes", () => {
+    const agg = new PageViewAggregator({ maxVisitorsPerDay: 1 });
+    agg.record(view("/vi"), "1".repeat(64));
+    agg.drain();
+    agg.record(view("/vi"), "2".repeat(64));
+    expect(agg.drain().visitors).toEqual([]);
+  });
+
+  it("never sends a count above what identity-svc accepts; the rest goes in the next flush", async () => {
+    const agg = new PageViewAggregator();
+    agg.restore({ views: [{ ...view("/vi"), count: MAX_ROW_COUNT + 5 }], visitors: [] });
+    const sent: Batch[] = [];
+    await agg.flush(async (b) => void sent.push(b), "2026-12-11");
+    await agg.flush(async (b) => void sent.push(b), "2026-12-11");
+    expect(sent.map((b) => b.views[0].count)).toEqual([MAX_ROW_COUNT, 5]);
   });
 
   it("keeps the daily caps across flushes", () => {

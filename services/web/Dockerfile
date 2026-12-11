@@ -21,11 +21,14 @@ COPY services/web/ services/web/
 RUN npm run build --workspace services/web
 
 FROM node:22-alpine
+# NEXT_MANUAL_SIG_HANDLE: Next installs no SIGTERM handler; src/instrumentation.ts -> lib/shutdown.ts closes the server,
+# flushes the counted page views to identity-svc (<= 3 s), then exits.
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    NEXT_MANUAL_SIG_HANDLE=true
 # The standalone output keeps the workspace layout (outputFileTracingRoot = repo root): server.js is under services/web.
 COPY --from=build --chown=node:node /src/services/web/.next/standalone ./
 COPY --from=build --chown=node:node /src/services/web/.next/static ./services/web/.next/static

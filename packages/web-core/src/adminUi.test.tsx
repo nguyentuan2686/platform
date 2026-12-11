@@ -186,3 +186,21 @@ describe("DataTable", () => {
     expect(screen.getByText("Chưa có đơn")).toBeTruthy();
   });
 });
+
+describe("BarList with bad figures", () => {
+  it("draws missing, NaN and all-zero values as empty bars, never NaN%", () => {
+    render(
+      <BarList
+        label="Cách đăng nhập"
+        rows={[
+          { label: "Google", value: Number.NaN },
+          { label: "Facebook", value: undefined as unknown as number },
+          { label: "Mật khẩu", value: 0 },
+        ]}
+      />,
+    );
+    const bars = [...document.querySelectorAll<HTMLElement>("[data-bar]")].map((b) => b.style.width);
+    expect(bars).toEqual(["0%", "0%", "0%"]);
+    expect(document.body.innerHTML).not.toMatch(/NaN/);
+  });
+});

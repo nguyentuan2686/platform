@@ -109,7 +109,7 @@ const pageOf = (d: unknown) => obj(d) && Array.isArray(d.items) && typeof d.has_
 const SHAPES = {
   identityStats: (d: unknown) =>
     obj(d) && all(d, ["accounts", "guests", "sign_ins", "shares"], win) && obj(d.credits) && win(d.credits.granted) && win(d.credits.consumed) &&
-    obj(d.accounts_by_method) && all(d.series, ["accounts", "guests", "sign_ins"], ser),
+    all(d.accounts_by_method, ["google", "facebook", "password", "email_only"], num) && all(d.series, ["accounts", "guests", "sign_ins"], ser),
   traffic: (d: unknown) =>
     obj(d) && win(d.views) && win(d.visitors) && all(d.series, ["views", "visitors"], ser) && Array.isArray(d.top_pages_d30) &&
     Array.isArray(d.referrers_d30) && all(d.devices_d30, ["mobile", "tablet", "desktop"], num),
@@ -120,7 +120,7 @@ const SHAPES = {
     obj(d) && all(d, ["questions", "follow_ups", "answered"], win) && all(d.unanswered, ["pending", "retrying", "failed", "refund_pending"], num) &&
     obj(d.llm) && win(d.llm.requests) && win(d.llm.cost_micro_usd) && Array.isArray(d.llm.by_provider_d30) &&
     all(d.features, ["chart", "number_check", "year", "today"], win) && all(d.series, ["questions", "answered", "unanswered"], ser) &&
-    Array.isArray(d.recent) && Array.isArray(d.by_topic_d30) && obj(d.by_kind_d30) && obj(d.latency_ms_d7),
+    Array.isArray(d.recent) && Array.isArray(d.by_topic_d30) && all(d.by_kind_d30, ["paid", "free", "admin"], num) && obj(d.latency_ms_d7),
   page: pageOf,
   account: (d: unknown) => obj(d) && typeof d.id === "string" && Array.isArray(d.methods) && Array.isArray(d.ledger) && Array.isArray(d.passes),
 };

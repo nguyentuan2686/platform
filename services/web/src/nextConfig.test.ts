@@ -35,4 +35,11 @@ describe("next.config headers", () => {
     expect(reset).toBeGreaterThan(0);
     expect(rules[reset].headers).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });
   });
+
+  it("sends no Referer from the admin console (its search puts emails in ?q=)", async () => {
+    const rules = await nextConfig.headers!();
+    const admin = rules.findIndex((r) => r.source === "/vi/quan-tri/:path*");
+    expect(admin).toBeGreaterThan(0);
+    expect(rules[admin].headers).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });
+  });
 });

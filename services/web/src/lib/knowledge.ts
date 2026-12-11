@@ -78,3 +78,8 @@ export function loadPalaces(): KnowledgePage[] {
 export function loadStars(): KnowledgePage[] {
   return load("star.vi.jsonl", "tuvi:star=", STAR_NAMES);
 }
+
+/** Every slug a palace page can have (a superset of the approved pages): the page-view counter keeps only these. */
+export const PALACE_SLUGS: ReadonlySet<string> = new Set(Object.values(PALACE_NAMES).map(slugify));
+/** Every slug a star page can have. */
+export const STAR_SLUGS: ReadonlySet<string> = new Set(Object.values(STAR_NAMES).map(slugify));

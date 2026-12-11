@@ -110,7 +110,8 @@ test("the payment queue's actions work from /vi/quan-tri/thanh-toan", async ({ p
 
 test("an admin finds an account and opens its read-only detail", async ({ page }) => {
   await signUp(page, undefined, "admin.users");
-  await page.goto("/vi/quan-tri/nguoi-dung");
+  const res = await page.goto("/vi/quan-tri/nguoi-dung");
+  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(page.getByRole("group", { name: "Tài khoản" })).toContainText("1.285");
   await page.getByLabel("Email, tên đăng nhập, tên hiển thị hoặc mã tài khoản").fill("minhanh");
   await page.getByRole("button", { name: "Tìm" }).click();

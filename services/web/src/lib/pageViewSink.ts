@@ -2,28 +2,54 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { env, positiveInt } from "@platform/web-core/config";
 import { logRefusalOrThrow } from "@/lib/degrade";
-import { callJson, UpstreamValidation } from "@/lib/http";
+import { baseUrl, logUpstream, upstreamHeaders, UpstreamError } from "@/lib/http";
 import { log } from "@/lib/log";
 import { PageViewAggregator, vnDay, type Batch } from "@/lib/pageViews";
 
 // The process-wide page-view aggregator behind /api/pv and its flush to identity-svc POST /internal/page-views:
-// every PAGE_VIEW_FLUSH_MS (default 60 s) and on SIGTERM. One web replica in prod, so in-memory is enough.
+// every PAGE_VIEW_FLUSH_MS (default 60 s), and once more on shutdown (lib/shutdown.ts). One web replica in prod.
 
 type Sink = { agg: PageViewAggregator; timer?: ReturnType<typeof setInterval> };
 const KEY = Symbol.for("tuvi.pageViews");
 const holder = globalThis as unknown as Record<symbol, Sink | undefined>;
+const TIMEOUT_MS = 5000;
+/** Failures where the request surely never reached identity-svc: safe to send the batch again. */
+const NOT_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
 
-async function send(b: Batch): Promise<void | "drop"> {
+/**
+ * One chunk to identity-svc. Any 2xx is success (the body is not read). A 4xx refusal is logged and the chunk dropped
+ * (it would be refused again). A 5xx, or a connection that was never made, keeps the chunk for the next flush. A
+ * timeout or a connection broken mid-request drops the chunk with a WARN: identity may already have stored it, and
+ * the contract has no batch id, so sending it again could count it twice.
+ */
+export async function sendPageViews(b: Batch): Promise<void | "drop"> {
+  let res: Response;
   try {
-    await callJson<void>("identity", "/internal/page-views", { method: "POST", body: { site: "tuvi", ...b } });
+    res = await fetch(`${baseUrl("identity")}/internal/page-views`, {
+      method: "POST",
+      headers: upstreamHeaders({ json: true }),
+      body: JSON.stringify({ site: "tuvi", ...b }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+      redirect: "manual",
+    });
   } catch (e) {
-    // a 400 would be refused again on every retry: log it and drop the chunk
-    if (e instanceof UpstreamValidation) {
-      logRefusalOrThrow(e, "page-views");
-      return "drop";
+    const code = (e as { cause?: { code?: unknown } } | null)?.cause?.code;
+    if (typeof code === "string" && NOT_SENT.has(code)) {
+      logUpstream("identity", "unreachable");
+      throw new UpstreamError("unavailable");
     }
-    throw e;
+    log("warn", "page views dropped (flush outcome unknown)", { views: String(b.views.length), visitors: String(b.visitors.length) });
+    return "drop";
   }
+  await res.body?.cancel().catch(() => undefined);
+  if (res.ok) return;
+  if (res.status >= 400 && res.status < 500) {
+    log("error", "upstream refused request", { upstream: "identity-svc", status: String(res.status), part: "page-views" });
+    return "drop";
+  }
+  logUpstream("identity", String(res.status));
+  throw new UpstreamError("unavailable");
 }
 
 function sink(): Sink {
@@ -31,7 +57,12 @@ function sink(): Sink {
   if (s) return s;
   s = {
     agg: new PageViewAggregator({
-      warn: (d) => log("warn", "page views dropped (buffer full)", { views: String(d.views), visitors: String(d.visitors) }),
+      warn: (d) =>
+        log("warn", "page views dropped (buffer or daily cap full)", {
+          views: String(d.views),
+          visitors: String(d.visitors),
+          over_daily_cap: String(d.overDailyCap),
+        }),
     }),
   };
   holder[KEY] = s;
@@ -41,10 +72,10 @@ function sink(): Sink {
 /** Sends what was counted; a failure keeps the counts for the next flush and is logged, never thrown. */
 export async function flushPageViews(): Promise<void> {
   try {
-    await sink().agg.flush(send, vnDay(new Date()));
+    await sink().agg.flush(sendPageViews, vnDay(new Date()));
   } catch (e) {
     try {
-      // UpstreamError: already logged by http.ts; a refusal (401/403/404) is logged here
+      // UpstreamError: already logged above
       logRefusalOrThrow(e, "page-views");
     } catch (bug) {
       log("error", "page-view flush failed", { error: bug instanceof Error ? bug.name : "unknown" });
@@ -52,14 +83,13 @@ export async function flushPageViews(): Promise<void> {
   }
 }
 
-/** Counts one view (and its visitor hash); starts the flush timer and the SIGTERM flush on first use. */
+/** Counts one view (and its visitor hash); starts the flush timer on first use. */
 export function recordPageView(...args: Parameters<PageViewAggregator["record"]>): void {
   const s = sink();
   s.agg.record(...args);
   if (!s.timer) {
     s.timer = setInterval(() => void flushPageViews(), positiveInt(env("PAGE_VIEW_FLUSH_MS"), 60_000));
     s.timer.unref?.();
-    process.once("SIGTERM", () => void flushPageViews());
   }
 }
 

@@ -2,6 +2,9 @@ import { formatCount } from "../adminFormat";
 
 export type BarRow = { label: string; value: number; note?: string };
 
+/** A value a bar can be drawn for: a missing, NaN or negative figure draws as 0. */
+const finite = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+
 /**
  * A ranked list with a horizontal bar per row, proportional to the largest value (top pages, referrers, devices, the
  * funnel). Plain HTML: the label and the figure are text, the bar is decoration.
@@ -20,7 +23,7 @@ export function BarList({
   tone?: "gold" | "red" | "jade";
 }) {
   if (rows.length === 0) return <p className="adm-empty">{empty}</p>;
-  const max = Math.max(1, ...rows.map((r) => (Number.isFinite(r.value) ? r.value : 0)));
+  const max = Math.max(1, ...rows.map((r) => finite(r.value)));
   return (
     <ul className="barlist" aria-label={label} data-tone={tone}>
       {rows.map((r) => (
@@ -31,7 +34,7 @@ export function BarList({
             {r.note && <span className="barlist-note">{r.note}</span>}
           </span>
           <span className="barlist-track" aria-hidden="true">
-            <span data-bar="" className="barlist-bar" style={{ width: `${Math.round((Math.max(0, r.value) / max) * 100)}%` }} />
+            <span data-bar="" className="barlist-bar" style={{ width: `${Math.round((finite(r.value) / max) * 100)}%` }} />
           </span>
         </li>
       ))}

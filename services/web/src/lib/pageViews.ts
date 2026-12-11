@@ -1,5 +1,8 @@
 import "server-only";
 import { createHmac } from "node:crypto";
+import { ZODIAC } from "@/content/tuvi2027";
+import { KINDS } from "@/content/xemSo";
+import { PALACE_SLUGS, STAR_SLUGS } from "@/lib/knowledge";
 
 // Self-hosted page-view counting (spec 2026-12-11-admin-dashboard, "Page-view counting"): no cookie, no third party,
 // no raw IP or user agent kept. The browser beacon posts {path, ref} to /api/pv; this module turns that into an
@@ -16,7 +19,18 @@ export const OTHER_SOURCE = "(khac)";
 const MAX_PATH = 200;
 const MAX_SOURCE = 60;
 
-/** The app's pages. `:id` segments are collapsed to [id]; `:slug` segments are kept when they look like a slug. */
+/**
+ * Slug segments the app can actually serve (from its own content), so a scripted client cannot fill the stats with
+ * made-up pages: anything else is counted as [slug].
+ */
+const SLUGS: Readonly<Record<string, ReadonlySet<string>>> = {
+  ":palace": PALACE_SLUGS,
+  ":star": STAR_SLUGS,
+  ":zodiac": new Set(ZODIAC.map((z) => z.slug)),
+  ":xemso": new Set(KINDS.map((k) => k.slug)),
+};
+
+/** The app's pages. `:id` segments are collapsed to [id]; a slug segment is kept only when it is a known one. */
 const ROUTES = [
   "/",
   "/vi",
@@ -32,8 +46,8 @@ const ROUTES = [
   "/vi/hoi/:id",
   "/vi/hom-nay",
   "/vi/kien-thuc",
-  "/vi/kien-thuc/cung/:slug",
-  "/vi/kien-thuc/sao/:slug",
+  "/vi/kien-thuc/cung/:palace",
+  "/vi/kien-thuc/sao/:star",
   "/vi/la-so",
   "/vi/lich-su",
   "/vi/mua",
@@ -43,12 +57,11 @@ const ROUTES = [
   "/vi/tai-khoan/xac-minh-email",
   "/vi/thanh-toan/:id",
   "/vi/tu-vi-2027",
-  "/vi/tu-vi-2027/:slug",
+  "/vi/tu-vi-2027/:zodiac",
   "/vi/xem-so",
-  "/vi/xem-so/:slug",
+  "/vi/xem-so/:xemso",
   "/vi/xoa-du-lieu",
 ].map((r) => (r === "/" ? [] : r.slice(1).split("/")));
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DROPPED = [/^\/vi\/quan-tri(?:\/|$)/, /^\/api(?:\/|$)/];
 
 /**
@@ -68,7 +81,7 @@ export function normalizePath(raw: unknown): string | null {
     let match = true;
     for (let i = 0; i < route.length && match; i++) {
       if (route[i] === ":id") out.push("[id]");
-      else if (route[i] === ":slug") out.push(SLUG.test(segs[i]) && segs[i].length <= 60 ? segs[i] : "[slug]");
+      else if (SLUGS[route[i]]) out.push(SLUGS[route[i]].has(segs[i]) ? segs[i] : "[slug]");
       else if (route[i] === segs[i]) out.push(segs[i]);
       else match = false;
     }
@@ -141,57 +154,74 @@ function minusDays(day: string, n: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - n * 86400_000).toISOString().slice(0, 10);
 }
 
+/** Source names that are always kept; any other (a bare host) counts against the daily host cap. */
+const NAMED_SOURCES = new Set([...SOURCES.map(([, name]) => name), "(truc tiep)", "(noi bo)", OTHER_SOURCE]);
+
 export type Limits = {
   maxViews: number;
   maxVisitors: number;
   maxPathsPerDay: number;
-  maxReferrersPerDay: number;
-  warn: (dropped: { views: number; visitors: number }) => void;
+  /** Distinct bare referrer hosts per day; the named sources (google, zalo, …) never count against it. */
+  maxHostsPerDay: number;
+  /** Distinct visitor hashes per day: the user agent is the client's to choose, so a script could mint endless ones. */
+  maxVisitorsPerDay: number;
+  warn: (dropped: { views: number; visitors: number; overDailyCap: number }) => void;
   now: () => number;
 };
 const DEFAULTS: Limits = {
   maxViews: 10_000,
   maxVisitors: 50_000,
   maxPathsPerDay: 300,
-  maxReferrersPerDay: 100,
+  maxHostsPerDay: 30,
+  maxVisitorsPerDay: 50_000,
   warn: () => {},
   now: () => Date.now(),
 };
 /** identity-svc's limits for one POST /internal/page-views. */
 const CHUNK_VIEWS = 500;
 const CHUNK_VISITORS = 5000;
+/** identity-svc accepts a count of 1..100000 per row; a larger count is sent over several flushes. */
+export const MAX_ROW_COUNT = 100_000;
 const SEP = "\t";
 
+/** A per-day set of seen values, kept only for the days the service still accepts. */
+class DailySeen {
+  private byDay = new Map<string, Set<string>>();
+
+  /** True when `value` is (now) among the first `max` distinct values of `day`. */
+  admit(day: string, value: string, max: number): boolean {
+    let seen = this.byDay.get(day);
+    if (!seen) {
+      seen = new Set();
+      this.byDay.set(day, seen);
+      for (const d of this.byDay.keys()) if (d < minusDays(day, 3)) this.byDay.delete(d);
+    }
+    if (seen.has(value)) return true;
+    if (seen.size >= max) return false;
+    seen.add(value);
+    return true;
+  }
+}
+
 /**
- * In-memory counts between two flushes (one web replica in prod). Bounded: beyond `maxViews` keys / `maxVisitors`
- * hashes the oldest are dropped (warned at most once a minute); beyond `maxPathsPerDay` distinct pages or
- * `maxReferrersPerDay` sources in a day, new ones are counted as "(khac)", so the tables stay small whatever is posted.
+ * In-memory counts between two flushes (one web replica in prod). Bounded whatever is posted: beyond `maxViews` keys /
+ * `maxVisitors` hashes the oldest are dropped; beyond `maxPathsPerDay` distinct pages or `maxHostsPerDay` unnamed
+ * referrer hosts in a day, new ones are counted as "(khac)"; beyond `maxVisitorsPerDay` distinct hashes in a day, the
+ * view still counts but its new hash is dropped. Every drop is warned at most once a minute.
  */
 export class PageViewAggregator {
   private views = new Map<string, number>();
   private visitors = new Set<string>();
-  private pathsByDay = new Map<string, Set<string>>();
-  private sourcesByDay = new Map<string, Set<string>>();
-  private dropped = { views: 0, visitors: 0 };
+  private paths = new DailySeen();
+  private hosts = new DailySeen();
+  // the first 16 hex chars are plenty to tell a day's visitors apart, at a quarter of the memory
+  private dayVisitors = new DailySeen();
+  private dropped = { views: 0, visitors: 0, overDailyCap: 0 };
   private lastWarn = Number.NEGATIVE_INFINITY;
   private readonly limits: Limits;
 
   constructor(limits: Partial<Limits> = {}) {
     this.limits = { ...DEFAULTS, ...limits };
-  }
-
-  private capped(byDay: Map<string, Set<string>>, day: string, value: string, max: number, other: string): string {
-    let seen = byDay.get(day);
-    if (!seen) {
-      seen = new Set();
-      byDay.set(day, seen);
-      // only the days the service still accepts matter
-      for (const d of byDay.keys()) if (d < minusDays(day, 3)) byDay.delete(d);
-    }
-    if (seen.has(value)) return value;
-    if (seen.size >= max) return other;
-    seen.add(value);
-    return value;
   }
 
   private add(v: View, count: number): void {
@@ -208,18 +238,23 @@ export class PageViewAggregator {
       this.visitors.delete(this.visitors.values().next().value as string);
       this.dropped.visitors++;
     }
-    if (this.dropped.views + this.dropped.visitors > 0 && this.limits.now() - this.lastWarn >= 60_000) {
+    const d = this.dropped;
+    if (d.views + d.visitors + d.overDailyCap > 0 && this.limits.now() - this.lastWarn >= 60_000) {
       this.lastWarn = this.limits.now();
-      this.limits.warn({ ...this.dropped });
-      this.dropped = { views: 0, visitors: 0 };
+      this.limits.warn({ ...d });
+      this.dropped = { views: 0, visitors: 0, overDailyCap: 0 };
     }
   }
 
   record(v: View, hash?: string): void {
-    const path = this.capped(this.pathsByDay, v.day, v.path, this.limits.maxPathsPerDay, OTHER_PATH);
-    const referrer = this.capped(this.sourcesByDay, v.day, v.referrer, this.limits.maxReferrersPerDay, OTHER_SOURCE);
+    const path = this.paths.admit(v.day, v.path, this.limits.maxPathsPerDay) ? v.path : OTHER_PATH;
+    const named = NAMED_SOURCES.has(v.referrer);
+    const referrer = named || this.hosts.admit(v.day, v.referrer, this.limits.maxHostsPerDay) ? v.referrer : OTHER_SOURCE;
     this.add({ ...v, path, referrer }, 1);
-    if (hash) this.visitors.add(`${v.day}${SEP}${hash}`);
+    if (hash) {
+      if (this.dayVisitors.admit(v.day, hash.slice(0, 16), this.limits.maxVisitorsPerDay)) this.visitors.add(`${v.day}${SEP}${hash}`);
+      else this.dropped.overDailyCap++;
+    }
     this.trim();
   }
 
@@ -246,14 +281,23 @@ export class PageViewAggregator {
   }
 
   /**
-   * Sends everything in chunks the service accepts. `send` returns "drop" when the service refused a chunk as invalid
-   * (it would never be accepted); when it throws, the chunk and the ones after it are kept for the next flush and the
-   * error is rethrown. Days older than today − 2 (VN) are dropped: the service refuses them.
+   * Sends everything in chunks the service accepts. `send` returns "drop" when the chunk must not be sent again
+   * (refused as invalid, or maybe already stored); when it throws, the chunk and the ones after it are kept for the
+   * next flush and the error is rethrown. Days older than today − 2 (VN) are dropped: the service refuses them. A row
+   * above MAX_ROW_COUNT sends MAX_ROW_COUNT and keeps the rest for the next flush.
    */
   async flush(send: (b: Batch) => Promise<void | "drop">, today: string): Promise<void> {
     const oldest = minusDays(today, 2);
     const all = this.drain();
-    const views = all.views.filter((r) => r.day >= oldest);
+    const rest: ViewRow[] = [];
+    const views = all.views
+      .filter((r) => r.day >= oldest)
+      .map((r) => {
+        if (r.count <= MAX_ROW_COUNT) return r;
+        rest.push({ ...r, count: r.count - MAX_ROW_COUNT });
+        return { ...r, count: MAX_ROW_COUNT };
+      });
+    if (rest.length) this.restore({ views: rest, visitors: [] });
     const visitors = all.visitors.filter((r) => r.day >= oldest);
     const chunks: Batch[] = [];
     for (let i = 0; i * CHUNK_VIEWS < views.length || i * CHUNK_VISITORS < visitors.length; i++) {
