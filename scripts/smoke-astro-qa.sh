@@ -81,7 +81,8 @@ call POST "$READING/astro/qa/readings" 200 "$PAID" "$SESSION"
 event "done"
 check_credit 0
 
-call POST "$READING/astro/qa/readings/$RID/follow-ups" 200   "$(jq -cn --arg id "$(uuid)" '{message_id:$id,question:"Giải thích thêm giúp tôi nhé"}')" "$SESSION"
+# a new point: "giải thích thêm" would show the Sun passage again, which a follow-up never repeats
+call POST "$READING/astro/qa/readings/$RID/follow-ups" 200   "$(jq -cn --arg id "$(uuid)" '{message_id:$id,question:"Còn Mặt Trăng của tôi thì sao?"}')" "$SESSION"
 event "done"
 call GET "$READING/astro/qa/readings/$RID" 200 '' "$SESSION"
 jq -e '.answer_source == "llm" and (.messages | length) == 2' <<<"$RESULT" >/dev/null || fail "history mismatch"
