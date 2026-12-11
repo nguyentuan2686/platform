@@ -29,6 +29,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Java: restore the Maven cache the ci Java jobs fill (same setup-java key), so the buildless extractor finds the
+      # dependencies locally instead of downloading them all from Maven Central, which answers 429 under load and
+      # stalled this job for 20 minutes twice (lesson 2026-12-11-codeql-java-extraction-stall).
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
