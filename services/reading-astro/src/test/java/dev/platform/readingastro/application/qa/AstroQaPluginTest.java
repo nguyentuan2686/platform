@@ -35,6 +35,63 @@ class AstroQaPluginTest {
   }
 
   @Test
+  void greetings_complaints_and_noise_get_the_chitchat_nudge() {
+    for (String q :
+        List.of(
+            "Lô, đang làm gì đấy",
+            "how are you",
+            "abc zya",
+            "hi hi hi hi hi",
+            "chiêm tinh gì mà tào lao thế")) {
+      assertThat(plugin.scope(q, "vi").refusal()).as(q).isEqualTo(RefusalReason.CHITCHAT);
+    }
+    assertThat(plugin.refusal(RefusalReason.CHITCHAT, "TinhCach", "vi"))
+        .contains("câu cụ thể", "Mặt Trời", "không bị tính");
+    // a complaint that names an area still asks about it
+    assertThat(plugin.scope("tình duyên của tôi sao tào lao thế", "vi").refusal()).isNull();
+  }
+
+  @Test
+  void cung_means_a_sign_but_cung_with_a_grave_accent_does_not() {
+    assertThat(plugin.scope("Cung của tôi nói gì?", "vi").refusal()).isNull();
+    assertThat(plugin.scope("cung cua toi noi gi", "vi").refusal()).isNull();
+    assertThat(plugin.scope("Đi chơi cùng bạn bè có vui không?", "vi").refusal())
+        .isEqualTo(RefusalReason.OFF_TOPIC);
+  }
+
+  @Test
+  void a_follow_up_never_shows_a_passage_the_thread_already_got() {
+    var natal =
+        new Natal(
+            false,
+            false,
+            "placidus",
+            null,
+            List.of(new Body("Sun", "Aries", null)),
+            null,
+            null,
+            List.of());
+    var context = new Context<>("hash", 2026, new AstroQaPlugin.Facts(natal, null));
+    var first =
+        plugin.prompt(context, "TinhCach", "Mặt Trời nói gì?", List.of(), QaKind.FREE, false, "vi");
+    String shown =
+        ((FilterResult.Pass) plugin.filter("E1", first.prompt(), AnswerLimits.FREE, "vi"))
+            .cleaned();
+
+    var again =
+        plugin.prompt(
+            context,
+            "TinhCach",
+            "Giải thích thêm phần này",
+            List.of(new dev.platform.reading.core.domain.qa.Turn("Mặt Trời nói gì?", shown)),
+            QaKind.FREE,
+            true,
+            "vi");
+
+    assertThat(again.usedKeys()).isEmpty();
+  }
+
+  @Test
   void only_verified_evidence_can_reach_the_answer() {
     var natal =
         new Natal(

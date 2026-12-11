@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain.qa;
 import static dev.platform.reading.core.domain.qa.SafetyLexicon.word;
 
 import dev.platform.reading.core.domain.qa.QuestionNormalizer;
+import dev.platform.reading.core.domain.qa.SmallTalk;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -151,46 +152,6 @@ public final class QuestionScope {
               + "|tinh cach|tinh tinh|tinh net|kho tinh|diem manh|diem yeu|ban than"
               + "|me chong|bo chong|nha chong|me vo|bo vo|nha vo");
 
-  /**
-   * Complaints and swearing about the answer or the site. Without an intent or a time/area word
-   * they are no question, even next to a tử vi term (chat 2026-12-11: each complaint used a
-   * follow-up and got the same reading again).
-   */
-  private static final Lexicon COMPLAINT =
-      lexicon(
-          "tào lao|nhảm|nhảm nhí|xàm|vớ vẩn|linh tinh|vô lý|bịa|bịa đặt|lừa đảo|dở hơi|mịa"
-              + "|vãi|đm|đcm|vcl|vl|lạc đề|nói gì vậy|nói gì thế|chả hiểu gì|sai bét|toàn nói"
-              + "|trả lời sai|trả lời gì|vô dụng|chán thế|chán quá",
-          "tao lao|nham nhi|vo van|linh tinh|bia dat|lua dao|do hoi|dcm|vcl|lac de|noi gi vay|noi gi the|cha hieu gi|sai bet|toan noi"
-              + "|tra loi sai|tra loi gi|vo dung|chan the|chan qua");
-
-  /**
-   * Greetings and small talk. Only when nothing else matched: "chào thầy, năm nay sự nghiệp con thế
-   * nào" is a question. The folded form leaves out bare "lo" (lo lắng) and "chao" (cháo).
-   */
-  private static final Lexicon SMALL_TALK =
-      lexicon(
-          "chào|xin chào|chào thầy|thầy ơi|hello|hi|alo|a lô|lô|helo|đang làm gì|làm gì đấy"
-              + "|khỏe không|ăn cơm chưa|ngủ chưa|cảm ơn|cám ơn|thanks"
-              + "|thank you|ok|oke|okay|haha|hihi|hehe|test|có ai không|ai đấy|how are you|hey"
-              + "|whats up|good morning|good night",
-          "xin chao|chao thay|thay oi|hello|alo|helo|dang lam gi|lam gi day"
-              + "|an com chua|ngu chua|cam on|thanks|thank you|oke|okay|haha|hihi"
-              + "|hehe|co ai khong|ai day|how are you|hey|whats up|good morning|good night");
-
-  /**
-   * One Vietnamese syllable typed without diacritics: an optional onset, one to three vowels and an
-   * optional coda. "nam", "toi", "nghiep", "khuya" fit; "abc", "zya", "asdf", "how", "are" do not.
-   */
-  private static final Pattern SYLLABLE =
-      Pattern.compile(
-          "(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnprstvx])?[aeiouy]{1,3}(?:ng|nh|ch|[cmnpt])?");
-
-  /** A letter outside ASCII: the word was typed with Vietnamese diacritics (or is đ). */
-  private static final Pattern NON_ASCII = Pattern.compile("[^\\x00-\\x7F]");
-
-  private static final Pattern NOT_LETTER = Pattern.compile("[^\\p{L}]+");
-
   /** A calendar year: a tử vi question about a given year (a weak anchor). */
   private static final Pattern YEAR = Pattern.compile("(?<!\\d)(?:19|20)\\d{2}(?!\\d)");
 
@@ -198,37 +159,6 @@ public final class QuestionScope {
 
   private static Lexicon lexicon(String accented, String folded) {
     return new Lexicon(compile(accented), compile(folded));
-  }
-
-  /**
-   * Keyboard noise or a non-Vietnamese line ("abc zya", "where are you from"): most words are no
-   * Vietnamese syllable. Or one word repeated ("ê ê ê ê ê"): it fills more than half the line, at
-   * least three times. Only reached when no anchor, intent or lexicon matched.
-   */
-  static boolean noise(String match) {
-    List<String> words =
-        java.util.Arrays.stream(NOT_LETTER.split(match)).filter(w -> !w.isEmpty()).toList();
-    if (words.isEmpty()) {
-      return false;
-    }
-    long foreign =
-        words.stream()
-            .filter(w -> !NON_ASCII.matcher(w).find() && !SYLLABLE.matcher(w).matches())
-            .count();
-    if (foreign * 2 > words.size()) {
-      return true;
-    }
-    long top =
-        words.stream()
-            .collect(
-                java.util.stream.Collectors.groupingBy(
-                    w -> w, java.util.stream.Collectors.counting()))
-            .values()
-            .stream()
-            .mapToLong(Long::longValue)
-            .max()
-            .orElse(0);
-    return top >= 3 && top * 2 > words.size();
   }
 
   private static List<Pattern> compile(String alternatives) {
@@ -251,7 +181,7 @@ public final class QuestionScope {
     String unaccented = QuestionNormalizer.unaccentedWords(match);
     boolean weak = WEAK_ANCHOR.matches(match, unaccented) || YEAR.matcher(match).find();
     boolean intent = !QuestionIntent.detect(q).intents().isEmpty();
-    if (!weak && !intent && COMPLAINT.matches(match, unaccented)) {
+    if (!weak && !intent && SmallTalk.complaint(q)) {
       return new Decision(Scope.CHITCHAT, false);
     }
     if (STRONG_ANCHOR.matches(match, unaccented)) {
@@ -272,10 +202,10 @@ public final class QuestionScope {
     if (DAILY_TRIVIA.matches(match, unaccented)) {
       return new Decision(Scope.DAILY_TRIVIA, false);
     }
-    if (SMALL_TALK.matches(match, unaccented)) {
+    if (SmallTalk.greeting(q)) {
       return new Decision(Scope.CHITCHAT, false);
     }
-    if (noise(match)) {
+    if (SmallTalk.noise(q)) {
       return new Decision(Scope.CHITCHAT, false);
     }
     return new Decision(Scope.AMBIGUOUS, false);

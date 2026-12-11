@@ -148,6 +148,7 @@ class KnowledgeQualityTest {
             "qa_queued",
             "qa_busy",
             "qa_retry",
+            "qa_repeat",
             "qa_refunded",
             "qa_extractive",
             "qa_out_of_scope",

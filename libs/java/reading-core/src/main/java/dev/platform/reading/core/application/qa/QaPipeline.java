@@ -850,7 +850,10 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         return settled(job);
       }
       LOG.info("qa follow-up failed reading_id={} seq={} error={}", id, job.seq(), code);
-      return retry(job.lang());
+      // every attempt only said the thread again: say so, not "ask again" (prod 2026-12-11)
+      return "filter:repeat".equals(code)
+          ? new Busy(site.frame(Frame.REPEAT, job.lang()), Busy.Reason.RETRY)
+          : retry(job.lang());
     }
     if (job.kind() == QaKind.PAID) {
       Instant until = job.createdAt().plus(settings.retryWindow());

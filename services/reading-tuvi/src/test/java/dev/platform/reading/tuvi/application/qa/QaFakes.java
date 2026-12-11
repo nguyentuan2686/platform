@@ -196,6 +196,7 @@ final class QaFakes {
       frames.put("qa_queued", "ĐANG-NGẪM");
       frames.put("qa_busy", "MỎI-RỒI");
       frames.put("qa_retry", "HỎI-LẠI");
+      frames.put("qa_repeat", "ĐÃ-NÓI");
       frames.put("qa_refunded", "ĐÃ-TRẢ");
       frames.put("qa_extractive", "TƯ-LIỆU-NOTE");
       frames.put("qa_no_material", "CHƯA-CÓ-TƯ-LIỆU");
