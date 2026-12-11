@@ -45,6 +45,7 @@ class PostServiceTest {
   final Viewer other = new Viewer(UUID.randomUUID());
   final Map<UUID, FindProfile> profileStore = new ConcurrentHashMap<>();
   final FakePostRepository repository = new FakePostRepository();
+  final FakeImageStore images = new FakeImageStore();
   final HmacDocHasher hasher = new HmacDocHasher("test-pepper");
   Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
   PostService service;
@@ -71,7 +72,7 @@ class PostServiceTest {
               }
             },
             c);
-    return new PostService(repository, profiles, PostFixtures.validator(), hasher, c);
+    return new PostService(repository, images, profiles, PostFixtures.validator(), hasher, c);
   }
 
   private void profile(Viewer viewer, int birthYear) {
@@ -304,6 +305,16 @@ class PostServiceTest {
     assertThat(mine.mine()).isTrue();
     assertThat(mine.location().lat()).isEqualTo(21.0285);
     assertThat(mine.location().lng()).isEqualTo(105.8048);
+  }
+
+  @Test
+  void the_view_lists_image_ids_in_position_order() {
+    var id = service.create(owner, pet());
+    var first = images.addIfRoom(id, new byte[] {1}, 4).orElseThrow();
+    var second = images.addIfRoom(id, new byte[] {2}, 4).orElseThrow();
+
+    assertThat(service.publicView(id, Optional.empty()).orElseThrow().images())
+        .containsExactly(first, second);
   }
 
   @Test

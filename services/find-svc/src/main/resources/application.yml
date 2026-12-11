@@ -10,6 +10,11 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       connection-timeout: 3000
+  servlet:
+    multipart:
+      # Post images: 10 MB per file (ImagePolicy.MAX_INPUT_BYTES); a bigger request is a 413 problem.
+      max-file-size: 10MB
+      max-request-size: 11MB
   jackson:
     default-property-inclusion: non_null
     deserialization:

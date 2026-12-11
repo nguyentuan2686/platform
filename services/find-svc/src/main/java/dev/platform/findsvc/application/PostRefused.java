@@ -7,6 +7,7 @@ public class PostRefused extends RuntimeException {
     NOT_FOUND,
     FORBIDDEN,
     CONFLICT,
+    UNPROCESSABLE,
     RATE_LIMITED
   }
 

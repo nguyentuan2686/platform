@@ -3,6 +3,7 @@ package dev.platform.findsvc.adapter.in.web;
 import dev.platform.findsvc.application.PostRefused;
 import dev.platform.findsvc.application.port.AccountRequired;
 import dev.platform.findsvc.application.port.IdentityUnavailable;
+import dev.platform.findsvc.application.port.ImageRejected;
 import dev.platform.findsvc.domain.post.PostRejected;
 import dev.platform.findsvc.domain.profile.ProfileRejected;
 import dev.platform.starter.web.PlatformProblemHandler;
@@ -19,6 +20,7 @@ import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /** Find problems, handed to the platform handler so trace_id and the problem shape match. */
 @RestControllerAdvice
@@ -62,6 +64,23 @@ public class FindExceptionHandler {
     return respond(HttpStatus.BAD_REQUEST, ex.reason(), Map.of("errors", errors), request);
   }
 
+  @ExceptionHandler(ImageRejected.class)
+  ResponseEntity<Object> imageRejected(ImageRejected ex, WebRequest request) throws Exception {
+    var status =
+        switch (ex.reason()) {
+          case "too_large" -> HttpStatus.CONTENT_TOO_LARGE;
+          case "unsupported_type" -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+          default -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+    return respond(status, ex.reason(), request);
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  ResponseEntity<Object> uploadTooLarge(MaxUploadSizeExceededException ex, WebRequest request)
+      throws Exception {
+    return respond(HttpStatus.CONTENT_TOO_LARGE, "too_large", request);
+  }
+
   @ExceptionHandler(PostRefused.class)
   ResponseEntity<Object> postRefused(PostRefused ex, WebRequest request) throws Exception {
     var status =
@@ -69,6 +88,7 @@ public class FindExceptionHandler {
           case NOT_FOUND -> HttpStatus.NOT_FOUND;
           case FORBIDDEN -> HttpStatus.FORBIDDEN;
           case CONFLICT -> HttpStatus.CONFLICT;
+          case UNPROCESSABLE -> HttpStatus.UNPROCESSABLE_CONTENT;
           case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
         };
     return respond(status, ex.reason(), request);

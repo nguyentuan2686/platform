@@ -39,12 +39,26 @@
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <greenmail.version>2.1.15</greenmail.version>
+    <!-- Apache-2.0, pure Java: reads EXIF orientation in find-svc. -->
+    <metadata-extractor.version>2.19.0</metadata-extractor.version>
+    <!-- BSD-3-Clause, pure Java: ImageIO WebP reader in find-svc. -->
+    <twelvemonkeys.version>3.12.0</twelvemonkeys.version>
     <!-- >= 1.85: CVE-2025-14813, CVE-2026-8763 (Trivy CRITICAL). Managed below so no module drifts back. -->
     <bouncycastle.version>1.87</bouncycastle.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>com.drewnoakes</groupId>
+        <artifactId>metadata-extractor</artifactId>
+        <version>${metadata-extractor.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.twelvemonkeys.imageio</groupId>
+        <artifactId>imageio-webp</artifactId>
+        <version>${twelvemonkeys.version}</version>
+      </dependency>
       <dependency>
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcprov-jdk18on</artifactId>

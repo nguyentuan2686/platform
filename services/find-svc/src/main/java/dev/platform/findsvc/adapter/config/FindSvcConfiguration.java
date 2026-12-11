@@ -4,14 +4,19 @@ import dev.platform.findsvc.adapter.out.catalog.DictionaryJson;
 import dev.platform.findsvc.adapter.out.catalog.ProvinceCatalogJson;
 import dev.platform.findsvc.adapter.out.crypto.HmacDocHasher;
 import dev.platform.findsvc.adapter.out.identity.IdentityHttpClient;
+import dev.platform.findsvc.adapter.out.image.JavaImageProcessor;
+import dev.platform.findsvc.adapter.out.persistence.JdbcImageStore;
 import dev.platform.findsvc.adapter.out.persistence.JdbcPostRepository;
 import dev.platform.findsvc.adapter.out.persistence.JdbcProfileRepository;
 import dev.platform.findsvc.application.DictionaryDocument;
+import dev.platform.findsvc.application.ImageService;
 import dev.platform.findsvc.application.InfoService;
 import dev.platform.findsvc.application.PostService;
 import dev.platform.findsvc.application.ProfileService;
 import dev.platform.findsvc.application.port.DocHasher;
 import dev.platform.findsvc.application.port.IdentityPort;
+import dev.platform.findsvc.application.port.ImageProcessor;
+import dev.platform.findsvc.application.port.ImageStore;
 import dev.platform.findsvc.application.port.PostRepository;
 import dev.platform.findsvc.application.port.ProfileRepository;
 import dev.platform.findsvc.domain.dictionary.Dictionary;
@@ -98,13 +103,33 @@ public class FindSvcConfiguration {
   }
 
   @Bean
+  ImageStore imageStore(JdbcTemplate jdbc, TransactionTemplate tx) {
+    return new JdbcImageStore(jdbc, tx);
+  }
+
+  @Bean
+  ImageProcessor imageProcessor() {
+    return new JavaImageProcessor();
+  }
+
+  @Bean
+  ImageService imageService(
+      PostRepository repository,
+      ImageStore store,
+      ImageProcessor processor,
+      Dictionary dictionary) {
+    return new ImageService(repository, store, processor, dictionary);
+  }
+
+  @Bean
   PostService postService(
       PostRepository repository,
+      ImageStore images,
       ProfileService profiles,
       PostValidator validator,
       DocHasher hasher,
       Clock clock) {
-    return new PostService(repository, profiles, validator, hasher, clock);
+    return new PostService(repository, images, profiles, validator, hasher, clock);
   }
 
   /** Holder so the secret is a typed bean, never logged: toString hides the value. */

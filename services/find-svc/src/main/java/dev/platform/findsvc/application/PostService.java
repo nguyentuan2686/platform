@@ -1,6 +1,7 @@
 package dev.platform.findsvc.application;
 
 import dev.platform.findsvc.application.port.DocHasher;
+import dev.platform.findsvc.application.port.ImageStore;
 import dev.platform.findsvc.application.port.PostRepository;
 import dev.platform.findsvc.domain.Viewer;
 import dev.platform.findsvc.domain.post.Post;
@@ -36,6 +37,7 @@ public class PostService {
   static final int MAX_LIMIT = 50;
 
   private final PostRepository repository;
+  private final ImageStore images;
   private final ProfileService profiles;
   private final PostValidator validator;
   private final DocHasher hasher;
@@ -43,11 +45,13 @@ public class PostService {
 
   public PostService(
       PostRepository repository,
+      ImageStore images,
       ProfileService profiles,
       PostValidator validator,
       DocHasher hasher,
       Clock clock) {
     this.repository = repository;
+    this.images = images;
     this.profiles = profiles;
     this.validator = validator;
     this.hasher = hasher;
@@ -245,7 +249,7 @@ public class PostService {
     return now.plus(LIFETIME);
   }
 
-  private static PostView view(Post post, boolean mine, Instant now) {
+  private PostView view(Post post, boolean mine, Instant now) {
     var location = mine ? post.location() : post.location().rounded();
     return new PostView(
         post.id(),
@@ -260,7 +264,7 @@ public class PostService {
         post.statusAt(now),
         post.expiresAt(),
         post.attributes(),
-        List.of(),
+        images.list(post.id()),
         mine,
         post.createdAt());
   }
