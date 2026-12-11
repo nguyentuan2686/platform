@@ -201,7 +201,7 @@
   <details><summary>Ngoại lệ và đối soát</summary>
     <ul>
       <li><b>Webhook lặp</b> không gây hại: idempotent theo mã giao dịch của SePay, consumer idempotent theo <code>event_id</code> và cả <code>order_id</code>.</li>
-      <li><b>Không khớp</b> (thiếu mã, sai mã, chuyển thiếu, đơn đã trả): giao dịch vào hàng "chưa khớp". Anh xử lý tay ở <code>/vi/quan-tri</code> (gán đơn hoặc ghi đã hoàn; xem mục 5). Chuyển thừa vẫn PAID, ghi chú số dư.</li>
+      <li><b>Không khớp</b> (thiếu mã, sai mã, chuyển thiếu, đơn đã trả): giao dịch vào hàng "chưa khớp". Anh xử lý tay ở <code>/vi/quan-tri/thanh-toan</code> (gán đơn hoặc ghi đã hoàn; xem mục 5). Chuyển thừa vẫn PAID, ghi chú số dư.</li>
       <li><b>Đơn</b> hiển thị hết hạn sau 30 phút (<code>ORDER_PAYMENT_WINDOW</code>), nhưng tiền đến muộn vẫn khớp được theo mã.</li>
       <li><b>Mất webhook:</b> job đối soát gọi API SePay mỗi chu kỳ. Hiện đang tắt (<code>SEPAY_RECONCILE_ENABLED=false</code>) cho tới khi kiểm tra định dạng API thật.</li>
       <li><b>Hoàn tiền</b> chỉ áp dụng cho gói lượt chưa dùng: identity thu lại lượt trước (<code>/internal/credits/reversals</code>), rồi anh chuyển trả bằng app ngân hàng và bấm hoàn tất.</li>
@@ -216,7 +216,19 @@
 
 <section id="quan-tri">
   <h2><span class="no">5</span>Quản trị (<code>/vi/quan-tri</code>)</h2>
-  <p>Trang quản trị có hai mục: <b>Thanh toán</b> (giao dịch chưa khớp, hoàn tiền) và <b>Hỏi đáp</b> (xem lại câu hỏi, câu trả lời, chấm điểm). Dùng được trên điện thoại.</p>
+  <p>Trang quản trị là một bảng điều khiển có thanh bên (trên điện thoại là thanh trên cùng với nút mở menu), cùng màu đỏ sơn mài và vàng của trang, chữ số liệu dùng phông không chân cho dễ đọc. Các mục:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Mục</th><th>Đường dẫn</th><th>Nội dung</th><th>Lấy số liệu từ</th></tr></thead>
+    <tbody>
+      <tr><td>Tổng quan</td><td><code>/vi/quan-tri</code></td><td>Thẻ chỉ số (người dùng, doanh thu, câu hỏi, lượt truy cập, chi phí LLM, chưa trả lời) có hôm nay, 7 ngày, 30 ngày và mức tăng giảm so với kỳ trước; biểu đồ 30 ngày; phễu 30 ngày (khách mới → lập lá số → hỏi thầy → đơn đã trả); khối "Cần xử lý" có link; đơn và câu hỏi gần nhất; tính năng được dùng</td><td>identity <code>GET /admin/stats</code>, <code>/admin/traffic</code>; payment <code>GET /admin/stats</code>, <code>/admin/orders</code>, hàng chờ; reading-tuvi <code>GET /tuvi/admin/dashboard</code></td></tr>
+      <tr><td>Truy cập</td><td><code>/vi/quan-tri/truy-cap</code></td><td>Lượt xem, lượt khách/ngày cộng dồn, trang xem nhiều, nguồn, thiết bị (30 ngày)</td><td>identity <code>GET /admin/traffic</code></td></tr>
+      <tr><td>Người dùng</td><td><code>/vi/quan-tri/nguoi-dung</code>, <code>/[id]</code></td><td>Chỉ số tài khoản, cách đăng nhập, lượt hỏi; tìm theo email, tên đăng nhập, tên hiển thị hoặc mã; chi tiết chỉ đọc (sổ lượt, thẻ, đơn)</td><td>identity <code>GET /admin/stats</code>, <code>/admin/accounts</code>, <code>/admin/accounts/{id}</code>; payment <code>GET /admin/orders?account_id=</code></td></tr>
+      <tr><td>Thanh toán</td><td><code>/vi/quan-tri/thanh-toan</code></td><td>Doanh thu, theo gói, hàng chờ (chưa khớp, hoàn tiền) với các nút như cũ, mọi đơn</td><td>payment-svc</td></tr>
+      <tr><td>Hỏi đáp</td><td><code>/vi/quan-tri/hoi-dap</code></td><td>Chỉ số 30 ngày, theo chủ đề, theo loại, nhà cung cấp LLM; danh sách lọc được, có lọc <code>?status=unanswered</code> (câu chưa trả lời)</td><td>reading-tuvi</td></tr>
+      <tr><td>Hệ thống</td><td>link ở chân thanh bên</td><td>Grafana <code>https://giamsat.&lt;APP_DOMAIN&gt;</code> (lấy từ <code>WEB_ORIGIN</code>; ẩn khi chạy local)</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mỗi nguồn được gọi song song; một service lỗi (hoặc trả sai hình dạng hợp đồng) chỉ làm thẻ của nó hiện "Không tải được", phần còn lại vẫn hiện. Mọi ngày tính theo giờ Việt Nam; riêng chi phí LLM theo ngày UTC của bảng <code>llm_usage</code>. Không sửa tài khoản, lượt hay đơn từ đây (chỉ đọc), trừ các nút hàng chờ thanh toán và chấm điểm hỏi đáp.</p>
   <h4>Ai vào được</h4>
   <div class="tbl"><table>
     <thead><tr><th>Nguồn quyền admin</th><th>Khai ở đâu</th><th>Cho quyền gì</th><th>Trên prod</th></tr></thead>
@@ -230,14 +242,21 @@
     <li>Mọi trang và Server Action của <code>/vi/quan-tri</code> gọi <code>requireAdmin</code> (<code>app/vi/quan-tri/admin.ts</code>): trả <code>notFound()</code> (404) trừ khi người xem đăng nhập bằng tài khoản, <code>viewer.isAdmin</code> đúng, và <code>ADMIN_API_TOKEN</code> có giá trị. Người khác không biết trang tồn tại.</li>
     <li>web gọi backend từ máy chủ (không bao giờ từ trình duyệt), kèm <code>X-Internal-Token</code> và <code>X-Admin-Token</code> = <code>ADMIN_API_TOKEN</code>. payment-svc, reading-tuvi và identity-svc đều dùng chung <code>AdminPathTokenFilter</code> của platform-starter: mọi đường bắt đầu bằng <code>/admin/</code> (reading-tuvi: <code>/tuvi/admin/</code>, không phân biệt hoa thường) cần token này, so sánh constant-time; đường có <code>%</code>, <code>;</code>, <code>\</code>, <code>..</code> hay <code>//</code> (có thể giải mã thành đường admin, ví dụ <code>/%61dmin/…</code>) cũng luôn phải có token; chưa đặt token thì luôn 401. Đường admin không có Ingress nên chỉ web trong cluster gọi được.</li>
   </ol>
-  <h4>Mục Thanh toán (payment-svc)</h4>
+  <h4>Mục Thanh toán (<code>/vi/quan-tri/thanh-toan</code>, payment-svc)</h4>
   <ul>
     <li>Xem giao dịch chưa khớp (<code>GET /admin/unmatched-transactions</code>), "Gán đơn" (<code>POST …/{id}/assign {order_code}</code>), "Đóng" (<code>POST …/{id}/resolve {resolution: REFUNDED_MANUALLY|IGNORED, note}</code>), xem yêu cầu hoàn tiền (<code>GET /admin/refund-requests</code>), "Đã chuyển trả" (<code>POST …/{id}/complete</code>).</li>
     <li>payment-svc ghi log INFO cho từng thao tác: <code>transaction {} assigned to order_id={}</code>, <code>transaction {} resolved as {}</code>, <code>refund request {} completed</code>.</li>
   </ul>
+  <h4 id="dem-luot-xem">Đếm lượt xem (không dùng dịch vụ ngoài)</h4>
+  <ol class="steps">
+    <li>Component <code>PageViewBeacon</code> (trong layout gốc) gửi <code>navigator.sendBeacon("/api/pv", {path, ref})</code> khi mở trang và mỗi lần chuyển trang: <code>path</code> = <code>location.pathname</code> (không có query), <code>ref</code> = <code>document.referrer</code> lần đầu, trang trước ở các lần sau. Bỏ qua <code>/vi/quan-tri/**</code>, <code>/api/**</code>, trình duyệt tự động (<code>navigator.webdriver</code>) và trang prerender. Không đọc hay đặt cookie.</li>
+    <li><code>POST /api/pv</code> (<code>app/api/pv/route.ts</code>) kiểm cùng origin, thân ≤ 2 KB, luôn trả 204. Gom đường dẫn về route của app (id thành <code>[id]</code>; slug chỉ giữ khi là trang thật của web: cung, sao, con giáp 2027, loại xem số, còn lại thành <code>[slug]</code>; đường lạ thành <code>/(khac)</code>), nguồn thành tên ngắn (<code>google</code>, <code>facebook</code>, <code>zalo</code>, <code>bing</code>, <code>youtube</code>, <code>tiktok</code>, <code>(truc tiep)</code>, <code>(noi bo)</code>, hoặc tên miền trần), thiết bị (<code>mobile</code>/<code>tablet</code>/<code>desktop</code>), bỏ bot. Mã khách = <code>HMAC-SHA256(INTERNAL_API_TOKEN, ngày|IP|user agent)</code>; IP (<code>Cf-Connecting-IP</code>) và user agent không được lưu hay log.</li>
+    <li>Đếm trong bộ nhớ (<code>lib/pageViews.ts</code>, <code>lib/pageViewSink.ts</code>; prod chỉ một replica web), có giới hạn: mỗi ngày tối đa 300 trang, 30 tên miền nguồn lạ (các nguồn có tên như google, zalo không bị tính) và 50.000 mã khách (vượt thì lượt xem vẫn đếm, mã khách mới bị bỏ); bộ đệm tối đa 10.000 khóa lượt xem và 50.000 mã khách; mọi lần bỏ log WARN tối đa mỗi phút một lần. Mỗi <code>PAGE_VIEW_FLUSH_MS</code> (60 s) gửi identity <code>POST /internal/page-views</code> theo lô ≤ 500 dòng lượt xem (mỗi dòng ≤ 100.000, phần dư gửi lần sau), ≤ 5.000 mã khách. Mọi 2xx là xong; 4xx thì bỏ lô (log); 5xx hoặc không kết nối được thì giữ lại gửi lần sau; hết giờ chờ hay đứt kết nối giữa chừng thì bỏ lô kèm WARN (identity có thể đã lưu, gửi lại sẽ đếm hai lần).</li>
+    <li>Tắt máy: image web đặt <code>NEXT_MANUAL_SIG_HANDLE=true</code> nên Next không tự bắt SIGTERM; <code>src/instrumentation.ts</code> cài <code>lib/shutdown.ts</code>: ngừng nhận kết nối và chờ request đang chạy (tối đa 20 s), gửi nốt lượt xem (tối đa 3 s), rồi thoát.</li>
+  </ol>
   <h4 id="hoi-dap-admin">Mục Hỏi đáp (<code>/vi/quan-tri/hoi-dap</code>, reading-tuvi)</h4>
   <ol class="steps">
-    <li><b>Đầu trang:</b> số câu hôm nay và 7 ngày theo nguồn trả lời (mô hình AI, kho kiến thức, chỉ dữ kiện lá số, từ chối, lỗi, đang chờ), tỉ lệ từ chối, thời gian trả lời trung bình và p95 (từ lúc lưu câu hỏi tới lúc lưu câu trả lời của model, gồm cả lần job thử lại). API: <code>GET /tuvi/admin/qa/stats</code>.</li>
+    <li><b>Đầu trang:</b> chỉ số 30 ngày (<code>GET /tuvi/admin/dashboard</code>), rồi số câu hôm nay và 7 ngày theo nguồn trả lời (mô hình AI, kho kiến thức, chỉ dữ kiện lá số, từ chối, lỗi, đang chờ), tỉ lệ từ chối, thời gian trả lời trung bình và p95 (từ lúc lưu câu hỏi tới lúc lưu câu trả lời của model, gồm cả lần job thử lại). API: <code>GET /tuvi/admin/qa/stats</code>.</li>
     <li><b>Danh sách:</b> lọc theo khoảng ngày (mặc định 7, tối đa 92 ngày), chủ đề, nguồn, loại (miễn phí, trả phí, admin hỏi) và ô tìm chữ (không phân biệt hoa thường, có dấu hay không; tối đa 200 ký tự). Tìm chữ giải mã ngay trên reading-tuvi, chỉ quét tối đa 2.000 cuộc mới nhất trong khoảng ngày, và trang nói rõ khi bị cắt. Tối đa 50 dòng mỗi trang. API: <code>GET /tuvi/admin/qa</code>.</li>
     <li><b>Chi tiết</b> (<code>/vi/quan-tri/hoi-dap/[id]</code>): cả cuộc trò chuyện, từng câu hỏi, câu trả lời, nguồn, model, thời gian trả lời, phiên bản prompt. Không trả ngày giờ sinh, lá số, prompt, id người hỏi hay email. API: <code>GET /tuvi/admin/qa/{id}</code>.</li>
     <li><b>Chấm điểm:</b> nút <b>Tốt / Kém</b> kèm nhận xét (tối đa 1.000 ký tự). API: <code>PUT /tuvi/admin/qa/{id}/review</code>; ghi đè đánh giá cũ.</li>

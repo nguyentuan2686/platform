@@ -2,6 +2,7 @@
 // When STUB_INTERNAL_TOKEN is set, every service call must carry it in X-Internal-Token (else 401).
 // Test control: GET /__last-reset-token → {token} (the link a real reset mail would carry).
 import { randomBytes, randomUUID } from "node:crypto";
+import { bump, series, vnToday, wave, windowOf } from "./adminData.mjs";
 
 export const NAME = "identity-svc";
 const GUEST_TTL_MS = 180 * 24 * 3600 * 1000;
@@ -25,6 +26,7 @@ export function reset() {
   displayNames.clear();
   resets.clear();
   lastResetToken = null;
+  pageViewBatches.length = 0;
 }
 
 const findAccount = (accountId) => [...accounts.values()].find((a) => a.account_id === accountId);
@@ -185,9 +187,25 @@ export function handle(req, res, body, send) {
     send(res, 200, { token: lastResetToken });
     return true;
   }
+  if (route === "GET /__page-views") {
+    send(res, 200, pageViewBatches);
+    return true;
+  }
   const want = process.env.STUB_INTERNAL_TOKEN;
   if (want && req.headers["x-internal-token"] !== want) {
     send(res, 401, problem(401), "application/problem+json");
+    return true;
+  }
+  if (route === "POST /internal/page-views") {
+    pageViews(res, body, send);
+    return true;
+  }
+  if (route.startsWith("GET /admin/")) {
+    if (req.headers["x-admin-token"] !== process.env.STUB_ADMIN_TOKEN) {
+      send(res, 401, problem(401), "application/problem+json");
+      return true;
+    }
+    adminApi(req, res, send);
     return true;
   }
   if (req.method === "GET" && route.startsWith("GET /shares/")) {
@@ -387,4 +405,181 @@ export function consume(token) {
   acc.credits -= 1;
   acc.ledger.push({ delta: -1, source: "CREDIT", reason: "consume", topic: null, created_at: new Date().toISOString() });
   return true;
+}
+
+// --- Admin console (GET /admin/*: internal + admin token) and page-view counting (POST /internal/page-views). ---
+// Test control: GET /__page-views → every batch web flushed since the last reset.
+
+/** Batches web flushed to POST /internal/page-views (recorder for the e2e). */
+const pageViewBatches = [];
+const DEVICES = ["mobile", "tablet", "desktop"];
+
+function pageViews(res, body, send) {
+  const views = Array.isArray(body?.views) ? body.views : null;
+  const visitors = Array.isArray(body?.visitors) ? body.visitors : null;
+  const ok =
+    body?.site === "tuvi" &&
+    views &&
+    visitors &&
+    views.length <= 500 &&
+    visitors.length <= 5000 &&
+    views.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v.day) && /^\/.{0,199}$/.test(v.path) && String(v.referrer).length <= 60 && DEVICES.includes(v.device) && v.count >= 1) &&
+    visitors.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v.day) && /^[0-9a-f]{64}$/.test(v.hash));
+  if (!ok) {
+    send(res, 400, problem(400, { errors: [{ field: "views", message: "invalid" }] }), "application/problem+json");
+    return;
+  }
+  pageViewBatches.push({ views, visitors });
+  send(res, 204);
+}
+
+/** Demo accounts shown next to the ones the test signs up (fake names, example.com). */
+const DEMO_ACCOUNTS = [
+  ["Nguyễn Minh Anh", "minhanh", "minhanh@example.com", ["google"], 3, 2],
+  ["Trần Thu Hà", null, "thuha@example.com", ["google", "password"], 0, 5],
+  [null, "hoang.long", null, ["password"], 4, 9],
+  ["Lê Quốc Bảo", null, "quocbao@example.com", ["facebook"], 1, 14],
+  ["Phạm Ngọc Lan", "ngoclan", "ngoclan@example.com", ["password"], 7, 21],
+  [null, null, "khach.vip@example.com", [], 0, 27],
+].map(([display_name, username, email, methods, balance, daysAgo], i) => ({
+  id: `00000000-0000-4000-8000-00000000000${i + 1}`,
+  email,
+  username,
+  display_name,
+  methods,
+  daysAgo,
+  balance,
+}));
+
+function accountRows() {
+  const now = Date.now();
+  const live = [...credentials.entries()].map(([username, c]) => {
+    const acc = findAccount(c.account_id);
+    return {
+      id: c.account_id,
+      email: c.email ?? null,
+      username,
+      display_name: displayNames.get(c.account_id) ?? null,
+      methods: ["password"],
+      created_at: acc?.ledger[0]?.created_at ?? new Date(now).toISOString(),
+      last_sign_in_at: new Date(now).toISOString(),
+      balance: acc?.credits ?? 0,
+    };
+  });
+  const demo = DEMO_ACCOUNTS.map(({ daysAgo, ...a }) => ({
+    ...a,
+    created_at: new Date(now - daysAgo * 86400_000 - 3600_000).toISOString(),
+    last_sign_in_at: new Date(now - Math.floor(daysAgo / 2) * 86400_000 - 1800_000).toISOString(),
+  }));
+  return [...live.reverse(), ...demo];
+}
+
+function identityStats() {
+  const accounts = series(wave(5, 0.25, 2.5, 1));
+  const guests = series(wave(60, 2, 18, 3));
+  const signIns = series(wave(22, 0.5, 7, 5));
+  const live = credentials.size;
+  return {
+    accounts: bump(windowOf(accounts, { total: 1284, prev_d7: 41, prev_d30: 158 }), live),
+    guests: windowOf(guests, { total: 21876, prev_d7: 420, prev_d30: 1806 }),
+    sign_ins: windowOf(signIns, { total: 9411, prev_d7: 160, prev_d30: 702 }),
+    accounts_by_method: { google: 612, facebook: 133, password: 571 + live, email_only: 48 },
+    credits: {
+      granted: windowOf(series(wave(14, 0.3, 6, 2)), { total: 8240, prev_d7: 90, prev_d30: 380 }),
+      consumed: windowOf(series(wave(11, 0.3, 5, 4)), { total: 7012, prev_d7: 70, prev_d30: 301 }),
+      outstanding: 1228,
+      active_passes: 37,
+    },
+    admin_questions: windowOf(series(() => 0), { total: 12, prev_d7: 0, prev_d30: 2 }),
+    shares: windowOf(series(wave(3, 0.05, 2, 6)), { total: 640, prev_d7: 19, prev_d30: 77 }),
+    saved_profiles: 3317,
+    series: { accounts, guests, sign_ins: signIns },
+  };
+}
+
+function trafficStats() {
+  const views = series(wave(420, 6, 90, 2));
+  const visitors = series(wave(150, 2.5, 35, 2));
+  // what web flushed during the test counts too
+  const today = vnToday();
+  const flushed = pageViewBatches.flatMap((b) => b.views);
+  const liveToday = flushed.filter((v) => v.day === today).reduce((s, v) => s + v.count, 0);
+  const liveVisitors = new Set(pageViewBatches.flatMap((b) => b.visitors).filter((v) => v.day === today).map((v) => v.hash)).size;
+  views[29].value += liveToday;
+  visitors[29].value += liveVisitors;
+  const pages = new Map([
+    ["/vi", 6120],
+    ["/vi/la-so", 3904],
+    ["/vi/tu-vi-2027", 2210],
+    ["/vi/hoi", 1702],
+    ["/vi/xem-so/sim", 1150],
+    ["/vi/kien-thuc/sao/tu-vi", 640],
+    ["/vi/hom-nay", 612],
+    ["/vi/chia-se/[id]", 388],
+    ["/vi/mua", 301],
+    ["/(khac)", 97],
+  ]);
+  const sources = new Map([
+    ["google", 7420],
+    ["(truc tiep)", 4102],
+    ["facebook", 2390],
+    ["zalo", 1810],
+    ["(noi bo)", 1220],
+    ["tiktok", 402],
+    ["coccoc.com", 96],
+  ]);
+  const devices = { mobile: 13212, tablet: 488, desktop: 3540 };
+  for (const v of flushed) {
+    pages.set(v.path, (pages.get(v.path) ?? 0) + v.count);
+    sources.set(v.referrer, (sources.get(v.referrer) ?? 0) + v.count);
+    devices[v.device] += v.count;
+  }
+  const top = (m, key) =>
+    [...m.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 15)
+      .map(([k, n]) => ({ [key]: k, views: n }));
+  const { total: _t, ...visitorWindow } = windowOf(visitors, { total: 0, prev_d7: 980, prev_d30: 3900 });
+  void _t;
+  return {
+    views: windowOf(views, { total: 412_380, prev_d7: 2700, prev_d30: 11_020 }),
+    visitors: visitorWindow,
+    series: { views, visitors },
+    top_pages_d30: top(pages, "path"),
+    referrers_d30: top(sources, "referrer"),
+    devices_d30: devices,
+  };
+}
+
+function adminApi(req, res, send) {
+  const url = new URL(req.url ?? "/", "http://stub");
+  if (url.searchParams.get("site") && url.searchParams.get("site") !== "tuvi") {
+    send(res, 400, problem(400, { errors: [{ field: "site", message: "invalid" }] }), "application/problem+json");
+    return;
+  }
+  if (url.pathname === "/admin/stats") return send(res, 200, identityStats());
+  if (url.pathname === "/admin/traffic") return send(res, 200, trafficStats());
+  if (url.pathname === "/admin/accounts") {
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const page = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1);
+    const all = accountRows().filter(
+      (a) => !q || a.id === q || [a.email, a.username, a.display_name].some((v) => v && v.toLowerCase().includes(q)),
+    );
+    return send(res, 200, { items: all.slice((page - 1) * 20, page * 20), page, has_more: all.length > page * 20 });
+  }
+  const one = /^\/admin\/accounts\/([^/]+)$/.exec(url.pathname);
+  const a = one ? accountRows().find((x) => x.id === decodeURIComponent(one[1])) : undefined;
+  if (!a) return send(res, 404, problem(404), "application/problem+json");
+  const live = findAccount(a.id);
+  const ledger = live
+    ? [...live.ledger].reverse()
+    : [
+        { delta: -1, source: "CREDIT", reason: "consume", topic: "SuNghiep", created_at: new Date(Date.now() - 2 * 86400_000).toISOString() },
+        { delta: 5, source: "CREDIT", reason: "purchase", topic: null, created_at: new Date(Date.now() - 3 * 86400_000).toISOString() },
+        { delta: 1, source: "CREDIT", reason: "signup_bonus", topic: null, created_at: a.created_at },
+      ];
+  const passes = live?.pass
+    ? [{ kind: live.pass.kind, starts_at: new Date().toISOString(), ends_at: live.pass.ends_at, questions_included: live.pass.questions_left }]
+    : [];
+  send(res, 200, { ...a, ledger, passes, profiles: profiles.has(a.id) ? 1 : 0, shares: shares.has(a.id) ? 1 : 0 });
 }

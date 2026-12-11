@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { formatCount, formatMicroUsd } from "@platform/web-core/adminFormat";
+import { BarList } from "@platform/web-core/ui/BarList";
+import { DataTable } from "@platform/web-core/ui/DataTable";
+import { StatCard } from "@platform/web-core/ui/StatCard";
+import { readingDashboard, settle, type ReadingDashboard } from "@/lib/adminStats";
 import { logRefusalOrThrow } from "@/lib/degrade";
 import { formatDateTimeVn } from "@/lib/format";
 import { UpstreamProblem, UpstreamValidation } from "@/lib/http";
@@ -14,8 +19,10 @@ import {
   type AdminQaWindow,
 } from "@/lib/qaAdmin";
 import { TOPICS, topicLabel } from "@/lib/topics";
-import { AdminShell } from "@platform/web-core/ui/AdminShell";
-import { ADMIN_NAV_LABEL, ADMIN_SECTIONS, requireAdmin } from "../admin";
+import { AdminFrame } from "../AdminFrame";
+import { d30, parts } from "../ConsoleParts";
+import { requireAdmin } from "../admin";
+import { unansweredTotal } from "../consoleLabels";
 import { KIND_LABEL, RATING_LABEL, SOURCE_LABEL, percent, seconds } from "./labels";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +30,7 @@ export const metadata: Metadata = { title: "Hỏi đáp · Quản trị", robots
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 const PAGE = "/vi/quan-tri/hoi-dap";
+const KEYS = ["from", "to", "topic", "source", "kind", "status", "q"] as const;
 
 const one = (v: string | string[] | undefined): string => (typeof v === "string" ? v.trim() : "");
 
@@ -35,6 +43,7 @@ function filterOf(sp: Record<string, string | string[] | undefined>): AdminQaFil
     topic: one(sp.topic),
     source: one(sp.source),
     kind: one(sp.kind),
+    status: one(sp.status) === "unanswered" ? "unanswered" : "",
     q: one(sp.q).slice(0, 200),
     page: Number.isInteger(page) && page > 1 ? page : 1,
   };
@@ -42,7 +51,7 @@ function filterOf(sp: Record<string, string | string[] | undefined>): AdminQaFil
 
 function hrefOf(f: AdminQaFilter, page: number): string {
   const qs = new URLSearchParams();
-  for (const k of ["from", "to", "topic", "source", "kind", "q"] as const) if (f[k]) qs.set(k, f[k] as string);
+  for (const k of KEYS) if (f[k]) qs.set(k, f[k] as string);
   if (page > 1) qs.set("page", String(page));
   const s = qs.toString();
   return s ? `${PAGE}?${s}` : PAGE;
@@ -80,14 +89,106 @@ function Window({ title, w }: { title: string; w: AdminQaWindow }) {
   );
 }
 
-/** The owner's review of Hỏi thầy: stats, filters with a text search, the list; each entry opens its thread. */
+/** Q&A numbers of the last 30 days from the dashboard API: KPIs, topics, kinds and the LLM providers. */
+function Overview({ d }: { d: ReadingDashboard }) {
+  const waiting = unansweredTotal(d.unanswered);
+  return (
+    <>
+      <section className="kpis" aria-label="Chỉ số hỏi đáp">
+        <StatCard label="Câu hỏi" value={formatCount(d.questions.d30)} caption="30 ngày" delta={d30(d.questions)} parts={parts(d.questions, formatCount, true)} />
+        <StatCard label="Hỏi thêm" value={formatCount(d.follow_ups.d30)} caption="30 ngày" delta={d30(d.follow_ups)} parts={parts(d.follow_ups)} />
+        <StatCard label="Đã trả lời" value={formatCount(d.answered.d30)} caption="30 ngày" delta={d30(d.answered)} parts={parts(d.answered)} />
+        <StatCard
+          label="Chưa trả lời"
+          href={`${PAGE}?status=unanswered`}
+          value={formatCount(waiting)}
+          caption="câu đang chờ"
+          tone={waiting ? "alert" : undefined}
+          parts={[
+            { label: "Lỗi", value: formatCount(d.unanswered.failed) },
+            { label: "Từ chối 30 ngày", value: formatCount(d.unanswered.refused_d30) },
+          ]}
+        />
+        <StatCard
+          label="Thời gian trả lời"
+          value={seconds(d.latency_ms_d7.p95)}
+          caption="p95, 7 ngày"
+          parts={[{ label: "Trung bình", value: seconds(d.latency_ms_d7.avg) }]}
+        />
+        <StatCard
+          label="Chi phí LLM"
+          value={formatMicroUsd(d.llm.cost_micro_usd.d30)}
+          caption="30 ngày"
+          delta={{ ...d30(d.llm.cost_micro_usd), goodWhen: "down" }}
+          parts={[
+            { label: "Hôm nay", value: formatMicroUsd(d.llm.cost_micro_usd.today) },
+            { label: "Lượt gọi", value: formatCount(d.llm.requests.d30) },
+          ]}
+        />
+      </section>
+      <div className="adm-grid">
+        <section className="adm-card" aria-labelledby="topics-h">
+          <h2 id="topics-h" className="adm-h2">
+            Theo chủ đề <span className="adm-note">30 ngày</span>
+          </h2>
+          <BarList label="Theo chủ đề, 30 ngày" empty="Chưa có câu hỏi." rows={d.by_topic_d30.map((t) => ({ label: topicLabel(t.topic) || t.topic, value: t.count }))} />
+        </section>
+        <section className="adm-card" aria-labelledby="kinds-h">
+          <h2 id="kinds-h" className="adm-h2">
+            Theo loại <span className="adm-note">30 ngày</span>
+          </h2>
+          <BarList
+            label="Theo loại, 30 ngày"
+            tone="jade"
+            rows={ADMIN_KINDS.map((k) => ({ label: KIND_LABEL[k], value: d.by_kind_d30[k] }))}
+          />
+        </section>
+        <section className="adm-card adm-span" aria-labelledby="llm-h">
+          <h2 id="llm-h" className="adm-h2">
+            Nhà cung cấp LLM <span className="adm-note">30 ngày, ngày theo UTC</span>
+          </h2>
+          <DataTable
+            caption="Nhà cung cấp LLM, 30 ngày"
+            hideCaption
+            rowKey={(p) => p.provider}
+            rows={d.llm.by_provider_d30}
+            empty="Chưa gọi LLM lần nào."
+            columns={[
+              { key: "p", label: "Nhà cung cấp", render: (p) => p.provider },
+              { key: "r", label: "Lượt gọi", align: "end", render: (p) => formatCount(p.requests) },
+              { key: "i", label: "Token vào", align: "end", render: (p) => formatCount(p.prompt_tokens) },
+              { key: "o", label: "Token ra", align: "end", render: (p) => formatCount(p.completion_tokens) },
+              { key: "c", label: "Chi phí", align: "end", render: (p) => formatMicroUsd(p.cost_micro_usd) },
+              { key: "x", label: "Hết hạn mức tới", render: (p) => (p.exhausted_until ? formatDateTimeVn(p.exhausted_until) : "—") },
+            ]}
+          />
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** The owner's review of Hỏi thầy: numbers, filters with a text search, the list; each entry opens its thread. */
 export default async function AdminQaPage({ searchParams }: { searchParams: Search }) {
   const { accountId } = await requireAdmin();
   const f = filterOf(await searchParams);
-  const data = await load(accountId, f);
+  const [data, dash] = await Promise.all([load(accountId, f), settle(readingDashboard(accountId), "admin-reading-dashboard")]);
+  const waiting = dash.ok ? unansweredTotal(dash.data.unanswered) : undefined;
+  const all = { ...f, status: "" };
 
   return (
-    <AdminShell sections={ADMIN_SECTIONS} current="qa" label={ADMIN_NAV_LABEL} title="Hỏi đáp">
+    <AdminFrame current="qa" title="Hỏi đáp" badges={{ qa: waiting }}>
+      {dash.ok ? <Overview d={dash.data} /> : <p className="adm-error">Số liệu 30 ngày: {dash.error}</p>}
+
+      <h2 className="adm-h2">Các cuộc trò chuyện</h2>
+      <nav className="adm-tabs-filter" aria-label="Lọc theo trạng thái">
+        {f.status ? <Link href={hrefOf(all, 1)}>Tất cả</Link> : <span aria-current="page">Tất cả</span>}
+        {f.status ? (
+          <span aria-current="page">Chưa trả lời{waiting !== undefined ? ` (${formatCount(waiting)})` : ""}</span>
+        ) : (
+          <Link href={hrefOf({ ...f, status: "unanswered" }, 1)}>Chưa trả lời{waiting !== undefined ? ` (${formatCount(waiting)})` : ""}</Link>
+        )}
+      </nav>
 
       {"error" in data ? (
         <p className="field-error" role="alert">
@@ -101,6 +202,7 @@ export default async function AdminQaPage({ searchParams }: { searchParams: Sear
       )}
 
       <form method="get" action={PAGE} className="qa-filter">
+        {f.status && <input type="hidden" name="status" value={f.status} />}
         <div className="field qa-filter-q">
           <label htmlFor="qa-q">Tìm trong câu hỏi và trả lời</label>
           <input id="qa-q" name="q" type="search" className="in" maxLength={200} defaultValue={f.q} />
@@ -185,6 +287,6 @@ export default async function AdminQaPage({ searchParams }: { searchParams: Sear
           </p>
         </>
       )}
-    </AdminShell>
+    </AdminFrame>
   );
 }

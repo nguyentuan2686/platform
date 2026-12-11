@@ -69,6 +69,8 @@ export type AdminQaFilter = {
   source?: string;
   kind?: string;
   q?: string;
+  /** "unanswered": PENDING, RETRYING, FAILED or REFUND_PENDING readings only. */
+  status?: string;
   page?: number;
 };
 
@@ -77,7 +79,7 @@ const opts = (adminId: string) => ({ admin: true, headers: { "x-admin-account": 
 
 export function listAdminQa(adminId: string, f: AdminQaFilter): Promise<AdminQaList> {
   const qs = new URLSearchParams();
-  for (const k of ["from", "to", "topic", "source", "kind", "q"] as const) {
+  for (const k of ["from", "to", "topic", "source", "kind", "status", "q"] as const) {
     const v = f[k]?.trim();
     if (v) qs.set(k, v);
   }

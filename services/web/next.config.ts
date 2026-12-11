@@ -33,6 +33,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
       {
+        // The admin console: its user search carries emails and names in ?q=, so no page of it sends a Referer.
+        source: "/vi/quan-tri/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
         // The public chart page: never cached (a revoked link must stop at once), never indexed.
         source: "/vi/chia-se/:shareId",
         headers: [

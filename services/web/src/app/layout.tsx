@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageViewBeacon } from "@/components/PageViewBeacon";
 import { PassBanner } from "@/components/PassBanner";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {children}
         <SiteFooter />
         <TabBar />
+        <PageViewBeacon />
       </body>
     </html>
   );
