@@ -32,10 +32,13 @@ qa:
   # base64 of 32 bytes (AES-256) for question/answer text; startup fails when missing or wrong.
   enc-key: ${QA_ENC_KEY:}
   # 0 disables free chat.
-  free-daily-per-subject: ${QA_FREE_DAILY_PER_SUBJECT:3}
+  # free chats: QA_FREE_FIRST_DAY on a subject's first day, then QA_FREE_DAILY_PER_SUBJECT a day, never
+  # carried over (owner 2026-12-11)
+  free-daily-per-subject: ${QA_FREE_DAILY_PER_SUBJECT:1}
+  free-first-day: ${QA_FREE_FIRST_DAY:3}
   free-global-daily-cap: ${QA_FREE_GLOBAL_DAILY_CAP:500}
   # hidden abuse limit: free readings a subject (or a chart) may send to a model a day, counted
-  # even when the user is shown a knowledge-base answer or a refusal; the UI counter stays 3.
+  # even when the user is shown a knowledge-base answer or a refusal; the UI counter stays as it is.
   free-model-daily-per-subject: ${QA_FREE_MODEL_DAILY_PER_SUBJECT:10}
   retry-window: ${QA_RETRY_WINDOW:PT24H}
   # wait before refunding a question whose credit consume failed (identity may still commit it).

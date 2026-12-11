@@ -879,6 +879,81 @@ class QaServiceTest {
     assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q)).isInstanceOf(Answered.class);
   }
 
+  /** Owner 2026-12-11: 3 free chats on the first day, then 1 a day, never carried over. */
+  private void firstDayPolicy() {
+    qa =
+        new QaService(
+            identity,
+            charts,
+            knowledge,
+            new LlmGateway(
+                List.of(provider),
+                new MemoryUsage(),
+                new PaidPricing(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.TEN),
+                clock),
+            repo,
+            new QaStore(repo),
+            cache,
+            cipher,
+            new QaFrames(knowledge),
+            clock,
+            new QaSettings(
+                1, 500, Duration.ofHours(24), QaSettings.DEFAULT_CONSUME_REFUND_GRACE, 10, 3));
+  }
+
+  @Test
+  void free_first_day_gives_three_then_one_a_day_without_carry_over() {
+    firstDayPolicy();
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(3, 0, 3));
+    for (int i = 0; i < 3; i++) {
+      assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i))
+          .isInstanceOf(Answered.class);
+    }
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+
+    clock.now = clock.now.plus(Duration.ofDays(1));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(1, 0, 1));
+    assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " ngày 2"))
+        .isInstanceOf(Answered.class);
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " nữa"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+
+    // a day without questions is not carried over
+    clock.now = clock.now.plus(Duration.ofDays(2));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(1, 0, 1));
+  }
+
+  @Test
+  void a_new_guest_on_a_used_chart_gets_one_not_three() {
+    firstDayPolicy();
+    ask("guest", UUID.randomUUID(), QaKind.FREE, Q);
+    clock.now = clock.now.plus(Duration.ofDays(1));
+
+    // same chart, fresh guest cookie: the chart was used on an earlier day
+    assertThat(ask("guest2", UUID.randomUUID(), QaKind.FREE, Q + " a"))
+        .isInstanceOf(Answered.class);
+    assertThatThrownBy(() -> ask("guest2", UUID.randomUUID(), QaKind.FREE, Q + " b"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+  }
+
+  @Test
+  void deleting_the_history_does_not_give_the_days_free_chats_back() {
+    firstDayPolicy();
+    for (int i = 0; i < 3; i++) {
+      ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i);
+    }
+
+    qa.deleteAll("guest");
+
+    assertThat(qa.freeQuota("guest").remaining()).isZero();
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+    // nor does it make the subject new the next day
+    clock.now = clock.now.plus(Duration.ofDays(1));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(1, 0, 1));
+  }
+
   @Test
   void free_failure_not_counted_and_busy() {
     noExtractive = true;
