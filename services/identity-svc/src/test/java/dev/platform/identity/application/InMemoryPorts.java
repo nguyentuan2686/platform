@@ -33,7 +33,8 @@ final class InMemoryPorts {
   static SiteMailSettings siteMail(String tuviBase) {
     return new SiteMailSettings(
         new SiteMail("no-reply@localhost", URI.create(tuviBase), null),
-        new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"));
+        new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"),
+        new SiteMail("no-reply@find.test", URI.create("https://find.test"), "Find Anything"));
   }
 
   static final class Accounts implements AccountRepositoryPort {

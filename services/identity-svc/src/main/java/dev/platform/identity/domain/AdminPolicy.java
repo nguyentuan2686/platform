@@ -13,20 +13,27 @@ import java.util.stream.Collectors;
  * stops at a hidden daily cap so a leaked session cannot burn the model budget. The configured
  * names and addresses are never printed.
  */
-public record AdminPolicy(Set<String> usernames, Set<String> emails, int dailyCap) {
+public record AdminPolicy(
+    Set<String> usernames,
+    Set<String> emails,
+    Set<String> findUsernames,
+    Set<String> findEmails,
+    int dailyCap) {
 
   public static final int DEFAULT_DAILY_CAP = 200;
 
   public AdminPolicy {
     usernames = Set.copyOf(usernames);
     emails = Set.copyOf(emails);
+    findUsernames = Set.copyOf(findUsernames);
+    findEmails = Set.copyOf(findEmails);
     if (dailyCap < 1) {
       throw new IllegalArgumentException("admin daily cap must be at least 1");
     }
   }
 
   public static AdminPolicy none() {
-    return new AdminPolicy(Set.of(), Set.of(), DEFAULT_DAILY_CAP);
+    return new AdminPolicy(Set.of(), Set.of(), Set.of(), Set.of(), DEFAULT_DAILY_CAP);
   }
 
   /**
@@ -34,9 +41,24 @@ public record AdminPolicy(Set<String> usernames, Set<String> emails, int dailyCa
    * fails startup rather than silently dropping an admin; the message never echoes the value.
    */
   public static AdminPolicy parse(String rawUsernames, String rawEmails, int dailyCap) {
+    return parse(rawUsernames, rawEmails, null, null, dailyCap);
+  }
+
+  /**
+   * As above, plus the find site's own lists ({@code FIND_ADMIN_USERNAMES}, {@code
+   * FIND_ADMIN_EMAILS}).
+   */
+  public static AdminPolicy parse(
+      String rawUsernames,
+      String rawEmails,
+      String rawFindUsernames,
+      String rawFindEmails,
+      int dailyCap) {
     return new AdminPolicy(
         entries(rawUsernames, "ADMIN_USERNAMES", s -> new Username(s).value()),
         entries(rawEmails, "ADMIN_EMAILS", s -> new Email(s).value()),
+        entries(rawFindUsernames, "FIND_ADMIN_USERNAMES", s -> new Username(s).value()),
+        entries(rawFindEmails, "FIND_ADMIN_EMAILS", s -> new Email(s).value()),
         dailyCap);
   }
 
@@ -59,20 +81,26 @@ public record AdminPolicy(Set<String> usernames, Set<String> emails, int dailyCa
   }
 
   /**
-   * True only for an account on the tử vi site whose username or verified email is listed. {@code
-   * verifiedEmail} must be the account's verified email (never a pending one).
+   * True only for an account on the tử vi or find site whose username or verified email is listed
+   * for that site (the lists never cross sites). {@code verifiedEmail} must be the account's
+   * verified email (never a pending one).
    */
   public boolean isAdmin(Site site, Optional<Username> username, Optional<Email> verifiedEmail) {
-    if (site != Site.TUVI) {
+    if (site == null || site == Site.ASTRO) {
       return false;
     }
-    return username.map(u -> usernames.contains(u.value())).orElse(false)
-        || verifiedEmail.map(e -> emails.contains(e.value())).orElse(false);
+    Set<String> names = site == Site.FIND ? findUsernames : usernames;
+    Set<String> mails = site == Site.FIND ? findEmails : emails;
+    return username.map(u -> names.contains(u.value())).orElse(false)
+        || verifiedEmail.map(e -> mails.contains(e.value())).orElse(false);
   }
 
   /** True when no admin is configured (lookups can be skipped). */
   public boolean empty() {
-    return usernames.isEmpty() && emails.isEmpty();
+    return usernames.isEmpty()
+        && emails.isEmpty()
+        && findUsernames.isEmpty()
+        && findEmails.isEmpty();
   }
 
   /** {@code usedToday}: the admin's questions since the start of the Vietnam day. */
@@ -89,6 +117,10 @@ public record AdminPolicy(Set<String> usernames, Set<String> emails, int dailyCa
         + usernames.size()
         + ", emails="
         + emails.size()
+        + ", findUsernames="
+        + findUsernames.size()
+        + ", findEmails="
+        + findEmails.size()
         + ", dailyCap="
         + dailyCap
         + "]";

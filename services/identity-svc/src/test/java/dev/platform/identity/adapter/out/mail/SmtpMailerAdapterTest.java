@@ -30,7 +30,8 @@ class SmtpMailerAdapterTest {
   static final SiteMailSettings SITES =
       new SiteMailSettings(
           new SiteMail("no-reply@localhost", URI.create("http://localhost:3001"), null),
-          new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"));
+          new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"),
+          new SiteMail("no-reply@find.test", URI.create("https://find.test"), "Find Anything"));
 
   @Test
   void sends_a_vietnamese_one_line_mail_with_the_link() throws Exception {

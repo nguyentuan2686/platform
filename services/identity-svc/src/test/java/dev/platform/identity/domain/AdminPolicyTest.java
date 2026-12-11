@@ -45,6 +45,29 @@ class AdminPolicyTest {
   }
 
   @Test
+  void findAdminsAreSeparate() {
+    AdminPolicy policy =
+        AdminPolicy.parse(
+            "tuvi-admin", "admin@example.test", "find-admin", "boss@example.test", 200);
+    Email boss = new Email("boss@example.test");
+
+    // a tử vi list entry is not an admin on find, and the other way round
+    assertThat(policy.isAdmin(Site.FIND, NO_NAME, Optional.of(ADMIN_EMAIL))).isFalse();
+    assertThat(policy.isAdmin(Site.FIND, Optional.of(new Username("tuvi-admin")), NO_EMAIL))
+        .isFalse();
+    assertThat(policy.isAdmin(Site.FIND, NO_NAME, Optional.of(boss))).isTrue();
+    assertThat(policy.isAdmin(Site.FIND, Optional.of(new Username("find-admin")), NO_EMAIL))
+        .isTrue();
+    assertThat(policy.isAdmin(Site.TUVI, NO_NAME, Optional.of(boss))).isFalse();
+    assertThat(policy.isAdmin(Site.TUVI, NO_NAME, Optional.of(ADMIN_EMAIL))).isTrue();
+    assertThat(policy.isAdmin(Site.ASTRO, NO_NAME, Optional.of(boss))).isFalse();
+    assertThat(AdminPolicy.parse("", "", "", "boss@example.test", 200).empty()).isFalse();
+    assertThatThrownBy(() -> AdminPolicy.parse("", "", "not a name", "", 200))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("FIND_ADMIN_USERNAMES");
+  }
+
+  @Test
   void empty_or_missing_config_has_no_admins() {
     for (String raw : new String[] {null, "", "  ", " , ,"}) {
       AdminPolicy policy = AdminPolicy.parse(raw, raw, 200);
@@ -83,6 +106,7 @@ class AdminPolicyTest {
     assertThat(AdminPolicy.parse("local-test-admin", "admin@example.test", 200).toString())
         .doesNotContain("local-test-admin")
         .doesNotContain("example.test")
-        .isEqualTo("AdminPolicy[usernames=1, emails=1, dailyCap=200]");
+        .isEqualTo(
+            "AdminPolicy[usernames=1, emails=1, findUsernames=0, findEmails=0, dailyCap=200]");
   }
 }

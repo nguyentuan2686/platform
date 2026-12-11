@@ -51,6 +51,15 @@ class MailTemplatesTest {
   }
 
   @Test
+  void findMailsNameTheFindBrandAndKeepTheLink() {
+    for (Kind kind : Kind.values()) {
+      Mail mail = MailTemplates.render(Site.FIND, kind, "vi", "Find Anything", LINK);
+      assertThat(mail.subject()).contains("Find Anything");
+      assertThat(mail.body()).contains("Find Anything").contains(LINK.toString());
+    }
+  }
+
+  @Test
   void the_tuvi_mails_ignore_the_language() {
     for (Kind kind : Kind.values()) {
       assertThat(MailTemplates.render(Site.TUVI, kind, "en", null, LINK)).isEqualTo(tuvi(kind));

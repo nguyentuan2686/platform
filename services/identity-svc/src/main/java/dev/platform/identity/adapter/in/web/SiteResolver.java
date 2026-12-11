@@ -9,8 +9,8 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 /**
  * Supplies a {@link Site} handler parameter from the {@code X-Site} header, never from the body or
- * the query: missing or empty is tử vi, {@code tuvi} or {@code astro} is that site, anything else
- * is a 400 on field {@code X-Site}.
+ * the query: missing or empty is tử vi, {@code tuvi}, {@code astro} or {@code find} is that site,
+ * anything else is a 400 on field {@code X-Site}.
  */
 final class SiteResolver implements HandlerMethodArgumentResolver {
 
@@ -37,11 +37,11 @@ final class SiteResolver implements HandlerMethodArgumentResolver {
     return Site.parse(header).orElseThrow(InvalidSiteException::new);
   }
 
-  /** An {@code X-Site} value outside the two keys; never echoed back. */
+  /** An {@code X-Site} value outside the site keys; never echoed back. */
   static final class InvalidSiteException extends RuntimeException {
 
     InvalidSiteException() {
-      super("must be tuvi or astro", null, false, false);
+      super("must be tuvi, astro or find", null, false, false);
     }
   }
 }

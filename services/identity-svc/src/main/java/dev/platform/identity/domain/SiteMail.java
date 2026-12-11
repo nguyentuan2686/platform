@@ -40,6 +40,12 @@ public record SiteMail(String from, URI webBaseUrl, String brand) {
             case VERIFY_EMAIL -> "/account/verify-email";
             case PASSWORD_RESET -> "/login/reset-password";
           };
+      case FIND ->
+          switch (kind) {
+            case MAGIC_LINK -> "/login/verify";
+            case VERIFY_EMAIL -> "/account/verify-email";
+            case PASSWORD_RESET -> "/login/reset-password";
+          };
     };
   }
 

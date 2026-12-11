@@ -73,7 +73,8 @@ class SmtpAuthIT {
   private static final SiteMailSettings SITES =
       new SiteMailSettings(
           new SiteMail("no-reply@app.example.invalid", URI.create("http://localhost:3001"), null),
-          new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"));
+          new SiteMail("no-reply@astro.test", URI.create("https://astro.test"), "Star Keeper"),
+          new SiteMail("no-reply@find.test", URI.create("https://find.test"), "Find Anything"));
 
   @Test
   void sends_with_auth_to_the_relay() throws Exception {

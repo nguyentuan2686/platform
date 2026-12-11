@@ -7,7 +7,7 @@ info:
     Facebook login). Sessions are opaque
     bearer tokens (`Authorization: Bearer <session_token>`); only their SHA-256 is stored. Every
     path except /health/** requires the X-Internal-Token header when INTERNAL_API_TOKEN is set.
-    The /internal/credits/* operations are for other services (same token).
+    The /internal/* operations are for other services (same token).
 security:
   - internalToken: []
 paths:
@@ -955,6 +955,28 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /internal/accounts/{id}/contact:
+    get:
+      operationId: getAccountContact
+      summary: The verified email of an account of the request site (X-Site), for service-to-service mail.
+      parameters:
+        - $ref: '#/components/parameters/Site'
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The account's verified email.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                properties:
+                  email: {type: string, format: email}
+        '404':
+          description: Unknown account, an account of another site, or no verified email.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /internal/credits/reversals:
     post:
       operationId: reverseCredits
@@ -1042,13 +1064,13 @@ components:
       in: header
       required: false
       description: If supplied, the account or original consumption must belong to this product site.
-      schema: {type: string, enum: [tuvi, astro]}
+      schema: {type: string, enum: [tuvi, astro, find]}
     Site:
       name: X-Site
       in: header
       required: false
       description: The product site. Omitted or empty uses tuvi.
-      schema: {type: string, enum: [tuvi, astro], default: tuvi}
+      schema: {type: string, enum: [tuvi, astro, find], default: tuvi}
     ClientIp:
       name: X-Client-Ip
       in: header
