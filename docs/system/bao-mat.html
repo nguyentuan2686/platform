@@ -126,8 +126,8 @@
       <tr><td>Đánh giá của anh (<code>qa_review</code>)</td><td>cùng cuộc trò chuyện (xóa dây chuyền)</td><td>theo <code>qa_reading</code></td></tr>
       <tr><td>Câu hỏi PAID</td><td>tới khi người dùng xóa</td><td>người dùng (<code>/vi/lich-su</code>, <code>/vi/tai-khoan</code>)</td></tr>
       <tr><td>Lượt xem số (HMAC)</td><td>khoảng 2 ngày</td><td>job <code>NumberJobs</code> hằng ngày</td></tr>
-      <tr><td>Mã khách theo ngày (<code>visitor_day</code>)</td><td>35 ngày</td><td>job <code>PageViewRetentionJob</code> của identity-svc mỗi 24 giờ</td></tr>
-      <tr><td>Lượt xem trang (<code>page_view_day</code>)</td><td>400 ngày</td><td>job <code>PageViewRetentionJob</code> mỗi 24 giờ</td></tr>
+      <tr><td>Lượt xem trang (<code>page_view_day</code>: ngày, trang đã gom id, nguồn, thiết bị, số lượt)</td><td>400 ngày</td><td>job <code>PageViewRetentionJob</code> của identity-svc mỗi 24 giờ</td></tr>
+      <tr><td>Mã khách theo ngày (<code>visitor_day</code>, HMAC của ngày + IP + user agent, khóa là <code>INTERNAL_API_TOKEN</code>; IP và user agent không lưu)</td><td>35 ngày</td><td>job <code>PageViewRetentionJob</code> của identity-svc mỗi 24 giờ</td></tr>
       <tr><td>Hồ sơ sinh, link chia sẻ</td><td>tới khi người dùng xóa</td><td>người dùng</td></tr>
       <tr><td>Phiên, khách, bảng chống dò, <code>basic_reading_cache</code></td><td>không có job dọn</td><td><span class="todo">chưa làm</span></td></tr>
       <tr><td>Cả tài khoản</td><td>theo yêu cầu, xử lý tay trong 30 ngày (<code>/vi/xoa-du-lieu</code>)</td><td><span class="todo">chưa có endpoint tự xóa</span></td></tr>

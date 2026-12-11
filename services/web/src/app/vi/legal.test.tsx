@@ -29,6 +29,13 @@ describe("legal pages", () => {
     }
   });
 
+  it("privacy says how visits are counted: no outside tool or cookie, no IP kept, a daily hash deleted after 35 days", () => {
+    const t = textOf(<Privacy />);
+    for (const s of ["tự đếm lượt xem", "không dùng công cụ thống kê bên ngoài", "không được lưu", "đổi mỗi ngày", "35 ngày"]) {
+      expect(t).toContain(s);
+    }
+  });
+
   it("terms cover the cultural positioning, no giải hạn/cúng/bùa and 18+ to buy", () => {
     const t = textOf(<Terms />);
     for (const s of ["văn hóa", "giải trí", "giải hạn", "cúng", "bùa", "18 tuổi"]) expect(t).toContain(s);

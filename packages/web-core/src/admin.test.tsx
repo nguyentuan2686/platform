@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
     throw new Error("NOT_FOUND");
   }),
 }));
-vi.mock("next/navigation", () => ({ notFound: () => m.notFound() }));
+vi.mock("next/navigation", () => ({ notFound: () => m.notFound(), usePathname: () => "/admin" }));
 vi.mock("./session", () => ({ getViewer: () => m.getViewer() }));
 
 import { requireAdmin } from "./admin";
@@ -56,7 +56,7 @@ describe("AdminShell", () => {
     expect(screen.getByRole("navigation", { name: "Admin sections" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Payments" }).getAttribute("href")).toBe("/admin");
     expect(screen.queryByRole("link", { name: "Q&A" })).toBeNull();
-    expect(screen.getByText("Q&A").getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText("Q&A").closest("[aria-current]")?.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("heading", { level: 1, name: "Q&A review" })).toBeTruthy();
     expect(screen.getByText("body")).toBeTruthy();
   });
