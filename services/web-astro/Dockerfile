@@ -22,6 +22,10 @@ COPY --from=build --chown=node:node /src/services/web-astro/.next/standalone ./
 COPY --from=build --chown=node:node /src/services/web-astro/.next/static ./services/web-astro/.next/static
 COPY --from=build --chown=node:node /src/services/web-astro/public ./services/web-astro/public
 COPY --from=build --chown=node:node /src/services/web-astro/data ./services/web-astro/data
+# Runtime only runs `node server.js`: the package managers bundled in the base image (npm, npx, corepack, yarn) are
+# never used here and their own dependencies carry CVEs (Trivy image scan), so they are removed.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 USER node
 EXPOSE 3002
 CMD ["node", "services/web-astro/server.js"]

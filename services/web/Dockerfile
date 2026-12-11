@@ -29,6 +29,10 @@ ENV NODE_ENV=production \
 # The standalone output keeps the workspace layout (outputFileTracingRoot = repo root): server.js is under services/web.
 COPY --from=build --chown=node:node /src/services/web/.next/standalone ./
 COPY --from=build --chown=node:node /src/services/web/.next/static ./services/web/.next/static
+# Runtime only runs `node server.js`: the package managers bundled in the base image (npm, npx, corepack, yarn) are
+# never used here and their own dependencies carry CVEs (Trivy image scan), so they are removed.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 USER node
 EXPOSE 3000
 # No HEALTHCHECK: orchestrator probes /health/live and /health/ready.

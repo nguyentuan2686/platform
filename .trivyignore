@@ -1,2 +1,14 @@
 # Trivy findings accepted on purpose (CI: image-check "Trivy image scan", ci "Trivy filesystem scan").
 # One CVE per line, each with a comment: why it does not apply or why no fix is possible, and a date to look again.
+# Format: <CVE> exp:<YYYY-MM-DD> (Trivy reports the finding again from that day).
+
+# Rust images (chart-svc, notify-svc, astro-chart-svc; gcr.io/distroless/cc-debian12:nonroot). Debian has the fixes
+# (libc6 2.36-9+deb12u15, libssl3 3.0.22-1~deb12u2) but the distroless image was not rebuilt with them yet (checked
+# 2026-12-11) and has no package manager to upgrade in place. Remove both lines as soon as an image build passes
+# without them; if the base still lags at the expiry date, move the runtime to another base.
+# glibc: privilege escalation in AT_SECURE (setuid/setgid) programs via OUTPUT_CHARSET. Does not apply: the image
+# has no setuid binary and no shell, and the service runs as nonroot. (The Java images get this fix by apt upgrade.)
+CVE-2026-136270 exp:2027-01-15
+# openssl: information disclosure via DTLS handshake retransmission. Does not apply: the Rust services use rustls,
+# nothing in the image speaks DTLS; libssl3 is only present because the base image ships it.
+CVE-2026-84782 exp:2027-01-15
