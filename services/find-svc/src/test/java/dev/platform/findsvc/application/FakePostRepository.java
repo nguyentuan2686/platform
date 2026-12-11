@@ -46,8 +46,9 @@ class FakePostRepository implements PostRepository {
   }
 
   @Override
-  public void deleteDocHash(UUID postId) {
-    hashes.remove(postId);
+  public void saveDroppingDocHash(Post post) {
+    posts.put(post.id(), post);
+    hashes.remove(post.id());
   }
 
   @Override

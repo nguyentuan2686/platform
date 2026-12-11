@@ -11,6 +11,7 @@ import dev.platform.findsvc.domain.post.RoommateAttrs;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,6 +28,13 @@ public final class AttributesJson {
           .changeDefaultPropertyInclusion(
               incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
           .build();
+
+  /**
+   * Stored attrs are read leniently: a key written by a newer version (additive evolution) is
+   * ignored, never a failed read.
+   */
+  private static final ObjectReader STORED =
+      MAPPER.reader().without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
   private AttributesJson() {}
 
@@ -65,7 +73,8 @@ public final class AttributesJson {
     return MAPPER.writeValueAsString(attributes);
   }
 
+  /** Attributes from the {@code attrs} column; unknown keys are ignored. */
   public static Attributes read(PostDomain domain, String json) {
-    return MAPPER.readValue(json, typeOf(domain));
+    return STORED.forType(typeOf(domain)).readValue(json);
   }
 }

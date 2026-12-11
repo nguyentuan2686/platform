@@ -127,10 +127,11 @@ public class PostService {
       repository.saveWithDocHash(post, docHash(post, valid));
       return;
     }
-    repository.save(post);
     // The stored hash was made for the old category; without a new number it no longer applies.
     if (!Objects.equals(existing.itemCategory(), post.itemCategory())) {
-      repository.deleteDocHash(post.id());
+      repository.saveDroppingDocHash(post);
+    } else {
+      repository.save(post);
     }
   }
 

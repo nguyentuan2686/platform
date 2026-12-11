@@ -2,9 +2,12 @@ package dev.platform.findsvc.adapter.in.web;
 
 import dev.platform.findsvc.application.port.AccountRequired;
 import dev.platform.findsvc.application.port.IdentityPort;
+import dev.platform.findsvc.application.port.IdentityUnavailable;
 import dev.platform.findsvc.domain.Viewer;
 import java.lang.reflect.ParameterizedType;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -15,11 +18,12 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 /**
  * Resolves a {@link Viewer} controller argument from the bearer token. A {@code Optional<Viewer>}
- * argument is for public reads: no token, a token identity-svc does not accept, or a guest session
- * all read as anonymous.
+ * argument is for public reads: no token, a token identity-svc does not accept, a guest session or
+ * identity-svc being down all read as anonymous.
  */
 public class ViewerResolver implements HandlerMethodArgumentResolver {
 
+  private static final Logger log = LoggerFactory.getLogger(ViewerResolver.class);
   private static final String BEARER = "Bearer ";
 
   private final IdentityPort identity;
@@ -52,6 +56,11 @@ public class ViewerResolver implements HandlerMethodArgumentResolver {
       }
       try {
         return identity.resolve(token.get());
+      } catch (IdentityUnavailable down) {
+        // A public read degrades to the anonymous view; the token itself is never logged.
+        log.warn(
+            "identity-svc unavailable, serving the anonymous view: {}", down.getMessage(), down);
+        return Optional.empty();
       } catch (AccountRequired guest) {
         // catch-ok: a guest session may read public posts; it is simply not an owner.
         return Optional.empty();

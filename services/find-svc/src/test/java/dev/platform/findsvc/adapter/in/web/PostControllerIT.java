@@ -8,6 +8,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import dev.platform.findsvc.application.port.IdentityPort;
+import dev.platform.findsvc.application.port.IdentityUnavailable;
 import dev.platform.findsvc.application.port.PostRepository;
 import dev.platform.findsvc.domain.Viewer;
 import dev.platform.findsvc.domain.post.Location;
@@ -357,6 +358,76 @@ class PostControllerIT {
     assertThat(page.get("items").get(0).get("id").asString()).isEqualTo(fresh.id().toString());
     var view = JSON.readTree(send("GET", "/find/posts/" + expired.id(), null, null).body());
     assertThat(view.get("status").asString()).isEqualTo("EXPIRED");
+  }
+
+  @Test
+  void a_public_read_falls_back_to_anonymous_when_identity_is_down_but_writes_answer_503()
+      throws Exception {
+    when(identity.resolve("down"))
+        .thenThrow(new IdentityUnavailable("identity-svc answered 500", null));
+    var id =
+        JSON.readTree(send("POST", "/find/posts", "owner", documentPost()).body())
+            .get("id")
+            .asString();
+
+    var res = send("GET", "/find/posts/" + id, "down", null);
+
+    assertThat(res.statusCode()).isEqualTo(200);
+    var view = JSON.readTree(res.body());
+    assertThat(view.get("mine").asBoolean()).isFalse();
+    assertThat(view.get("location").get("lat").asDouble()).isEqualTo(21.03);
+    assertThat(send("POST", "/find/posts", "down", documentPost()).statusCode()).isEqualTo(503);
+    assertThat(send("GET", "/find/me/posts", "down", null).statusCode()).isEqualTo(503);
+  }
+
+  @Test
+  void stored_attrs_with_an_unknown_key_still_read() throws Exception {
+    var post =
+        pet(UUID.randomUUID(), "lam-dong", Instant.now(), Instant.now().plus(Duration.ofDays(30)));
+    posts.save(post);
+    jdbc.update(
+        "UPDATE post SET attrs = attrs || '{\"added_later\":\"x\"}'::jsonb WHERE id = ?",
+        post.id());
+
+    var res = send("GET", "/find/posts/" + post.id(), null, null);
+
+    assertThat(res.statusCode()).isEqualTo(200);
+    assertThat(JSON.readTree(res.body()).get("attributes").get("species").asString())
+        .isEqualTo("dog");
+  }
+
+  @Test
+  void a_request_with_an_unknown_attribute_key_is_400() throws Exception {
+    var res =
+        send(
+            "POST",
+            "/find/posts",
+            "owner",
+            documentPost().replace("\"color\":\"xanh\"", "\"colour\":\"xanh\""));
+
+    assertThat(res.statusCode()).isEqualTo(400);
+    assertThat(JSON.readTree(res.body()).get("errors").get(0).get("field").asString())
+        .isEqualTo("attributes");
+  }
+
+  @Test
+  void changing_a_document_category_without_a_new_number_drops_the_hash() throws Exception {
+    var id =
+        JSON.readTree(send("POST", "/find/posts", "owner", documentPost()).body())
+            .get("id")
+            .asString();
+    var hashes = "SELECT count(*) FROM post_doc_hash WHERE post_id = ?::uuid";
+    assertThat(jdbc.queryForObject(hashes, Long.class, id)).isEqualTo(1);
+
+    var passport =
+        documentPost()
+            .replace("doc.national_id", "doc.passport")
+            .replaceAll(",\\s*\"doc_number\".*\"Nguyễn Văn Bảo\"", "");
+    assertThat(send("PUT", "/find/posts/" + id, "owner", passport).statusCode()).isEqualTo(204);
+
+    assertThat(jdbc.queryForObject(hashes, Long.class, id)).isZero();
+    var view = JSON.readTree(send("GET", "/find/posts/" + id, null, null).body());
+    assertThat(view.get("attributes").get("category").asString()).isEqualTo("doc.passport");
   }
 
   private Post pet(UUID id, String province, Instant createdAt, Instant expiresAt) {

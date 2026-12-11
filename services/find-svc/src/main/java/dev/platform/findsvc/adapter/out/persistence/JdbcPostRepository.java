@@ -110,8 +110,12 @@ public class JdbcPostRepository implements PostRepository {
   }
 
   @Override
-  public void deleteDocHash(UUID postId) {
-    jdbc.update("DELETE FROM post_doc_hash WHERE post_id = ?", postId);
+  public void saveDroppingDocHash(Post post) {
+    tx.executeWithoutResult(
+        status -> {
+          save(post);
+          jdbc.update("DELETE FROM post_doc_hash WHERE post_id = ?", post.id());
+        });
   }
 
   @Override

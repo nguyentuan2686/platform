@@ -18,7 +18,8 @@ public interface PostRepository {
   /** {@link #save} and insert-or-replace the post's document hash, atomically. */
   void saveWithDocHash(Post post, PostDocHash hash);
 
-  void deleteDocHash(UUID postId);
+  /** {@link #save} and delete the post's document hash, atomically. */
+  void saveDroppingDocHash(Post post);
 
   /** Deletes the post and, by cascade, its document hash. */
   void delete(UUID id);
