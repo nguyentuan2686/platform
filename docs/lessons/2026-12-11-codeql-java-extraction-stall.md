@@ -9,11 +9,14 @@ PR #128, workflow `codeql`, job `analyze (java-kotlin)`: the `analyze` step sat 
 "Extracting Java with build-mode=none ... Found usable build tool Maven"; no error.
 
 ## Root cause
-Not proven. With `build-mode: none` the Java extractor asks Maven for the dependency jars; the stall was in that
-phase, so most likely a hanging download from a package registry. The same commit passed in under 5 minutes
-on rerun, and the Maven jobs of `ci` for that commit were green, so it is not the change under test.
+Proven on the second occurrence (PR #132, run 48707266347): the log shows Maven Central answering HTTP 429 to every
+request of the buildless extractor (prefixes.txt, spring-boot-starter-parent), each retried 8 times with a growing
+back-off (`.mvn/maven.config`), so the job sat in back-off until the 20-minute timeout. The CodeQL job had no Maven
+cache, so it downloaded the whole dependency tree from Central on every run, unlike the ci Java jobs.
 
 ## Fix
+Second occurrence: `codeql.yml` restores the Maven cache (`actions/setup-java` with `cache: maven`, same key as the ci
+Java jobs) before `codeql-action/init`, so the extractor resolves dependencies from `~/.m2`. First occurrence:
 Cancelled the run and `gh run rerun <id> --failed`. Added `timeout-minutes: 20` to the `analyze` job so a stall
 ends by itself instead of holding a runner for up to 6 hours.
 
@@ -22,4 +25,4 @@ A job without `timeout-minutes` can hang unnoticed; when one check stays pending
 log before waiting further.
 
 ## Escalation
-none (first occurrence; the timeout is the guard)
+Second occurrence (2026-12-11, PR #132): rule added to CLAUDE.md (every job that runs Maven restores the Maven cache).
