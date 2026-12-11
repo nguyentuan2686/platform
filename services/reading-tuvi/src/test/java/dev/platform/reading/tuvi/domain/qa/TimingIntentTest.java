@@ -174,4 +174,63 @@ class TimingIntentTest {
     assertThat(new TimingIntent(true, null).targetYears()).isEqualTo(List.of());
     assertThat(TimingIntent.detect(null, NOW)).isEqualTo(TimingIntent.NONE);
   }
+
+  // prod test 2026-12-11: "cưới ngày 26.1" was answered with no year; asked on 2026-12-11 it is
+  // 2027
+  @ParameterizedTest(name = "{0} -> {1}")
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "cưới ngày 26.1 hợp lý không | 2027",
+        "cuoi ngay 26.1 co hop khong | 2027",
+        "hôm 26-1 có nên khai trương | 2027",
+        "cưới 26/1 được không | 2027",
+        "ngày 20/12 xuất hành được không | 2026",
+        "26 tháng 1 cưới được không | 2027",
+        "ngày 11.12 có tốt không | 2026",
+        "cưới 26.1.2027 được không | 2027"
+      })
+  void a_day_and_month_reads_as_their_next_occurrence(String q, int year) {
+    TimingIntent t = TimingIntent.detect(q, java.time.LocalDate.of(2026, 12, 11));
+    assertThat(t.targetYears()).containsExactly(year);
+    assertThat(t.timing()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "có nên vay 1.5 tỷ không",
+        "lãi 2.5 phần trăm",
+        "ngày 32.1 có tốt không",
+        "ngày 5.13"
+      })
+  void money_and_impossible_dates_name_no_year(String q) {
+    assertThat(TimingIntent.detect(q, java.time.LocalDate.of(2026, 12, 11)).targetYears())
+        .isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "bao năm sau tôi có hạn",
+        "mấy năm tới sức khỏe thế nào",
+        "nhung nam toi co gap han khong"
+      })
+  void coming_years_cover_the_next_three(String q) {
+    assertThat(TimingIntent.detect(q, NOW).targetYears()).containsExactly(2026, 2027, 2028);
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {"còn 27 | 2027", "thế 28 thì sao | 2028", "con 27 thi sao | 2027"})
+  void a_bare_two_digit_follow_up_reads_as_a_year(String q, int year) {
+    assertThat(TimingIntent.detectFollowUp(q, NOW).targetYears()).containsExactly(year);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"tôi 27 tuổi", "lương 27 triệu", "ngày 27 thì sao", "còn 90 thì sao"})
+  void a_two_digit_follow_up_that_is_no_year_names_none(String q) {
+    assertThat(TimingIntent.detectFollowUp(q, NOW).targetYears()).isEmpty();
+  }
 }

@@ -759,6 +759,15 @@ final class QaFakes {
     }
 
     @Override
+    public int countRefusedSince(UUID subjectId, Instant since) {
+      return (int)
+          readings.values().stream()
+              .filter(r -> r.subjectId().equals(subjectId))
+              .filter(r -> r.status() == QaStatus.REFUSED && !r.createdAt().isBefore(since))
+              .count();
+    }
+
+    @Override
     public boolean anyInProgress(UUID subjectId) {
       return readings.values().stream().anyMatch(r -> r.subjectId().equals(subjectId) && r.owed());
     }

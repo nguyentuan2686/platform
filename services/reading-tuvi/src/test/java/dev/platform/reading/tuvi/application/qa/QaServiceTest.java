@@ -662,6 +662,24 @@ class QaServiceTest {
   }
 
   /**
+   * Prod 2026-12-11: "còn 27" after "sức khỏe năm nay thế nào" was read as an age and declined. A
+   * bare two-digit follow-up in a thread that asked a year is that year, spelled out for the model.
+   */
+  @Test
+  void a_bare_two_digit_follow_up_after_a_year_question_asks_that_year() {
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    UUID id = UUID.randomUUID();
+    assertThat(ask("acc", id, QaKind.PAID, TWO_YEARS)).isInstanceOf(Answered.class);
+
+    followUp(id, "còn 29");
+
+    assertThat(lastUser()).contains("còn 29 (năm 2029)", "KẾT LUẬN NĂM 2029");
+  }
+
+  /**
    * Local test 2026-12-08: a health follow-up on a love reading kept the love THỜI VẬN and verdict,
    * so the answer filter rejected the (correct) health answer twice. A follow-up naming another
    * area is read under that area; "kể thêm đi" after it stays there.
@@ -1206,6 +1224,27 @@ class QaServiceTest {
     assertThat(((Refused) out).text()).isEqualTo("HỎI-CỤ-THỂ: VÍ-DỤ-TÌNH-DUYÊN");
     assertThat(provider.requests).isEmpty();
     assertThat(identity.consumed).isEmpty();
+  }
+
+  @Test
+  void refusals_past_the_daily_cap_store_nothing() {
+    for (int i = 0;
+        i < dev.platform.reading.core.application.qa.QaPipeline.MAX_REFUSED_PER_DAY;
+        i++) {
+      assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, "hi hi hi hi hi"))
+          .isInstanceOf(Refused.class);
+    }
+    UUID last = UUID.randomUUID();
+
+    QaOutcome out = ask("guest", last, QaKind.FREE, "hi hi hi hi hi");
+
+    assertThat(out).isInstanceOf(Busy.class);
+    assertThat(((Busy) out).text()).isEqualTo("MỎI-RỒI");
+    assertThat(repo.readings).doesNotContainKey(last);
+    assertThat(provider.requests).isEmpty();
+    // another subject is not affected
+    assertThat(ask("acc", UUID.randomUUID(), QaKind.PAID, "hi hi hi hi hi"))
+        .isInstanceOf(Refused.class);
   }
 
   @Test

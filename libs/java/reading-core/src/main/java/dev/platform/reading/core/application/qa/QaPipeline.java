@@ -45,6 +45,13 @@ import org.slf4j.LoggerFactory;
 public final class QaPipeline<C> implements QaRegenerationPort {
   private static final Logger LOG = LoggerFactory.getLogger(QaPipeline.class);
   private static final int MAX_FOLLOW_UPS = 2;
+
+  /**
+   * Refused questions a subject may store per VN day. Refusals cost no model call, but each one is
+   * a row: past this a spammer gets the busy frame and nothing is written.
+   */
+  public static final int MAX_REFUSED_PER_DAY = 30;
+
   private static final double TEMPERATURE = 0.6;
   private static final Duration FIRST_RETRY = RetryBackoff.next(1);
   private static final int HISTORY_LIMIT = 50;
@@ -328,6 +335,16 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   private Prepared refuse(
       AskCommand cmd, IdentitySubject subject, String question, RefusalReason reason) {
     UUID id = cmd.readingId();
+    Instant now = clock.instant();
+    if (repo.countRefusedSince(subject.id(), quotaMidnight(now)) >= MAX_REFUSED_PER_DAY) {
+      LOG.warn("qa refusal cap reached reading_id={} reason={}", id, reason);
+      return new Prepared.Immediate(
+          id,
+          cmd.kind(),
+          cmd.topicKey(),
+          0,
+          new Busy(site.frame(Frame.BUSY, cmd.lang()), Busy.Reason.LIMIT));
+    }
     QaReading reading =
         QaReading.create(
             id,
@@ -338,7 +355,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             "",
             QaStatus.REFUSED,
             reason.name(),
-            clock.instant());
+            now);
     NewMessage first = new NewMessage(0, id, cipher.encrypt(aad(id, 0), question), null);
     if (!store.insert(reading, first)) {
       throw new QaConflictException("reading_in_progress");

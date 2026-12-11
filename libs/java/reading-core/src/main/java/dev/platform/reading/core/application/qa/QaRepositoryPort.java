@@ -170,6 +170,9 @@ public interface QaRepositoryPort {
 
   int countFollowUps(UUID readingId);
 
+  /** The subject's REFUSED readings created at or after {@code since} (a day's refusals). */
+  int countRefusedSince(UUID subjectId, Instant since);
+
   /** Any reading still owed an answer or a refund ({@link QaReading#owed()}). */
   boolean anyInProgress(UUID subjectId);
 

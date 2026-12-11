@@ -542,6 +542,18 @@ public class JdbcQaRepository implements QaRepositoryPort {
   }
 
   @Override
+  public int countRefusedSince(UUID subjectId, Instant since) {
+    Integer n =
+        jdbc.queryForObject(
+            "select count(*) from qa_reading where subject_id = ? and status = 'REFUSED'"
+                + " and created_at >= ?",
+            Integer.class,
+            subjectId,
+            java.sql.Timestamp.from(since));
+    return n == null ? 0 : n;
+  }
+
+  @Override
   public boolean anyInProgress(UUID subjectId) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(

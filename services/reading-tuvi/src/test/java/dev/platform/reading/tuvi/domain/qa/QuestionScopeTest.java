@@ -35,6 +35,10 @@ class QuestionScopeTest {
         "how are you | CHITCHAT",
         "where are you from | CHITCHAT",
         "nay ăn cá được không | DAILY_TRIVIA",
+        "mai tôi có nên mang ô không | DAILY_TRIVIA",
+        "mai co nen mang ao mua khong | DAILY_TRIVIA",
+        "viết giúp tôi cái CV xin việc | OUT_OF_SCOPE",
+        "tôi có nên viết đơn ly hôn không | IN_SCOPE",
         // typed without diacritics, teen code or a short follow-up: still a question
         "nam nay toi co binh an khong | IN_SCOPE",
         "con muon hoi ve chuyen gia dinh | IN_SCOPE",
