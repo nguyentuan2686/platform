@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { securityHeaders } from "@platform/web-core/securityHeaders";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -20,6 +21,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: { "/vi/chia-se/[shareId]/the.png": ["./src/fonts/**/*"] },
   async headers() {
     return [
+      // First: a later rule that sets the same header (the no-referrer pages) overrides it.
+      { source: "/:path*", headers: securityHeaders({ dev: process.env.NODE_ENV === "development" }) },
       {
         // The reset and verification pages carry a one-time token in their URL: never sent as a Referer.
         source: "/vi/dang-nhap/dat-lai-mat-khau",

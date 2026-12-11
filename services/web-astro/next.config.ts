@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { securityHeaders } from "@platform/web-core/securityHeaders";
 
 const config: NextConfig = {
   output: "standalone",
@@ -11,6 +12,9 @@ const config: NextConfig = {
   poweredByHeader: false,
   experimental: { cpus: 2 },
   outputFileTracingIncludes: { "/api/places": ["./data/**"] },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders({ dev: process.env.NODE_ENV === "development" }) }];
+  },
 };
 
 export default createNextIntlPlugin()(config);
