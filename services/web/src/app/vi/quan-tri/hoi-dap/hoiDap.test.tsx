@@ -8,7 +8,7 @@ const m = vi.hoisted(() => ({
   }),
   revalidatePath: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ notFound: () => m.notFound() }));
+vi.mock("next/navigation", () => ({ notFound: () => m.notFound(), usePathname: () => "/vi/quan-tri/hoi-dap" }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
 vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 
@@ -73,12 +73,27 @@ const THREAD = {
   review: { rating: "bad", note: "Thiếu thời điểm", reviewed_at: "2026-12-10T04:00:00Z" },
 };
 
+const W = (n: number) => ({ total: n * 10, today: n, d7: n * 2, d30: n * 3, prev_d30: n * 2, prev_d7: n });
+const series = Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, value: i % 3 }));
+const DASH = {
+  questions: W(4),
+  follow_ups: W(1),
+  answered: W(3),
+  unanswered: { pending: 1, retrying: 0, failed: 2, refund_pending: 0, refused_d30: 1 },
+  by_kind_d30: { paid: 5, free: 6, admin: 1 },
+  by_topic_d30: [{ topic: "SuNghiep", count: 7 }],
+  latency_ms_d7: { avg: 1500, p95: 4200 },
+  llm: { requests: W(5), cost_micro_usd: W(120000), by_provider_d30: [{ provider: "cerebras", requests: 9, prompt_tokens: 1000, completion_tokens: 500, cost_micro_usd: 3000, exhausted_until: null }] },
+  features: { chart: W(1), number_check: W(1), year: W(1), today: W(1) },
+  series: { questions: series, answered: series, unanswered: series, llm_cost_micro_usd: series },
+  recent: [],
+};
 type Call = { url: string; method: string; headers: Headers; raw?: string };
 let calls: Call[];
 let next: (url: string) => Response;
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const route = (url: string) => (url.includes("/stats") ? json(200, { today: WINDOW, week: WINDOW }) : url.includes(RID) ? json(200, THREAD) : json(200, LIST));
+const route = (url: string) => url.includes("/dashboard") ? json(200, DASH) : (url.includes("/stats") ? json(200, { today: WINDOW, week: WINDOW }) : url.includes(RID) ? json(200, THREAD) : json(200, LIST));
 const sp = (o: Record<string, string> = {}) => ({ searchParams: Promise.resolve(o) });
 function form(fields: Record<string, string>): FormData {
   const f = new FormData();
@@ -130,10 +145,10 @@ describe("/vi/quan-tri/hoi-dap", () => {
   });
 
   it("lists with the URL filters, the admin token and the admin's account id, and shows the stats", async () => {
-    next = (url) => (url.includes("/stats") ? route(url) : json(200, { ...LIST, page: 2 }));
+    next = (url) => (url.includes("/stats") || url.includes("/dashboard") ? route(url) : json(200, { ...LIST, page: 2 }));
     render(await AdminQaPage(sp({ q: " tình duyên ", topic: "TinhDuyen", source: "llm", kind: "", page: "2" })));
 
-    const list = calls.find((c) => !c.url.includes("/stats"));
+    const list = calls.find((c) => c.url.includes("/tuvi/admin/qa?"));
     expect(list?.url).toBe("http://localhost:8083/tuvi/admin/qa?topic=TinhDuyen&source=llm&q=t%C3%ACnh+duy%C3%AAn&page=2");
     for (const c of calls) {
       expect(c.headers.get("x-admin-token")).toBe(TOKEN);
@@ -146,16 +161,35 @@ describe("/vi/quan-tri/hoi-dap", () => {
     expect(screen.getAllByText(/từ chối 25%/)).toHaveLength(2);
     expect(screen.getAllByText(/trung bình 1,5 giây, p95 4,2 giây/)).toHaveLength(2);
     expect((screen.getByLabelText("Tìm trong câu hỏi và trả lời") as HTMLInputElement).value).toBe("tình duyên");
-    expect(screen.getByRole("link", { name: "Thanh toán" }).getAttribute("href")).toBe("/vi/quan-tri");
+    expect(screen.getByRole("link", { name: "Thanh toán" }).getAttribute("href")).toBe("/vi/quan-tri/thanh-toan");
     expect(screen.getByRole("link", { name: /Trang trước/ }).getAttribute("href")).toBe(
       "/vi/quan-tri/hoi-dap?topic=TinhDuyen&source=llm&q=t%C3%ACnh+duy%C3%AAn",
     );
   });
 
   it("says how far a text search scanned", async () => {
-    next = (url) => (url.includes("/stats") ? route(url) : json(200, { ...LIST, search: { scanned: 2000, limit: 2000, truncated: true } }));
+    next = (url) => (url.includes("/stats") || url.includes("/dashboard") ? route(url) : json(200, { ...LIST, search: { scanned: 2000, limit: 2000, truncated: true } }));
     render(await AdminQaPage(sp({ q: "x" })));
     expect(screen.getByText(/khớp trong 2000 cuộc gần nhất đã quét \(chỉ quét tối đa 2000/)).toBeTruthy();
+  });
+
+  it("filters to unanswered readings and shows the 30-day numbers with the waiting count", async () => {
+    render(await AdminQaPage(sp({ status: "unanswered", topic: "TaiLoc" })));
+    const list = calls.find((c) => c.url.includes("/tuvi/admin/qa?"));
+    expect(list?.url).toBe("http://localhost:8083/tuvi/admin/qa?topic=TaiLoc&status=unanswered");
+    expect(calls.some((c) => c.url === "http://localhost:8083/tuvi/admin/dashboard")).toBe(true);
+    expect(screen.getByText("Chưa trả lời (3)").getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Tất cả" }).getAttribute("href")).toBe("/vi/quan-tri/hoi-dap?topic=TaiLoc");
+    expect(screen.getByRole("group", { name: "Câu hỏi" }).textContent).toContain("12");
+    expect((document.querySelector('input[type="hidden"][name="status"]') as HTMLInputElement).value).toBe("unanswered");
+  });
+
+  it("ignores an unknown status and still lists when the dashboard is down", async () => {
+    next = (url) => (url.includes("/dashboard") ? json(503, { status: 503 }) : route(url));
+    render(await AdminQaPage(sp({ status: "everything" })));
+    expect(calls.find((c) => c.url.includes("/tuvi/admin/qa"))?.url).toBe("http://localhost:8083/tuvi/admin/qa");
+    expect(screen.getByText(/Số liệu 30 ngày: Không tải được/)).toBeTruthy();
+    expect(screen.getByText(/Năm nay tình duyên của tôi/)).toBeTruthy();
   });
 
   it("shows a message, never the token, when reading-tuvi refuses or is down", async () => {

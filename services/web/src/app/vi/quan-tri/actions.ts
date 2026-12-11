@@ -10,7 +10,9 @@ import { requireAdmin } from "./admin";
 /** Never carries the admin token or upstream detail: labels only. */
 export type AdminState = { ok: string; error?: never } | { error: string; ok?: never } | null;
 
-const PAGE = "/vi/quan-tri";
+/** The queue lives on the payments page; the dashboard shows its counts. */
+const PAGES = ["/vi/quan-tri/thanh-toan", "/vi/quan-tri"];
+const refresh = () => PAGES.forEach((p) => revalidatePath(p));
 const RESOLUTIONS: readonly Resolution[] = ["REFUNDED_MANUALLY", "IGNORED"];
 
 function txId(fd: FormData): number | null {
@@ -41,7 +43,7 @@ export async function assignAction(_prev: AdminState, fd: FormData): Promise<Adm
     if (e instanceof UpstreamProblem && e.status === 409) return { error: unmatchedReasonLabel(e.reason) };
     return upstreamMessage(e, "admin-assign");
   }
-  revalidatePath(PAGE);
+  refresh();
   return { ok: `Đã gán giao dịch #${id} cho đơn ${code}.` };
 }
 
@@ -59,7 +61,7 @@ export async function resolveAction(_prev: AdminState, fd: FormData): Promise<Ad
   } catch (e) {
     return upstreamMessage(e, "admin-resolve");
   }
-  revalidatePath(PAGE);
+  refresh();
   return { ok: `Đã đóng giao dịch #${id}.` };
 }
 
@@ -73,6 +75,6 @@ export async function completeRefundAction(_prev: AdminState, fd: FormData): Pro
   } catch (e) {
     return upstreamMessage(e, "admin-refund-complete");
   }
-  revalidatePath(PAGE);
+  refresh();
   return { ok: "Đã ghi nhận chuyển trả." };
 }

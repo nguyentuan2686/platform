@@ -5,8 +5,8 @@ import { formatDateTimeVn } from "@/lib/format";
 import { UpstreamProblem } from "@/lib/http";
 import { adminQaThread, type AdminQaThread } from "@/lib/qaAdmin";
 import { topicLabel } from "@/lib/topics";
-import { AdminShell } from "@platform/web-core/ui/AdminShell";
-import { ADMIN_NAV_LABEL, ADMIN_SECTIONS, requireAdmin } from "../../admin";
+import { AdminFrame } from "../../AdminFrame";
+import { requireAdmin } from "../../admin";
 import { ReviewForm } from "../ReviewForm";
 import { KIND_LABEL, SOURCE_LABEL, statusLabel, took } from "../labels";
 
@@ -34,11 +34,7 @@ export default async function AdminQaThreadPage({ params }: { params: Promise<{ 
   const t = await load(accountId, id);
 
   return (
-    <AdminShell
-      sections={ADMIN_SECTIONS.filter((s) => s.key !== "qa")}
-      extra={[{ label: "‹ Danh sách hỏi đáp", href: "/vi/quan-tri/hoi-dap" }]}
-      label={ADMIN_NAV_LABEL}
-    >
+    <AdminFrame current="qa" extra={[{ label: "‹ Danh sách hỏi đáp", href: "/vi/quan-tri/hoi-dap" }]}>
       {"error" in t ? (
         <p className="field-error" role="alert">
           {t.error}
@@ -77,6 +73,6 @@ export default async function AdminQaThreadPage({ params }: { params: Promise<{ 
           <ReviewForm readingId={t.reading_id} rating={t.review?.rating ?? null} note={t.review?.note ?? ""} />
         </>
       )}
-    </AdminShell>
+    </AdminFrame>
   );
 }

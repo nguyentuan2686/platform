@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <main className="legal">
       <h1>Chính sách riêng tư</h1>
-      <p className="updated">Cập nhật ngày 10/12/2026</p>
+      <p className="updated">Cập nhật ngày 11/12/2026</p>
 
       <h2>Dữ liệu chúng tôi thu thập</h2>
       <ul>
@@ -34,6 +34,14 @@ export default function PrivacyPage() {
       <p>
         Chúng tôi không dùng cookie quảng cáo hay theo dõi. Cookie phiên đăng nhập chỉ để nhận ra bạn và không đọc
         được bằng mã chạy trên trình duyệt.
+      </p>
+      <p>
+        Để biết trang nào được xem nhiều, trang web tự đếm lượt xem, không dùng công cụ thống kê bên ngoài và không đặt
+        cookie nào cho việc này. Mỗi lượt chỉ ghi lại trang đã xem (không có mã riêng trong địa chỉ), nguồn đến (ví dụ
+        Google, Facebook, Zalo, chỉ tên trang nguồn), loại thiết bị (điện thoại, máy tính bảng, máy tính) và ngày. Để
+        đếm số người xem trong một ngày, máy chủ tính một mã băm từ ngày, địa chỉ IP và trình duyệt của bạn; địa chỉ IP
+        và thông tin trình duyệt không được lưu, mã băm đổi mỗi ngày nên không nối được các ngày với nhau, và bị xóa sau
+        35 ngày.
       </p>
       <p>
         Họ tên bạn nhập ở biểu mẫu lá số chỉ dùng để hiển thị: nó được lưu cùng thông tin đã nhập ngay trên trình duyệt
