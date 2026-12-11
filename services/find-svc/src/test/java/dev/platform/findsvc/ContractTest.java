@@ -25,7 +25,13 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@WebMvcTest({InfoController.class, ProfileController.class})
+@WebMvcTest({
+  InfoController.class,
+  ProfileController.class,
+  dev.platform.findsvc.adapter.in.web.CatalogController.class,
+  dev.platform.findsvc.adapter.in.web.PostController.class,
+  dev.platform.findsvc.adapter.in.web.PostImageController.class
+})
 // Fully qualified, not imported: an import of dev.platform.starter would sort above or below this
 // service's own dev.platform.<pkg> imports depending on its name, and fail Spotless for some names.
 @Import(dev.platform.starter.web.PlatformWebAutoConfiguration.class)
@@ -38,6 +44,10 @@ class ContractTest {
   @MockitoBean GetInfoUseCase getInfo;
   @MockitoBean dev.platform.findsvc.application.ProfileService profiles;
   @MockitoBean dev.platform.findsvc.application.port.IdentityPort identity;
+  @MockitoBean dev.platform.findsvc.domain.place.ProvinceCatalog provinces;
+  @MockitoBean dev.platform.findsvc.application.DictionaryDocument dictionary;
+  @MockitoBean dev.platform.findsvc.application.PostService posts;
+  @MockitoBean dev.platform.findsvc.application.ImageService images;
 
   @Test
   void every_path_and_method_in_the_spec_is_served() {
@@ -61,7 +71,23 @@ class ContractTest {
     }
 
     assertThat(declared)
-        .containsExactlyInAnyOrder("GET /v1/info", "GET /find/me/profile", "PUT /find/me/profile");
+        .containsExactlyInAnyOrder(
+            "GET /v1/info",
+            "GET /find/catalog/provinces",
+            "GET /find/catalog/dictionary",
+            "GET /find/me/profile",
+            "PUT /find/me/profile",
+            "POST /find/posts",
+            "GET /find/posts",
+            "GET /find/me/posts",
+            "GET /find/posts/{id}",
+            "PUT /find/posts/{id}",
+            "DELETE /find/posts/{id}",
+            "POST /find/posts/{id}/status",
+            "POST /find/posts/{id}/renew",
+            "POST /find/posts/{id}/images",
+            "DELETE /find/posts/{id}/images/{imageId}",
+            "GET /find/images/{imageId}");
     assertThat(served).containsAll(declared);
   }
 

@@ -3,8 +3,12 @@ info:
   title: find-svc
   version: 1.0.0
   description: >-
-    find-svc: the Find site API (profile now, posts and matching later). The sample
-    GET /v1/info stays as a liveness hint; the contract tests check every path below against the served routes and schemas.
+    find-svc: the Find site API (profile, catalog, posts and post images). Every route needs the
+    X-Internal-Token header (the platform's internal call token); routes marked with the bearer
+    scheme also need `Authorization: Bearer <identity session>` of a registered account (a guest
+    session is 403 `account_required`). Errors are `application/problem+json` with `reason` and
+    `trace_id`. The sample GET /v1/info stays as a liveness hint; the contract tests check every
+    path below against the served routes and schemas.
 paths:
   /health/live:
     get:
@@ -22,6 +26,38 @@ paths:
           description: Ready to serve traffic.
         '503':
           description: Not ready.
+  /find/catalog/provinces:
+    get:
+      operationId: searchProvinces
+      summary: Search the province catalog (new and pre-merger names), accent- and case-insensitive
+      parameters:
+        - {name: q, in: query, schema: {type: string, default: ''}}
+        - {name: limit, in: query, schema: {type: integer, default: 10, minimum: 1, maximum: 20}, description: Clamped to 1..20.}
+      responses:
+        '200':
+          description: Matches, best first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ProvinceHit'}
+  /find/catalog/dictionary:
+    get:
+      operationId: getDictionary
+      summary: The merged dictionary (item categories, species and breeds, colors, materials, place types, purpose topics)
+      description: The version is the ETag; send it back in If-None-Match to get 304.
+      parameters:
+        - {name: If-None-Match, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: The dictionary document.
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {type: object}
+        '304':
+          description: Unchanged since the given ETag.
   /find/me/profile:
     get:
       operationId: getProfile
@@ -34,30 +70,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Profile'
-        '401':
-          description: reason unauthenticated
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+        '401': {$ref: '#/components/responses/Problem'}
         '403':
           description: reason account_required (guest session)
           content:
             application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+              schema: {$ref: '#/components/schemas/Problem'}
         '404':
           description: reason profile_missing
           content:
             application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+              schema: {$ref: '#/components/schemas/Problem'}
         '503':
           description: reason identity_unavailable
           content:
             application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+              schema: {$ref: '#/components/schemas/Problem'}
     put:
       operationId: putProfile
       summary: Create or replace the caller's find profile (consent mandatory, 16+)
@@ -79,14 +107,249 @@ paths:
           description: reason under_16, invalid_birth_year or consent_required (or a validation error)
           content:
             application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '401':
-          description: reason unauthenticated
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
         '403':
           description: reason account_required
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '503':
           description: reason identity_unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/posts:
+    post:
+      operationId: createPost
+      summary: Create a post (needs a profile; 5 posts per day per owner)
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PostInput'}
+      responses:
+        '201':
+          description: Created; the Location header is /find/posts/{id}.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        '400':
+          description: Validation failed; `errors` lists every field with its reason.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403':
+          description: reason profile_missing, age_restricted or account_required
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: reason rate_limited
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    get:
+      operationId: listPosts
+      summary: Public list of open posts, newest first, keyset paged
+      parameters:
+        - {name: domain, in: query, schema: {$ref: '#/components/schemas/PostDomain'}}
+        - {name: side, in: query, schema: {$ref: '#/components/schemas/Side'}}
+        - {name: province, in: query, schema: {type: string}, description: A new or old province code.}
+        - {name: cursor, in: query, schema: {type: string}, description: The opaque next_cursor of the previous page.}
+        - {name: limit, in: query, schema: {type: integer, default: 20, minimum: 1, maximum: 50}, description: Clamped to 1..50.}
+      responses:
+        '200':
+          description: A page of posts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostPage'}
+        '400':
+          description: Unknown province or invalid cursor.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/me/posts:
+    get:
+      operationId: listMyPosts
+      summary: All of the caller's posts in any status, newest first
+      security: [{bearer: []}]
+      responses:
+        '200':
+          description: The caller's posts (no next_cursor).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostPage'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403':
+          description: reason account_required
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/posts/{id}:
+    get:
+      operationId: getPost
+      summary: One post. The bearer token is optional and only sets `mine` and exact coordinates for the owner.
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+      responses:
+        '200':
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostView'}
+        '404':
+          description: reason not_found (also a hidden post seen by a non-owner)
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    put:
+      operationId: replacePost
+      summary: Replace a post's content (the domain cannot change)
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PostInput'}
+      responses:
+        '204': {description: Replaced.}
+        '400':
+          description: Validation failed or reason domain_change.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: reason post_hidden
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      operationId: deletePost
+      summary: Delete a post with its images and document hashes
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+      security: [{bearer: []}]
+      responses:
+        '204': {description: Deleted.}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: reason post_hidden
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/posts/{id}/status:
+    post:
+      operationId: setPostStatus
+      summary: Mark a post RESOLVED or reopen it (OPEN)
+      security: [{bearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [OPEN, RESOLVED]}
+      responses:
+        '204': {description: Updated.}
+        '400':
+          description: Any other status (field status, reason invalid).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: reason post_hidden
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/posts/{id}/renew:
+    post:
+      operationId: renewPost
+      summary: Extend a post by 30 days from now
+      security: [{bearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+      responses:
+        '204': {description: Renewed.}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: reason post_hidden or not_renewable (PURPOSE posts end with their date range)
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/posts/{id}/images:
+    post:
+      operationId: uploadPostImage
+      summary: Attach an image (JPEG/PNG/WebP; re-encoded to JPEG, EXIF stripped, size limited)
+      security: [{bearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '201':
+          description: Stored; the Location header is /find/images/{id}.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        '400':
+          description: Not an image, too large or too many pixels.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: Image limit per post reached or post hidden.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /find/posts/{id}/images/{imageId}:
+    delete:
+      operationId: deletePostImage
+      summary: Remove an image from the caller's post
+      security: [{bearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/PostId'}
+        - {name: imageId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed.}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /find/images/{imageId}:
+    get:
+      operationId: getImage
+      summary: An image's JPEG bytes (immutable, cacheable)
+      parameters:
+        - {name: imageId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The JPEG.
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+        '404': {$ref: '#/components/responses/NotFound'}
   /v1/info:
     get:
       operationId: getInfo
@@ -107,10 +370,36 @@ paths:
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
+  parameters:
+    PostId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Problem:
+      description: reason unauthenticated (or another problem)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: reason not_found (also another owner's post)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
   schemas:
     Gender:
       type: string
       enum: [MALE, FEMALE, OTHER]
+    PostDomain:
+      type: string
+      enum: [LOST_ITEM, PET, PURPOSE, ROOMMATE]
+    Side:
+      type: string
+      enum: [LOST, FOUND, SEEK]
+    PostStatus:
+      type: string
+      enum: [OPEN, RESOLVED, EXPIRED, HIDDEN]
     ProfileInput:
       type: object
       required: [gender, birth_year, consent]
@@ -127,6 +416,99 @@ components:
         birth_year: {type: integer}
         age: {type: integer}
         consent_at: {type: string, format: date-time}
+    ProvinceHit:
+      type: object
+      required: [code, name, old]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        new_code: {type: string}
+        new_name: {type: string}
+        old: {type: boolean, description: True when the match is a pre-merger province.}
+    Location:
+      type: object
+      properties:
+        province_new: {type: string, description: Province code after the merger (required on input).}
+        province_old: {type: string, description: Pre-merger province code, must map to province_new.}
+        ward: {type: string, maxLength: 80}
+        landmarks: {type: array, maxItems: 5, items: {type: string, maxLength: 80}}
+        lat: {type: number, minimum: 8, maximum: 24, description: Both lat and lng or neither. Rounded to 0.005 for non-owners.}
+        lng: {type: number, minimum: 102, maximum: 110}
+    Attributes:
+      type: object
+      description: >-
+        Keys depend on the post domain; unknown keys are refused. LOST_ITEM: category, color,
+        material, brand. PET: species, breed, color, marks, collar (bool), pet_name. PURPOSE: topic,
+        subtopic, people_needed, want_gender (ANY|MALE|FEMALE), age_min, age_max, level, budget_min,
+        budget_max, transport, subject, grade. ROOMMATE: areas, radius_km, want_gender, budget_min,
+        budget_max, move_in_date, has_room, school, hometown_province, cleanliness (1-5), schedule
+        (EARLY|LATE), smoking and pets (YES|NO|INTOLERANT).
+      additionalProperties: true
+    PostInput:
+      type: object
+      required: [domain, side, location, attributes]
+      properties:
+        domain: {$ref: '#/components/schemas/PostDomain'}
+        side: {$ref: '#/components/schemas/Side'}
+        title: {type: string, maxLength: 120, description: Generated when blank.}
+        description: {type: string, maxLength: 2000}
+        location: {$ref: '#/components/schemas/Location'}
+        event_date: {type: string, format: date, description: LOST_ITEM and PET; not in the future, at most a year old.}
+        date_from: {type: string, format: date, description: PURPOSE.}
+        date_to: {type: string, format: date, description: PURPOSE; at most 365 days after date_from.}
+        attributes: {$ref: '#/components/schemas/Attributes'}
+        doc_number: {type: string, maxLength: 64, description: Write-only. LOST_ITEM document categories only; stored as a keyed hash, never returned.}
+        doc_holder_name: {type: string, maxLength: 120, description: Write-only, like doc_number.}
+    Created:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+    PostView:
+      type: object
+      required: [id, domain, side, title, location, status, expires_at, attributes, images, mine, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        domain: {$ref: '#/components/schemas/PostDomain'}
+        side: {$ref: '#/components/schemas/Side'}
+        title: {type: string}
+        description: {type: string}
+        location: {$ref: '#/components/schemas/Location'}
+        event_date: {type: string, format: date}
+        date_from: {type: string, format: date}
+        date_to: {type: string, format: date}
+        status: {$ref: '#/components/schemas/PostStatus'}
+        expires_at: {type: string, format: date-time}
+        attributes: {$ref: '#/components/schemas/Attributes'}
+        images:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: {type: string, format: uuid}
+        mine: {type: boolean}
+        created_at: {type: string, format: date-time}
+    PostSummary:
+      type: object
+      required: [id, domain, side, title, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        domain: {$ref: '#/components/schemas/PostDomain'}
+        side: {$ref: '#/components/schemas/Side'}
+        title: {type: string}
+        province_new: {type: string}
+        status: {$ref: '#/components/schemas/PostStatus'}
+        created_at: {type: string, format: date-time}
+        thumbnail_image_id: {type: string, format: uuid}
+    PostPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PostSummary'}
+        next_cursor: {type: string, description: Absent on the last page.}
     Info:
       type: object
       required: [service]
@@ -154,14 +536,19 @@ components:
           type: string
         reason:
           type: string
-          description: Machine-readable reason (unauthenticated, account_required, identity_unavailable, profile_missing, under_16, invalid_birth_year, consent_required).
+          description: >-
+            Machine-readable reason (unauthenticated, account_required, identity_unavailable,
+            profile_missing, age_restricted, under_16, invalid_birth_year, consent_required,
+            not_found, post_hidden, not_renewable, rate_limited, or the first validation reason).
         errors:
           type: array
           items:
             type: object
-            required: [field, message]
+            required: [field]
             properties:
               field:
+                type: string
+              reason:
                 type: string
               message:
                 type: string
