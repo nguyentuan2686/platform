@@ -16,7 +16,6 @@ import dev.platform.findsvc.domain.post.PostStatus;
 import dev.platform.findsvc.domain.post.Side;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -151,6 +150,5 @@ class ImageServiceTest {
 
     posts.delete(id);
     assertThat(service.content(image)).isEmpty();
-    assertThat(List.of(image)).hasSize(1);
   }
 }

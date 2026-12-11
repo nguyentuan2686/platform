@@ -216,4 +216,85 @@ class JavaImageProcessorTest {
     assertThat(result.jpeg().length).isLessThanOrEqualTo(300 * 1024);
     assertThat(Math.max(result.width(), result.height())).isLessThanOrEqualTo(1280);
   }
+
+  /** A PNG that declares {@code w}x{@code h} and carries no pixel data at all. */
+  static byte[] pngDeclaring(int w, int h) {
+    var out = new ByteArrayOutputStream();
+    out.writeBytes(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+    var ihdr = java.nio.ByteBuffer.allocate(13);
+    ihdr.putInt(w).putInt(h).put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0);
+    chunk(out, "IHDR", ihdr.array());
+    chunk(out, "IEND", new byte[0]);
+    return out.toByteArray();
+  }
+
+  private static void chunk(ByteArrayOutputStream out, String type, byte[] data) {
+    var crc = new java.util.zip.CRC32();
+    crc.update(type.getBytes(StandardCharsets.US_ASCII));
+    crc.update(data);
+    out.writeBytes(java.nio.ByteBuffer.allocate(4).putInt(data.length).array());
+    out.writeBytes(type.getBytes(StandardCharsets.US_ASCII));
+    out.writeBytes(data);
+    out.writeBytes(java.nio.ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+  }
+
+  /** A WebP (VP8X) header declaring a {@code w}x{@code h} canvas and nothing else. */
+  static byte[] webpDeclaring(int w, int h) {
+    var vp8x = java.nio.ByteBuffer.allocate(18).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    vp8x.put("VP8X".getBytes(StandardCharsets.US_ASCII)).putInt(10).putInt(0);
+    vp8x.put((byte) ((w - 1) & 0xFF))
+        .put((byte) (((w - 1) >> 8) & 0xFF))
+        .put((byte) ((w - 1) >> 16));
+    // Height is written below; ByteBuffer is full after 3 more bytes.
+    var out = new ByteArrayOutputStream();
+    out.writeBytes("RIFF".getBytes(StandardCharsets.US_ASCII));
+    out.writeBytes(
+        java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(22).array());
+    out.writeBytes("WEBP".getBytes(StandardCharsets.US_ASCII));
+    out.write(vp8x.array(), 0, 15);
+    out.write((h - 1) & 0xFF);
+    out.write(((h - 1) >> 8) & 0xFF);
+    out.write((h - 1) >> 16);
+    return out.toByteArray();
+  }
+
+  @Test
+  void a_png_declaring_50000x50000_is_refused_from_its_header_without_decoding() {
+    var bomb = pngDeclaring(50_000, 50_000);
+
+    var start = System.nanoTime();
+    assertThatThrownBy(() -> processor.process(bomb))
+        .isInstanceOfSatisfying(
+            ImageRejected.class, e -> assertThat(e.reason()).isEqualTo("too_large"));
+
+    assertThat(bomb.length).isLessThan(100);
+    assertThat(java.time.Duration.ofNanos(System.nanoTime() - start))
+        .isLessThan(java.time.Duration.ofSeconds(2));
+  }
+
+  @Test
+  void a_png_just_over_the_40_million_pixel_cap_is_too_large() {
+    assertThatThrownBy(() -> processor.process(pngDeclaring(8_000, 5_001)))
+        .isInstanceOfSatisfying(
+            ImageRejected.class, e -> assertThat(e.reason()).isEqualTo("too_large"));
+  }
+
+  @Test
+  void a_webp_declaring_20_million_pixels_is_too_large_before_decoding() {
+    assertThatThrownBy(() -> processor.process(webpDeclaring(5_000, 4_000)))
+        .isInstanceOfSatisfying(
+            ImageRejected.class, e -> assertThat(e.reason()).isEqualTo("too_large"));
+  }
+
+  @Test
+  void a_big_but_allowed_png_is_decoded_subsampled_and_shrunk() throws Exception {
+    // 6000x5000 = 30 MP, under the cap: ends at 1280x1067 without a full-size raster.
+    var image = new BufferedImage(6000, 5000, BufferedImage.TYPE_BYTE_GRAY);
+    var png = encode(image, "png");
+
+    var result = processor.process(png);
+
+    assertThat(result.width()).isEqualTo(1280);
+    assertThat(result.height()).isBetween(1060, 1070);
+  }
 }

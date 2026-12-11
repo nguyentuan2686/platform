@@ -27,11 +27,15 @@ import org.slf4j.LoggerFactory;
  * com.drewnoakes:metadata-extractor} (Apache-2.0), then a fresh JPEG encode of the pixels only, so
  * no EXIF, GPS, XMP or ICC data can survive.
  *
+ * <p>EXIF orientation is applied for JPEG input only (PNG and WebP are taken as upright).
+ *
  * <p>Accepted by magic bytes: JPEG, PNG and WebP. WebP is decoded by the TwelveMonkeys {@code
  * imageio-webp} plugin (BSD-3-Clause, pure Java, no native code), which registers itself with
  * ImageIO. The output is a JPEG whose long edge is at most 1280 px and which is at most 300 KB:
  * quality steps down from 0.85, and if that is not enough the picture shrinks by a fifth and the
- * quality ladder restarts.
+ * quality ladder restarts. Pictures above 40 million pixels are refused before decoding; larger
+ * JPEG and PNG are decoded subsampled by the standard readers, while WebP, whose reader is not
+ * known to honour subsampling, is refused above 16 million pixels.
  */
 public class JavaImageProcessor implements ImageProcessor {
 
@@ -50,13 +54,13 @@ public class JavaImageProcessor implements ImageProcessor {
       throw new ImageRejected("unsupported_type");
     }
     try {
-      var decoded = decode(input);
+      var decoded = decode(input, type);
       var scaled = fit(decoded, ImagePolicy.MAX_LONG_EDGE);
       var oriented = orient(scaled, type == Type.JPEG ? orientation(input) : 1);
       return encode(oriented);
     } catch (ImageRejected rejected) {
       throw rejected;
-    } catch (IOException | RuntimeException | OutOfMemoryError e) {
+    } catch (IOException | RuntimeException e) {
       log.debug("image not decodable: {}", e.toString());
       throw new ImageRejected("unreadable");
     }
@@ -98,7 +102,7 @@ public class JavaImageProcessor implements ImageProcessor {
   }
 
   /** Decodes to opaque RGB (transparency becomes white); very large pictures are subsampled. */
-  private static BufferedImage decode(byte[] input) throws IOException {
+  private static BufferedImage decode(byte[] input, Type type) throws IOException {
     try (var stream = ImageIO.createImageInputStream(new ByteArrayInputStream(input))) {
       var readers = ImageIO.getImageReaders(stream);
       if (!readers.hasNext()) {
@@ -109,7 +113,10 @@ public class JavaImageProcessor implements ImageProcessor {
         reader.setInput(stream, true, true);
         long width = reader.getWidth(0);
         long height = reader.getHeight(0);
-        if (width <= 0 || height <= 0 || width * height > ImagePolicy.MAX_INPUT_PIXELS) {
+        if (width <= 0
+            || height <= 0
+            || width * height > ImagePolicy.MAX_INPUT_PIXELS
+            || (type == Type.WEBP && width * height > ImagePolicy.MAX_WEBP_PIXELS)) {
           throw new ImageRejected("too_large");
         }
         var param = reader.getDefaultReadParam();
