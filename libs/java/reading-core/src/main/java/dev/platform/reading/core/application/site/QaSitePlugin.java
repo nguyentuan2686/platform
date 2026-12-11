@@ -120,6 +120,8 @@ public interface QaSitePlugin<C> {
   enum Frame {
     BUSY,
     RETRY,
+    /** A follow-up whose every answer only repeated the thread: it was already answered. */
+    REPEAT,
     QUEUED,
     REFUNDED,
     DISCLAIMER,

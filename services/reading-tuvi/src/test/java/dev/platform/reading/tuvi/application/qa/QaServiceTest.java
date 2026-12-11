@@ -746,6 +746,32 @@ class QaServiceTest {
     assertThat(out.getAll()).contains("rule=repeat");
   }
 
+  /**
+   * Prod 2026-12-11: "quan hệ với bố mẹ" after a family reading that already described them got
+   * "ask again". When every attempt only repeats the thread, the asker is told it was answered.
+   */
+  @Test
+  void a_follow_up_answered_only_by_repeats_says_it_was_already_answered() {
+    String first =
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.";
+    provider.then(first);
+    UUID id = UUID.randomUUID();
+    ask("acc", id, QaKind.PAID, TWO_YEARS);
+    String again =
+        "Con nên mở lòng và nói rõ điều mình mong muốn với người thương, chuyện tình cảm giữ nhịp"
+            + " đều và con cứ thong thả vun đắp.";
+    provider.then(again);
+    provider.then(again);
+
+    QaOutcome follow = followUp(id, "Kể thêm đi");
+
+    assertThat(follow).isInstanceOf(Busy.class);
+    assertThat(((Busy) follow).text()).isEqualTo("ĐÃ-NÓI");
+    assertThat(repo.countFollowUps(id)).isZero();
+  }
+
   /** Eval 2026-12-08: a mostly new follow-up keeps its new sentences, the repeated one dropped. */
   @Test
   void a_mostly_new_follow_up_drops_its_repeated_sentence_without_a_second_call() {

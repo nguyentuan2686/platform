@@ -50,6 +50,7 @@ class KnowledgeFilesTest {
           "qa_queued",
           "qa_busy",
           "qa_retry",
+          "qa_repeat",
           "qa_refunded",
           "qa_extractive",
           "qa_out_of_scope",
@@ -125,7 +126,7 @@ class KnowledgeFilesTest {
     assertThat(keys)
         .containsExactlyInAnyOrderElementsOf(
             FRAME_IDS.stream().map(i -> "tuvi:frame=" + i).toList());
-    assertThat(keys).hasSize(38);
+    assertThat(keys).hasSize(39);
     for (String line : lines) {
       assertThat(JsonMapper.shared().readTree(line).get("status").stringValue())
           .as(line)

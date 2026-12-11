@@ -66,6 +66,11 @@ public class QaFrames {
     return frame("qa_retry");
   }
 
+  /** A follow-up already answered by the thread (every attempt only repeated it; not counted). */
+  public String repeat() {
+    return frame("qa_repeat");
+  }
+
   public String refunded() {
     return frame("qa_refunded");
   }

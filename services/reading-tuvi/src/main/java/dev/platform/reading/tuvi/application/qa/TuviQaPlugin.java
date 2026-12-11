@@ -260,6 +260,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     return switch (frame) {
       case BUSY -> frames.busy();
       case RETRY -> frames.retry();
+      case REPEAT -> frames.repeat();
       case QUEUED -> frames.queued();
       case REFUNDED -> frames.refunded();
       case DISCLAIMER -> frames.disclaimer();
