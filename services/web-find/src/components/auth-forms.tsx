@@ -103,6 +103,7 @@ export function SignupForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
       <h1>Đã tạo tài khoản</h1>
       {recovery && <p className="notice">Mã khôi phục (chỉ hiện một lần, hãy lưu ở nơi riêng tư): <code>{recovery}</code></p>}
       <p>Bước tiếp theo: hoàn tất hồ sơ để đăng tin.</p>
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load so the header shows the new account */}
       <a className="button" href="/ho-so">Hoàn tất hồ sơ</a>
     </section>;
   }

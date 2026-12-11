@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getJson } from "./api";
+import { pickProvince, provinceQuery } from "./posts";
 
 /** GET /find/catalog/provinces hit (new province or a pre-merger one with its new code). */
 export type ProvinceHit = { code: string; name: string; new_code?: string; new_name?: string; old: boolean };
@@ -45,4 +46,35 @@ export function useProvinces(query: string, limit = 10): { hits: ProvinceHit[]; 
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, limit]);
   return state;
+}
+
+const provinceNameCache = new Map<string, Promise<string | undefined>>();
+
+function provinceName(code: string): Promise<string | undefined> {
+  let pending = provinceNameCache.get(code);
+  if (!pending) {
+    pending = getJson<ProvinceHit[]>("catalog/provinces?" + new URLSearchParams({ q: provinceQuery(code), limit: "20" }))
+      .then((hits) => pickProvince(code, hits), () => {
+        // catch-ok: browser code; a failed lookup shows the code and is retried on the next page load
+        provinceNameCache.delete(code);
+        return undefined;
+      });
+    provinceNameCache.set(code, pending);
+  }
+  return pending;
+}
+
+/** Display names for province codes (looked up once per page load); a code without a name yet is absent. */
+export function useProvinceNames(codes: string[]): Map<string, string> {
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const key = [...new Set(codes)].sort().join(",");
+  useEffect(() => {
+    let live = true;
+    const list = key ? key.split(",") : [];
+    Promise.all(list.map(async (code) => [code, await provinceName(code)] as const)).then((pairs) => {
+      if (live) setNames(new Map(pairs.filter((p): p is readonly [string, string] => !!p[1])));
+    });
+    return () => { live = false; };
+  }, [key]);
+  return names;
 }
