@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import dev.platform.payment.adapter.in.web.AdminController;
+import dev.platform.payment.adapter.in.web.AdminStatsController;
 import dev.platform.payment.adapter.in.web.OrderController;
 import dev.platform.payment.adapter.in.web.PayPalWebhookController;
 import dev.platform.payment.adapter.in.web.PaymentExceptionHandler;
@@ -14,6 +15,8 @@ import dev.platform.payment.adapter.in.web.ProductController;
 import dev.platform.payment.adapter.in.web.RefundController;
 import dev.platform.payment.adapter.in.web.SepayWebhookAuthenticator;
 import dev.platform.payment.adapter.in.web.SepayWebhookController;
+import dev.platform.payment.application.AdminStatsPort;
+import dev.platform.payment.application.AdminStatsUseCase;
 import dev.platform.payment.application.AdminUseCase;
 import dev.platform.payment.application.CatalogEntry;
 import dev.platform.payment.application.CatalogUseCase;
@@ -38,11 +41,13 @@ import dev.platform.payment.domain.RefundRequest;
 import dev.platform.payment.domain.RefundStatus;
 import dev.platform.payment.domain.UnmatchedReason;
 import dev.platform.starter.error.NotFoundException;
+import dev.platform.starter.stats.DailyCounts;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +74,7 @@ import tools.jackson.databind.json.JsonMapper;
   SepayWebhookController.class,
   PayPalWebhookController.class,
   AdminController.class,
+  AdminStatsController.class,
   RefundController.class
 })
 @Import({PlatformWebAutoConfiguration.class, PaymentExceptionHandler.class})
@@ -90,6 +96,7 @@ class ContractTest {
   @MockitoBean RecordBankTransactionUseCase recorder;
   @MockitoBean PayPalWebhookUseCase paypalWebhook;
   @MockitoBean AdminUseCase admin;
+  @MockitoBean AdminStatsUseCase adminStats;
   @MockitoBean RefundUseCase refunds;
   @MockitoBean Clock clock;
 
@@ -139,7 +146,9 @@ class ContractTest {
             "POST /admin/unmatched-transactions/{id}/assign",
             "POST /admin/unmatched-transactions/{id}/resolve",
             "GET /admin/refund-requests",
-            "POST /admin/refund-requests/{id}/complete");
+            "POST /admin/refund-requests/{id}/complete",
+            "GET /admin/stats",
+            "GET /admin/orders");
     assertThat(served).containsAll(declared);
   }
 
@@ -246,6 +255,46 @@ class ContractTest {
             mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content(BODY)),
             503);
     assertThat(ContractSupport.componentSchema("Problem").validate(unavailable)).isEmpty();
+  }
+
+  @Test
+  void admin_stats_and_orders_match_the_spec_schema() throws Exception {
+    LocalDate today = LocalDate.of(2026, 12, 11);
+    DailyCounts counts = new DailyCounts(119000, Map.of(today, 119000L));
+    var window = counts.window(today);
+    when(adminStats.stats("tuvi"))
+        .thenReturn(
+            new AdminStatsUseCase.Stats(
+                window,
+                DailyCounts.empty().window(today),
+                window,
+                1,
+                2,
+                window,
+                List.of(new AdminStatsPort.ProductRow("CREDIT_5", 1, 119000)),
+                counts.series(today),
+                counts.series(today)));
+    Order pending = order(Provider.SEPAY);
+    when(adminStats.orders("astro", ACCOUNT, 2))
+        .thenReturn(
+            new AdminStatsUseCase.OrderPage(List.of(new OrderView(pending, "EXPIRED")), 2, false));
+
+    JsonNode stats = body(mvc.perform(get("/admin/stats")), 200);
+    JsonNode orders =
+        body(mvc.perform(get("/admin/orders?site=astro&account_id=" + ACCOUNT + "&page=2")), 200);
+
+    assertThat(ContractSupport.componentSchema("AdminPaymentStats").validate(stats)).isEmpty();
+    assertThat(ContractSupport.componentSchema("AdminOrderList").validate(orders)).isEmpty();
+    assertThat(orders.get("items").get(0).get("status").asString()).isEqualTo("EXPIRED");
+    assertThat(stats.get("series").get("revenue_vnd").size()).isEqualTo(30);
+    JsonNode bad = JsonMapper.shared().readTree("{\"items\":[{}],\"revenue_vnd\":1}");
+    assertThat(ContractSupport.componentSchema("AdminPaymentStats").validate(bad)).isNotEmpty();
+    assertThat(ContractSupport.componentSchema("AdminOrderList").validate(bad)).isNotEmpty();
+    assertThat(mvc.perform(get("/admin/stats?site=x")).andReturn().getResponse().getStatus())
+        .isEqualTo(400);
+    assertThat(
+            mvc.perform(get("/admin/orders?account_id=nope")).andReturn().getResponse().getStatus())
+        .isEqualTo(400);
   }
 
   @Test

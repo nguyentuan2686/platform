@@ -6,11 +6,13 @@ import dev.platform.payment.adapter.in.web.SepayWebhookAuthenticator;
 import dev.platform.payment.adapter.out.identity.IdentityCreditsAdapter;
 import dev.platform.payment.adapter.out.messaging.OutboxPaymentEventsAdapter;
 import dev.platform.payment.adapter.out.paypal.FakePayPalAdapter;
+import dev.platform.payment.adapter.out.persistence.JdbcAdminStatsRepository;
 import dev.platform.payment.adapter.out.persistence.JdbcOrderRepository;
 import dev.platform.payment.adapter.out.persistence.JdbcPriceCatalog;
 import dev.platform.payment.adapter.out.persistence.JdbcProviderTransactions;
 import dev.platform.payment.adapter.out.persistence.JdbcRefundRequests;
 import dev.platform.payment.adapter.out.sepay.SepayApiAdapter;
+import dev.platform.payment.application.AdminStatsUseCase;
 import dev.platform.payment.application.AdminUseCase;
 import dev.platform.payment.application.BankTransactionsPort;
 import dev.platform.payment.application.CatalogUseCase;
@@ -194,6 +196,11 @@ class PaymentConfiguration {
       Clock clock,
       TransactionOperations tx) {
     return new AdminUseCase(orders, transactions, refunds, events, clock, tx);
+  }
+
+  @Bean
+  AdminStatsUseCase adminStatsUseCase(JdbcClient jdbc, Clock clock) {
+    return new AdminStatsUseCase(new JdbcAdminStatsRepository(jdbc), clock);
   }
 
   @Bean

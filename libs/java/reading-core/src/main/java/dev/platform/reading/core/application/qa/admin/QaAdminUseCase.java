@@ -97,7 +97,8 @@ public class QaAdminUseCase {
             to.plusDays(1).atStartOfDay(VN).toInstant(),
             f.topic(),
             f.source(),
-            f.kind());
+            f.kind(),
+            f.unanswered());
     int offset = (f.page() - 1) * size;
     AdminPage page =
         q.isEmpty()

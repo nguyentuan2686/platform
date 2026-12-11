@@ -280,6 +280,14 @@ class QaAdminUseCaseTest {
     assertThat(c.topic()).isEqualTo("SucKhoe");
     assertThat(c.source()).isEqualTo(AdminSource.FAILED);
     assertThat(c.kind()).isEqualTo(AdminKind.FREE);
+    assertThat(c.unanswered()).isFalse();
+  }
+
+  @Test
+  void the_unanswered_filter_reaches_the_sql_criteria() {
+    admin.list(new AdminFilter(null, null, null, null, null, null, 1, 10, true), ADMIN);
+
+    assertThat(port.criteria.get(0).unanswered()).isTrue();
   }
 
   @Test

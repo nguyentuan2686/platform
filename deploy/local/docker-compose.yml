@@ -221,6 +221,8 @@ services:
       # Tử vi admins (questions not charged); empty = none. Local test values only, e.g. local-test-admin.
       ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # The owner's stats API (/admin/**): the same token as web and payment-svc.
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-local-test-admin-token}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     ports:

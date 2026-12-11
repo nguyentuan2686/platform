@@ -44,12 +44,12 @@
     <thead><tr><th>Lớp</th><th>Cơ chế</th><th>Ai dùng</th></tr></thead>
     <tbody>
       <tr><td>Trình duyệt → web</td><td>Cookie <code>__Host-tv_sid</code> (HttpOnly, Secure, SameSite=Lax). Mọi POST thay đổi dữ liệu kiểm tra <code>Origin == WEB_ORIGIN</code> (chống CSRF, <code>lib/sameOrigin.ts</code>).</td><td>web</td></tr>
-      <tr><td>web → backend</td><td><code>X-Internal-Token</code> (secret dùng chung, so sánh constant-time trong <code>InternalTokenFilter</code> của platform-starter) + <code>Authorization: Bearer &lt;session token&gt;</code> của người dùng. Thao tác quản trị thêm <code>X-Admin-Token</code> (<code>ADMIN_API_TOKEN</code>; payment-svc và reading-tuvi kiểm, cả hai đọc từ <code>web-secrets</code>/<code>payment-svc-secrets</code>).</td><td>identity, reading, payment</td></tr>
+      <tr><td>web → backend</td><td><code>X-Internal-Token</code> (secret dùng chung, so sánh constant-time trong <code>InternalTokenFilter</code> của platform-starter) + <code>Authorization: Bearer &lt;session token&gt;</code> của người dùng. Thao tác quản trị thêm <code>X-Admin-Token</code> (<code>ADMIN_API_TOKEN</code>; payment-svc, reading-tuvi và identity-svc kiểm, đọc từ <code>web-secrets</code>/<code>payment-svc-secrets</code>).</td><td>identity, reading, payment</td></tr>
       <tr><td>Bên ngoài → payment-svc</td><td>SePay gửi <code>Authorization: Apikey &lt;secret&gt;</code> (hoặc chữ ký HMAC-SHA256 trong <code>X-SePay-Signature</code>, chọn bằng <code>SEPAY_WEBHOOK_AUTH</code>).</td><td>webhook SePay</td></tr>
     </tbody>
   </table></div>
   <div class="note"><b>Session là gì?</b> identity-svc sinh 32 byte ngẫu nhiên, chỉ lưu SHA-256 của nó trong bảng <code>session</code>. Web giữ token gốc trong cookie. Khách (guest) có session 180 ngày, tài khoản 30 ngày. Một request backend biết "ai đang hỏi" bằng cách gọi <code>GET /me</code> với Bearer đó.</div>
-  <p>Đường mở không cần token nội bộ: <code>/health/**</code> ở mọi service; <code>/tuvi/readings/**</code> ở reading-tuvi; <code>/webhooks/**</code> và <code>/admin/**</code> ở payment-svc (hai nhóm này có kiểm riêng như trên). <code>/tuvi/admin/qa*</code> ở reading-tuvi cần cả token nội bộ lẫn <code>X-Admin-Token</code>. order-svc không bật token (service demo, không có Ingress). Không backend nào có Ingress ngoài <code>/webhooks/sepay</code>, nên mọi đường còn lại chỉ tới được từ trong cluster.</p>
+  <p>Đường mở không cần token nội bộ: <code>/health/**</code> ở mọi service; <code>/tuvi/readings/**</code> ở reading-tuvi; <code>/webhooks/**</code> và <code>/admin/**</code> ở payment-svc (hai nhóm này có kiểm riêng như trên). <code>/tuvi/admin/**</code> ở reading-tuvi và <code>/admin/**</code> ở identity-svc (thống kê chỉ đọc) cần cả token nội bộ lẫn <code>X-Admin-Token</code>. order-svc không bật token (service demo, không có Ingress). Không backend nào có Ingress ngoài <code>/webhooks/sepay</code>, nên mọi đường còn lại chỉ tới được từ trong cluster.</p>
   <p><b>Quản trị cluster:</b> SSH và kube API chỉ qua Tailscale; người lạ không vào được Grafana nếu không qua Cloudflare Access (email OTP) và đăng nhập Grafana (xem <a href="quan-sat.html#grafana">Grafana</a>). Quyền chỉ đọc <code>ops-reader</code> không đọc Secret, không exec (xem <a href="van-hanh.html#kubectl">kubectl</a>).</p>
 </section>
 
@@ -126,6 +126,8 @@
       <tr><td>Đánh giá của anh (<code>qa_review</code>)</td><td>cùng cuộc trò chuyện (xóa dây chuyền)</td><td>theo <code>qa_reading</code></td></tr>
       <tr><td>Câu hỏi PAID</td><td>tới khi người dùng xóa</td><td>người dùng (<code>/vi/lich-su</code>, <code>/vi/tai-khoan</code>)</td></tr>
       <tr><td>Lượt xem số (HMAC)</td><td>khoảng 2 ngày</td><td>job <code>NumberJobs</code> hằng ngày</td></tr>
+      <tr><td>Mã khách theo ngày (<code>visitor_day</code>)</td><td>35 ngày</td><td>job <code>PageViewRetentionJob</code> của identity-svc mỗi 24 giờ</td></tr>
+      <tr><td>Lượt xem trang (<code>page_view_day</code>)</td><td>400 ngày</td><td>job <code>PageViewRetentionJob</code> mỗi 24 giờ</td></tr>
       <tr><td>Hồ sơ sinh, link chia sẻ</td><td>tới khi người dùng xóa</td><td>người dùng</td></tr>
       <tr><td>Phiên, khách, bảng chống dò, <code>basic_reading_cache</code></td><td>không có job dọn</td><td><span class="todo">chưa làm</span></td></tr>
       <tr><td>Cả tài khoản</td><td>theo yêu cầu, xử lý tay trong 30 ngày (<code>/vi/xoa-du-lieu</code>)</td><td><span class="todo">chưa có endpoint tự xóa</span></td></tr>
@@ -136,6 +138,14 @@
     </tbody>
   </table></div>
   <p>Cách người dùng tự xóa: <a href="luong.html#xoa">Luồng → Xóa dữ liệu</a>.</p>
+
+  <h3 id="luot-xem">Lượt xem trang (tự đếm, không dùng dịch vụ ngoài)</h3>
+  <p>Trang quản trị "Truy cập" đếm bằng dữ liệu của chính hệ thống: không có script bên thứ ba, không có cookie theo dõi. identity-svc lưu trong hai bảng (migration V11), web gửi vào qua <code>POST /internal/page-views</code> (chỉ token nội bộ):</p>
+  <ul>
+    <li><code>page_view_day</code>: số lượt xem theo (trang, ngày VN, đường dẫn đã chuẩn hóa, nguồn, loại thiết bị). Đường dẫn không chứa id (đoạn động bị gộp, đường lạ thành <code>/(khac)</code>), nguồn chỉ là tên (<code>google</code>, <code>facebook</code>, <code>(truc tiep)</code>…), thiết bị chỉ là <code>mobile</code>/<code>tablet</code>/<code>desktop</code>. Giữ 400 ngày.</li>
+    <li><code>visitor_day</code>: một mã khách mỗi ngày = <code>HMAC-SHA256(khóa phía server, ngày | IP | user agent)</code>, dạng 64 ký tự hex. Không lưu IP, không lưu user agent. Khóa không rời server và chuỗi đầu vào đổi mỗi ngày, nên không đảo ngược được và không nối được cùng một người qua hai ngày. Giữ 35 ngày.</li>
+  </ul>
+  <p>identity-svc kiểm từng lô (tối đa 500 dòng lượt xem, 5000 mã khách; ngày trong khoảng hôm nay −2 tới +1; đường dẫn ≤ 200 ký tự bắt đầu bằng <code>/</code>; nguồn ≤ 60 ký tự; mã đúng 64 hex thường), sai thì từ chối cả lô với 400 chỉ nêu tên trường. Log chỉ ghi số dòng, không ghi đường dẫn hay mã.</p>
 </section>
 
 <section id="secrets">
@@ -175,7 +185,7 @@
       <tr><td><code>identity-svc-admin-secrets</code></td><td>apps</td><td>ADMIN_USERNAMES?, ADMIN_EMAILS? (tài khoản admin tử vi không bị trừ lượt; tùy chọn: thiếu thì không có admin. Anh đăng nhập trên prod trước rồi mới seal; đổi giá trị xong cần restart identity-svc)</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>reading-tuvi-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, QA_ENC_KEY, NUMBER_CHECK_HMAC_KEY, GROQ_API_KEY?, GEMINI_API_KEY?, OPENROUTER_API_KEY?</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>payment-svc-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, ADMIN_API_TOKEN, SEPAY_WEBHOOK_SECRET, PAYPAL_FAKE_WEBHOOK_SECRET, SEPAY_BANK_CODE, SEPAY_ACCOUNT_NUMBER, SEPAY_ACCOUNT_NAME (tài khoản nhận được seal vì số tài khoản có thể là số điện thoại của anh)</td><td><span class="pill ok">đã seal</span></td></tr>
-      <tr><td><code>web-secrets</code></td><td>apps</td><td>INTERNAL_API_TOKEN, ADMIN_API_TOKEN (reading-tuvi cũng đọc ADMIN_API_TOKEN này cho API xem lại hỏi đáp)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>web-secrets</code></td><td>apps</td><td>INTERNAL_API_TOKEN, ADMIN_API_TOKEN (reading-tuvi và identity-svc cũng đọc ADMIN_API_TOKEN này cho API quản trị; identity-svc đọc tùy chọn)</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>order-svc-secrets</code>, <code>notify-svc-secrets</code></td><td>apps</td><td>thông tin DB</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>cloudflared-secrets</code></td><td>edge</td><td>TUNNEL_TOKEN</td><td><span class="pill ok">đã seal</span></td></tr>
       <tr><td><code>alerting-secrets</code></td><td>observability</td><td>TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID</td><td><span class="pill ok">đã seal</span></td></tr>

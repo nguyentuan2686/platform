@@ -1,6 +1,8 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
 import dev.platform.reading.tuvi.application.number.NumberCheckService;
+import dev.platform.reading.tuvi.application.usage.Feature;
+import dev.platform.reading.tuvi.application.usage.FeatureUseUseCase;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -16,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class NumberCheckController {
 
   private final NumberCheckService service;
+  private final FeatureUseUseCase featureUse;
 
-  public NumberCheckController(NumberCheckService service) {
+  public NumberCheckController(NumberCheckService service, FeatureUseUseCase featureUse) {
     this.service = service;
+    this.featureUse = featureUse;
   }
 
   @PostMapping("/tuvi/number-check")
@@ -27,7 +31,10 @@ public class NumberCheckController {
       @RequestHeader(value = "X-Client-Ip", required = false) String clientIp,
       @RequestBody NumberCheckRequest request) {
     String bearer = Bearer.require(authorization);
-    return NumberCheckResponse.from(service.check(request.toCommand(bearer, clientIp)));
+    NumberCheckResponse response =
+        NumberCheckResponse.from(service.check(request.toCommand(bearer, clientIp)));
+    featureUse.record(Feature.NUMBER_CHECK);
+    return response;
   }
 
   @GetMapping("/tuvi/number-check/quota")

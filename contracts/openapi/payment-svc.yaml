@@ -385,6 +385,64 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/stats:
+    get:
+      operationId: adminPaymentStats
+      summary: The owner's revenue KPIs of one site (read-only).
+      description: >-
+        Windows are Vietnam days (`today`, last 7 / 30 days including today, and the periods
+        before them); series are exactly 30 days, oldest first, zero-filled. Revenue and paid
+        orders count PAID, REFUND_REQUESTED and REFUNDED orders by `paid_at`; `revenue_vnd` sums
+        the VND orders, `revenue_usd_cents` the USD ones. `refunds` counts completed refund
+        requests by `completed_at`. `pending_orders`: PENDING inside the payment window;
+        `expired_orders_d30`: PENDING past it, created in the last 30 days.
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminSite'
+      responses:
+        '200':
+          description: The statistics.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminPaymentStats'}
+        '400':
+          description: Bad `site`.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: Missing or wrong admin token.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/orders:
+    get:
+      operationId: adminOrders
+      summary: Orders of one site, 20 per page, newest first; optionally one account's.
+      description: A PENDING order past its payment window shows EXPIRED.
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminSite'
+        - {name: account_id, in: query, required: false, schema: {type: string, format: uuid}}
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: One page of orders.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminOrderList'}
+        '400':
+          description: Bad `site`, `account_id` or `page`.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: Missing or wrong admin token.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
 components:
   securitySchemes:
     internalToken:
@@ -395,6 +453,13 @@ components:
       type: apiKey
       in: header
       name: X-Admin-Token
+  parameters:
+    AdminSite:
+      name: site
+      in: query
+      required: false
+      description: The product site whose data is read.
+      schema: {type: string, enum: [tuvi, astro], default: tuvi}
   schemas:
     Money:
       type: string
@@ -546,3 +611,75 @@ components:
         note: {type: string}
         created_at: {type: string, format: date-time}
         completed_at: {type: string, format: date-time}
+    StatWindow:
+      type: object
+      description: Vietnam-day windows; `total` is all time.
+      required: [total, today, d7, d30, prev_d7, prev_d30]
+      additionalProperties: false
+      properties:
+        total: {type: integer}
+        today: {type: integer}
+        d7: {type: integer}
+        d30: {type: integer}
+        prev_d7: {type: integer}
+        prev_d30: {type: integer}
+    DailySeries:
+      type: array
+      description: Exactly 30 Vietnam days ending today, oldest first, zero-filled.
+      minItems: 30
+      maxItems: 30
+      items:
+        type: object
+        required: [day, value]
+        properties:
+          day: {type: string, format: date}
+          value: {type: integer}
+    AdminPaymentStats:
+      type: object
+      required:
+        [revenue_vnd, revenue_usd_cents, paid_orders, pending_orders, expired_orders_d30, refunds,
+         by_product_d30, series]
+      properties:
+        revenue_vnd: {$ref: '#/components/schemas/StatWindow'}
+        revenue_usd_cents: {$ref: '#/components/schemas/StatWindow'}
+        paid_orders: {$ref: '#/components/schemas/StatWindow'}
+        pending_orders: {type: integer}
+        expired_orders_d30: {type: integer}
+        refunds: {$ref: '#/components/schemas/StatWindow'}
+        by_product_d30:
+          type: array
+          items:
+            type: object
+            required: [product_code, orders, revenue_vnd]
+            properties:
+              product_code: {type: string}
+              orders: {type: integer}
+              revenue_vnd: {type: integer}
+        series:
+          type: object
+          required: [revenue_vnd, paid_orders]
+          properties:
+            revenue_vnd: {$ref: '#/components/schemas/DailySeries'}
+            paid_orders: {$ref: '#/components/schemas/DailySeries'}
+    AdminOrderList:
+      type: object
+      required: [items, page, has_more]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [id, code, account_id, product_code, amount, currency, status, created_at, paid_at]
+            properties:
+              id: {type: string, format: uuid}
+              code: {type: string}
+              account_id: {type: string, format: uuid}
+              product_code: {type: string}
+              amount: {$ref: '#/components/schemas/Money'}
+              currency: {enum: [VND, USD]}
+              status: {enum: [PENDING, EXPIRED, PAID, REFUND_REQUESTED, REFUNDED]}
+              created_at: {type: string, format: date-time}
+              paid_at: {type: [string, 'null'], format: date-time}
+        page: {type: integer, minimum: 1}
+        has_more: {type: boolean}

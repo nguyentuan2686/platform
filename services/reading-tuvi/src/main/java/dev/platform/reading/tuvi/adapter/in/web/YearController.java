@@ -1,6 +1,8 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
 import dev.platform.reading.core.application.qa.QaInvalidRequestException;
+import dev.platform.reading.tuvi.application.usage.Feature;
+import dev.platform.reading.tuvi.application.usage.FeatureUseUseCase;
 import dev.platform.reading.tuvi.application.year.YearOverviewService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class YearController {
 
   private final YearOverviewService service;
+  private final FeatureUseUseCase featureUse;
 
-  public YearController(YearOverviewService service) {
+  public YearController(YearOverviewService service, FeatureUseUseCase featureUse) {
     this.service = service;
+    this.featureUse = featureUse;
   }
 
   @GetMapping("/tuvi/year/{year}")
@@ -30,6 +34,9 @@ public class YearController {
     if (year == null || !year.matches("\\d{4}")) {
       throw new QaInvalidRequestException("year");
     }
-    return YearOverviewResponse.from(service.overview(bearer, Integer.parseInt(year)));
+    YearOverviewResponse response =
+        YearOverviewResponse.from(service.overview(bearer, Integer.parseInt(year)));
+    featureUse.record(Feature.YEAR);
+    return response;
   }
 }

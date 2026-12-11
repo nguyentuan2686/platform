@@ -124,7 +124,9 @@ class SiteSchemaIT {
             "magic_link",
             "oidc_login",
             "account_credential",
-            "account_identity");
+            "account_identity",
+            "page_view_day",
+            "visitor_day");
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from information_schema.columns where table_schema = 'public'"
