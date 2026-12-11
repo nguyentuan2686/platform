@@ -13,16 +13,19 @@ export type HeaderPair = { key: string; value: string };
 /** The bank-QR hosts payment-svc may return (VIETQR_IMAGE_URL_TEMPLATE); the UI allowlists the same two. */
 const QR_HOSTS = ["https://qr.sepay.vn", "https://img.vietqr.io"];
 const TURNSTILE = "https://challenges.cloudflare.com";
+/** Cloudflare Web Analytics: the edge injects its beacon script, which reports to cloudflareinsights.com. */
+const CF_INSIGHTS_SCRIPT = "https://static.cloudflareinsights.com";
+const CF_INSIGHTS_REPORT = "https://cloudflareinsights.com";
 
 export function contentSecurityPolicy({ dev }: { dev: boolean }): string {
-  const script = ["'self'", "'unsafe-inline'", TURNSTILE, ...(dev ? ["'unsafe-eval'"] : [])];
+  const script = ["'self'", "'unsafe-inline'", TURNSTILE, CF_INSIGHTS_SCRIPT, ...(dev ? ["'unsafe-eval'"] : [])];
   return [
     "default-src 'self'",
     `script-src ${script.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${QR_HOSTS.join(" ")}`,
     "font-src 'self' data:",
-    "connect-src 'self'",
+    `connect-src 'self' ${CF_INSIGHTS_REPORT}`,
     `frame-src ${TURNSTILE}`,
     "object-src 'none'",
     "base-uri 'self'",
