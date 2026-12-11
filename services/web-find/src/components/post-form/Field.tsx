@@ -25,12 +25,12 @@ export function Field({ label, error, hint, children }: {
 }
 
 /** A text input bound to one string field of the form. */
-export function TextField({ label, name, values, set, errors, hint, type = "text", maxLength, inputMode }: {
+export function TextField({ label, name, values, set, errors, hint, type = "text", maxLength, inputMode, autoComplete }: {
   label: string; name: keyof FormValues; values: FormValues; set: SectionProps["set"]; errors: Errors; hint?: string;
-  type?: "text" | "date" | "number"; maxLength?: number; inputMode?: "numeric";
+  type?: "text" | "date" | "number"; maxLength?: number; inputMode?: "numeric"; autoComplete?: "off";
 }) {
   return <Field label={label} error={errors[name]} hint={hint}>
-    {(p) => <input {...p} type={type} value={String(values[name])} maxLength={maxLength} inputMode={inputMode}
+    {(p) => <input {...p} type={type} value={String(values[name])} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete}
       onChange={(e) => set({ [name]: e.target.value } as Partial<FormValues>)} />}
   </Field>;
 }

@@ -7,10 +7,24 @@ type Gender = "MALE" | "FEMALE" | "OTHER";
 type Profile = { gender: Gender; birth_year: number; age: number; consent_at: string };
 const genders: [Gender, string][] = [["MALE", "Nam"], ["FEMALE", "Nữ"], ["OTHER", "Khác"]];
 
-/** The same-site path in `?next=` (set by the posting form when the profile is missing), else undefined. */
-export function safeNext(search: string) {
+/**
+ * Where to go after saving: the same-site path in `?next=` (set by the posting form when the profile is
+ * missing), "/" for any other value, undefined when there is no `next`. The value must start with a single
+ * "/", hold no control characters or backslashes (the URL parser strips tab/newline, so "/\t/evil.com"
+ * would become "//evil.com"), and still resolve to `origin`.
+ */
+export function safeNext(search: string, origin: string): string | undefined {
   const next = new URLSearchParams(search).get("next");
-  return next && /^\/(?![\/\\])/.test(next) ? next : undefined;
+  if (next === null) return undefined;
+  if (!/^\/(?!\/)/.test(next) || /[\u0000-\u001f\u007f\\]/.test(next)) return "/";
+  let url: URL;
+  try {
+    url = new URL(next, origin);
+  } catch {
+    // catch-ok: parsing untrusted input; an unparsable value falls back to the home page
+    return "/";
+  }
+  return url.origin === origin ? url.pathname + url.search + url.hash : "/";
 }
 
 export function ProfileForm() {
@@ -40,7 +54,7 @@ export function ProfileForm() {
     try {
       show(await sendJson<Profile>("profile", "PUT", { gender, birth_year: Number(birthYear), consent }));
       setNotice("Đã lưu hồ sơ.");
-      const next = safeNext(window.location.search);
+      const next = safeNext(window.location.search, window.location.origin);
       if (next) window.location.assign(next);
     } catch (failure) {
       // catch-ok: browser code; the error is shown to the user

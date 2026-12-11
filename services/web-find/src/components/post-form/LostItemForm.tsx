@@ -44,8 +44,9 @@ export function LostItemForm({ step, values, set, errors, dictionary, editing }:
       <legend>Thông tin giấy tờ</legend>
       <p className="rules">Chỉ dùng để so khớp kín, không ai nhìn thấy</p>
       {editing && <p className="muted">Số đã lưu không hiển thị lại. Để trống thì giữ số đã lưu; nếu đổi sang loại giấy tờ khác, hãy nhập lại.</p>}
-      <TextField label="Số giấy tờ" name="docNumber" maxLength={LIMITS.doc} {...common} />
-      <TextField label="Họ tên trên giấy tờ" name="docHolder" maxLength={LIMITS.holder} {...common} />
+      {/* Never offered by browser autofill or stored in its form history. */}
+      <TextField label="Số giấy tờ" name="docNumber" maxLength={LIMITS.doc} autoComplete="off" {...common} />
+      <TextField label="Họ tên trên giấy tờ" name="docHolder" maxLength={LIMITS.holder} autoComplete="off" {...common} />
     </fieldset>}
   </>;
 }

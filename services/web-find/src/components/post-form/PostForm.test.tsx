@@ -128,6 +128,27 @@ describe("LostItemForm", () => {
     expect(posted()[0]).not.toHaveProperty("title");
   });
 
+  it("a failed image upload after the post is saved links to the post, and the retry PUTs instead of posting again", async () => {
+    let uploads = 0;
+    handlers[`POST /api/posts/${POST_ID}/images`] = () => { uploads++; return problem(415, "unsupported_type"); };
+    handlers[`PUT /api/posts/${POST_ID}`] = () => new Response(null, { status: 204 });
+    await lostItemStep1();
+    const photo = new File([new Uint8Array(10)], "vi.jpg", { type: "image/jpeg" });
+    fireEvent.change(await screen.findByLabelText(/Thêm ảnh/), { target: { files: [photo] } });
+    fireEvent.click(screen.getByRole("button", { name: "Đăng tin" }));
+    expect(await screen.findByText("Chỉ nhận ảnh JPEG, PNG hoặc WebP.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "xem tin" }).getAttribute("href")).toBe(`/tin/${POST_ID}`);
+    expect(screen.getByText("vi.jpg")).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+
+    handlers[`POST /api/posts/${POST_ID}/images`] = () => { uploads++; return json(201, { id: "img" }); };
+    fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/tin/${POST_ID}`));
+    expect(posted()).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "PUT" && c.url === `/api/posts/${POST_ID}`)).toHaveLength(1);
+    expect(uploads).toBe(2);
+  });
+
   it("rate_limited is shown in Vietnamese", async () => {
     handlers["POST /api/posts"] = () => problem(429, "rate_limited");
     await lostItemStep1();
