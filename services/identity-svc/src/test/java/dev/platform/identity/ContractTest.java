@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import dev.platform.identity.adapter.in.web.AccountSecurityController;
+import dev.platform.identity.adapter.in.web.AdminStatsController;
 import dev.platform.identity.adapter.in.web.AstroProfileController;
 import dev.platform.identity.adapter.in.web.AuthController;
 import dev.platform.identity.adapter.in.web.EntitlementController;
@@ -19,11 +20,13 @@ import dev.platform.identity.adapter.in.web.IdentityExceptionHandler;
 import dev.platform.identity.adapter.in.web.IdentityLinkController;
 import dev.platform.identity.adapter.in.web.InternalCreditController;
 import dev.platform.identity.adapter.in.web.MeController;
+import dev.platform.identity.adapter.in.web.PageViewController;
 import dev.platform.identity.adapter.in.web.PasswordAuthController;
 import dev.platform.identity.adapter.in.web.ProfileController;
 import dev.platform.identity.adapter.in.web.ShareController;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
+import dev.platform.identity.application.AdminStatsUseCase;
 import dev.platform.identity.application.AstroProfileUseCase;
 import dev.platform.identity.application.AuthorizationStart;
 import dev.platform.identity.application.ConsumeResult;
@@ -46,6 +49,7 @@ import dev.platform.identity.application.MagicLinkUseCase;
 import dev.platform.identity.application.NoProfileException;
 import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.OidcUnavailableException;
+import dev.platform.identity.application.PageViewUseCase;
 import dev.platform.identity.application.PasswordAuthUseCase;
 import dev.platform.identity.application.ProfileUseCase;
 import dev.platform.identity.application.ProfileView;
@@ -69,11 +73,14 @@ import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.ShareId;
 import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
+import dev.platform.starter.stats.DailyCounts;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -106,7 +113,9 @@ import tools.jackson.databind.json.JsonMapper;
   PasswordAuthController.class,
   AccountSecurityController.class,
   FacebookAuthController.class,
-  IdentityLinkController.class
+  IdentityLinkController.class,
+  AdminStatsController.class,
+  PageViewController.class
 })
 @Import({PlatformWebAutoConfiguration.class, IdentityExceptionHandler.class})
 class ContractTest {
@@ -132,6 +141,8 @@ class ContractTest {
 
   @MockitoBean PasswordAuthUseCase passwords;
   @MockitoBean AccountRecoveryUseCase recovery;
+  @MockitoBean AdminStatsUseCase adminStats;
+  @MockitoBean PageViewUseCase pageViews;
 
   private static IssuedSession issued(Subject subject) {
     return new IssuedSession(SessionToken.generate(new SecureRandom()), subject, EXPIRES);
@@ -199,7 +210,12 @@ class ContractTest {
             "POST /me/identities/{provider}/authorization",
             "POST /me/identities/{provider}/callback",
             "DELETE /me/identities/{provider}",
-            "PUT /me/display-name");
+            "PUT /me/display-name",
+            "POST /internal/page-views",
+            "GET /admin/stats",
+            "GET /admin/accounts",
+            "GET /admin/accounts/{id}",
+            "GET /admin/traffic");
     assertThat(served).containsAll(declared);
   }
 
@@ -852,6 +868,94 @@ class ContractTest {
     assertThat(ContractSupport.componentSchema("Me").validate(bad)).isNotEmpty();
     assertThat(ContractSupport.componentSchema("GuestSession").validate(bad)).isNotEmpty();
     assertThat(ContractSupport.componentSchema("Problem").validate(bad)).isNotEmpty();
+  }
+
+  @Test
+  void admin_stats_bodies_match_the_spec() throws Exception {
+    LocalDate today = LocalDate.of(2026, 12, 11);
+    DailyCounts counts = new DailyCounts(4, Map.of(today, 2L));
+    var window = counts.window(today);
+    var series = counts.series(today);
+    UUID id = UUID.randomUUID();
+    var summary =
+        new AdminStatsUseCase.AccountSummary(
+            id, "a@b.co", null, null, List.of("google", "password"), EXPIRES, null, 3);
+    when(adminStats.stats(Site.TUVI))
+        .thenReturn(
+            new AdminStatsUseCase.Stats(
+                window,
+                window,
+                window,
+                Map.of("google", 1L, "facebook", 0L, "password", 1L, "email_only", 0L),
+                new AdminStatsUseCase.Credits(window, window, 5, 1),
+                window,
+                window,
+                2,
+                new AdminStatsUseCase.Series(series, series, series)));
+    when(adminStats.accounts(Site.ASTRO, "a", 1))
+        .thenReturn(new AdminStatsUseCase.AccountPage(List.of(summary), 1, false));
+    when(adminStats.account(Site.TUVI, id))
+        .thenReturn(
+            new AdminStatsUseCase.AccountDetail(
+                summary,
+                List.of(new LedgerEntryView(-1, CreditSource.CREDIT, "consume", "TaiLoc", EXPIRES)),
+                List.of(new AdminStatsUseCase.PassRow("MONTH", EXPIRES, EXPIRES, null)),
+                1,
+                0));
+    when(pageViews.traffic(Site.TUVI))
+        .thenReturn(
+            new PageViewUseCase.Traffic(
+                window,
+                counts.windowWithoutTotal(today),
+                series,
+                series,
+                List.of(new PageViewUseCase.Ranked("/vi", 3)),
+                List.of(new PageViewUseCase.Ranked("google", 3)),
+                Map.of("mobile", 3L, "tablet", 0L, "desktop", 0L)));
+
+    JsonNode stats = body(mvc.perform(get("/admin/stats")), 200);
+    JsonNode list = body(mvc.perform(get("/admin/accounts?site=astro&q=a")), 200);
+    JsonNode detail = body(mvc.perform(get("/admin/accounts/" + id)), 200);
+    JsonNode traffic = body(mvc.perform(get("/admin/traffic?site=tuvi")), 200);
+
+    assertThat(ContractSupport.componentSchema("AdminStats").validate(stats)).isEmpty();
+    assertThat(ContractSupport.componentSchema("AdminAccountList").validate(list)).isEmpty();
+    assertThat(ContractSupport.componentSchema("AdminAccountDetail").validate(detail)).isEmpty();
+    assertThat(ContractSupport.componentSchema("AdminTraffic").validate(traffic)).isEmpty();
+    assertThat(stats.get("series").get("accounts").get(29).get("day").asString())
+        .isEqualTo("2026-12-11");
+    assertThat(traffic.get("visitors").has("total")).isFalse();
+    JsonNode bad = JsonMapper.shared().readTree("{\"views\":{\"today\":1},\"items\":[{}]}");
+    for (String s : List.of("AdminStats", "AdminAccountList", "AdminTraffic")) {
+      assertThat(ContractSupport.componentSchema(s).validate(bad)).as(s).isNotEmpty();
+    }
+    var badSite = mvc.perform(get("/admin/stats?site=x")).andReturn().getResponse();
+    assertThat(badSite.getStatus()).isEqualTo(400);
+    assertThat(badSite.getContentAsString()).contains("\"field\":\"site\"");
+  }
+
+  @Test
+  void page_view_batch_is_204_and_the_example_matches_the_spec() throws Exception {
+    String batch =
+        "{\"site\":\"tuvi\",\"views\":[{\"day\":\"2026-12-11\",\"path\":\"/vi/la-so\","
+            + "\"referrer\":\"google\",\"device\":\"mobile\",\"count\":3}],"
+            + "\"visitors\":[{\"day\":\"2026-12-11\",\"hash\":\""
+            + "a".repeat(64)
+            + "\"}]}";
+
+    var response = mvc.perform(json("/internal/page-views", batch)).andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(204);
+    assertThat(
+            ContractSupport.componentSchema("PageViewBatch")
+                .validate(JsonMapper.shared().readTree(batch)))
+        .isEmpty();
+    assertThat(
+            mvc.perform(json("/internal/page-views", "{\"site\":\"x\"}"))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+        .isEqualTo(400);
   }
 
   private static MockHttpServletRequestBuilder json(String path, String body) {

@@ -35,6 +35,9 @@ public class QaAdminController {
   static final String ADMIN_HEADER = "X-Admin-Account";
   private static final Pattern ADMIN_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
+  /** The only {@code status} filter: readings now PENDING, RETRYING, FAILED or REFUND_PENDING. */
+  static final String UNANSWERED = "unanswered";
+
   private final QaAdminUseCase admin;
 
   public QaAdminController(QaAdminUseCase admin) {
@@ -51,8 +54,12 @@ public class QaAdminController {
       @RequestParam(value = "kind", required = false) String kind,
       @RequestParam(value = "q", required = false) String q,
       @RequestParam(value = "page", required = false) String page,
-      @RequestParam(value = "size", required = false) String size) {
+      @RequestParam(value = "size", required = false) String size,
+      @RequestParam(value = "status", required = false) String status) {
     String who = adminId(adminId);
+    if (!blank(status) && !UNANSWERED.equals(status)) {
+      throw new QaInvalidRequestException("status");
+    }
     AdminFilter filter =
         new AdminFilter(
             date(from, "from"),
@@ -62,7 +69,8 @@ public class QaAdminController {
             blank(kind) ? null : parsed(AdminKind.fromWire(kind), "kind"),
             q,
             number(page, 1, "page"),
-            number(size, 0, "size"));
+            number(size, 0, "size"),
+            UNANSWERED.equals(status));
     return ListBody.from(admin.list(filter, who));
   }
 
@@ -91,7 +99,7 @@ public class QaAdminController {
     return ReviewBody.from(admin.review(readingId, rating, body.note(), who));
   }
 
-  private static String adminId(String raw) {
+  static String adminId(String raw) {
     if (raw == null || !ADMIN_ID.matcher(raw).matches()) {
       throw new QaInvalidRequestException("admin_account");
     }

@@ -27,6 +27,7 @@ import dev.platform.reading.tuvi.application.qa.AskCommand;
 import dev.platform.reading.tuvi.application.qa.Prepared;
 import dev.platform.reading.tuvi.application.qa.QaOutcome;
 import dev.platform.reading.tuvi.application.qa.QaService;
+import dev.platform.reading.tuvi.application.usage.FeatureUseUseCase;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.util.List;
@@ -69,6 +70,7 @@ class QaControllerTest {
   @MockitoBean QaService qa;
   @MockitoBean BasicReadingUseCase basic;
   @MockitoBean TodayUseCase today;
+  @MockitoBean FeatureUseUseCase featureUse;
 
   static MockHttpServletRequestBuilder ask(String body) {
     return post("/tuvi/qa/readings")

@@ -139,6 +139,9 @@ public class JdbcQaAdminRepository implements QaAdminPort {
             case FREE -> " and r.kind = 'FREE' and r.credit_source is distinct from 'ADMIN'";
           });
     }
+    if (c.unanswered()) {
+      sb.append(" and r.status in ('PENDING', 'RETRYING', 'FAILED', 'REFUND_PENDING')");
+    }
     return sb.toString();
   }
 

@@ -228,7 +228,7 @@
   <ol class="steps">
     <li><code>src/lib/session.ts</code>: <code>viewer.isAdmin = ADMIN_ACCOUNT_IDS chứa account_id || entitlements.admin === true</code>.</li>
     <li>Mọi trang và Server Action của <code>/vi/quan-tri</code> gọi <code>requireAdmin</code> (<code>app/vi/quan-tri/admin.ts</code>): trả <code>notFound()</code> (404) trừ khi người xem đăng nhập bằng tài khoản, <code>viewer.isAdmin</code> đúng, và <code>ADMIN_API_TOKEN</code> có giá trị. Người khác không biết trang tồn tại.</li>
-    <li>web gọi backend từ máy chủ (không bao giờ từ trình duyệt), kèm <code>X-Internal-Token</code> và <code>X-Admin-Token</code> = <code>ADMIN_API_TOKEN</code>. payment-svc và reading-tuvi đều có <code>AdminTokenFilter</code>: mọi đường chứa "admin" cần token này, so sánh constant-time; chưa đặt token thì luôn 401. Đường admin không có Ingress nên chỉ web trong cluster gọi được.</li>
+    <li>web gọi backend từ máy chủ (không bao giờ từ trình duyệt), kèm <code>X-Internal-Token</code> và <code>X-Admin-Token</code> = <code>ADMIN_API_TOKEN</code>. payment-svc, reading-tuvi và identity-svc đều có <code>AdminTokenFilter</code>: mọi đường chứa "admin" cần token này, so sánh constant-time; chưa đặt token thì luôn 401. Đường admin không có Ingress nên chỉ web trong cluster gọi được.</li>
   </ol>
   <h4>Mục Thanh toán (payment-svc)</h4>
   <ul>

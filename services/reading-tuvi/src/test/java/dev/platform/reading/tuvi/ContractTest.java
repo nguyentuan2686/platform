@@ -67,7 +67,8 @@ import tools.jackson.databind.json.JsonMapper;
   QaMergeController.class,
   dev.platform.reading.tuvi.adapter.in.web.NumberCheckController.class,
   dev.platform.reading.tuvi.adapter.in.web.YearController.class,
-  dev.platform.reading.tuvi.adapter.in.web.QaAdminController.class
+  dev.platform.reading.tuvi.adapter.in.web.QaAdminController.class,
+  dev.platform.reading.tuvi.adapter.in.web.AdminDashboardController.class
 })
 @Import({
   PlatformWebAutoConfiguration.class,
@@ -82,6 +83,8 @@ class ContractTest {
   @MockitoBean QaService qa;
   @MockitoBean QaMergeUseCase qaMerge;
   @MockitoBean QaAdminUseCase qaAdmin;
+  @MockitoBean dev.platform.reading.core.application.qa.admin.QaDashboardUseCase qaDashboard;
+  @MockitoBean dev.platform.reading.tuvi.application.usage.FeatureUseUseCase featureUse;
 
   private ResultActions adminCall(
       org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req)
@@ -167,6 +170,89 @@ class ContractTest {
     for (String s : List.of("QaAdminList", "QaAdminThread", "QaAdminStats", "QaAdminReview")) {
       assertThat(ContractSupport.componentSchema(s).validate(bad)).as(s).isNotEmpty();
     }
+  }
+
+  @Test
+  void admin_dashboard_matches_the_spec_schema() throws Exception {
+    LocalDate day = LocalDate.of(2026, 12, 11);
+    var counts = new dev.platform.starter.stats.DailyCounts(5, Map.of(day, 2L));
+    var window = counts.window(day);
+    var series = counts.series(day);
+    Instant at = Instant.parse("2026-12-11T03:00:00Z");
+    when(qaDashboard.dashboard("acc-1"))
+        .thenReturn(
+            new dev.platform.reading.core.application.qa.admin.QaDashboard(
+                window,
+                window,
+                window,
+                new dev.platform.reading.core.application.qa.admin.QaDashboard.Unanswered(
+                    1, 0, 0, 0, 2),
+                Map.of("paid", 1L, "free", 3L, "admin", 0L),
+                List.of(
+                    new dev.platform.reading.core.application.qa.admin.QaDashboard.TopicCount(
+                        "TaiLoc", 2)),
+                new dev.platform.reading.core.application.qa.admin.QaDashboard.Latency(1500, 4000),
+                new dev.platform.reading.core.application.qa.admin.QaDashboard.Llm(
+                    window,
+                    window,
+                    List.of(
+                        new dev.platform.reading.core.application.qa.admin.QaDashboard
+                            .ProviderUsage("cerebras", 3, 100, 50, 0, null),
+                        new dev.platform.reading.core.application.qa.admin.QaDashboard
+                            .ProviderUsage("groq", 1, 10, 5, 2, at))),
+                new dev.platform.reading.core.application.qa.admin.QaDashboard.Series(
+                    series, series, series, series),
+                List.of(
+                    new dev.platform.reading.core.application.qa.admin.QaDashboard.RecentReading(
+                        QA_ID, "free", "TaiLoc", "PENDING", at, null))));
+    var features =
+        new java.util.EnumMap<
+            dev.platform.reading.tuvi.application.usage.Feature,
+            dev.platform.starter.stats.StatWindow>(
+            dev.platform.reading.tuvi.application.usage.Feature.class);
+    for (var f : dev.platform.reading.tuvi.application.usage.Feature.values()) {
+      features.put(f, window);
+    }
+    when(featureUse.windows()).thenReturn(features);
+
+    JsonNode body = JsonMapper.shared().readTree(okBody(adminCall(get("/tuvi/admin/dashboard"))));
+
+    assertThat(ContractSupport.componentSchema("AdminDashboard").validate(body)).isEmpty();
+    assertThat(body.get("features").get("number_check").get("prev_d30").isNumber()).isTrue();
+    assertThat(body.get("series").get("llm_cost_micro_usd").size()).isEqualTo(30);
+    assertThat(body.get("recent").get(0).has("first_question")).isFalse();
+    JsonNode bad = JsonMapper.shared().readTree("{\"questions\":{\"today\":1}}");
+    assertThat(ContractSupport.componentSchema("AdminDashboard").validate(bad)).isNotEmpty();
+    var noAdmin =
+        mvc.perform(get("/tuvi/admin/dashboard").header("X-Internal-Token", INTERNAL))
+            .andReturn()
+            .getResponse();
+    assertThat(noAdmin.getStatus()).isEqualTo(400);
+  }
+
+  @Test
+  void admin_qa_list_accepts_only_the_unanswered_status() throws Exception {
+    when(qaAdmin.list(any(), any()))
+        .thenReturn(
+            new AdminPage(
+                List.of(),
+                LocalDate.of(2026, 12, 5),
+                LocalDate.of(2026, 12, 11),
+                1,
+                20,
+                0,
+                false,
+                null));
+
+    okBody(adminCall(get("/tuvi/admin/qa?status=unanswered")));
+    var captor =
+        org.mockito.ArgumentCaptor.forClass(
+            dev.platform.reading.core.application.qa.admin.AdminFilter.class);
+    org.mockito.Mockito.verify(qaAdmin).list(captor.capture(), any());
+    assertThat(captor.getValue().unanswered()).isTrue();
+    assertThat(
+            adminCall(get("/tuvi/admin/qa?status=answered")).andReturn().getResponse().getStatus())
+        .isEqualTo(400);
   }
 
   @MockitoBean dev.platform.reading.tuvi.application.number.NumberCheckService numberCheck;
@@ -352,7 +438,8 @@ class ContractTest {
             "GET /tuvi/admin/qa",
             "GET /tuvi/admin/qa/stats",
             "GET /tuvi/admin/qa/{id}",
-            "PUT /tuvi/admin/qa/{id}/review");
+            "PUT /tuvi/admin/qa/{id}/review",
+            "GET /tuvi/admin/dashboard");
     assertThat(served).containsAll(declared);
   }
 

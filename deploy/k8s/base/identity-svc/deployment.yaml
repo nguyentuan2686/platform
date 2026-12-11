@@ -47,6 +47,10 @@ spec:
             - {name: OTEL_SERVICE_NAME, value: identity-svc}
             - {name: OTEL_METRIC_EXPORT_INTERVAL, value: "60000"}
             - {name: OTEL_LOGS_EXPORTER, value: none} # logs reach Loki via the collector's filelog, not OTLP
+            # The owner's stats API (/admin/**): the token web sends (web-secrets), so no second copy to seal.
+            # Optional: absent = the admin API stays closed (401).
+            - name: ADMIN_API_TOKEN
+              valueFrom: {secretKeyRef: {name: web-secrets, key: ADMIN_API_TOKEN, optional: true}}
           envFrom:
             - secretRef: {name: identity-svc-secrets}
             # TURNSTILE_SECRET, FACEBOOK_APP_SECRET; optional: missing = bot check skipped / Facebook off, with a WARN.
