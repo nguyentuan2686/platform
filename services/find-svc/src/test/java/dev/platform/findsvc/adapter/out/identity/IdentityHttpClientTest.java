@@ -101,6 +101,17 @@ class IdentityHttpClientTest {
   }
 
   @Test
+  void forbidden_is_a_fault_not_unauthenticated_and_is_not_cached() {
+    status.set(403);
+    body.set("{}");
+    var client = client();
+
+    assertThatThrownBy(() -> client.resolve("tok")).isInstanceOf(IdentityUnavailable.class);
+    assertThatThrownBy(() -> client.resolve("tok")).isInstanceOf(IdentityUnavailable.class);
+    assertThat(calls).hasValue(2);
+  }
+
+  @Test
   void server_error_is_unavailable() {
     status.set(500);
     body.set("{}");

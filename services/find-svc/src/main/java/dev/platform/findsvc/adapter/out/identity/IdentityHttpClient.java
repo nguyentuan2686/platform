@@ -19,12 +19,16 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Resolves a bearer token through identity-svc {@code GET /me} for the find site. */
 public class IdentityHttpClient implements IdentityPort {
+
+  private static final Logger log = LoggerFactory.getLogger(IdentityHttpClient.class);
 
   static final Duration TTL = Duration.ofSeconds(30);
   private static final Duration TIMEOUT = Duration.ofSeconds(3);
@@ -88,10 +92,11 @@ public class IdentityHttpClient implements IdentityPort {
       throw new IdentityUnavailable("identity-svc request interrupted", interrupted);
     }
     int status = response.statusCode();
-    if (status == 401 || status == 403) {
+    if (status == 401) {
       return Optional.empty();
     }
     if (status != 200) {
+      log.warn("identity-svc answered {} for GET /me", status);
       throw new IdentityUnavailable("identity-svc answered " + status, null);
     }
     return parse(response.body());
