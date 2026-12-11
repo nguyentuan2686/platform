@@ -92,4 +92,11 @@ updates:
     groups:
       docker-minor-patch:
         update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /services/web-find
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
   # new-service: dependabot (scripts/new-service.sh inserts above this line)

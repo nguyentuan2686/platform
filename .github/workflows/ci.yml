@@ -43,6 +43,7 @@ jobs:
       astro_chart_svc: ${{ steps.filter.outputs.astro_chart_svc }}
       reading_astro: ${{ steps.filter.outputs.reading_astro }}
       find_svc: ${{ steps.filter.outputs.find_svc }}
+      web_find: ${{ steps.filter.outputs.web_find }}
       # new-service: ci-outputs (scripts/new-service.sh inserts above this line)
       scaffold: ${{ steps.filter.outputs.scaffold }}
       k8s: ${{ steps.filter.outputs.k8s }}
@@ -124,6 +125,9 @@ jobs:
               - 'services/find-svc/**'
               - 'contracts/openapi/find-svc.yaml'
               - 'libs/java/**'
+            web_find:
+              - 'services/web-find/**'
+              - 'contracts/openapi/find-svc.yaml'
             # new-service: ci-filters (scripts/new-service.sh inserts above this line)
             scaffold:
               - 'templates/**'
@@ -328,6 +332,22 @@ jobs:
       module: services/find-svc
       image: find-svc
       publish: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+
+  web-find:
+    needs: changes
+    if: needs.changes.outputs.web_find == 'true' || needs.changes.outputs.root == 'true'
+    # The reusable workflow's publish job declares packages: write; a caller must grant at least that
+    # or GitHub rejects the whole run at startup (startup_failure), even when publish is false.
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_node-service.yml
+    with:
+      dir: services/web-find
+      image: web-find
+      dockerfile: services/web-find/Dockerfile
+      lighthouse: false
+      publish: false
 
   # new-service: ci-jobs (scripts/new-service.sh inserts service jobs above this line)
   astro-knowledge:
@@ -560,6 +580,7 @@ jobs:
       - web-astro
       - astro-knowledge
       - find-svc
+      - web-find
       # new-service: ci-gate-needs (scripts/new-service.sh inserts above this line)
       - scaffold
       - k8s-manifests

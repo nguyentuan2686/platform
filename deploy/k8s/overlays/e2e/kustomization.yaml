@@ -15,6 +15,7 @@ resources:
   - ../../base/reading-astro
   - ../../base/web-astro
   - ../../base/find-svc
+  - ../../base/web-find
   # new-service: e2e-resources (scripts/new-service.sh inserts above this line)
   - mailpit.yaml
   - minio.yaml
@@ -44,6 +45,7 @@ images:
   - {name: ghcr.io/nguyentuan2686/reading-astro, newName: reading-astro, newTag: e2e}
   - {name: ghcr.io/nguyentuan2686/web-astro, newName: web-astro, newTag: e2e}
   - {name: ghcr.io/nguyentuan2686/find-svc, newName: find-svc, newTag: e2e}
+  - {name: ghcr.io/nguyentuan2686/web-find, newName: web-find, newTag: e2e}
   # new-service: e2e-images (scripts/new-service.sh inserts above this line)
 generatorOptions:
   disableNameSuffixHash: true
@@ -59,6 +61,7 @@ secretGenerator:
   - {name: payment-svc-secrets, namespace: apps, envs: [secrets/payment-svc-secrets.env]}
   - {name: web-secrets, namespace: apps, envs: [secrets/web-secrets.env]}
   - {name: web-astro-secrets, namespace: apps, envs: [secrets/web-astro-secrets.env]}
+  - {name: web-find-secrets, namespace: apps, envs: [secrets/web-find-secrets.env]}
   - {name: postgres-secrets, namespace: data, envs: [secrets/postgres-secrets.env]}
   - {name: postgres-astro-secrets, namespace: data, envs: [secrets/postgres-astro-secrets.env]} # optional in prod (astrology site not live)
   - {name: postgres-find-secrets, namespace: data, envs: [secrets/postgres-find-secrets.env]} # optional in prod (find site not live)
