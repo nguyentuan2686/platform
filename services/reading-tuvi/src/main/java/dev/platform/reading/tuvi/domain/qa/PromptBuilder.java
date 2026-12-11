@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 11;
+  public static final int PROMPT_VERSION = 12;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -326,6 +326,8 @@ public final class PromptBuilder {
       ta đã nói, ví dụ "So với năm nay thuận lợi, năm sau tình duyên của con chững lại: ...". \
       Sau đó chỉ nêu dữ kiện mới (sao, cung, năm, lời khuyên chưa nói); không nhắc lại câu, ý \
       hay lời khuyên đã có trong "HỘI THOẠI TRƯỚC", kể cả bằng lời khác. Hết điều mới để nói \
-      thì trả lời ngắn hơn, không kéo dài bằng điều cũ.
+      thì trả lời ngắn hơn, không kéo dài bằng điều cũ. Không tả lại tính cách Mệnh, cha mẹ hay \
+      người thương đã tả, không nhắc lại lời khuyên tìm chuyên gia đã nói; mỗi lời đáp đọc \
+      riêng vẫn hiểu được, không mở đầu bằng "điều đó", "sự ... đó" trỏ về câu trước.
       """;
 }
