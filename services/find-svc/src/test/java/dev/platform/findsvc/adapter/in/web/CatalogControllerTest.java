@@ -1,10 +1,13 @@
 package dev.platform.findsvc.adapter.in.web;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.platform.findsvc.adapter.out.catalog.DictionaryJson;
 import dev.platform.findsvc.adapter.out.catalog.ProvinceCatalogJson;
+import dev.platform.findsvc.application.DictionaryDocument;
 import dev.platform.findsvc.domain.place.ProvinceCatalog;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +28,11 @@ class CatalogControllerTest {
 
   @TestConfiguration
   static class Catalog {
+    @Bean
+    DictionaryDocument dictionary() {
+      return DictionaryJson.load(JsonMapper.builder().build());
+    }
+
     @Bean
     ProvinceCatalog catalog() {
       return ProvinceCatalogJson.load(JsonMapper.builder().build());
@@ -60,5 +68,21 @@ class CatalogControllerTest {
     mvc.perform(get("/find/catalog/provinces?limit=500"))
         .andExpect(jsonPath("$.length()").value(20));
     mvc.perform(get("/find/catalog/provinces?limit=0")).andExpect(jsonPath("$.length()").value(1));
+  }
+
+  @Test
+  void dictionary_is_served_with_version_and_etag_and_answers_304() throws Exception {
+    var result =
+        mvc.perform(get("/find/catalog/dictionary"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.version").isNotEmpty())
+            .andExpect(jsonPath("$.item_categories[0].code").isNotEmpty())
+            .andExpect(jsonPath("$.species[0].breeds").isArray())
+            .andExpect(jsonPath("$.purpose_topics[0].kind").isNotEmpty())
+            .andExpect(header().exists("ETag"))
+            .andReturn();
+    var etag = result.getResponse().getHeader("ETag");
+    mvc.perform(get("/find/catalog/dictionary").header("If-None-Match", etag))
+        .andExpect(status().isNotModified());
   }
 }

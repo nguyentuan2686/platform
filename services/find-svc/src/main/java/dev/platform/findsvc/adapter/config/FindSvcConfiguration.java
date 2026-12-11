@@ -1,12 +1,15 @@
 package dev.platform.findsvc.adapter.config;
 
+import dev.platform.findsvc.adapter.out.catalog.DictionaryJson;
 import dev.platform.findsvc.adapter.out.catalog.ProvinceCatalogJson;
 import dev.platform.findsvc.adapter.out.identity.IdentityHttpClient;
 import dev.platform.findsvc.adapter.out.persistence.JdbcProfileRepository;
+import dev.platform.findsvc.application.DictionaryDocument;
 import dev.platform.findsvc.application.InfoService;
 import dev.platform.findsvc.application.ProfileService;
 import dev.platform.findsvc.application.port.IdentityPort;
 import dev.platform.findsvc.application.port.ProfileRepository;
+import dev.platform.findsvc.domain.dictionary.Dictionary;
 import dev.platform.findsvc.domain.place.ProvinceCatalog;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -60,6 +63,16 @@ public class FindSvcConfiguration {
   @Bean
   ProvinceCatalog provinceCatalog(JsonMapper json) {
     return ProvinceCatalogJson.load(json);
+  }
+
+  @Bean
+  DictionaryDocument dictionaryDocument(JsonMapper json) {
+    return DictionaryJson.load(json);
+  }
+
+  @Bean
+  Dictionary dictionary(DictionaryDocument loaded) {
+    return loaded.dictionary();
   }
 
   /** Holder so the secret is a typed bean, never logged: toString hides the value. */

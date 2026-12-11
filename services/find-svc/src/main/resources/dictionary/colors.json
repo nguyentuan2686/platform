@@ -1,0 +1,17 @@
+[
+  {"code": "color.black", "label": "Đen", "synonyms": ["đen", "màu đen", "den thui", "đen tuyền", "black", "đen nhám", "đen bóng"]},
+  {"code": "color.white", "label": "Trắng", "synonyms": ["trắng", "màu trắng", "white", "trắng sữa", "trắng ngà", "trắng kem"]},
+  {"code": "color.red", "label": "Đỏ", "synonyms": ["đỏ", "màu đỏ", "red", "đỏ đô", "đỏ tươi", "đỏ rượu vang", "đỏ mận"]},
+  {"code": "color.blue", "label": "Xanh dương", "synonyms": ["xanh dương", "xanh da trời", "xanh nước biển", "xanh biển", "xanh", "màu xanh", "blue", "xanh navy", "navy", "xanh đen", "xanh cô ban", "xanh coban", "xanh lam"]},
+  {"code": "color.green", "label": "Xanh lá", "synonyms": ["xanh lá", "xanh lá cây", "xanh lục", "xanh rêu", "xanh quân đội", "xanh mint", "xanh bơ", "xanh ngọc", "green", "xanh chuối", "xanh olive"]},
+  {"code": "color.yellow", "label": "Vàng", "synonyms": ["vàng", "màu vàng", "vàng chanh", "yellow", "vàng nghệ", "vàng nhạt"]},
+  {"code": "color.orange", "label": "Cam", "synonyms": ["cam", "màu cam", "orange", "cam đất", "cam cháy"]},
+  {"code": "color.purple", "label": "Tím", "synonyms": ["tím", "màu tím", "purple", "tím than", "tím nhạt", "tím lavender", "tím đậm"]},
+  {"code": "color.pink", "label": "Hồng", "synonyms": ["hồng", "màu hồng", "pink", "hồng phấn", "hồng nhạt", "hồng đậm", "hồng cánh sen"]},
+  {"code": "color.brown", "label": "Nâu", "synonyms": ["nâu", "màu nâu", "brown", "nâu đất", "nâu đậm", "nâu da bò", "nâu cà phê", "nâu đỏ"]},
+  {"code": "color.gray", "label": "Xám", "synonyms": ["xám", "màu xám", "ghi", "màu ghi", "gray", "grey", "xám tro", "xám ghi", "xám khói", "ghi xám"]},
+  {"code": "color.silver", "label": "Bạc", "synonyms": ["bạc", "màu bạc", "silver", "ánh bạc", "bạc sáng"]},
+  {"code": "color.gold", "label": "Vàng kim", "synonyms": ["vàng kim", "vàng đồng", "gold", "màu vàng kim", "ánh vàng", "vàng gold", "rose gold", "vàng hồng"]},
+  {"code": "color.beige", "label": "Be / kem", "synonyms": ["màu be", "kem", "màu kem", "beige", "cream", "nude", "màu nude"]},
+  {"code": "color.multi", "label": "Nhiều màu", "synonyms": ["nhiều màu", "đa sắc", "sặc sỡ", "họa tiết", "hoa văn", "kẻ sọc", "caro", "kẻ ca rô", "chấm bi", "rằn ri", "camo", "màu sắc", "hai màu", "phối màu", "đen trắng", "trong suốt"]}
+]
