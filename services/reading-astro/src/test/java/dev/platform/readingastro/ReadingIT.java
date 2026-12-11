@@ -222,7 +222,9 @@ class ReadingIT {
     String followUp =
         "{\"message_id\":\""
             + UUID.randomUUID()
-            + "\",\"question\":\"Giải thích thêm giúp tôi nhé\"}";
+            // a new point: "giải thích thêm" would only show the Sun passage again, which a
+            // follow-up never repeats
+            + "\",\"question\":\"Còn Mặt Trăng của tôi thì sao?\"}";
     assertThat(qa("POST", "/astro/qa/readings/" + id + "/follow-ups", followUp, "paid").body())
         .contains("event:done", "\"seq\":1");
     var detail = qa("GET", "/astro/qa/readings/" + id, "", "paid");
