@@ -1,6 +1,6 @@
 /* optional, not swap: swapping the big Cormorant headings shifted the layout (Lighthouse CLS 0.185 > 0.1 on a
    sign page, 2026-12-12). A font that misses the first paint leaves the fallback, which (site.css) is Times New
-   Roman: it has every Vietnamese letter, unlike Georgia ("Bản đô` sao", owner 2026-12-12). */
+   Roman: it has every Vietnamese letter, unlike the old fallback ("Bản đô` sao", owner 2026-12-12). */
 @font-face {
   font-family: "Great Vibes";
   font-style: normal;
