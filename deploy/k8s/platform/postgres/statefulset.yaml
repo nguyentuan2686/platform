@@ -29,6 +29,8 @@ spec:
             - secretRef: {name: postgres-secrets}
             # READING_ASTRO_DB_PASSWORD: optional until the astrology site goes live (init-db.sh skips the database without it).
             - secretRef: {name: postgres-astro-secrets, optional: true}
+            # FIND_DB_PASSWORD: optional until the find site goes live (init-db.sh skips the database without it).
+            - secretRef: {name: postgres-find-secrets, optional: true}
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 256Mi}
