@@ -1,6 +1,8 @@
 // Stub find-svc for the web-find e2e suite (port 18088). Test data only, kept in memory.
 // Controls: POST /__reset (fixtures back), GET /__up (ready), GET /__calls ("METHOD /path" since the last reset).
-// The bearer "owner-token" is the owner of every fixture post (so `mine` is true); any other caller is anonymous.
+// The bearer "owner-token" owns every fixture post (so `mine` is true) and has a profile; "noprofile-token" has no
+// profile until it PUTs one; any other caller is anonymous. Created posts belong to their creator.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
 export const MAIN_ID = "11111111-2222-4333-8444-555555555555";
@@ -14,17 +16,23 @@ const provinces = [
 ];
 const dictionary = {
   version: "fixture",
-  item_categories: [{ code: "wallet", label: "Ví / bóp", group: "PERSONAL" }],
+  item_categories: [
+    { code: "wallet", label: "Ví / bóp", group: "PERSONAL" },
+    { code: "doc.national_id", label: "Căn cước công dân / CMND", group: "DOCUMENT", synonyms: ["cccd"] },
+  ],
   colors: [{ code: "color.black", label: "Đen" }],
-  materials: [], place_types: [], species: [{ code: "dog", label: "Chó", breeds: [] }], purpose_topics: [],
+  materials: [], place_types: [], species: [{ code: "dog", label: "Chó", breeds: [{ code: "dog.corgi", label: "Corgi" }] }],
+  purpose_topics: [{ code: "study.group", label: "Học nhóm", kind: "STUDY", subtopics: [] }],
 };
 // A 1x1 white JPEG.
 const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64");
 
 let posts = [];
 let calls = [];
+let profiles = new Set();
 function reset() {
   calls = [];
+  profiles = new Set([OWNER]);
   const base = Date.parse("2026-12-12T03:00:00Z");
   posts = [{
     id: MAIN_ID, domain: "LOST_ITEM", side: "LOST", title: "Mất ví da đen ở chợ Vĩnh Yên",
@@ -53,12 +61,44 @@ function send(res, status, body, type = "application/json") {
   if (body === undefined) { res.writeHead(status).end(); return; }
   res.writeHead(status, { "content-type": type }).end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
+// Document number and holder name are write-only: the stub never stores them.
+const withoutDoc = (body) => { const copy = { ...(body ?? {}) }; delete copy.doc_number; delete copy.doc_holder_name; return copy; };
 const fold = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 function route(req, res, url, body) {
   const path = url.pathname;
-  const owner = req.headers.authorization === OWNER;
+  const who = req.headers.authorization;
+  const owner = who === OWNER;
   const postMatch = path.match(/^\/find\/posts\/([^/]+)(\/status|\/renew)?$/);
+  const imageMatch = path.match(/^\/find\/posts\/([^/]+)\/images(?:\/([^/]+))?$/);
+  if (path === "/find/me/profile") {
+    if (!who) return problem(res, 401, "unauthenticated");
+    if (req.method === "PUT") {
+      profiles.add(who);
+      return send(res, 200, { gender: body?.gender, birth_year: body?.birth_year, age: 2026 - body?.birth_year, consent_at: "2026-12-12T03:00:00Z" });
+    }
+    return profiles.has(who) ? send(res, 200, { gender: "MALE", birth_year: 1995, age: 31, consent_at: "2026-12-12T03:00:00Z" }) : problem(res, 404, "profile_missing");
+  }
+  if (req.method === "POST" && path === "/find/posts") {
+    if (!who) return problem(res, 401, "unauthenticated");
+    if (!profiles.has(who)) return problem(res, 403, "profile_missing");
+    const id = randomUUID();
+    const stored = withoutDoc(body);
+    posts.unshift({ ...stored, id, owner: who, title: stored.title ?? "Tin mới", status: "OPEN", expires_at: "2027-01-11T03:00:00Z",
+      images: [], created_at: new Date().toISOString() });
+    return send(res, 201, { id });
+  }
+  if (imageMatch) {
+    const post = posts.find((p) => p.id === imageMatch[1]);
+    if (!post || (post.owner ?? OWNER) !== who) return problem(res, 404, "not_found");
+    if (req.method === "POST" && !imageMatch[2]) {
+      if (post.images.length >= 4) return problem(res, 409, "too_many_images");
+      const image = { id: randomUUID() };
+      post.images.push(image);
+      return send(res, 201, image);
+    }
+    if (req.method === "DELETE" && imageMatch[2]) { post.images = post.images.filter((i) => i.id !== imageMatch[2]); return send(res, 204); }
+  }
   if (req.method === "GET" && path === "/find/catalog/provinces") {
     const q = fold(url.searchParams.get("q") ?? "");
     return send(res, 200, provinces.filter((p) => fold(p.name).includes(q)));
@@ -82,10 +122,16 @@ function route(req, res, url, body) {
   if (postMatch) {
     const post = posts.find((p) => p.id === postMatch[1]);
     if (!post) return problem(res, 404, "not_found");
-    if (req.method === "GET" && !postMatch[2]) return send(res, 200, { ...post, mine: owner });
-    if (!owner) return problem(res, req.headers.authorization ? 404 : 401, req.headers.authorization ? "not_found" : "unauthenticated");
+    const mine = (post.owner ?? OWNER) === who;
+    if (req.method === "GET" && !postMatch[2]) { const view = { ...post, mine }; delete view.owner; return send(res, 200, view); }
+    if (!mine) return problem(res, req.headers.authorization ? 404 : 401, req.headers.authorization ? "not_found" : "unauthenticated");
     if (req.method === "POST" && postMatch[2] === "/status") { post.status = body?.status; return send(res, 204); }
     if (req.method === "POST" && postMatch[2] === "/renew") { post.expires_at = "2027-02-11T03:00:00Z"; return send(res, 204); }
+    if (req.method === "PUT" && !postMatch[2]) {
+      const stored = withoutDoc(body);
+      Object.assign(post, stored, { title: stored.title ?? post.title });
+      return send(res, 204);
+    }
     if (req.method === "DELETE" && !postMatch[2]) { posts = posts.filter((p) => p !== post); return send(res, 204); }
   }
   return problem(res, 404, "not_found");

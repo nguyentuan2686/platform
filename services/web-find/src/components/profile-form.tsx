@@ -7,6 +7,12 @@ type Gender = "MALE" | "FEMALE" | "OTHER";
 type Profile = { gender: Gender; birth_year: number; age: number; consent_at: string };
 const genders: [Gender, string][] = [["MALE", "Nam"], ["FEMALE", "Nữ"], ["OTHER", "Khác"]];
 
+/** The same-site path in `?next=` (set by the posting form when the profile is missing), else undefined. */
+export function safeNext(search: string) {
+  const next = new URLSearchParams(search).get("next");
+  return next && /^\/(?![\/\\])/.test(next) ? next : undefined;
+}
+
 export function ProfileForm() {
   const [state, setState] = useState<"loading" | "anon" | "ready">("loading");
   const [profile, setProfile] = useState<Profile>();
@@ -34,6 +40,8 @@ export function ProfileForm() {
     try {
       show(await sendJson<Profile>("profile", "PUT", { gender, birth_year: Number(birthYear), consent }));
       setNotice("Đã lưu hồ sơ.");
+      const next = safeNext(window.location.search);
+      if (next) window.location.assign(next);
     } catch (failure) {
       // catch-ok: browser code; the error is shown to the user
       setError(errorText(failure));

@@ -12,7 +12,7 @@ export const reasons: Record<string, string> = {
   under_16: "Bạn cần từ 16 tuổi trở lên để dùng ứng dụng.",
   invalid_birth_year: "Năm sinh không hợp lệ.",
   consent_required: "Bạn cần đồng ý với chính sách quyền riêng tư.",
-  rate_limited: "Bạn đã đăng đủ số tin cho hôm nay. Hãy thử lại vào ngày mai.",
+  rate_limited: "Bạn đã đăng 5 tin hôm nay, hãy thử lại ngày mai",
   not_found: "Không tìm thấy tin này.",
   post_hidden: "Tin này đang bị ẩn.",
   not_renewable: "Tin này không gia hạn được.",
