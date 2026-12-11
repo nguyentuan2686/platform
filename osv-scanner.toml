@@ -1,0 +1,6 @@
+# OSV-Scanner (CI job `dependency-vulns`, weekly in codeql.yml): accepted findings only.
+# Each entry needs a reason and an ignoreUntil date, e.g.
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-03-01
+# reason = "dev-only tool, not in any image"

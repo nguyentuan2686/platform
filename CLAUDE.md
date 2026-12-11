@@ -13,6 +13,7 @@ brainstorm -> spec -> plan -> TDD (red, green, refactor) -> review -> verify (ru
 - Runbooks (docs/runbooks/*.md) and other owner-facing docs are written in Vietnamese; commands, paths and identifiers stay as they are.
 - CI triage: read the failing log first. HTTP 429/5xx or "could not transfer artifact" from a package registry, or a `next/font` download error, is an external flake: `gh run rerun --failed` and record a lesson, no code change.
 - CI triage: `cargo deny` failing with `error[vulnerability]` or `error[yanked]` on a Cargo.lock the PR did not touch is a new advisory, not a flake: bump that crate with `scripts/cargo.sh update -p <crate>` in its own PR, land it, then update the blocked PR from main.
+- CI triage: `dependency-vulns` (OSV-Scanner) or the image-check Trivy scan failing: bump the package or base image to the fixed version; only when it cannot apply or has no fix, add it to `osv-scanner.toml` / `.trivyignore` with a reason and a review date.
 
 ## Repo map
 ```

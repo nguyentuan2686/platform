@@ -76,8 +76,20 @@ jobs:
           file: ${{ inputs.dockerfile }}
           platforms: linux/amd64
           push: false
+          load: true
+          tags: scan/${{ inputs.image }}:pr
           cache-from: type=gha,scope=${{ inputs.image }}-amd64
           cache-to: type=gha,mode=max,scope=${{ inputs.image }}-amd64
+      - name: Trivy image scan
+        # OS packages and app libraries in the built image; HIGH+ with a fix available fails the PR.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: scan/${{ inputs.image }}:pr
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
 
   image:
     if: ${{ inputs.publish }}
