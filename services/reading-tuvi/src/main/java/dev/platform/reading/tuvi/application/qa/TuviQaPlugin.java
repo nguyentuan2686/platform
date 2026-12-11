@@ -126,6 +126,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         switch (decision.scope()) {
           case OUT_OF_SCOPE -> RefusalReason.OFF_TOPIC;
           case DAILY_TRIVIA -> RefusalReason.DAILY_TRIVIA;
+          case CHITCHAT -> RefusalReason.CHITCHAT;
           case IN_SCOPE, AMBIGUOUS -> null;
         };
     return new Scope(

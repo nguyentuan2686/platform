@@ -259,7 +259,7 @@ test("after an answer the form stays open: a free follow-up, then another topic,
   await expect(threads.first()).toContainText("Còn chuyện tiền bạc thì sao ạ?");
   // The question named love: that chip lights up, and the answer says so.
   await expect(page.getByRole("radio", { name: /Tình duyên/ })).toBeChecked();
-  await expect(page.getByText("Câu con hỏi nói về Tình duyên, nên ta luận theo chủ đề này.")).toBeVisible();
+  await expect(page.getByText("Con chọn Sức khỏe, nhưng câu này hỏi về Tình duyên nên ta xem theo Tình duyên.")).toBeVisible();
   // No free chat left: the new thread offers the paid path instead of another follow-up.
   await expect(page.getByRole("button", { name: "Hỏi miễn phí (còn 0 câu hôm nay)" })).toBeDisabled();
   await expect(threads.last()).toContainText("Hôm nay con đã dùng hết câu miễn phí");

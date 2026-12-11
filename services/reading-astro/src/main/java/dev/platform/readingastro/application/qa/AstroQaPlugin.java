@@ -447,7 +447,8 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
   public String refusal(RefusalReason reason, String topicKey, String lang) {
     return switch (reason) {
       case INSUFFICIENT -> MISSING;
-      case OFF_TOPIC, INJECTION, DAILY_TRIVIA -> "Ta có thể cùng bạn tìm hiểu bản đồ sao của mình.";
+      case OFF_TOPIC, INJECTION, DAILY_TRIVIA, CHITCHAT ->
+          "Ta có thể cùng bạn tìm hiểu bản đồ sao của mình.";
       case SELF_HARM ->
           "Ta không thể dùng bản đồ sao để đánh giá nguy cơ. Bạn có thể nói với một người tin cậy hoặc tìm hỗ trợ khẩn cấp tại nơi bạn sống nếu đang gặp nguy hiểm.";
       case DEATH -> "Ta không dự đoán cái chết hay khẳng định rằng tai họa sẽ xảy ra với bạn.";

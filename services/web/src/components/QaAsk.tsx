@@ -21,8 +21,9 @@ const CONSENT_TEXT = "Con đồng ý gửi lá số ẩn danh và câu hỏi t�
 export const FREE_THREAD_NOTE = "Câu miễn phí cũng được hỏi tiếp 2 câu, mỗi câu hỏi tiếp tính 1 câu miễn phí trong ngày.";
 
 /** The line under an answer whose question named another topic than the chip it was asked under. */
-export function answeredUnder(topic: string): string {
-  return `Câu con hỏi nói về ${topicLabel(topic)}, nên ta luận theo chủ đề này.`;
+/** Why the answer is read under another topic than the chip the visitor picked. */
+export function answeredUnder(topic: string, chip: string): string {
+  return `Con chọn ${topicLabel(chip)}, nhưng câu này hỏi về ${topicLabel(topic)} nên ta xem theo ${topicLabel(topic)}.`;
 }
 
 type Errors = { topic?: string; question?: string; consent?: string };
@@ -265,7 +266,9 @@ export function QaAsk({
         return (
           <article key={t.id} className="qa-thread">
             {v.topic && v.topic !== t.chip && isTopic(v.topic) && v.phase !== "failed" && (
-              <p className="fine qa-answered-topic">{answeredUnder(v.topic)}</p>
+              <p className="qa-notice qa-answered-topic" role="note">
+                {answeredUnder(v.topic, t.chip)}
+              </p>
             )}
             <QaResult view={v} question={t.question} readingId={t.id} />
             {v.phase === "done" && v.followUpsLeft > 0 && (
