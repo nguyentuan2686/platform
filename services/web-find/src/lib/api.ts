@@ -48,6 +48,7 @@ function fallback(status: number) {
 
 /** Turns a failed BFF response into an ApiProblem with a Vietnamese message. */
 export async function toProblem(response: Response): Promise<ApiProblem> {
+  // catch-ok: a problem body that is not JSON (proxy error page, empty 502) is treated as empty; the status still picks the message
   const body = await response.json().catch(() => ({})) as { reason?: unknown; errors?: unknown };
   const reason = typeof body.reason === "string" ? body.reason : "";
   const errors = Array.isArray(body.errors)

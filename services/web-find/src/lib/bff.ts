@@ -1,4 +1,5 @@
 import "server-only";
+import { clientIp } from "./clientIp";
 import { sameOrigin } from "./origin";
 import { forget, forwarded, problem, remember, session, upstream } from "./upstreams";
 
@@ -63,10 +64,10 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 
 async function authAction(key: string, request: Request, token?: string) {
   const json = await readJson(request);
-  const clientIp = request.headers.get("cf-connecting-ip");
+  const ip = clientIp(request.headers);
   const response = await upstream("identity", authPaths[key], {
     method: "POST", token, json: mailing.has(key) ? { ...json, lang: "vi" } : json,
-    ...(clientIp ? { headers: { "X-Client-Ip": clientIp.slice(0, 64) } } : {}),
+    ...(ip ? { headers: { "X-Client-Ip": ip } } : {}),
   });
   if (!response.ok || !sessionIssuers.has(key)) return forwarded(response);
   const data = await response.json();

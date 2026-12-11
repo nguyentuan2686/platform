@@ -83,6 +83,14 @@ describe("BFF route table", () => {
     }));
   });
 
+  it("forwards a valid Cf-Connecting-IP as X-Client-Ip and drops a malformed one", async () => {
+    stub.upstream.mockImplementation(async () => Response.json({ status: "sent_if_allowed" }, { status: 202 }));
+    await call("POST", "auth/magic-link", { headers: { "cf-connecting-ip": "203.0.113.7" }, json: { email: "a@example.test" } });
+    expect(stub.upstream.mock.calls[0][2].headers).toEqual({ "X-Client-Ip": "203.0.113.7" });
+    await call("POST", "auth/magic-link", { headers: { "cf-connecting-ip": "203.0.113.7, 198.51.100.1" }, json: { email: "a@example.test" } });
+    expect(stub.upstream.mock.calls[1][2].headers).toBeUndefined();
+  });
+
   it("passes an identity refusal through unchanged", async () => {
     stub.upstream.mockResolvedValue(Response.json({ reason: "username_taken" }, { status: 409, headers: { "content-type": "application/problem+json" } }));
     const response = await call("POST", "auth/signup", { json: { username: "a", password: "b" } });
