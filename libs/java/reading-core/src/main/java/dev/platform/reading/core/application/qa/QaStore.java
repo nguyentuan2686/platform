@@ -62,7 +62,11 @@ public class QaStore {
     if (limits != FreeInsert.INSERTED) {
       return limits;
     }
-    return repo.insert(reading, first) ? FreeInsert.INSERTED : FreeInsert.DUPLICATE;
+    if (!repo.insert(reading, first)) {
+      return FreeInsert.DUPLICATE;
+    }
+    repo.markFreeUsed(reading.subjectId(), reading.chartHash(), reading.createdAt());
+    return FreeInsert.INSERTED;
   }
 
   /**
@@ -72,7 +76,8 @@ public class QaStore {
    */
   private FreeInsert freeLimits(QaReading reading, QaSettings settings, Instant since) {
     repo.lockChart(reading.chartHash());
-    int limit = settings.freeDailyPerSubject();
+    int limit =
+        settings.freeLimit(repo.freeUsedBefore(reading.subjectId(), reading.chartHash(), since));
     if (repo.countFreeBySubject(reading.subjectId(), since) >= limit
         || repo.countFreeByChart(reading.chartHash(), since) >= limit) {
       throw new QaConflictException("free_quota");

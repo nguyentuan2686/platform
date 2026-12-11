@@ -96,8 +96,9 @@ paths:
         Order for PAID: lang/question validation, session (a guest gets 403 account_required),
         replay of an existing reading_id (same subject only), safety guard (a refused question
         is never charged), profile, chart, then one credit is consumed and the answer is
-        generated. FREE: guest or account, at most QA_FREE_DAILY_PER_SUBJECT per subject and
-        per chart per Vietnam day, free providers only, never charged.
+        generated. FREE: guest or account, at most QA_FREE_FIRST_DAY on the first day (neither
+        the subject nor the chart had a free chat on an earlier day), then QA_FREE_DAILY_PER_SUBJECT,
+        per subject and per chart per Vietnam day, never carried over, free providers only, never charged.
       security:
         - internalToken: []
           astroSession: []
