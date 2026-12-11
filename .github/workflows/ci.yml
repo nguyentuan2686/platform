@@ -50,6 +50,8 @@ jobs:
       web_origin: ${{ steps.origin.outputs.web_origin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -329,6 +331,8 @@ jobs:
         working-directory: tools/astro-knowledge
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
@@ -351,6 +355,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render zz-java and demo-rust, incl. the prod path (this checkout only)
         env:
           NEW_SERVICE_CI_SCAFFOLD: '1'
@@ -421,6 +427,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install kubeconform
         env:
           KUBECONFORM_VERSION: v0.7.0
@@ -462,6 +470,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install shellcheck and actionlint
         env:
           SHELLCHECK_VERSION: v0.11.0
@@ -513,7 +523,10 @@ jobs:
 
   # System docs stay current: a PR that changes contracts, deploy, infra, workflows, migrations or web API routes must
   # also change docs/system/ (or say "docs-system: n/a <reason>" in its description). PRs only; Dependabot is exempt.
-  # Known vulnerabilities in every lockfile (npm, Maven pom.xml, Cargo.lock) against osv.dev.
+  # Known vulnerabilities in every lockfile (npm, Cargo.lock, pip requirements) against osv.dev. The lockfiles are
+  # listed one by one: a recursive scan also picks up the Maven poms, which OSV cannot resolve (the internal
+  # 0.1.0-SNAPSHOT parent is in no registry) and then fails the whole scan. Java dependencies are covered by Trivy
+  # (fs scan in the Java jobs, image scan in image-check). The first step fails when a lockfile is not in the list.
   dependency-vulns:
     runs-on: ubuntu-24.04
     permissions:
@@ -522,12 +535,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The scan list names every lockfile of the repo (ci.yml and codeql.yml)
+        run: |
+          set -euo pipefail
+          files="$(git ls-files)"
+          want="$(grep -E '(^|/)(package-lock\.json|Cargo\.lock|requirements[^/]*\.txt|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|go\.sum)$' <<<"$files" | sort)"
+          for wf in .github/workflows/ci.yml .github/workflows/codeql.yml; do
+            have="$(grep -E '^ +--lockfile=' "$wf" | sed 's/^ *--lockfile=//' | sort)"
+            if [ "$want" != "$have" ]; then
+              echo "::error::$wf: the OSV --lockfile list differs from the lockfiles in the repo"
+              diff <(echo "$want") <(echo "$have") || true
+              exit 1
+            fi
+          done
       - uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --config=osv-scanner.toml
-            --recursive
-            ./
+            --lockfile=package-lock.json
+            --lockfile=Cargo.lock
+            --lockfile=tools/astro-knowledge/package-lock.json
+            --lockfile=tools/fixtures/iztro/package-lock.json
+            --lockfile=tools/fixtures/astro/swe/requirements.txt
 
   # Security lint of the GitHub workflows (template injection, credential persistence, over-broad permissions).
   workflow-security:
@@ -556,6 +585,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: docs/system changed with the code it describes
         env:

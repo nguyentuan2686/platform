@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     groups:
       maven-minor-patch:
         update-types: [minor, patch]
@@ -11,6 +14,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
@@ -20,6 +26,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     groups:
       actions-minor-patch:
         update-types: [minor, patch]
@@ -27,6 +36,9 @@ updates:
     directory: /services/order-svc
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Java 21 LTS is a platform constraint: JDK/JRE major upgrades go through an ADR, not Dependabot.
     ignore:
       - dependency-name: eclipse-temurin
@@ -40,6 +52,9 @@ updates:
     directory: /services/notify-svc
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Rust toolchain is pinned in rust-toolchain.toml; bump it deliberately together with the Dockerfile tags.
     ignore:
       - dependency-name: rust
@@ -50,6 +65,9 @@ updates:
     directory: /services/chart-svc
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Rust toolchain is pinned in rust-toolchain.toml; bump it deliberately together with the Dockerfile tags.
     ignore:
       - dependency-name: rust
@@ -60,6 +78,9 @@ updates:
     directory: /services/astro-chart-svc
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Rust toolchain is pinned in rust-toolchain.toml; bump it deliberately together with the Dockerfile tags.
     ignore:
       - dependency-name: rust
@@ -70,6 +91,9 @@ updates:
     directory: /services/reading-astro
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Java 21 LTS is a platform constraint: JDK/JRE major upgrades go through an ADR, not Dependabot.
     ignore:
       - dependency-name: eclipse-temurin

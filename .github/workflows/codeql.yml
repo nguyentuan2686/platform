@@ -35,7 +35,8 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
-  # New advisories appear without a code change: re-check every lockfile weekly (PRs run the same scan in ci).
+  # New advisories appear without a code change: re-check every lockfile weekly (PRs run the same scan in ci; the
+  # `dependency-vulns` job there checks that this list and its own name every lockfile).
   osv-weekly:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
@@ -49,5 +50,8 @@ jobs:
         with:
           scan-args: |-
             --config=osv-scanner.toml
-            --recursive
-            ./
+            --lockfile=package-lock.json
+            --lockfile=Cargo.lock
+            --lockfile=tools/astro-knowledge/package-lock.json
+            --lockfile=tools/fixtures/iztro/package-lock.json
+            --lockfile=tools/fixtures/astro/swe/requirements.txt
