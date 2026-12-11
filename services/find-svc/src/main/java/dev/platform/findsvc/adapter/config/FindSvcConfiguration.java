@@ -2,20 +2,27 @@ package dev.platform.findsvc.adapter.config;
 
 import dev.platform.findsvc.adapter.out.catalog.DictionaryJson;
 import dev.platform.findsvc.adapter.out.catalog.ProvinceCatalogJson;
+import dev.platform.findsvc.adapter.out.crypto.HmacDocHasher;
 import dev.platform.findsvc.adapter.out.identity.IdentityHttpClient;
+import dev.platform.findsvc.adapter.out.persistence.JdbcPostRepository;
 import dev.platform.findsvc.adapter.out.persistence.JdbcProfileRepository;
 import dev.platform.findsvc.application.DictionaryDocument;
 import dev.platform.findsvc.application.InfoService;
+import dev.platform.findsvc.application.PostService;
 import dev.platform.findsvc.application.ProfileService;
+import dev.platform.findsvc.application.port.DocHasher;
 import dev.platform.findsvc.application.port.IdentityPort;
+import dev.platform.findsvc.application.port.PostRepository;
 import dev.platform.findsvc.application.port.ProfileRepository;
 import dev.platform.findsvc.domain.dictionary.Dictionary;
 import dev.platform.findsvc.domain.place.ProvinceCatalog;
+import dev.platform.findsvc.domain.post.PostValidator;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Wires the framework-free application services to their adapters. */
@@ -32,7 +39,7 @@ public class FindSvcConfiguration {
     return Clock.systemUTC();
   }
 
-  /** Salt for document-number hashes (later tasks); a blank value fails startup. */
+  /** Key for document-number hashes; a blank value fails startup. */
   @Bean
   DocPepper docPepper(@Value("${find.doc-pepper:}") String pepper) {
     if (pepper.isBlank()) {
@@ -73,6 +80,31 @@ public class FindSvcConfiguration {
   @Bean
   Dictionary dictionary(DictionaryDocument loaded) {
     return loaded.dictionary();
+  }
+
+  @Bean
+  DocHasher docHasher(DocPepper pepper) {
+    return new HmacDocHasher(pepper.value());
+  }
+
+  @Bean
+  PostValidator postValidator(Dictionary dictionary, ProvinceCatalog provinces) {
+    return new PostValidator(dictionary, provinces);
+  }
+
+  @Bean
+  PostRepository postRepository(JdbcTemplate jdbc, TransactionTemplate tx) {
+    return new JdbcPostRepository(jdbc, tx);
+  }
+
+  @Bean
+  PostService postService(
+      PostRepository repository,
+      ProfileService profiles,
+      PostValidator validator,
+      DocHasher hasher,
+      Clock clock) {
+    return new PostService(repository, profiles, validator, hasher, clock);
   }
 
   /** Holder so the secret is a typed bean, never logged: toString hides the value. */

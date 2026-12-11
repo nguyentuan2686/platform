@@ -1,10 +1,13 @@
 package dev.platform.findsvc.adapter.in.web;
 
+import dev.platform.findsvc.application.PostRefused;
 import dev.platform.findsvc.application.port.AccountRequired;
 import dev.platform.findsvc.application.port.IdentityUnavailable;
+import dev.platform.findsvc.domain.post.PostRejected;
 import dev.platform.findsvc.domain.profile.ProfileRejected;
 import dev.platform.starter.web.PlatformProblemHandler;
 import java.net.URI;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -52,11 +55,37 @@ public class FindExceptionHandler {
     return respond(HttpStatus.SERVICE_UNAVAILABLE, "identity_unavailable", request);
   }
 
+  @ExceptionHandler(PostRejected.class)
+  ResponseEntity<Object> postRejected(PostRejected ex, WebRequest request) throws Exception {
+    var errors =
+        ex.errors().stream().map(e -> Map.of("field", e.field(), "reason", e.reason())).toList();
+    return respond(HttpStatus.BAD_REQUEST, ex.reason(), Map.of("errors", errors), request);
+  }
+
+  @ExceptionHandler(PostRefused.class)
+  ResponseEntity<Object> postRefused(PostRefused ex, WebRequest request) throws Exception {
+    var status =
+        switch (ex.kind()) {
+          case NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case FORBIDDEN -> HttpStatus.FORBIDDEN;
+          case CONFLICT -> HttpStatus.CONFLICT;
+          case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
+        };
+    return respond(status, ex.reason(), request);
+  }
+
   private ResponseEntity<Object> respond(HttpStatus status, String reason, WebRequest request)
+      throws Exception {
+    return respond(status, reason, Map.of(), request);
+  }
+
+  private ResponseEntity<Object> respond(
+      HttpStatus status, String reason, Map<String, Object> extra, WebRequest request)
       throws Exception {
     ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, reason);
     detail.setType(URI.create("urn:problem:" + reason.replace('_', '-')));
     detail.setProperty("reason", reason);
+    extra.forEach(detail::setProperty);
     return platform.handleException(new ErrorResponseException(status, detail, null), request);
   }
 }
