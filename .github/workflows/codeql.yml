@@ -13,6 +13,8 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-24.04
+    # A normal run takes about 3 minutes; the Java extraction once stalled for 20+ minutes (lesson 2026-12-11).
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
