@@ -887,7 +887,7 @@ class ContractTest {
                 window,
                 window,
                 Map.of("google", 1L, "facebook", 0L, "password", 1L, "email_only", 0L),
-                new AdminStatsUseCase.Credits(window, window, 5, 1),
+                new AdminStatsUseCase.Credits(window, window, window, 5, 1),
                 window,
                 window,
                 2,

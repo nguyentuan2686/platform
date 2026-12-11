@@ -55,7 +55,11 @@ public class AdminStatsUseCase {
   public record AccountPage(List<AccountSummary> items, int page, boolean hasMore) {}
 
   public record Credits(
-      StatWindow granted, StatWindow consumed, long outstanding, long activePasses) {}
+      StatWindow granted,
+      StatWindow consumed,
+      StatWindow reversed,
+      long outstanding,
+      long activePasses) {}
 
   public record Series(
       List<SeriesPoint> accounts, List<SeriesPoint> guests, List<SeriesPoint> signIns) {}
@@ -99,6 +103,7 @@ public class AdminStatsUseCase {
         new Credits(
             m.get(Metric.CREDITS_GRANTED).window(today),
             m.get(Metric.CREDITS_CONSUMED).window(today),
+            m.get(Metric.CREDITS_REVERSED).window(today),
             port.outstandingCredits(site),
             port.activePasses(site, clock.instant())),
         m.get(Metric.ADMIN_QUESTIONS).window(today),

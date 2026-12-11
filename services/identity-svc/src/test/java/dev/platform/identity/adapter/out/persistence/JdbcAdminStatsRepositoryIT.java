@@ -138,6 +138,8 @@ class JdbcAdminStatsRepositoryIT {
     ledger(a, -1, "CREDIT", "consume", EARLY);
     ledger(a, -1, "CREDIT", "consume", EARLY);
     ledger(a, 1, "CREDIT", "refund", EARLY);
+    ledger(a, -1, "PASS", "consume", EARLY);
+    ledger(a, -2, "CREDIT", "reversal", EARLY);
     ledger(astro, 5, "CREDIT", "purchase", EARLY);
     session(a, "tuvi", EARLY);
     session(a, "tuvi", LATE);
@@ -164,7 +166,8 @@ class JdbcAdminStatsRepositoryIT {
     assertThat(stats.daily(Metric.CREDITS_GRANTED, Site.TUVI, SINCE).total()).isEqualTo(6);
     assertThat(stats.daily(Metric.CREDITS_CONSUMED, Site.TUVI, SINCE).byDay())
         .containsEntry(TODAY, 1L);
-    assertThat(stats.outstandingCredits(Site.TUVI)).isEqualTo(5);
+    assertThat(stats.daily(Metric.CREDITS_REVERSED, Site.TUVI, SINCE).total()).isEqualTo(2);
+    assertThat(stats.outstandingCredits(Site.TUVI)).isEqualTo(3);
     assertThat(stats.daily(Metric.SIGN_INS, Site.TUVI, SINCE).total()).isEqualTo(2);
     assertThat(stats.activePasses(Site.TUVI, EARLY)).isEqualTo(1);
     assertThat(stats.activePasses(Site.TUVI, EARLY.plusSeconds(90_000))).isZero();

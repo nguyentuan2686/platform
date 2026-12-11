@@ -24,3 +24,6 @@ CREATE TABLE visitor_day (
 -- retention deletes by day
 CREATE INDEX page_view_day_day_idx ON page_view_day (day);
 CREATE INDEX visitor_day_day_idx ON visitor_day (day);
+
+-- the admin stats: last sign-in per account and the sign-ins window (sessions of accounts only)
+CREATE INDEX session_account_created_idx ON session (account_id, created_at) WHERE account_id IS NOT NULL;

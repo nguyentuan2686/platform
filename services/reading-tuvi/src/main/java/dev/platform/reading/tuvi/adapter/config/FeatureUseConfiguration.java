@@ -15,8 +15,13 @@ class FeatureUseConfiguration {
 
   @Bean
   FeatureUseUseCase featureUseUseCase(JdbcTemplate jdbc, Clock clock) {
-    return new FeatureUseUseCase(new JdbcFeatureUse(jdbc), clock);
+    // A counter must not hold up the reading it belongs to: statements give up after 1 s.
+    JdbcTemplate counters = new JdbcTemplate(jdbc.getDataSource());
+    counters.setQueryTimeout(COUNTER_TIMEOUT_SECONDS);
+    return new FeatureUseUseCase(new JdbcFeatureUse(counters), clock);
   }
+
+  static final int COUNTER_TIMEOUT_SECONDS = 1;
 
   @Bean
   QaDashboardUseCase qaDashboardUseCase(JdbcTemplate jdbc, Clock clock) {

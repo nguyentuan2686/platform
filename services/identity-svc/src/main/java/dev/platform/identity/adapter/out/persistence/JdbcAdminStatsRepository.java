@@ -55,7 +55,12 @@ public class JdbcAdminStatsRepository implements AdminStatsPort {
               "l.created_at"),
           Metric.CREDITS_CONSUMED,
           new Query(
-              LEDGER_OF_SITE + " and l.reason in ('consume', 'refund', 'reversal')",
+              LEDGER_OF_SITE + " and l.source = 'CREDIT' and l.reason in ('consume', 'refund')",
+              "-coalesce(sum(l.delta), 0)",
+              "l.created_at"),
+          Metric.CREDITS_REVERSED,
+          new Query(
+              LEDGER_OF_SITE + " and l.reason = 'reversal'",
               "-coalesce(sum(l.delta), 0)",
               "l.created_at"),
           Metric.ADMIN_QUESTIONS,

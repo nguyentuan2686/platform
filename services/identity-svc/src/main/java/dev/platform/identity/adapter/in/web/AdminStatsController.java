@@ -37,6 +37,7 @@ public class AdminStatsController {
   public record CreditsBody(
       StatWindow granted,
       StatWindow consumed,
+      StatWindow reversed,
       long outstanding,
       @JsonProperty("active_passes") long activePasses) {}
 
@@ -65,6 +66,7 @@ public class AdminStatsController {
           new CreditsBody(
               s.credits().granted(),
               s.credits().consumed(),
+              s.credits().reversed(),
               s.credits().outstanding(),
               s.credits().activePasses()),
           s.adminQuestions(),

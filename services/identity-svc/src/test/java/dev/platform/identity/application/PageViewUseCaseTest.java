@@ -50,6 +50,18 @@ class PageViewUseCaseTest {
   }
 
   @Test
+  void rows_reach_the_store_in_key_order() {
+    String low = "0".repeat(64);
+    useCase.record(
+        Site.TUVI,
+        List.of(view("/vi/b"), view("/vi/a")),
+        List.of(new VisitorRow(TODAY, HASH), new VisitorRow(TODAY, low)));
+
+    assertThat(port.views).extracting(PageViewRow::path).containsExactly("/vi/a", "/vi/b");
+    assertThat(port.visitors).extracting(VisitorRow::hash).containsExactly(low, HASH);
+  }
+
+  @Test
   void null_lists_are_empty_batches() {
     useCase.record(Site.ASTRO, null, null);
 

@@ -41,7 +41,7 @@ class AdminTokenFilterTest {
   void a_missing_or_wrong_token_is_401() throws Exception {
     assertThat(passes("local-test-admin-token", "/admin/stats", null)).isFalse();
     assertThat(passes("local-test-admin-token", "/admin/accounts", "nope")).isFalse();
-    assertThat(passes("local-test-admin-token", "/x/ADMIN/y", "nope")).isFalse();
+    assertThat(passes("local-test-admin-token", "/%61dmin/stats", "nope")).isFalse();
     assertThat(resolved).hasSize(3).allMatch(e -> e instanceof UnauthenticatedException);
   }
 
@@ -55,5 +55,6 @@ class AdminTokenFilterTest {
   void other_paths_are_not_guarded() throws Exception {
     assertThat(passes("local-test-admin-token", "/internal/page-views", null)).isTrue();
     assertThat(passes("", "/me", null)).isTrue();
+    assertThat(passes("local-test-admin-token", "/shares/xxadminxx", null)).isTrue();
   }
 }

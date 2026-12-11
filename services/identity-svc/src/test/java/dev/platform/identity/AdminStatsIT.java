@@ -71,7 +71,14 @@ class AdminStatsIT {
   @Test
   void admin_endpoints_need_both_tokens() throws Exception {
     for (String path :
-        new String[] {"/admin/stats", "/admin/accounts", "/admin/traffic", "/admin/accounts/x"}) {
+        new String[] {
+          "/admin/stats",
+          "/admin/accounts",
+          "/admin/traffic",
+          "/admin/accounts/x",
+          "/%61dmin/stats",
+          "/admin;x=y/stats"
+        }) {
       assertThat(call("GET", path, INTERNAL, null, null).statusCode()).as(path).isEqualTo(401);
       assertThat(call("GET", path, INTERNAL, "wrong", null).statusCode()).as(path).isEqualTo(401);
       assertThat(call("GET", path, null, ADMIN, null).statusCode()).as(path).isEqualTo(401);

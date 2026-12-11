@@ -8,6 +8,7 @@ import dev.platform.starter.stats.VnDays;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,6 +39,13 @@ public class PageViewUseCase {
   public static final List<String> DEVICES = List.of("mobile", "tablet", "desktop");
 
   private static final Pattern HASH = Pattern.compile("[0-9a-f]{64}");
+  private static final Comparator<PageViewRow> VIEW_ORDER =
+      Comparator.comparing(PageViewRow::day)
+          .thenComparing(PageViewRow::path)
+          .thenComparing(PageViewRow::referrer)
+          .thenComparing(PageViewRow::device);
+  private static final Comparator<VisitorRow> VISITOR_ORDER =
+      Comparator.comparing(VisitorRow::day).thenComparing(VisitorRow::hash);
   private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\s]");
 
   /** One counter increment: {@code count} views of {@code path} on {@code day}. */
@@ -101,13 +109,17 @@ public class PageViewUseCase {
     merged.forEach(
         (k, count) ->
             rows.add(new PageViewRow(k.day(), k.path(), k.referrer(), k.device(), count)));
+    // A fixed key order: two concurrent flushes lock their rows in the same order (no deadlock).
+    rows.sort(VIEW_ORDER);
+    List<VisitorRow> hashes = new ArrayList<>(unique);
+    hashes.sort(VISITOR_ORDER);
     tx.executeWithoutResult(
         status -> {
           if (!rows.isEmpty()) {
             port.addViews(site, rows);
           }
-          if (!unique.isEmpty()) {
-            port.addVisitors(site, List.copyOf(unique));
+          if (!hashes.isEmpty()) {
+            port.addVisitors(site, hashes);
           }
         });
     LOG.info(

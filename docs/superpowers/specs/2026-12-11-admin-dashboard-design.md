@@ -73,7 +73,7 @@ New `AdminTokenFilter` (same behavior as payment-svc's: any URI containing `admi
 {
   "accounts": {window}, "guests": {window}, "sign_ins": {window},
   "accounts_by_method": {"google": 0, "facebook": 0, "password": 0, "email_only": 0},
-  "credits": {"granted": {window}, "consumed": {window}, "outstanding": 0, "active_passes": 0},
+  "credits": {"granted": {window}, "consumed": {window}, "reversed": {window}, "outstanding": 0, "active_passes": 0},
   "admin_questions": {window},
   "shares": {window},
   "saved_profiles": 0,
@@ -86,8 +86,9 @@ New `AdminTokenFilter` (same behavior as payment-svc's: any URI containing `admi
 - `accounts_by_method`: an account counts once in each method it has (`account_identity.provider`, a row in
   `account_credential`); `email_only` = none of those.
 - `credits.granted` = sum of positive `credit_ledger.delta` with reason `purchase` or `signup_bonus`;
-  `consumed` = minus the sum of `consume` rows (net of `refund`/`reversal` rows in the same window);
-  `outstanding` = current sum of all deltas of the site's accounts; `active_passes` = passes with `now` in
+  `consumed` = minus the sum of `source = CREDIT` rows with reason `consume` or `refund` (refunds net back);
+  `reversed` = minus the sum of `reversal` rows (purchased credits taken back after a refunded order);
+  `outstanding` = current sum of the `CREDIT` deltas of the site's accounts (the balance rule of `/me/entitlements`); `active_passes` = passes with `now` in
   `[starts_at, ends_at)`. `credit_ledger`, `pass`, `profile_share`, `chart_profile` have no `site`: join `account`
   (and `guest` for profiles) on `site`.
 - `shares` = `profile_share.created_at`.

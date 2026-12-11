@@ -23,8 +23,10 @@ public interface AdminStatsPort {
     SIGN_INS,
     /** Positive purchase and signup-bonus credit deltas. */
     CREDITS_GRANTED,
-    /** Minus the consume, refund and reversal deltas. */
+    /** Minus the CREDIT consume deltas, net of the refunds that gave them back. */
     CREDITS_CONSUMED,
+    /** Minus the reversal deltas: purchased credits taken back after a refunded order. */
+    CREDITS_REVERSED,
     /** Uncharged admin questions not refunded. */
     ADMIN_QUESTIONS,
     /** Share links created. */

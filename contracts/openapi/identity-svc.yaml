@@ -1581,10 +1581,15 @@ components:
             email_only: {type: integer}
         credits:
           type: object
-          required: [granted, consumed, outstanding, active_passes]
+          required: [granted, consumed, reversed, outstanding, active_passes]
           properties:
             granted: {$ref: '#/components/schemas/StatWindow'}
-            consumed: {$ref: '#/components/schemas/StatWindow'}
+            consumed:
+              $ref: '#/components/schemas/StatWindow'
+              description: Minus the CREDIT consume rows, net of refunds.
+            reversed:
+              $ref: '#/components/schemas/StatWindow'
+              description: Purchased credits taken back after a refunded order (reversal rows).
             outstanding: {type: integer}
             active_passes: {type: integer}
         admin_questions: {$ref: '#/components/schemas/StatWindow'}
@@ -1680,7 +1685,9 @@ components:
       type: object
       required: [views, visitors, series, top_pages_d30, referrers_d30, devices_d30]
       properties:
-        views: {$ref: '#/components/schemas/StatWindow'}
+        views:
+          $ref: '#/components/schemas/StatWindow'
+          description: "`total` covers the kept rows only (trong 400 ngày; page_view_day is purged after 400 days)."
         visitors: {$ref: '#/components/schemas/StatWindowNoTotal'}
         series:
           type: object
