@@ -2,6 +2,9 @@
     directory: /services/__SERVICE__
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Rust toolchain is pinned in rust-toolchain.toml; bump it deliberately together with the Dockerfile tags.
     ignore:
       - dependency-name: rust

@@ -8,7 +8,9 @@ name: cd
 # Security: never checks out or runs code from the triggering run's head; only `main` of this repo is checked out,
 # and only for successful `push`/`workflow_dispatch` runs of this repo's main. github.event fields reach shell via env.
 on:
-  workflow_run:
+  # workflow_run is the CD design (zizmor dangerous-triggers accepted): the gate job accepts only a successful
+  # push/dispatch ci run of this repo's main, and no job checks out or runs the triggering run's head (only `main`).
+  workflow_run: # zizmor: ignore[dangerous-triggers] gated on a green ci push run of this repo's main; only main is checked out
     workflows: [ci]
     types: [completed]
     branches: [main]
@@ -136,7 +138,9 @@ jobs:
           private-key: ${{ secrets.CD_APP_PRIVATE_KEY }}
           permission-contents: write
       # Always main of this repo (trusted code), never the triggering run's head.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Credentials stay in this checkout on purpose: the push step below pushes the bump commit with this App token.
+      # No artifact is uploaded from this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] the bump commit is pushed from this checkout with the CD App token
         with:
           ref: main
           fetch-depth: 0
@@ -269,6 +273,7 @@ jobs:
       # Trusted code only: main of this repo (it contains the bump commit), never the triggering run's head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: main
           fetch-depth: 0 # verify-deploy --allow-descendant checks ancestry (and fetches main) here
       - name: Tailscale pin (infra/bootstrap/versions.env)
@@ -294,7 +299,6 @@ jobs:
           umask 077
           printf '%s\n' "$PROD_KUBECONFIG" >"$RUNNER_TEMP/kubeconfig"
           chmod 600 "$RUNNER_TEMP/kubeconfig"
-          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >>"$GITHUB_ENV"
       - name: Install kubectl (pinned, sha256 verified)
         run: |
           curl -fsSL -o "$RUNNER_TEMP/kubectl" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
@@ -303,6 +307,8 @@ jobs:
           kubectl version --client
       - name: Verify the deploy (Argo CD synced + healthy, smoke via Traefik)
         id: verify
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
         run: |
           # +e: GitHub runs this as `bash -e`; a failing pipeline must not end the step before rc= is recorded (issue #53).
           set +e -uo pipefail
