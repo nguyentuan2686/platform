@@ -190,7 +190,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(12);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
   }
 
   @Test
@@ -395,7 +395,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(12);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
   }
 
   @Test
@@ -419,6 +419,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(12);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
   }
 }

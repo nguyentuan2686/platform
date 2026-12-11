@@ -6,3 +6,6 @@
 .header-name:hover { color: var(--metal-soft); }
 .viewer-badge .balance-chip { flex: none; }
 @media (max-width: 699px) { .header-name { max-width: 8ch; } }
+/* Phone, signed in: name + chip + the header "Hỏi thầy" overflowed and overlapped (prod 2026-12-11, 360 px, admin
+   chip). The tab bar already has Hỏi thầy, so the header copy goes while an account badge is shown. */
+@media (max-width: 559px) { .header-actions:has(.viewer-badge) .ask-link { display: none; } }
