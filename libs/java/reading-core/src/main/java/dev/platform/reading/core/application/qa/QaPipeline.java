@@ -972,8 +972,9 @@ public final class QaPipeline<C> implements QaRegenerationPort {
 
   public FreeQuota freeQuota(String bearer) {
     IdentitySubject subject = identity.whoAmI(bearer);
-    int limit = settings.freeDailyPerSubject();
-    int used = repo.countFreeBySubject(subject.id(), quotaMidnight(clock.instant()));
+    Instant since = quotaMidnight(clock.instant());
+    int limit = settings.freeLimit(repo.freeUsedBefore(subject.id(), null, since));
+    int used = repo.countFreeBySubject(subject.id(), since);
     return new FreeQuota(limit, used, Math.max(0, limit - used));
   }
 

@@ -655,7 +655,11 @@ final class QaFakes {
               readings.values().stream()
                   .filter(r -> r.subjectId().equals(subjectId) && countedFree(r, since))
                   .count()
-          + freeFollowUps(r -> r.subjectId().equals(subjectId), false, since);
+          + freeFollowUps(r -> r.subjectId().equals(subjectId), false, since)
+          + (int)
+              deletedFree.stream()
+                  .filter(r -> r.subjectId().equals(subjectId) && !r.createdAt().isBefore(since))
+                  .count();
     }
 
     @Override
@@ -664,7 +668,11 @@ final class QaFakes {
               readings.values().stream()
                   .filter(r -> r.chartHash().equals(chartHash) && countedFree(r, since))
                   .count()
-          + freeFollowUps(r -> r.chartHash().equals(chartHash), false, since);
+          + freeFollowUps(r -> r.chartHash().equals(chartHash), false, since)
+          + (int)
+              deletedFree.stream()
+                  .filter(r -> r.chartHash().equals(chartHash) && !r.createdAt().isBefore(since))
+                  .count();
     }
 
     /** As the JDBC adapter: follow-ups asked since {@code since} on matching FREE readings. */
@@ -780,9 +788,35 @@ final class QaFakes {
               .filter(r -> r.subjectId().equals(subjectId) && !r.owed())
               .map(QaReading::id)
               .toList();
+      // as the JDBC adapter: counted free chats stay counted after the delete
+      for (UUID id : ids) {
+        QaReading r = readings.get(id);
+        if (countedFree(r, Instant.EPOCH)) {
+          deletedFree.add(r);
+        }
+      }
       ids.stream().filter(id -> readings.get(id).kind() == QaKind.PAID).forEach(tombstones::add);
       ids.forEach(this::remove);
       return ids.size();
+    }
+
+    /** Counted free readings the user deleted (qa_free_deleted). */
+    final List<QaReading> deletedFree = new ArrayList<>();
+
+    /** First free chat per subject ("s:") and chart ("c:") (qa_free_seen). */
+    final Map<String, Instant> freeSeen = new HashMap<>();
+
+    @Override
+    public boolean freeUsedBefore(UUID subjectId, String chartHash, Instant since) {
+      Instant s = freeSeen.get("s:" + subjectId);
+      Instant c = chartHash == null ? null : freeSeen.get("c:" + chartHash);
+      return (s != null && s.isBefore(since)) || (c != null && c.isBefore(since));
+    }
+
+    @Override
+    public void markFreeUsed(UUID subjectId, String chartHash, Instant at) {
+      freeSeen.putIfAbsent("s:" + subjectId, at);
+      freeSeen.putIfAbsent("c:" + chartHash, at);
     }
 
     /** Deleted PAID reading ids (qa_deleted_reading). */

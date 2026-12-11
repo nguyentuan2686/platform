@@ -226,6 +226,41 @@ class JdbcQaRepositoryIT {
     assertThat(repo.countFreeModelByChart("other", since)).isZero();
   }
 
+  /** Owner 2026-12-11: first-day free chats, and a history delete that gives nothing back. */
+  @Test
+  void free_use_survives_a_history_delete_and_marks_the_first_day() {
+    UUID id = UUID.randomUUID();
+    String chart = "first-day-" + id;
+    repo.insert(
+        QaReading.create(
+            id,
+            subject,
+            QaKind.FREE,
+            QaTopic.TaiLoc.name(),
+            "vi",
+            chart,
+            QaStatus.PENDING,
+            null,
+            NOW),
+        new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
+    repo.markModelCalled(id);
+    repo.markAnswered(id, NOW, AnswerSource.LLM);
+    repo.markFreeUsed(subject.id(), chart, NOW);
+    repo.markFreeUsed(subject.id(), chart, NOW.plusSeconds(60)); // the first time is kept
+    Instant since = NOW.minusSeconds(60);
+    int before = repo.countFreeBySubject(subject.id(), since);
+
+    repo.deleteSettledBySubject(subject.id());
+
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isEqualTo(before);
+    assertThat(repo.countFreeByChart(chart, since)).isEqualTo(1);
+    assertThat(repo.freeUsedBefore(subject.id(), null, NOW)).isFalse();
+    assertThat(repo.freeUsedBefore(UUID.randomUUID(), chart, NOW.plusSeconds(1))).isTrue();
+    assertThat(repo.freeUsedBefore(subject.id(), null, NOW.plusSeconds(1))).isTrue();
+    assertThat(repo.purgeFree(NOW.plusSeconds(1))).isGreaterThanOrEqualTo(0);
+    assertThat(repo.countFreeByChart(chart, since)).isZero();
+  }
+
   @Test
   void free_follow_ups_count_as_free_chats_and_their_model_calls_toward_the_caps() {
     jdbc.update("delete from qa_free_call");
