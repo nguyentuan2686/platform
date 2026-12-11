@@ -246,7 +246,7 @@ public class JdbcAdminStatsRepository implements AdminStatsPort {
         rs.getString("display_name"),
         List.copyOf(methods),
         Timestamps.read(rs, "created_at"),
-        Timestamps.read(rs, "last_sign_in_at"),
+        Timestamps.readNullable(rs, "last_sign_in_at"),
         rs.getLong("balance"));
   }
 
