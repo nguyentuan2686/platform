@@ -60,5 +60,5 @@ images:
   - {name: ghcr.io/nguyentuan2686/reading-tuvi, newTag: sha-921ffda86032dfde6512000b00ff33dd99905a65}
   - {name: ghcr.io/nguyentuan2686/identity-svc, newTag: sha-921ffda86032dfde6512000b00ff33dd99905a65}
   - {name: ghcr.io/nguyentuan2686/payment-svc, newTag: sha-921ffda86032dfde6512000b00ff33dd99905a65}
-  - {name: ghcr.io/nguyentuan2686/web, newTag: sha-e46965879f91e5a71854cf702b5fe36e6fddb767}
+  - {name: ghcr.io/nguyentuan2686/web, newTag: sha-9ffb5c22d860031f14d8e518e288932705c21b0d}
   # new-service: prod-images (scripts/new-service.sh inserts above this line; CD bumps these tags)
