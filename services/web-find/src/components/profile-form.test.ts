@@ -14,6 +14,10 @@ describe("safeNext", () => {
     for (const raw of ["/\t/evil.com", "/\n/evil.com", "/\r/evil.com", "//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", "evil.com", ""]) {
       expect(next(raw), JSON.stringify(raw)).toBe("/");
     }
+    for (const raw of ["/.//evil.com", "/..//evil.com", "/./\\evil.com", "/a/..//evil.com"]) {
+      expect(next(raw), JSON.stringify(raw)).toBe("/");
+    }
+    expect(next("/a/../dang-tin")).toBe("/dang-tin");
     expect(safeNext("?next=%2F%09%2Fevil.com", ORIGIN)).toBe("/");
     expect(safeNext("?next=%2F%0a%2Fevil.com", ORIGIN)).toBe("/");
   });

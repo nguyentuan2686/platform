@@ -24,7 +24,10 @@ export function safeNext(search: string, origin: string): string | undefined {
     // catch-ok: parsing untrusted input; an unparsable value falls back to the home page
     return "/";
   }
-  return url.origin === origin ? url.pathname + url.search + url.hash : "/";
+  if (url.origin !== origin) return "/";
+  // Dot segments can normalize "/.//evil.com" to the path "//evil.com", which assign() reads as another host.
+  const path = url.pathname + url.search + url.hash;
+  return /^\/[\/\\]/.test(path) ? "/" : path;
 }
 
 export function ProfileForm() {
