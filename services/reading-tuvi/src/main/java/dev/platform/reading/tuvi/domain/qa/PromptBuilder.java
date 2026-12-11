@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 12;
+  public static final int PROMPT_VERSION = 13;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
