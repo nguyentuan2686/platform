@@ -101,13 +101,10 @@ Các endpoint dưới đây chỉ dùng được với bearer tài khoản trên
 - `DELETE /me/relatives/{id}`: xóa.
 - `POST /internal/credits/consume` thêm trường tùy chọn `relative_id`. Khi có trường này, identity làm như sau:
   - kiểm tra người thân thuộc tài khoản;
-  - chỉ trừ vào gói Gia đình còn hạn, không có thì trả 402 `family_pass_required`;
+  - chỉ trừ vào gói Gia đình còn hạn, không có thì trả lỗi `family_pass_required` (cùng HTTP status với `no_credits` hiện có);
   - khóa ngày sinh của người thân.
-
-### Xem lá số người thân (reading-tuvi + web)
-- Các endpoint lá số và bài luận cơ bản mà trang `/vi/la-so` đang gọi nhận thêm tham số tùy chọn `relative_id`.
-  - Có tham số: reading-tuvi lấy ngày sinh qua `GET /me/relatives/{id}` thay vì `/me/profile`.
-  - Miễn phí, không khóa.
+### Xem lá số người thân (web)
+- Không cần sửa reading-tuvi: trang `/vi/la-so` đã gửi ngày sinh trong body tới `POST /tuvi/readings/basic` và chart-svc. Web lấy ngày sinh người thân qua `GET /me/relatives/{id}` rồi gọi như hiện có. Miễn phí, không khóa.
   - Cache bài luận theo chart hash như hiện có.
 - Web `/vi/la-so` có ô chọn "Lá số của: Tôi / <tên> (<quan hệ>)". Chọn người thân thì hiện lá số và bài luận của người đó.
 
