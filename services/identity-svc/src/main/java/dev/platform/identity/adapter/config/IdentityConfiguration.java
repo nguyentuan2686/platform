@@ -16,6 +16,7 @@ import dev.platform.identity.adapter.out.persistence.JdbcLedgerRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcMagicLinkRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcOidcLoginRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcProfileRepository;
+import dev.platform.identity.adapter.out.persistence.JdbcRelativeRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcSessionRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcShareRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcThrottleRepository;
@@ -48,6 +49,7 @@ import dev.platform.identity.application.PaymentGrantUseCase;
 import dev.platform.identity.application.ProcessedEventPort;
 import dev.platform.identity.application.ProfileRepositoryPort;
 import dev.platform.identity.application.ProfileUseCase;
+import dev.platform.identity.application.RelativeUseCase;
 import dev.platform.identity.application.SessionRepositoryPort;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareRepositoryPort;
@@ -173,6 +175,17 @@ class IdentityConfiguration {
       Clock clock,
       TransactionOperations tx) {
     return new ProfileUseCase(profiles, sessions, cipher, clock, tx);
+  }
+
+  /** Relatives reuse the chart profile cipher and key; the account row lock serialises writes. */
+  @Bean
+  RelativeUseCase relativeUseCase(
+      JdbcClient jdbc,
+      ProfileRepositoryPort accountLock,
+      BirthCipherPort cipher,
+      Clock clock,
+      TransactionOperations tx) {
+    return new RelativeUseCase(new JdbcRelativeRepository(jdbc), accountLock, cipher, clock, tx);
   }
 
   @Bean

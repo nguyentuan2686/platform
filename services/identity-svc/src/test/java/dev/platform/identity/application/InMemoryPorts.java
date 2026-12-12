@@ -630,6 +630,7 @@ final class InMemoryPorts {
     final Map<UUID, StoredProfile> byId = new HashMap<>();
     final Map<UUID, Subject> owners = new HashMap<>();
     final Set<UUID> lockedAccounts = new HashSet<>();
+    final List<UUID> lockCalls = new ArrayList<>();
 
     private Optional<UUID> idOf(Subject owner) {
       return owners.entrySet().stream()
@@ -675,7 +676,9 @@ final class InMemoryPorts {
     }
 
     @Override
-    public void lockAccount(UUID accountId) {}
+    public void lockAccount(UUID accountId) {
+      lockCalls.add(accountId);
+    }
 
     @Override
     public boolean moveGuestProfile(UUID guestId, UUID accountId) {
@@ -779,6 +782,74 @@ final class InMemoryPorts {
               r.refundedAt() != null
                   ? r
                   : new Row(r.accountId(), r.readingId(), r.topic(), r.at(), at));
+    }
+  }
+
+  static final class Relatives implements RelativeRepositoryPort {
+    final Map<UUID, StoredRelative> rows = new java.util.LinkedHashMap<>();
+    final Map<UUID, UUID> owners = new HashMap<>();
+    final Map<UUID, Instant> lockedAt = new HashMap<>();
+
+    private boolean owned(UUID accountId, UUID id) {
+      return accountId.equals(owners.get(id));
+    }
+
+    private StoredRelative withLock(StoredRelative r) {
+      return new StoredRelative(
+          r.id(),
+          r.relation(),
+          r.label(),
+          r.birthEnc(),
+          r.keyId(),
+          r.calendar(),
+          lockedAt.containsKey(r.id()));
+    }
+
+    @Override
+    public List<StoredRelative> list(UUID accountId) {
+      return rows.values().stream()
+          .filter(r -> owned(accountId, r.id()))
+          .map(this::withLock)
+          .toList();
+    }
+
+    @Override
+    public Optional<StoredRelative> find(UUID accountId, UUID id) {
+      return owned(accountId, id) ? Optional.of(withLock(rows.get(id))) : Optional.empty();
+    }
+
+    @Override
+    public int count(UUID accountId) {
+      return list(accountId).size();
+    }
+
+    @Override
+    public void insert(UUID accountId, StoredRelative relative, Instant now) {
+      rows.put(relative.id(), relative);
+      owners.put(relative.id(), accountId);
+    }
+
+    @Override
+    public void update(UUID accountId, StoredRelative relative, Instant now) {
+      if (owned(accountId, relative.id())) {
+        rows.put(relative.id(), relative);
+      }
+    }
+
+    @Override
+    public void delete(UUID accountId, UUID id) {
+      if (owned(accountId, id)) {
+        rows.remove(id);
+        owners.remove(id);
+        lockedAt.remove(id);
+      }
+    }
+
+    @Override
+    public void lockBirth(UUID accountId, UUID id, Instant now) {
+      if (owned(accountId, id)) {
+        lockedAt.putIfAbsent(id, now);
+      }
     }
   }
 }

@@ -707,6 +707,168 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /me/relatives:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+    get:
+      operationId: listRelatives
+      summary: The relatives saved on the caller's tử vi account (at most 2), oldest first.
+      description: Account bearer on site tuvi only; a guest or another site gets 404 (`reason` is `not_found`).
+      security:
+        - internalToken: []
+          sessionBearer: []
+      responses:
+        '200':
+          description: The relatives; the birth data is decrypted for the owner only.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 2
+                items: {$ref: '#/components/schemas/Relative'}
+        '401':
+          description: No valid session.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: A guest session or a site other than tuvi (`reason` is `not_found`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    post:
+      operationId: createRelative
+      summary: Save a relative. Free for every tử vi account, at most 2 per account.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RelativeRequest'}
+      responses:
+        '201':
+          description: The saved relative.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Relative'}
+        '400':
+          description: >-
+            Invalid relation, label, birth, zone, gender or calendar; a gender that contradicts the
+            relation is `errors[0]` `{field: relation, message: relation_gender_mismatch}`.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: No valid session.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: A guest session or a site other than tuvi (`reason` is `not_found`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: The account already has 2 relatives (`reason` is `relatives_full`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /me/relatives/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Site'
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: getRelative
+      summary: One relative of the caller's account.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      responses:
+        '200':
+          description: The relative.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Relative'}
+        '401':
+          description: No valid session.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: Unknown id, an id of another account, a guest session or another site (`reason` is `not_found`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    put:
+      operationId: putRelative
+      summary: >-
+        Update a relative. The label and calendar are always editable; after the first question
+        about the relative (locked) the birth and the relation are not.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RelativeRequest'}
+      responses:
+        '200':
+          description: The saved relative.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Relative'}
+        '400':
+          description: As for POST (including `relation_gender_mismatch`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: No valid session.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: Unknown id, an id of another account, a guest session or another site (`reason` is `not_found`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: >-
+            Locked: the request changes the birth (`reason` is `profile_locked`) or the relation
+            (`reason` is `relative_locked`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      operationId: deleteRelative
+      summary: Delete a relative that has not been asked about yet.
+      security:
+        - internalToken: []
+          sessionBearer: []
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          description: No valid session.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: Unknown id, an id of another account, a guest session or another site (`reason` is `not_found`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: The relative is locked (`reason` is `relative_locked`).
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /me/astro-profile:
     parameters:
       - $ref: '#/components/parameters/Site'
@@ -1306,6 +1468,33 @@ components:
           required: [birth, zone, gender]
         calendar: {type: string, enum: [VN, CN]}
         locked: {type: boolean, description: True when the account's birth data can no longer change.}
+    Relation:
+      type: string
+      description: >-
+        How the relative relates to the account owner. con_trai, chong, bo, anh, em_trai imply
+        gender male; con_gai, vo, me, chi, em_gai imply female; chau and khac take either.
+      enum: [con_trai, con_gai, vo, chong, bo, me, anh, chi, em_trai, em_gai, chau, khac]
+    RelativeRequest:
+      type: object
+      required: [relation, label, birth, calendar]
+      properties:
+        relation: {$ref: '#/components/schemas/Relation'}
+        label: {type: string, minLength: 1, maxLength: 40}
+        birth: {$ref: '#/components/schemas/Birth'}
+        calendar: {type: string, enum: [VN, CN]}
+    Relative:
+      type: object
+      required: [id, relation, label, birth, calendar, locked]
+      properties:
+        id: {type: string, format: uuid}
+        relation: {$ref: '#/components/schemas/Relation'}
+        label: {type: string, minLength: 1, maxLength: 40}
+        birth:
+          allOf:
+            - $ref: '#/components/schemas/Birth'
+          required: [birth, zone, gender]
+        calendar: {type: string, enum: [VN, CN]}
+        locked: {type: boolean, description: True after the first question about the relative; the birth and relation can no longer change and it cannot be deleted.}
     AstroBirth:
       type: object
       additionalProperties: false

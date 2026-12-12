@@ -15,12 +15,14 @@ import dev.platform.identity.application.MailDeliveryException;
 import dev.platform.identity.application.NoProfileException;
 import dev.platform.identity.application.OidcUnavailableException;
 import dev.platform.identity.application.ProfileNotFoundException;
+import dev.platform.identity.application.RelativesFullException;
 import dev.platform.identity.application.ThrottledException;
 import dev.platform.identity.application.UnauthenticatedException;
 import dev.platform.identity.application.WrongPasswordException;
 import dev.platform.identity.domain.CredentialValidationException;
 import dev.platform.identity.domain.ProfileLockedException;
 import dev.platform.identity.domain.ProfileValidationException;
+import dev.platform.identity.domain.RelativeLockedException;
 import dev.platform.starter.telemetry.PlatformMeter;
 import dev.platform.starter.web.PlatformProblemHandler;
 import io.opentelemetry.api.OpenTelemetry;
@@ -127,6 +129,28 @@ public class IdentityExceptionHandler {
         new ErrorResponseException(HttpStatus.CONFLICT, detail, null), request);
   }
 
+  /** A relative asked about once: its relation cannot change and it cannot be deleted. */
+  @ExceptionHandler(RelativeLockedException.class)
+  ResponseEntity<Object> relativeLocked(RelativeLockedException ex, WebRequest request)
+      throws Exception {
+    return conflict("Relative is locked", "relative_locked", request);
+  }
+
+  @ExceptionHandler(RelativesFullException.class)
+  ResponseEntity<Object> relativesFull(RelativesFullException ex, WebRequest request)
+      throws Exception {
+    return conflict("The account already has the most relatives", "relatives_full", request);
+  }
+
+  private ResponseEntity<Object> conflict(String message, String reason, WebRequest request)
+      throws Exception {
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, message);
+    detail.setType(URI.create("urn:problem:conflict"));
+    detail.setProperty("reason", reason);
+    return platform.handleException(
+        new ErrorResponseException(HttpStatus.CONFLICT, detail, null), request);
+  }
+
   /** Never echoes the offending value: only the field name and a fixed rule. */
   @ExceptionHandler(ProfileValidationException.class)
   ResponseEntity<Object> invalidProfile(ProfileValidationException ex, WebRequest request)
@@ -143,6 +167,7 @@ public class IdentityExceptionHandler {
       throws Exception {
     ProblemDetail detail =
         ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Profile not found");
+    detail.setProperty("reason", "not_found");
     return platform.handleException(
         new ErrorResponseException(HttpStatus.NOT_FOUND, detail, null), request);
   }
