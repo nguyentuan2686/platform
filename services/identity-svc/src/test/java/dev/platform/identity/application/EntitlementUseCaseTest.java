@@ -247,6 +247,17 @@ class EntitlementUseCaseTest {
   }
 
   @Test
+  void family_month_with_questions_left_adds_the_family_feature() {
+    buy("FAMILY_MONTH");
+    withProfile(account);
+
+    var view = useCase.view(new Subject.Account(account));
+
+    assertThat(view.pass().kind()).isEqualTo(PassKind.FAMILY_MONTH);
+    assertThat(view.features()).containsExactly("daily_detail", "family");
+  }
+
+  @Test
   void view_without_a_pass_has_no_features_and_a_guest_is_forbidden() {
     var view = useCase.view(new Subject.Account(account));
 

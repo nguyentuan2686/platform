@@ -54,28 +54,34 @@ public record Entitlements(int credits, List<PassState> passes, List<PassUse> pa
     return decide(now, zone, false);
   }
 
+  private int usedToday(PassState pass, Instant now, ZoneId zone) {
+    Instant from = startOfDay(now, zone);
+    Instant to = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
+    return passUses.stream()
+        .filter(u -> u.passId().equals(pass.id()))
+        .filter(u -> !u.at().isBefore(from) && u.at().isBefore(to))
+        .mapToInt(u -> -u.delta())
+        .sum();
+  }
+
   /**
    * With {@code familyOnly} only a family pass pays (FAMILY_YEAR, then FAMILY_MONTH with questions
    * left); credits and plain passes never do.
    */
   public ConsumeDecision decide(Instant now, ZoneId zone, boolean familyOnly) {
-    Optional<PassState> yearly =
+    List<PassState> yearlies =
         passes.stream()
             .filter(p -> p.kind().yearly() && p.activeAt(now) && (!familyOnly || p.kind().family()))
-            .min(Comparator.comparing((PassState p) -> p.kind().family() ? 1 : 0));
-    if (yearly.isPresent()) {
-      Instant from = startOfDay(now, zone);
-      Instant to = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
-      int today =
-          passUses.stream()
-              .filter(u -> u.passId().equals(yearly.get().id()))
-              .filter(u -> !u.at().isBefore(from) && u.at().isBefore(to))
-              .mapToInt(u -> -u.delta())
-              .sum();
-      if (today >= YEAR_DAILY_CAP) {
-        return new ConsumeDecision.Denied("daily_cap");
+            .sorted(Comparator.comparing((PassState p) -> p.kind().family() ? 1 : 0))
+            .toList();
+    if (!yearlies.isEmpty()) {
+      // The preferred pass first; when it is at its daily cap the next one may still cover.
+      for (PassState yearly : yearlies) {
+        if (usedToday(yearly, now, zone) < YEAR_DAILY_CAP) {
+          return new ConsumeDecision.Use(CreditSource.PASS, yearly.id());
+        }
       }
-      return new ConsumeDecision.Use(CreditSource.PASS, yearly.get().id());
+      return new ConsumeDecision.Denied("daily_cap");
     }
     Optional<PassState> monthly =
         passes.stream()
