@@ -5,7 +5,10 @@ export type Body = { key: string; lon: number; sign: string; deg: number; house?
 export type Chart = { bodies: Body[]; timeKnown: boolean; houseSystem: string; houseFallback?: string; moonSignUncertain: boolean;
   houses?: { house: number; cusp: number; sign: string }[]; angles?: { asc: { lon: number }; mc: { lon: number } };
   aspects: { a: string; b: string; type: string; orb: number }[] };
-export type Reading = { sections: { id: string; status: "available" | "limited"; text: string }[];
+/** One passage of a basic reading section with its subject (reading-astro `ReadingItem`); today's sections have none. */
+export type ReadingItem = { key: string; kind: "frame" | "planet-sign" | "planet-house" | "angle-sign" | "aspect";
+  body?: string; sign?: string; house?: number; angle?: "Asc" | "MC"; a?: string; b?: string; aspect?: string; text: string };
+export type Reading = { sections: { id: string; status: "available" | "limited"; text: string; items?: ReadingItem[] }[];
   notices: { code: string; text: string }[]; disclaimer: string; date?: string };
 
 export const zodiac = [
@@ -22,3 +25,9 @@ export const planetSymbols: Record<string, [string, string]> = {
   Mars: ["♂","Sao Hỏa"], Jupiter: ["♃","Sao Mộc"], Saturn: ["♄","Sao Thổ"], Uranus: ["♅","Sao Thiên Vương"],
   Neptune: ["♆","Sao Hải Vương"], Pluto: ["♇","Sao Diêm Vương"], NorthNode: ["☊","Nút Bắc"], Chiron: ["⚷","Chiron"],
 };
+
+/** Aspect glyph and Vietnamese name, the terms of the public aspect guide (lib/public-guides.ts). */
+export const aspectNames: Record<string, [string, string]> = {
+  conjunction: ["☌","trùng tụ"], sextile: ["⚹","lục hợp"], square: ["□","vuông góc"], trine: ["△","tam hợp"], opposition: ["☍","đối đỉnh"],
+};
+export const angleNames: Record<string, [string, string]> = { Asc: ["AC","Cung Mọc"], MC: ["MC","Thiên Đỉnh"] };
