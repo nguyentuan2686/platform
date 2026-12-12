@@ -18,7 +18,7 @@ const drifting: { slug: ZodiacSlug; x: number; y: number; scale: number }[] = [
   { slug: "bo-cap", x: 1060, y: 10, scale: 1.2 },
 ];
 
-/** Home hero: faint constellations drifting slowly behind the copy, and an occasional shooting star. */
+/** Home hero: faint constellations drifting slowly behind the copy, and a shooting star every 8 s (two paths taking turns). */
 export function HeroSky() {
   return <div className="hero-sky" aria-hidden="true">
     <svg className="hero-drift" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice" focusable="false">

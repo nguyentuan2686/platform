@@ -34,11 +34,12 @@ export function Wheel({ chart }: { chart?: Chart }) {
   const aspects = chart?.aspects.map(({ a, b, type }) => ({ a, b, type })) ??
     [{ a: "Sun", b: "Moon", type: "square" }, { a: "Moon", b: "Venus", type: "trine" },
       { a: "Venus", b: "Mars", type: "sextile" }, { a: "Mars", b: "Sun", type: "square" }];
-  return <svg className="wheel" viewBox="0 0 500 500" role="img"
+  return <svg className={chart ? "wheel" : "wheel wheel-live"} viewBox="0 0 500 500" role="img"
     aria-label={chart ? "Vòng bản đồ sao, có bảng dữ kiện bên dưới" : "Vòng bản đồ sao minh họa"}>
     <defs><radialGradient id={chart ? "chart-light" : "demo-light"}><stop stopColor="#292040" /><stop offset="1" stopColor="#0d1226" /></radialGradient></defs>
     <circle cx="250" cy="250" r="229" fill={`url(#${chart ? "chart-light" : "demo-light"})`} />
     {[231, 224, 184, 166, 108, 40].map((radius) => <circle key={radius} cx="250" cy="250" r={radius} className="wheel-ring" />)}
+    <g className="wheel-dial">
     <path d={offset === 0 ? demoTicks : tickPath(offset)} className="wheel-tick" fill="none" />
     {zodiac.map(([, , slug, glyph], i) => {
       const inside = position(184, i * 30, offset), outside = position(224, i * 30, offset);
@@ -46,10 +47,12 @@ export function Wheel({ chart }: { chart?: Chart }) {
       return <g key={slug}><line x1={inside[0]} y1={inside[1]} x2={outside[0]} y2={outside[1]} className="wheel-ring" />
         <text x={label[0]} y={label[1]} dominantBaseline="central" textAnchor="middle" className="wheel-zodiac">{glyph + "\uFE0E"}</text></g>;
     })}
+    </g>
     {chart?.houses?.map(({ house, cusp }) => {
       const a = position(51, cusp, offset), b = position(165, cusp, offset);
       return <line key={house} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="wheel-house" />;
     })}
+    <g className="wheel-inner">
     {aspects.map(({ a, b, type }) => {
       const first = drawn.get(a), second = drawn.get(b);
       return first && second && <line key={a + b + type} x1={first[0]} y1={first[1]} x2={second[0]} y2={second[1]}
@@ -61,6 +64,7 @@ export function Wheel({ chart }: { chart?: Chart }) {
         <circle r="13" className="wheel-point" /><text dominantBaseline="central" textAnchor="middle" className="wheel-planet">{planetSymbols[body.key]?.[0] ?? "·"}</text>
       </g>;
     })}
+    </g>
     <path className="wheel-star" d="M250 220 Q254 246 280 250 Q254 254 250 280 Q246 254 220 250 Q246 246 250 220Z" />
     {[0,90,180,270].map((angle) => {
       const at = position(239, angle);
