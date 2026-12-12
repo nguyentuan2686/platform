@@ -19,8 +19,10 @@ test("desktop landing links to zodiac knowledge and mobile layout fits", async (
 test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) => {
   const reading = { sections: [{ id: "sun", status: "available", text: "Dữ kiện Mặt Trời." }], notices: [], disclaimer: "Chỉ tham khảo." };
   let profile = false;
+  const saves: unknown[] = [];
   await page.route("**/api/profile", async (route) => {
     if (route.request().method() === "GET" && !profile) { await route.fulfill({ status: 404, json: { reason: "no_profile" } }); return; }
+    if (route.request().method() === "PUT") saves.push(route.request().postDataJSON());
     profile = true;
     await route.fulfill({ json: { id: "test", label: "Hồ sơ thử",
       birth: { birth: "1994-03-12T12:00", timeKnown: false, placeLabel: "Hà Nội", zone: "Asia/Ho_Chi_Minh", lat: 21, lon: 105 },
@@ -35,12 +37,27 @@ test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) =
   await page.route("**/api/qa/free-quota", (route) => route.fulfill({ json: { limit: 3, used: 0, remaining: 3 } }));
   await page.goto("/vi/ban-do-sao");
   await page.getByLabel("Tên hồ sơ").fill("Hồ sơ thử");
-  await page.getByLabel("Ngày sinh").fill("1994-03-12");
+  // dd/mm/yyyy segments, not the browser's mm/dd/yyyy date input; an impossible day is refused before any request.
+  await expect(page.getByLabel("Ngày sinh")).toBeVisible();
+  await page.getByLabel("Ngày", { exact: true }).fill("31021994");
+  await expect(page.getByLabel("Năm", { exact: true })).toHaveValue("1994");
+  await page.getByRole("button", { name: "Lưu và lập bản đồ sao" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Ngày này không có trên lịch" })).toBeVisible();
+  expect(saves).toHaveLength(0);
+  await page.getByLabel("Ngày", { exact: true }).fill("12031994");
+  await expect(page.getByLabel("Tháng", { exact: true })).toHaveValue("03");
   await page.getByLabel("Tôi không biết giờ sinh").check();
+  await expect(page.getByLabel("Giờ", { exact: true })).toBeDisabled();
   await page.getByLabel("Nơi sinh").fill("ha noi");
   await page.getByRole("button", { name: /Hà Nội/ }).click();
+  // The house system waits, collapsed, under the advanced options; the default stays Placidus.
+  await expect(page.getByLabel("Hệ nhà")).toBeHidden();
+  await page.getByText("Tùy chọn nâng cao").click();
+  await expect(page.getByLabel("Hệ nhà")).toHaveValue("placidus");
   await page.getByRole("button", { name: "Lưu và lập bản đồ sao" }).click();
   await expect(page.getByRole("heading", { name: "Bản đồ sao của bạn" })).toBeVisible();
+  expect(saves).toEqual([expect.objectContaining({ houseSystem: "placidus",
+    birth: expect.objectContaining({ birth: "1994-03-12T12:00", timeKnown: false }) })]);
   await expect(page.getByText("Dữ kiện Mặt Trời.")).toBeVisible();
   await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Hỏi đáp" }).click();
   await page.getByLabel("Câu hỏi", { exact: true }).fill("Mặt Trời trong lá số nói gì?");
@@ -61,7 +78,7 @@ test("real local stack saves a profile and answers through the chart and reading
   expect(signup.status()).toBe(200);
   await page.goto("/vi/ban-do-sao");
   await page.getByLabel("Tên hồ sơ").fill("Hồ sơ kiểm thử");
-  await page.getByLabel("Ngày sinh").fill("1994-04-03");
+  await page.getByLabel("Ngày", { exact: true }).fill("03041994");
   await page.getByLabel("Tôi không biết giờ sinh").check();
   await page.getByLabel("Nơi sinh").fill("ha noi");
   await page.getByRole("button", { name: /Hà Nội|Hanoi/i }).first().click();
