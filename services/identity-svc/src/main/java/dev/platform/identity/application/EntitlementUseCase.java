@@ -33,6 +33,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   private final CredentialRepositoryPort credentials;
   private final AdminPolicy admins;
   private final AdminUsePort adminUses;
+  private final RelativeUseCase relatives;
   private final Clock clock;
   private final TransactionOperations tx;
 
@@ -44,6 +45,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
       CredentialRepositoryPort credentials,
       AdminPolicy admins,
       AdminUsePort adminUses,
+      RelativeUseCase relatives,
       Clock clock,
       TransactionOperations tx) {
     this.ledger = ledger;
@@ -53,6 +55,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
     this.credentials = credentials;
     this.admins = admins;
     this.adminUses = adminUses;
+    this.relatives = relatives;
     this.clock = clock;
     this.tx = tx;
   }
@@ -133,6 +136,18 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   }
 
   public ConsumeResult consume(UUID accountId, UUID readingId, String topic, Site expectedSite) {
+    return consume(accountId, readingId, topic, expectedSite, null);
+  }
+
+  /**
+   * With {@code relativeId} the question is about one of the account's relatives: an id that is not
+   * the account's is {@link ProfileNotFoundException}, only a family pass pays ({@code
+   * family_pass_required} otherwise), the account's own chart profile is not needed, and the first
+   * success locks the relative's birth (inside this transaction, under the account row lock)
+   * instead of the account's.
+   */
+  public ConsumeResult consume(
+      UUID accountId, UUID readingId, String topic, Site expectedSite, UUID relativeId) {
     return tx.execute(
         status -> {
           Site site = ledger.lockAccount(accountId).orElseThrow(AccountNotFoundException::new);
@@ -142,6 +157,9 @@ public class EntitlementUseCase implements EntitlementGrantPort {
           Enum<?>[] topics = site == Site.ASTRO ? AstroTopic.values() : Topic.values();
           if (Arrays.stream(topics).noneMatch(value -> value.name().equals(topic))) {
             throw new InvalidCreditTopicException();
+          }
+          if (relativeId != null && !relatives.owns(accountId, relativeId)) {
+            throw new ProfileNotFoundException();
           }
           Instant now = clock.instant();
           var adminUse = adminUses.find(readingId);
@@ -167,17 +185,18 @@ public class EntitlementUseCase implements EntitlementGrantPort {
           }
           Subject.Account owner = new Subject.Account(accountId);
           boolean hasProfile =
-              site == Site.ASTRO
-                  ? astroProfiles.find(owner).isPresent()
-                  : profiles.find(owner).isPresent();
+              relativeId != null
+                  || (site == Site.ASTRO
+                      ? astroProfiles.find(owner).isPresent()
+                      : profiles.find(owner).isPresent());
           if (!hasProfile) {
             throw new CreditConflictException("no_profile");
           }
           if (isAdmin(accountId, site)) {
-            return consumeAsAdmin(accountId, readingId, topic, now);
+            return consumeAsAdmin(accountId, readingId, topic, now, relativeId);
           }
           Entitlements e = load(accountId, now);
-          return switch (e.decide(now, VIETNAM)) {
+          return switch (e.decide(now, VIETNAM, relativeId != null)) {
             case ConsumeDecision.Denied denied ->
                 throw new CreditConflictException(denied.reason());
             case ConsumeDecision.Use use -> {
@@ -195,7 +214,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
               if (!written) {
                 throw new CreditConflictException("reading_conflict");
               }
-              ledger.lockBirth(accountId, now);
+              lockBirth(accountId, relativeId, now);
               int left = use.source() == CreditSource.CREDIT ? e.credits() - 1 : e.credits();
               yield new ConsumeResult(use.source(), left);
             }
@@ -209,7 +228,8 @@ public class EntitlementUseCase implements EntitlementGrantPort {
    * included, since each may have cost a model call). Runs under the account row lock, so
    * concurrent consumes cannot pass the cap together.
    */
-  private ConsumeResult consumeAsAdmin(UUID accountId, UUID readingId, String topic, Instant now) {
+  private ConsumeResult consumeAsAdmin(
+      UUID accountId, UUID readingId, String topic, Instant now, UUID relativeId) {
     int today = adminUses.countSince(accountId, Entitlements.startOfDay(now, VIETNAM));
     if (admins.decide(today) instanceof ConsumeDecision.Denied denied) {
       throw new CreditConflictException(denied.reason());
@@ -217,8 +237,17 @@ public class EntitlementUseCase implements EntitlementGrantPort {
     if (!adminUses.record(accountId, readingId, topic, now)) {
       throw new CreditConflictException("reading_conflict");
     }
-    ledger.lockBirth(accountId, now);
+    lockBirth(accountId, relativeId, now);
     return new ConsumeResult(CreditSource.ADMIN, load(accountId, now).credits());
+  }
+
+  /** The account's own birth, or the relative's when the question is about one. */
+  private void lockBirth(UUID accountId, UUID relativeId, Instant now) {
+    if (relativeId == null) {
+      ledger.lockBirth(accountId, now);
+    } else {
+      relatives.lockBirth(accountId, relativeId, now);
+    }
   }
 
   /**

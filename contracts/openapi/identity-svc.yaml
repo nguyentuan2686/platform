@@ -1067,6 +1067,11 @@ paths:
         source ADMIN: nothing is spent and no ledger entry is written; after ADMIN_DAILY_CAP admin
         questions in the Vietnam day it is 409 `daily_cap`. Refunding an ADMIN reading returns
         nothing and only blocks reusing its reading_id.
+        With `relative_id` the question is about one of the account's relatives (tử vi only):
+        only a family pass pays (FAMILY_YEAR, then FAMILY_MONTH with questions left; never credits
+        or a plain pass), else 409 `family_pass_required`. The account's own chart profile is not
+        needed, and the first success locks the relative's birth data and relation instead of the
+        account's. An admin still spends nothing and also locks the relative.
       parameters:
         - $ref: '#/components/parameters/CreditSite'
       requestBody:
@@ -1086,12 +1091,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '404':
-          description: Unknown account.
+          description: Unknown account, or `relative_id` is not one of the account's relatives.
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: Refused; `reason` is `no_credits`, `daily_cap`, `no_profile`, `reading_conflict` or `reading_refunded` (the reading was refunded, retry with a new reading_id).
+          description: Refused; `reason` is `no_credits`, `family_pass_required` (a question about a relative without a usable family pass), `daily_cap`, `no_profile`, `reading_conflict` or `reading_refunded` (the reading was refunded, retry with a new reading_id).
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -1579,6 +1584,10 @@ components:
           description: >-
             Tử vi accounts accept TinhDuyen, SuNghiep, TaiLoc, SucKhoe, GiaDao, and VanNam.
             Astrology accounts also accept TinhCach.
+        relative_id:
+          type: string
+          format: uuid
+          description: Optional. The relative (GET /me/relatives) the question is about; absent means the account itself.
     ConsumeResult:
       type: object
       required: [source, credits_left]

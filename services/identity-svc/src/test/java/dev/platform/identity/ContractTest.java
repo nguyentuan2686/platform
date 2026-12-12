@@ -691,7 +691,7 @@ class ContractTest {
 
   @Test
   void internal_credit_operations_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), eq(READING), eq("TaiLoc"), any()))
+    when(entitlements.consume(any(), eq(READING), eq("TaiLoc"), any(), any()))
         .thenReturn(
             new ConsumeResult(CreditSource.CREDIT, 3), new ConsumeResult(CreditSource.ADMIN, 3));
 
@@ -722,11 +722,14 @@ class ContractTest {
 
   @Test
   void internal_credit_problems_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), any(), any(), any()))
+    when(entitlements.consume(any(), any(), any(), any(), any()))
         .thenThrow(new CreditConflictException("no_credits"));
+    org.mockito.Mockito.doThrow(new CreditConflictException("family_pass_required"))
+        .when(entitlements)
+        .consume(any(), any(), eq("SucKhoe"), any(), any());
     org.mockito.Mockito.doThrow(new InvalidCreditTopicException())
         .when(entitlements)
-        .consume(any(), any(), eq("Nope"), any());
+        .consume(any(), any(), eq("Nope"), any(), any());
     org.mockito.Mockito.doThrow(new ConsumptionNotFoundException())
         .when(entitlements)
         .refund(any(), any());
@@ -746,13 +749,24 @@ class ContractTest {
             mvc.perform(json("/internal/credits/consume", CONSUME_BODY.replace("TaiLoc", "Nope"))),
             400);
     JsonNode zero = body(mvc.perform(json("/internal/credits/reversals", reversalBody(0))), 400);
+    String relativeBody =
+        CONSUME_BODY
+            .replace("TaiLoc", "SucKhoe")
+            .replace("}", ",\"relative_id\":\"" + UUID.randomUUID() + "\"}");
+    JsonNode family = body(mvc.perform(json("/internal/credits/consume", relativeBody)), 409);
+    assertThat(
+            ContractSupport.componentSchema("ConsumeRequest")
+                .validate(JsonMapper.shared().readTree(relativeBody)))
+        .isEmpty();
 
-    for (JsonNode problem : new JsonNode[] {conflict, missing, spent, invalid, zero}) {
+    for (JsonNode problem : new JsonNode[] {conflict, missing, spent, invalid, zero, family}) {
       assertThat(ContractSupport.componentSchema("Problem").validate(problem)).isEmpty();
     }
     assertThat(conflict.get("reason").asString()).isEqualTo("no_credits");
     assertThat(conflict.get("type").asString()).isEqualTo("urn:problem:conflict");
     assertThat(spent.get("reason").asString()).isEqualTo("insufficient_credits");
+    assertThat(family.get("reason").asString()).isEqualTo("family_pass_required");
+    assertThat(family.get("type").asString()).isEqualTo("urn:problem:conflict");
   }
 
   @Test

@@ -246,6 +246,7 @@ class IdentityConfiguration {
       CredentialRepositoryPort credentials,
       AdminPolicy admins,
       JdbcClient jdbc,
+      RelativeUseCase relatives,
       Clock clock,
       TransactionOperations tx) {
     return new EntitlementUseCase(
@@ -256,6 +257,7 @@ class IdentityConfiguration {
         credentials,
         admins,
         new JdbcAdminUseRepository(jdbc),
+        relatives,
         clock,
         tx);
   }
