@@ -13,7 +13,7 @@ import java.util.UUID;
  */
 public record Entitlements(int credits, List<PassState> passes, List<PassUse> passUses) {
 
-  /** Hidden fair-use cap of the year pass. */
+  /** Hidden fair-use cap of the year passes (YEAR and FAMILY_YEAR). */
   public static final int YEAR_DAILY_CAP = 30;
 
   public Entitlements {
@@ -47,32 +47,56 @@ public record Entitlements(int credits, List<PassState> passes, List<PassUse> pa
   }
 
   /**
-   * Source order: active year pass (unless its daily cap is hit), active month pass with questions
-   * left (earliest ending first), credits.
+   * Source order: active year pass (YEAR or FAMILY_YEAR, unless its daily cap is hit), active month
+   * pass (MONTH or FAMILY_MONTH) with questions left (earliest ending first), credits.
    */
   public ConsumeDecision decide(Instant now, ZoneId zone) {
-    Optional<PassState> yearly =
-        passes.stream().filter(p -> p.kind() == PassKind.YEAR && p.activeAt(now)).findFirst();
-    if (yearly.isPresent()) {
-      Instant from = startOfDay(now, zone);
-      Instant to = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
-      int today =
-          passUses.stream()
-              .filter(u -> u.passId().equals(yearly.get().id()))
-              .filter(u -> !u.at().isBefore(from) && u.at().isBefore(to))
-              .mapToInt(u -> -u.delta())
-              .sum();
-      if (today >= YEAR_DAILY_CAP) {
-        return new ConsumeDecision.Denied("daily_cap");
+    return decide(now, zone, false);
+  }
+
+  private int usedToday(PassState pass, Instant now, ZoneId zone) {
+    Instant from = startOfDay(now, zone);
+    Instant to = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
+    return passUses.stream()
+        .filter(u -> u.passId().equals(pass.id()))
+        .filter(u -> !u.at().isBefore(from) && u.at().isBefore(to))
+        .mapToInt(u -> -u.delta())
+        .sum();
+  }
+
+  /**
+   * With {@code familyOnly} only a family pass pays (FAMILY_YEAR, then FAMILY_MONTH with questions
+   * left); credits and plain passes never do.
+   */
+  public ConsumeDecision decide(Instant now, ZoneId zone, boolean familyOnly) {
+    List<PassState> yearlies =
+        passes.stream()
+            .filter(p -> p.kind().yearly() && p.activeAt(now) && (!familyOnly || p.kind().family()))
+            .sorted(Comparator.comparing((PassState p) -> p.kind().family() ? 1 : 0))
+            .toList();
+    if (!yearlies.isEmpty()) {
+      // The preferred pass first; when it is at its daily cap the next one may still cover.
+      for (PassState yearly : yearlies) {
+        if (usedToday(yearly, now, zone) < YEAR_DAILY_CAP) {
+          return new ConsumeDecision.Use(CreditSource.PASS, yearly.id());
+        }
       }
-      return new ConsumeDecision.Use(CreditSource.PASS, yearly.get().id());
+      return new ConsumeDecision.Denied("daily_cap");
     }
     Optional<PassState> monthly =
         passes.stream()
-            .filter(p -> p.kind() == PassKind.MONTH && p.activeAt(now) && p.questionsLeft() > 0)
+            .filter(
+                p ->
+                    !p.kind().yearly()
+                        && (!familyOnly || p.kind().family())
+                        && p.activeAt(now)
+                        && p.questionsLeft() > 0)
             .min(Comparator.comparing(PassState::endsAt));
     if (monthly.isPresent()) {
       return new ConsumeDecision.Use(CreditSource.PASS, monthly.get().id());
+    }
+    if (familyOnly) {
+      return new ConsumeDecision.Denied("family_pass_required");
     }
     if (credits > 0) {
       return new ConsumeDecision.Use(CreditSource.CREDIT, null);
@@ -80,12 +104,22 @@ public record Entitlements(int credits, List<PassState> passes, List<PassUse> pa
     return new ConsumeDecision.Denied("no_credits");
   }
 
-  /** The pass to show: the active year pass, else the active month pass ending first. */
+  /** An active FAMILY_YEAR, or an active FAMILY_MONTH with questions left. */
+  public boolean hasActiveFamily(Instant now) {
+    return passes.stream()
+        .anyMatch(
+            p ->
+                p.kind().family()
+                    && p.activeAt(now)
+                    && (p.kind() == PassKind.FAMILY_YEAR || p.questionsLeft() > 0));
+  }
+
+  /** The pass to show: an active year pass, else the active month pass ending first. */
   public Optional<PassState> activePass(Instant now) {
     return passes.stream()
         .filter(p -> p.activeAt(now))
         .min(
-            Comparator.comparing((PassState p) -> p.kind() == PassKind.YEAR ? 0 : 1)
+            Comparator.comparing((PassState p) -> p.kind().yearly() ? 0 : 1)
                 .thenComparing(PassState::endsAt));
   }
 }

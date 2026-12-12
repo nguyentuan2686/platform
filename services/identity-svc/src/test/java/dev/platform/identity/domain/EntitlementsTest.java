@@ -131,6 +131,147 @@ class EntitlementsTest {
     assertThat(year(UUID.randomUUID()).questionsLeft()).isNull();
   }
 
+  static PassState familyYear(UUID id) {
+    return new PassState(
+        id, PassKind.FAMILY_YEAR, NOW.minusSeconds(86_400), NOW.plusSeconds(86_400 * 300), null, 0);
+  }
+
+  static PassState familyMonth(UUID id, int used, long endsInDays) {
+    return new PassState(
+        id,
+        PassKind.FAMILY_MONTH,
+        NOW.minusSeconds(86_400),
+        NOW.plusSeconds(86_400 * endsInDays),
+        6,
+        used);
+  }
+
+  @Test
+  void familyYearCoversSelf() {
+    UUID f = UUID.randomUUID();
+    Entitlements e = new Entitlements(0, List.of(familyYear(f)), List.of());
+
+    assertThat(e.decide(NOW, VN)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, f));
+  }
+
+  @Test
+  void familyOnlyIgnoresCreditsAndPlainPasses() {
+    Entitlements e = new Entitlements(5, List.of(year(UUID.randomUUID())), List.of());
+
+    assertThat(e.decide(NOW, VN, true))
+        .isEqualTo(new ConsumeDecision.Denied("family_pass_required"));
+  }
+
+  @Test
+  void familyMonthUsedUp() {
+    Entitlements e = new Entitlements(0, List.of(familyMonth(UUID.randomUUID(), 6, 10)), List.of());
+
+    assertThat(e.decide(NOW, VN, true))
+        .isEqualTo(new ConsumeDecision.Denied("family_pass_required"));
+  }
+
+  @Test
+  void familyOnlyUsesFamilyMonthWithQuestionsLeft() {
+    UUID f = UUID.randomUUID();
+    Entitlements e = new Entitlements(0, List.of(familyMonth(f, 5, 10)), List.of());
+
+    assertThat(e.decide(NOW, VN, true)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, f));
+  }
+
+  @Test
+  void familyYearDailyCap() {
+    UUID f = UUID.randomUUID();
+    Instant startOfVnDay = Instant.parse("2026-06-09T17:00:00Z");
+    List<PassUse> uses = new ArrayList<>();
+    for (int i = 0; i < 30; i++) {
+      uses.add(new PassUse(f, -1, startOfVnDay.plusSeconds(60L * i)));
+    }
+    Entitlements e = new Entitlements(0, List.of(familyYear(f)), uses);
+
+    assertThat(e.decide(NOW, VN, true)).isEqualTo(new ConsumeDecision.Denied("daily_cap"));
+  }
+
+  @Test
+  void plainDecideUsesFamilyMonthBeforeCredits() {
+    UUID f = UUID.randomUUID();
+    Entitlements e = new Entitlements(3, List.of(familyMonth(f, 0, 10)), List.of());
+
+    assertThat(e.decide(NOW, VN)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, f));
+  }
+
+  @Test
+  void hasActiveFamily() {
+    Entitlements e = new Entitlements(0, List.of(familyMonth(UUID.randomUUID(), 5, 10)), List.of());
+    assertThat(e.hasActiveFamily(NOW)).isTrue();
+    assertThat(e.hasActiveFamily(NOW.plusSeconds(86_400 * 11))).isFalse();
+    assertThat(
+            new Entitlements(0, List.of(familyYear(UUID.randomUUID())), List.of())
+                .hasActiveFamily(NOW))
+        .isTrue();
+    assertThat(
+            new Entitlements(0, List.of(year(UUID.randomUUID())), List.of()).hasActiveFamily(NOW))
+        .isFalse();
+    assertThat(
+            new Entitlements(0, List.of(familyMonth(UUID.randomUUID(), 6, 10)), List.of())
+                .hasActiveFamily(NOW))
+        .isFalse();
+  }
+
+  @Test
+  void familyKinds() {
+    assertThat(PassKind.FAMILY_MONTH.family()).isTrue();
+    assertThat(PassKind.FAMILY_YEAR.family()).isTrue();
+    assertThat(PassKind.MONTH.family()).isFalse();
+    assertThat(PassKind.YEAR.family()).isFalse();
+  }
+
+  static List<PassUse> cap(UUID passId) {
+    Instant startOfVnDay = Instant.parse("2026-06-09T17:00:00Z");
+    List<PassUse> uses = new ArrayList<>();
+    for (int i = 0; i < 30; i++) {
+      uses.add(new PassUse(passId, -1, startOfVnDay.plusSeconds(60L * i)));
+    }
+    return uses;
+  }
+
+  @Test
+  void yearAndFamilyYear_selfPicksYear() {
+    UUID y = UUID.randomUUID();
+    Entitlements e =
+        new Entitlements(0, List.of(familyYear(UUID.randomUUID()), year(y)), List.of());
+
+    assertThat(e.decide(NOW, VN)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, y));
+  }
+
+  @Test
+  void yearAndFamilyYear_familyOnlyPicksFamily() {
+    UUID f = UUID.randomUUID();
+    Entitlements e =
+        new Entitlements(0, List.of(year(UUID.randomUUID()), familyYear(f)), List.of());
+
+    assertThat(e.decide(NOW, VN, true)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, f));
+  }
+
+  @Test
+  void yearCapped_fallsThroughToFamilyYear() {
+    UUID y = UUID.randomUUID();
+    UUID f = UUID.randomUUID();
+    Entitlements e = new Entitlements(0, List.of(year(y), familyYear(f)), cap(y));
+
+    assertThat(e.decide(NOW, VN)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, f));
+  }
+
+  @Test
+  void bothYearPassesCapped_dailyCap() {
+    UUID y = UUID.randomUUID();
+    UUID f = UUID.randomUUID();
+    List<PassUse> uses = new ArrayList<>(cap(y));
+    uses.addAll(cap(f));
+    Entitlements e = new Entitlements(5, List.of(year(y), familyYear(f)), uses);
+
+    assertThat(e.decide(NOW, VN)).isEqualTo(new ConsumeDecision.Denied("daily_cap"));
+  }
+
   @Test
   void topics_parse_by_ascii_name() {
     assertThat(Topic.valueOf("TinhDuyen")).isEqualTo(Topic.TinhDuyen);

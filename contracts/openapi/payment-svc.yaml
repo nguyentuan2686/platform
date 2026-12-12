@@ -469,7 +469,7 @@ components:
       type: object
       required: [code, amount, currency]
       properties:
-        code: {enum: [CREDIT_1, CREDIT_5, PASS_MONTH, PASS_YEAR]}
+        code: {enum: [CREDIT_1, CREDIT_5, PASS_MONTH, PASS_YEAR, FAMILY_MONTH, FAMILY_YEAR]}
         amount: {$ref: '#/components/schemas/Money'}
         currency: {enum: [VND, USD]}
     CreateOrderRequest:
@@ -478,7 +478,7 @@ components:
       properties:
         account_id: {type: string, format: uuid}
         site: {enum: [tuvi, astro]}
-        product_code: {enum: [CREDIT_1, CREDIT_5, PASS_MONTH, PASS_YEAR]}
+        product_code: {enum: [CREDIT_1, CREDIT_5, PASS_MONTH, PASS_YEAR, FAMILY_MONTH, FAMILY_YEAR]}
         currency: {enum: [VND, USD]}
         provider: {enum: [SEPAY, PAYPAL]}
         adult_confirmed:
@@ -498,7 +498,7 @@ components:
         amount: {$ref: '#/components/schemas/Money'}
         currency: {enum: [VND, USD]}
         provider: {enum: [SEPAY, PAYPAL]}
-        product_code: {enum: [CREDIT_1, CREDIT_5, PASS_MONTH, PASS_YEAR]}
+        product_code: {enum: [CREDIT_1, CREDIT_5, PASS_MONTH, PASS_YEAR, FAMILY_MONTH, FAMILY_YEAR]}
         created_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
         paid_at: {type: string, format: date-time}
