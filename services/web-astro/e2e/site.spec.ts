@@ -8,6 +8,7 @@ test("desktop landing links to zodiac knowledge and mobile layout fits", async (
   await page.getByRole("link", { name: "Khám phá 12 cung" }).click();
   await page.getByRole("link", { name: /Bạch Dương/ }).click();
   await expect(page.getByRole("heading", { name: "Mặt Trăng ở Bạch Dương" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Chòm sao Bạch Dương" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/vi");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

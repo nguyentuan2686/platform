@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ChartWorkspace, TodayWorkspace } from "@/components/chart-workspace";
 import { QaWorkspace } from "@/components/qa-workspace";
 import { AccountWorkspace, VerifyWorkspace } from "@/components/account-workspace";
+import { Constellation } from "@/components/constellation";
 import { isLocale, routes, url, type Locale } from "@/i18n/locales";
 import { zodiac } from "@/lib/astro";
 import { editorial } from "@/lib/editorial";
@@ -95,7 +96,8 @@ export default async function Page({ params, searchParams }: Input) {
 function ZodiacLinks({ locale, base }: { locale: Locale; base: string }) {
   return <div className="signs">{zodiac.map((item) => <Link prefetch={false} key={item[0]} href={base + "/" + signSlug(locale,item)}>
     <span className="sigil" aria-hidden="true">{item[3] + "\uFE0E"}</span><span><strong>{label(locale,item)}</strong>
-      {locale === "vi" && <small>{item[4]}</small>}</span></Link>)}</div>;
+      {locale === "vi" && <small>{item[4]}</small>}</span>
+    <Constellation slug={item[2]} className="sign-card-sky" /></Link>)}</div>;
 }
 
 function Knowledge({ locale, segments }: { locale: Locale; segments: string[] }) {
@@ -106,11 +108,13 @@ function Knowledge({ locale, segments }: { locale: Locale; segments: string[] })
     {locale === "vi" && <div className="action-row"><Link prefetch={false} href="/vi/kien-thuc">Kiến thức chiêm tinh</Link></div>}</section>;
   const sign = zodiac.find((item) => signSlug(locale,item) === segments[1]);
   if (!sign) notFound();
-  return <section className="container workspace"><Breadcrumbs locale={locale} items={[
+  return <section className="container workspace sign-page"><Breadcrumbs locale={locale} items={[
       { href: url(locale, "zodiac"), name: locale === "vi" ? "12 cung hoàng đạo" : "The zodiac" },
       { href: url(locale, "zodiac") + "/" + signSlug(locale, sign), name: label(locale, sign) },
     ]} />
     <h1>{label(locale,sign)} <span aria-hidden="true">{sign[3] + "\uFE0E"}</span></h1>
+    <figure className="sign-figure"><Constellation slug={sign[2]} animated
+      label={locale === "vi" ? "Chòm sao " + sign[1] : "The constellation " + sign[0]} /></figure>
     {locale === "vi" && <div className="seo-copy">
       <h2>Mặt Trời ở {sign[1]}</h2><p>{editorial["astro:planet=Sun:sign=" + sign[0]]}</p>
       <h2>Mặt Trăng ở {sign[1]}</h2><p>{editorial["astro:planet=Moon:sign=" + sign[0]]}</p>

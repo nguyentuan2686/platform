@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Sky } from "@/components/sky";
 import { enabledLocales, isLocale, url } from "@/i18n/locales";
 import "./fonts.css";
 import "./site.css";
@@ -20,6 +21,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   setRequestLocale(locale);
   const t = await getTranslations("nav");
   return <html lang={locale}><body>
+    <Sky />
     <a className="skip" href="#main">Đến nội dung chính</a>
     <header className="header"><div className="container header-inner">
       <Link prefetch={false} href={url(locale)} className="brand"><span aria-hidden="true">✧</span> Người Giữ Sao</Link>
