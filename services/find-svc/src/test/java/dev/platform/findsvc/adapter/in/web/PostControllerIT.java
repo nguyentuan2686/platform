@@ -195,6 +195,47 @@ class PostControllerIT {
     assertThat((byte[]) hash.get("name_hash")).hasSize(32);
   }
 
+  /** The four bodies scripts/smoke-find.sh posts (dates filled in). */
+  @Test
+  void the_smoke_script_bodies_are_accepted() throws Exception {
+    var loc = "{\"province_new\":\"ha-noi\",\"ward\":\"Cầu Giấy\"}";
+    var yesterday = LocalDate.now(ZONE).minusDays(1);
+    var from = LocalDate.now(ZONE).plusDays(3);
+    var to = LocalDate.now(ZONE).plusDays(5);
+    var moveIn = LocalDate.now(ZONE).plusDays(20);
+    var bodies =
+        List.of(
+            "{\"domain\":\"LOST_ITEM\",\"side\":\"LOST\",\"location\":"
+                + loc
+                + ",\"event_date\":\""
+                + yesterday
+                + "\",\"attributes\":{\"category\":\"doc.national_id\",\"color\":\"xanh\"},"
+                + "\"doc_number\":\"001092001234\",\"doc_holder_name\":\"Nguyen Van A\"}",
+            "{\"domain\":\"PET\",\"side\":\"LOST\",\"location\":"
+                + loc
+                + ",\"event_date\":\""
+                + yesterday
+                + "\",\"attributes\":{\"species\":\"dog\",\"breed\":\"dog.poodle\","
+                + "\"collar\":true}}",
+            "{\"domain\":\"PURPOSE\",\"side\":\"SEEK\",\"location\":"
+                + loc
+                + ",\"date_from\":\""
+                + from
+                + "\",\"date_to\":\""
+                + to
+                + "\",\"attributes\":{\"topic\":\"travel.trip\",\"people_needed\":3}}",
+            "{\"domain\":\"ROOMMATE\",\"side\":\"SEEK\",\"location\":"
+                + loc
+                + ",\"attributes\":{\"areas\":[\"Cầu Giấy\"],\"want_gender\":\"ANY\","
+                + "\"budget_min\":0,\"budget_max\":4000000,\"move_in_date\":\""
+                + moveIn
+                + "\",\"has_room\":false}}");
+    for (var body : bodies) {
+      var res = send("POST", "/find/posts", "owner", body);
+      assertThat(res.statusCode()).as(res.body()).isEqualTo(201);
+    }
+  }
+
   @Test
   void create_update_status_renew_and_delete_round_trip() throws Exception {
     var created =

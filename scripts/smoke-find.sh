@@ -48,7 +48,7 @@ mkpost() { # domain side extra-json -> id
 LOST=$(mkpost LOST_ITEM LOST "{\"event_date\":\"$YESTERDAY\",\"attributes\":{\"category\":\"doc.national_id\",\"color\":\"xanh\"},\"doc_number\":\"001092001234\",\"doc_holder_name\":\"Nguyen Van A\"}")
 PET=$(mkpost PET LOST "{\"event_date\":\"$YESTERDAY\",\"attributes\":{\"species\":\"dog\",\"breed\":\"dog.poodle\",\"collar\":true}}")
 PURPOSE=$(mkpost PURPOSE SEEK "{\"date_from\":\"$FROM\",\"date_to\":\"$TO\",\"attributes\":{\"topic\":\"travel.trip\",\"people_needed\":3}}")
-ROOMMATE=$(mkpost ROOMMATE SEEK "{\"attributes\":{\"areas\":[\"Cầu Giấy\"],\"want_gender\":\"ANY\",\"budget_max\":4000000,\"move_in_date\":\"$MOVE_IN\"}}")
+ROOMMATE=$(mkpost ROOMMATE SEEK "{\"attributes\":{\"areas\":[\"Cầu Giấy\"],\"want_gender\":\"ANY\",\"budget_min\":0,\"budget_max\":4000000,\"move_in_date\":\"$MOVE_IN\",\"has_room\":false}}")
 
 create() { call POST "$FIND/find/posts" 201 "$1" "$SESSION"; jq -er .id <<<"$JSON"; }
 LOST_ID=$(create "$LOST")
