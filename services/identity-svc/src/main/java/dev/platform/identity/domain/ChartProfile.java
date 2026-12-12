@@ -8,11 +8,16 @@ public record ChartProfile(UUID id, String label, BirthData birth, Calendar cale
   public static final int MAX_LABEL = 40;
 
   public ChartProfile {
-    if (label == null || label.isEmpty() || label.length() > MAX_LABEL) {
-      throw new ProfileValidationException("label", "label must be 1 to 40 characters");
-    }
+    requireLabel(label);
     if (id == null || birth == null || calendar == null) {
       throw new IllegalArgumentException("incomplete profile");
+    }
+  }
+
+  /** Shared label rule: 1 to {@value #MAX_LABEL} characters. */
+  static void requireLabel(String label) {
+    if (label == null || label.isEmpty() || label.length() > MAX_LABEL) {
+      throw new ProfileValidationException("label", "label must be 1 to 40 characters");
     }
   }
 
