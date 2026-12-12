@@ -1,19 +1,19 @@
 package dev.platform.readingastro.adapter.config;
 
+import dev.platform.llm.adapter.out.persistence.JdbcLlmUsage;
+import dev.platform.llm.adapter.out.provider.OpenAiCompatibleLlmAdapter;
+import dev.platform.llm.adapter.out.provider.OpenAiCompatibleSettings;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.application.LlmProviderPort;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmUnavailableException;
+import dev.platform.llm.domain.PaidPricing;
 import dev.platform.reading.core.adapter.in.schedule.QaJobs;
 import dev.platform.reading.core.adapter.out.crypto.AesGcmQaCipherAdapter;
 import dev.platform.reading.core.adapter.out.knowledge.JdbcKnowledgeRepository;
-import dev.platform.reading.core.adapter.out.llm.OpenAiCompatibleLlmAdapter;
-import dev.platform.reading.core.adapter.out.llm.OpenAiCompatibleSettings;
-import dev.platform.reading.core.adapter.out.persistence.JdbcLlmUsage;
 import dev.platform.reading.core.adapter.out.persistence.JdbcQaAnswerCache;
 import dev.platform.reading.core.adapter.out.persistence.JdbcQaRepository;
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmProviderPort;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmUnavailableException;
-import dev.platform.reading.core.application.llm.PaidPricing;
 import dev.platform.reading.core.application.qa.QaMergeUseCase;
 import dev.platform.reading.core.application.qa.QaMetricsPort;
 import dev.platform.reading.core.application.qa.QaPipeline;
@@ -69,11 +69,11 @@ class AstroQaConfiguration {
       JdbcTemplate jdbc,
       ReadingHttpSources identity,
       QaRepositoryPort repository,
+      JdbcKnowledgeRepository knowledge,
       Clock clock,
       QaSettings settings,
       LlmGateway gateway,
       @Value("${qa.enc-key:}") String key) {
-    var knowledge = new JdbcKnowledgeRepository(jdbc, "tropical-v1", false);
     var plugin =
         new AstroQaPlugin(
             identity, identity, k -> knowledge.find(k, "vi"), knowledge::version, clock);

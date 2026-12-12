@@ -1,15 +1,4 @@
-export type Level = "info" | "warn" | "error";
+// The shared core module (packages/web-core/src/log.ts), configured for the tử vi site.
+import "@/lib/site";
 
-/** One JSON object per line on stdout (platform logging contract). No trace context yet: ids are empty. */
-export function log(level: Level, message: string, fields: Record<string, string> = {}): void {
-  const entry = {
-    ...fields,
-    timestamp: new Date().toISOString(),
-    level,
-    service: "web",
-    trace_id: "",
-    span_id: "",
-    message,
-  };
-  process.stdout.write(`${JSON.stringify(entry)}\n`);
-}
+export * from "@platform/web-core/log";

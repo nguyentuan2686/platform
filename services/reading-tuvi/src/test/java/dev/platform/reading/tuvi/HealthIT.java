@@ -2,6 +2,10 @@ package dev.platform.reading.tuvi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.llm.adapter.config.LlmProviders;
+import dev.platform.llm.adapter.out.persistence.JdbcLlmUsage;
+import dev.platform.llm.application.LlmUsagePort;
+import dev.platform.reading.tuvi.adapter.out.llm.FakeLlmProvider;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,6 +37,14 @@ class HealthIT {
 
   @LocalServerPort int port;
   @Autowired JdbcTemplate jdbc;
+  @Autowired LlmProviders llmProviders;
+  @Autowired LlmUsagePort llmUsage;
+
+  @Test
+  void llm_gateway_comes_from_llm_core_with_this_sites_fake_and_shared_usage() {
+    assertThat(llmProviders.ordered()).singleElement().isInstanceOf(FakeLlmProvider.class);
+    assertThat(llmUsage).isInstanceOf(JdbcLlmUsage.class);
+  }
 
   private HttpResponse<String> get(String path) throws Exception {
     return HttpClient.newHttpClient()

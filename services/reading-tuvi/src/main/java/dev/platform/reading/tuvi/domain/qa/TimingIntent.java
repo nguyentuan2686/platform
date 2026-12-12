@@ -102,8 +102,71 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
     targetYears = targetYears == null ? List.of() : List.copyOf(targetYears);
   }
 
+  /**
+   * "The coming years" with no count: the next {@value #MAX_TARGET_YEARS} years from this one (prod
+   * test 2026-12-11: "bao năm sau tôi có hạn" was read as next year only).
+   */
+  private static final Pattern COMING_YEARS =
+      Pattern.compile(
+          "(?<![\\p{L}\\p{N}])(?:bao năm sau|bao năm tới|mấy năm tới|mấy năm sau|những năm tới"
+              + "|những năm sau|vài năm tới|vài năm sau|các năm tới|bao nam sau|bao nam toi"
+              + "|may nam toi|may nam sau|nhung nam toi|nhung nam sau|vai nam toi|vai nam sau"
+              + "|cac nam toi)(?![\\p{L}\\p{N}])");
+
+  /**
+   * A bare two-digit number that is no age, amount or date part: in a follow-up after a question
+   * about a year it is a year ("còn 27" after "sức khỏe năm nay", prod test 2026-12-11).
+   */
+  private static final Pattern BARE_TWO_DIGITS =
+      Pattern.compile(
+          "(?<![\\d.,/:\\p{L}])(?<!(?:ngày|ngay|hôm|hom|mùng|mung|tháng|thang|số|so|phòng|phong|tuổi|tuoi)\\s)(\\d{2})(?![\\d.,/:%]|\\s*(?:tuổi|tuoi|triệu|trieu|tr|k|tỷ|ty"
+              + "|củ|cu|tháng|thang|ngày|ngay|giờ|gio|phút|phut|lần|lan|người|nguoi|kg|cm))");
+
+  /**
+   * As {@link #detect(String, int)}, with bare two-digit numbers read as years when they lie within
+   * the window of {@code currentYear}. Only for a follow-up whose thread already asked a year: on
+   * its own "27" is as likely an age.
+   */
+  public static TimingIntent detectFollowUp(String question, int currentYear) {
+    String q = question == null ? "" : question;
+    String expanded =
+        replace(
+            BARE_TWO_DIGITS,
+            QuestionNormalizer.intentForm(q),
+            m -> {
+              String y = full(m.group(1), currentYear);
+              return y.length() == 4 ? "năm " + y : m.group();
+            });
+    return detect(expanded, currentYear);
+  }
+
+  /**
+   * A day and month without a year: "ngày 26.1" (after ngày, hôm or mùng), "26/1" (a slash is never
+   * money), "26 tháng 1". Never "vay 1.5 tỷ" (a dot without ngày) or "26.1.2027" (a full date, read
+   * by {@link #YEAR}).
+   */
+  private static final List<Pattern> DAY_MONTH =
+      List.of(
+          Pattern.compile(
+              "(?<![\\p{L}\\p{N}])(?:ngày|ngay|hôm|hom|mùng|mung)\\s+(\\d{1,2})[./-](\\d{1,2})(?![\\d]|[./-]\\d)"),
+          Pattern.compile("(?<![\\d.,/])(\\d{1,2})/(\\d{1,2})(?![\\d]|/\\d)"),
+          Pattern.compile("(?<![\\d.,/])(\\d{1,2})\\s+(?:tháng|thang)\\s+(\\d{1,2})(?!\\d)"));
+
   /** {@code question} in any form (it is normalized here); {@code currentYear} in Vietnam. */
   public static TimingIntent detect(String question, int currentYear) {
+    return detect(question, currentYear, null);
+  }
+
+  /**
+   * As {@link #detect(String, int)}, and a day and month without a year reads as their next
+   * occurrence from {@code today} (Vietnam): asked on 2026-12-11, "cưới ngày 26.1" asks about 2027.
+   * The chart reads years, so the answer speaks to that year (prod test 2026-12-11).
+   */
+  public static TimingIntent detect(String question, java.time.LocalDate today) {
+    return detect(question, today.getYear(), today);
+  }
+
+  private static TimingIntent detect(String question, int currentYear, java.time.LocalDate today) {
     String match = QuestionNormalizer.intentForm(question == null ? "" : question);
     String unaccented = QuestionNormalizer.unaccentedWords(match);
     // a "when" by nature (cưới asks when) counts as timing too
@@ -113,6 +176,15 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
             || QuestionIntent.detect(question).timing();
     TreeSet<Integer> years = new TreeSet<>();
     String rest = expandShortYears(match, currentYear);
+    // "the coming years" first, and taken out, so "mấy năm tới" never also reads as "năm tới"
+    Matcher coming = COMING_YEARS.matcher(rest);
+    if (coming.find()) {
+      for (int i = 0; i < MAX_TARGET_YEARS; i++) {
+        years.add(currentYear + i);
+      }
+      timing = true;
+      rest = coming.replaceAll(" ");
+    }
     // a count first, and taken out, so "2 năm tới" never also reads as "năm tới"
     Matcher count = COUNT.matcher(rest);
     if (count.find()) {
@@ -147,6 +219,22 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
     }
     if (any(NEXT_ACCENTED, rest) || any(NEXT_FOLDED, restUnaccented)) {
       years.add(currentYear + 1);
+    }
+    if (today != null) {
+      for (Pattern p : DAY_MONTH) {
+        Matcher d = p.matcher(rest);
+        while (d.find()) {
+          int day = Integer.parseInt(d.group(1));
+          int month = Integer.parseInt(d.group(2));
+          if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+            boolean passed =
+                month < today.getMonthValue()
+                    || (month == today.getMonthValue() && day < today.getDayOfMonth());
+            years.add(passed ? today.getYear() + 1 : today.getYear());
+            timing = true;
+          }
+        }
+      }
     }
     return new TimingIntent(timing, years.stream().limit(MAX_TARGET_YEARS).toList());
   }

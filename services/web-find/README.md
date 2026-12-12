@@ -32,13 +32,13 @@ Chỉ tiếng Việt, đường dẫn không có tiền tố ngôn ngữ (`/dang
 Máy dev không cài Node: chạy mọi thứ trong Docker.
 
 ```sh
-docker run --rm -v "$PWD/services/web-find:/app" -w /app node:22-alpine sh -c "npm ci && npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle"
+docker run --rm -v "$PWD:/src:ro" -v npmcache:/root/.npm node:22-alpine sh -c "mkdir -p /w && cd /src && tar cf - --exclude=node_modules --exclude=.next package.json package-lock.json packages services/web services/web-astro services/web-find | tar xf - -C /w && cd /w && npm ci && cd services/web-find && npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle"
 ```
 
 E2E (Playwright, không cần service thật):
 
 ```sh
-docker run --rm -v "$PWD/services/web-find:/w" -w /w mcr.microsoft.com/playwright:v1.65.1-noble sh -c "npm ci && npm run build && npm run e2e"
+docker run --rm -v "$PWD:/src:ro" mcr.microsoft.com/playwright:v1.65.1-noble sh -c "mkdir -p /w && cd /src && tar cf - --exclude=node_modules --exclude=.next package.json package-lock.json packages services/web services/web-astro services/web-find | tar xf - -C /w && cd /w && npm ci && cd services/web-find && npm run build && npm run e2e"
 ```
 
 Chạy cục bộ cùng stack: `docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --no-deps postgres identity-svc find-svc web-find`, mở http://localhost:3003.

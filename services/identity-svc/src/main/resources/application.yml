@@ -54,6 +54,12 @@ identity:
     find-usernames: ${FIND_ADMIN_USERNAMES:}
     find-emails: ${FIND_ADMIN_EMAILS:}
     daily-cap: ${ADMIN_DAILY_CAP:200}
+    # The owner's read-only stats API (/admin/**, X-Admin-Token, the same value as the web's, from web-secrets).
+    # Empty = closed (401).
+    api-token: ${ADMIN_API_TOKEN:}
+  page-views:
+    # Purges visitor hashes after 35 days and page-view counters after 400 days.
+    retention-interval: ${PAGE_VIEW_RETENTION_INTERVAL:PT24H}
   profile:
     # base64 of 32 bytes (AES-256); startup fails when missing or the wrong length.
     enc-key: ${PROFILE_ENC_KEY:}

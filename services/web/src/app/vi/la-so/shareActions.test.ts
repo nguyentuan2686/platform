@@ -11,7 +11,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => m.redirect(u) }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 vi.mock("@/lib/identity", () => ({
   createShare: (t: string) => m.createShare(t),
   deleteShare: (t: string) => m.deleteShare(t),

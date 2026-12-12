@@ -13,9 +13,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmGateway;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.AllProvidersExhaustedException;
+import dev.platform.llm.domain.LlmCompletion;
 import dev.platform.reading.core.application.site.QaSitePlugin;
 import dev.platform.reading.core.application.site.QaSitePlugin.Context;
 import dev.platform.reading.core.application.site.QaSitePlugin.Decline;

@@ -18,4 +18,10 @@ final class Timestamps {
   static Instant read(ResultSet rs, String column) throws SQLException {
     return rs.getObject(column, OffsetDateTime.class).toInstant();
   }
+
+  /** Like {@link #read} for a nullable column: null when the value is null. */
+  static Instant readNullable(ResultSet rs, String column) throws SQLException {
+    OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+    return value == null ? null : value.toInstant();
+  }
 }

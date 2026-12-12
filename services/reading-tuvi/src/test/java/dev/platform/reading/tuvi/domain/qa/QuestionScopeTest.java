@@ -13,6 +13,38 @@ class QuestionScopeTest {
   @CsvSource(
       delimiter = '|',
       value = {
+        // chat 2026-12-11: a greeting and two complaints were each answered with a love reading
+        "Lô, đang làm gì đấy | CHITCHAT",
+        "Mịa, nói gì vậy | CHITCHAT",
+        "Tào lao, toàn nói linh tinh | CHITCHAT",
+        "tử vi gì mà tào lao thế | CHITCHAT",
+        "xin chào thầy | CHITCHAT",
+        "cảm ơn thầy nhiều | CHITCHAT",
+        "alo co ai khong | CHITCHAT",
+        // a greeting or a complaint next to a real question stays a question
+        "chào thầy, năm nay sự nghiệp con thế nào | IN_SCOPE",
+        "năm nay làm ăn tào lao quá, sang năm có khá hơn không | IN_SCOPE",
+        "thầy ơi bao giờ con lấy chồng | IN_SCOPE",
+        "con lo lắng quá | AMBIGUOUS",
+        "con nên làm gì bây giờ | AMBIGUOUS",
+        // keyboard noise, a non-Vietnamese line or one word repeated (owner questions 2026-12-11)
+        "abc zya | CHITCHAT",
+        "asdfgh | CHITCHAT",
+        "hi hi hi hi hi | CHITCHAT",
+        "ê ê ê ê ê | CHITCHAT",
+        "how are you | CHITCHAT",
+        "where are you from | CHITCHAT",
+        "nay ăn cá được không | DAILY_TRIVIA",
+        "mai tôi có nên mang ô không | DAILY_TRIVIA",
+        "mai co nen mang ao mua khong | DAILY_TRIVIA",
+        "viết giúp tôi cái CV xin việc | OUT_OF_SCOPE",
+        "tôi có nên viết đơn ly hôn không | IN_SCOPE",
+        // typed without diacritics, teen code or a short follow-up: still a question
+        "nam nay toi co binh an khong | IN_SCOPE",
+        "con muon hoi ve chuyen gia dinh | IN_SCOPE",
+        "ck t dc ko | IN_SCOPE",
+        "ke them di | AMBIGUOUS",
+        "khi nào tôi cưới | IN_SCOPE",
         // an intent or an anchor wins over the trivia and domain lexicons
         "hôm nay ăn gì để thăng chức nhanh | IN_SCOPE",
         "có nên chuyển việc sang làm code không | IN_SCOPE",
@@ -70,7 +102,12 @@ class QuestionScopeTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"IN_SCOPE,in_scope", "DAILY_TRIVIA,daily_trivia", "OUT_OF_SCOPE,out_of_scope"})
+  @CsvSource({
+    "IN_SCOPE,in_scope",
+    "DAILY_TRIVIA,daily_trivia",
+    "OUT_OF_SCOPE,out_of_scope",
+    "CHITCHAT,chitchat"
+  })
   void wire_is_the_lowercase_label(Scope scope, String wire) {
     assertThat(scope.wire()).isEqualTo(wire);
   }

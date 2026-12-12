@@ -8,7 +8,7 @@ import type { Faq } from "@/lib/seo";
 export const HOME_FAQ: readonly Faq[] = [
   {
     q: "Xem tử vi online ở đây có mất phí không?",
-    a: "Lập lá số tử vi 12 cung và đọc phần luận giải cơ bản là miễn phí. Mục Hỏi thầy có vài câu hỏi miễn phí mỗi ngày; muốn hỏi thêm thì nạp lượt.",
+    a: "Lập lá số tử vi 12 cung và đọc phần luận giải cơ bản là miễn phí. Mục Hỏi thầy cho 3 câu hỏi miễn phí ngày đầu, sau đó 1 câu mỗi ngày; muốn hỏi thêm thì nạp lượt.",
   },
   {
     q: "Cần những thông tin gì để lập lá số tử vi?",

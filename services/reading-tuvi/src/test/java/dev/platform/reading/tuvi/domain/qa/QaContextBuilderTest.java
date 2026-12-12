@@ -209,6 +209,35 @@ class QaContextBuilderTest {
         .containsExactly("Mệnh", "Tài Bạch");
   }
 
+  /**
+   * Prod 2026-12-11: "vận năm 2027" with lưu niên in Phụ Mẫu was read as a family reading (the
+   * palace's passages describe the parents). The year's palace keeps its facts but no passages, and
+   * the year gets each life area's computed level.
+   */
+  @Test
+  void van_nam_reads_every_area_of_the_year_and_no_people_of_the_flow_palace() {
+    FlowLayer layer = ChartFixture.layer("PhuMau");
+    QaContext ctx =
+        QaContextBuilder.build(chart, layers(2027, layer), QaTopic.VanNam, "x", asked(2027), 2026);
+
+    assertThat(ctx.facts()).extracting(PalaceFact::palaceNameVi).containsExactly("Mệnh", "Phụ Mẫu");
+    assertThat(ctx.palaceChains().get(1)).isEmpty();
+    assertThat(ctx.lookupChains()).isEqualTo(ctx.palaceChains().get(0));
+    String areas = ctx.timing().get(ctx.timing().size() - 1);
+    assertThat(areas).startsWith("Năm 2027 từng mặt (kết luận tính sẵn): sự nghiệp ");
+    for (QaTopic area : QaContextBuilder.AREAS) {
+      assertThat(areas)
+          .contains(
+              area.labelVi() + " " + YearlyVerdict.of(chart, area, 2027, layer).level().wordVi());
+    }
+    // other topics get no area line
+    assertThat(
+            QaContextBuilder.build(
+                    chart, layers(2027, layer), QaTopic.TaiLoc, "x", asked(2027), 2026)
+                .timing())
+        .noneMatch(l -> l.contains("từng mặt"));
+  }
+
   @Test
   void timing_intent_adds_the_thoi_van_lines_of_the_topic_palaces() {
     QaContext ctx =

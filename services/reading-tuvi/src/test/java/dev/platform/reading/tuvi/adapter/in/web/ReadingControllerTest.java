@@ -2,6 +2,8 @@ package dev.platform.reading.tuvi.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -18,6 +20,8 @@ import dev.platform.reading.tuvi.application.TodayReading;
 import dev.platform.reading.tuvi.application.TodayUseCase;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.UpstreamValidationException;
+import dev.platform.reading.tuvi.application.usage.Feature;
+import dev.platform.reading.tuvi.application.usage.FeatureUseUseCase;
 import dev.platform.reading.tuvi.domain.Area;
 import dev.platform.reading.tuvi.domain.Level;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
@@ -48,6 +52,7 @@ class ReadingControllerTest {
   @Autowired MockMvc mvc;
   @MockitoBean BasicReadingUseCase basic;
   @MockitoBean TodayUseCase today;
+  @MockitoBean FeatureUseUseCase featureUse;
 
   ListAppender<ILoggingEvent> logs;
   Logger root;
@@ -102,6 +107,7 @@ class ReadingControllerTest {
         .andExpect(jsonPath("$.sections[0].title").doesNotExist())
         .andExpect(jsonPath("$.sections[1].title").value("Cung Mệnh"))
         .andExpect(jsonPath("$.sections[1].lines[1]").value("b"));
+    verify(featureUse).record(Feature.CHART);
     assertNoBirthDataLogged();
   }
 
@@ -206,6 +212,7 @@ class ReadingControllerTest {
         .andExpect(jsonPath("$.detail").value("Chart service unavailable"))
         .andExpect(jsonPath("$.trace_id").exists());
     assertNoBirthDataLogged();
+    verify(featureUse, never()).record(Feature.TODAY);
   }
 
   @Test

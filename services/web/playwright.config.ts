@@ -43,6 +43,8 @@ export default defineConfig({
         SEPAY_WEBHOOK_AUTH: "apikey",
         SEPAY_WEBHOOK_SECRET: SEPAY_SECRET,
         EMAIL_RESET: "1",
+        // page views flushed to the identity stub every second, so the beacon spec sees them quickly
+        PAGE_VIEW_FLUSH_MS: "1000",
       },
       reuseExistingServer: false,
       timeout: SERVER_START_MS,

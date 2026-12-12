@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <main className="legal">
       <h1>Chính sách riêng tư</h1>
-      <p className="updated">Cập nhật ngày 29/11/2026</p>
+      <p className="updated">Cập nhật ngày 11/12/2026</p>
 
       <h2>Dữ liệu chúng tôi thu thập</h2>
       <ul>
@@ -36,6 +36,14 @@ export default function PrivacyPage() {
         được bằng mã chạy trên trình duyệt.
       </p>
       <p>
+        Để biết trang nào được xem nhiều, trang web tự đếm lượt xem, không dùng công cụ thống kê bên ngoài và không đặt
+        cookie nào cho việc này. Mỗi lượt chỉ ghi lại trang đã xem (không có mã riêng trong địa chỉ), nguồn đến (ví dụ
+        Google, Facebook, Zalo, chỉ tên trang nguồn), loại thiết bị (điện thoại, máy tính bảng, máy tính) và ngày. Để
+        đếm số người xem trong một ngày, máy chủ tính một mã băm từ ngày, địa chỉ IP và trình duyệt của bạn; địa chỉ IP
+        và thông tin trình duyệt không được lưu, mã băm đổi mỗi ngày nên không nối được các ngày với nhau, và bị xóa sau
+        35 ngày.
+      </p>
+      <p>
         Họ tên bạn nhập ở biểu mẫu lá số chỉ dùng để hiển thị: nó được lưu cùng thông tin đã nhập ngay trên trình duyệt
         của bạn (bộ nhớ của trang web trên máy bạn), không gửi lên máy chủ. Bạn xóa nó bằng nút “Xóa thông tin trên máy
         này” ở biểu mẫu.
@@ -49,6 +57,11 @@ export default function PrivacyPage() {
       <p>
         Các cuộc trò chuyện miễn phí được lưu tối đa 90 ngày rồi tự động xóa. Câu hỏi trả phí được giữ trong lịch sử
         của bạn cho đến khi bạn xóa.
+      </p>
+      <p>
+        Để cải thiện chất lượng câu trả lời, người vận hành trang có thể đọc câu hỏi và câu trả lời của Lão Thiên Cơ,
+        không kèm ngày giờ sinh, tên, email hay mã tài khoản của người hỏi, và ghi lại đánh giá của mình. Đánh giá đó
+        bị xóa cùng cuộc trò chuyện.
       </p>
 
       <h2>Chuyển dữ liệu ra nước ngoài để luận giải bằng AI</h2>

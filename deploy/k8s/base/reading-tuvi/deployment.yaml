@@ -41,6 +41,9 @@ spec:
             - {name: OTEL_METRIC_EXPORT_INTERVAL, value: "60000"}
             - {name: OTEL_LOGS_EXPORTER, value: none} # logs reach Loki via the collector's filelog, not OTLP
             - {name: JAVA_TOOL_OPTIONS, value: "-javaagent:/otel/opentelemetry-javaagent.jar -XX:MaxRAMPercentage=50"}
+            # The owner's Q&A review API (/tuvi/admin/qa): the same token the web sends, so no second copy to seal.
+            - name: ADMIN_API_TOKEN
+              valueFrom: {secretKeyRef: {name: web-secrets, key: ADMIN_API_TOKEN}}
           envFrom:
             - secretRef: {name: reading-tuvi-secrets}
           resources:

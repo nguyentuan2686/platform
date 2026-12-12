@@ -9,7 +9,8 @@ import { isLocale, routes, url, type Locale } from "@/i18n/locales";
 import { zodiac } from "@/lib/astro";
 import { editorial } from "@/lib/editorial";
 import { socialImage } from "@/lib/public-metadata";
-import { enabledOAuthProviders } from "@/lib/oauth-login";
+import "@/lib/site";
+import { enabledProviders } from "@platform/web-core/oauthLogin";
 import { guides } from "@/lib/public-guides";
 import { publicMoon } from "@/lib/public-astrology";
 import { periods } from "@/lib/public-calendar";
@@ -87,7 +88,7 @@ export default async function Page({ params, searchParams }: Input) {
     {route === "chart" && <ChartWorkspace />}
     {route === "today" && <TodayWorkspace chartUrl={url(locale,"chart")} />}
     {route === "qa" && <QaWorkspace chartUrl={url(locale,"chart")} accountUrl={url(locale,"account")} />}
-    {route === "account" && <AccountWorkspace turnstileSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""} providers={enabledOAuthProviders()} oauthError={oauthError} />}
+    {route === "account" && <AccountWorkspace turnstileSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""} providers={enabledProviders()} oauthError={oauthError} />}
   </section>;
 }
 

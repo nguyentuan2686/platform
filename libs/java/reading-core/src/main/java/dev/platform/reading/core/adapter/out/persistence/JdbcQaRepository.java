@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -98,27 +99,49 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   private final JdbcTemplate jdbc;
 
+  /** Written to {@code qa_reading.prompt_version} at insert; null: the column is not written. */
+  private final Integer promptVersion;
+
+  /** For a site whose schema has no {@code prompt_version} column. */
   public JdbcQaRepository(JdbcTemplate jdbc) {
+    this(jdbc, null);
+  }
+
+  /** Records {@code promptVersion} (the site's current prompt version) on every new reading. */
+  public JdbcQaRepository(JdbcTemplate jdbc, Integer promptVersion) {
     this.jdbc = jdbc;
+    this.promptVersion = promptVersion;
   }
 
   @Override
   public boolean insert(QaReading r, NewMessage first) {
+    boolean versioned = promptVersion != null;
+    Object[] base = {
+      r.id(),
+      r.subjectKind(),
+      r.subjectId(),
+      r.kind().name(),
+      r.topicKey(),
+      r.lang(),
+      r.chartHash(),
+      r.status().name(),
+      r.refusalReason(),
+      ts(r.createdAt())
+    };
+    Object[] args = base;
+    if (versioned) {
+      args = Arrays.copyOf(base, base.length + 1);
+      args[base.length] = promptVersion;
+    }
     int rows =
         jdbc.update(
             "insert into qa_reading (id, subject_kind, subject_id, kind, topic, lang, chart_hash,"
-                + " status, refusal_reason, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                + " on conflict (id) do nothing",
-            r.id(),
-            r.subjectKind(),
-            r.subjectId(),
-            r.kind().name(),
-            r.topicKey(),
-            r.lang(),
-            r.chartHash(),
-            r.status().name(),
-            r.refusalReason(),
-            ts(r.createdAt()));
+                + " status, refusal_reason, created_at"
+                + (versioned ? ", prompt_version" : "")
+                + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+                + (versioned ? ", ?" : "")
+                + ") on conflict (id) do nothing",
+            args);
     if (rows == 0) {
       return false;
     }
@@ -417,13 +440,21 @@ public class JdbcQaRepository implements QaRepositoryPort {
   @Override
   public int countFreeBySubject(UUID subjectId, Instant since) {
     return count("subject_id = ? and" + COUNTED_FREE, subjectId, ts(since))
-        + freeFollowUps("r.subject_id = ? and ", false, subjectId, ts(since));
+        + freeFollowUps("r.subject_id = ? and ", false, subjectId, ts(since))
+        + number(
+            "select count(*) from qa_free_deleted where subject_id = ? and created_at >= ?",
+            subjectId,
+            ts(since));
   }
 
   @Override
   public int countFreeByChart(String chartHash, Instant since) {
     return count("chart_hash = ? and" + COUNTED_FREE, chartHash, ts(since))
-        + freeFollowUps("r.chart_hash = ? and ", false, chartHash, ts(since));
+        + freeFollowUps("r.chart_hash = ? and ", false, chartHash, ts(since))
+        + number(
+            "select count(*) from qa_free_deleted where chart_hash = ? and created_at >= ?",
+            chartHash,
+            ts(since));
   }
 
   @Override
@@ -459,6 +490,28 @@ public class JdbcQaRepository implements QaRepositoryPort {
             + " select id, subject_id, chart_hash, ? from qa_reading where id = ? and kind = 'FREE'",
         ts(at),
         readingId);
+  }
+
+  @Override
+  public boolean freeUsedBefore(UUID subjectId, String chartHash, Instant since) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "select exists (select 1 from qa_free_seen where key in (?, ?) and first_at < ?)",
+            Boolean.class,
+            "s:" + subjectId,
+            chartHash == null ? "s:" + subjectId : "c:" + chartHash,
+            ts(since)));
+  }
+
+  @Override
+  public void markFreeUsed(UUID subjectId, String chartHash, Instant at) {
+    jdbc.update(
+        "insert into qa_free_seen (key, first_at) values (?, ?), (?, ?)"
+            + " on conflict (key) do nothing",
+        "s:" + subjectId,
+        ts(at),
+        "c:" + chartHash,
+        ts(at));
   }
 
   private int count(String where, Object... args) {
@@ -519,6 +572,18 @@ public class JdbcQaRepository implements QaRepositoryPort {
   }
 
   @Override
+  public int countRefusedSince(UUID subjectId, Instant since) {
+    Integer n =
+        jdbc.queryForObject(
+            "select count(*) from qa_reading where subject_id = ? and status = 'REFUSED'"
+                + " and created_at >= ?",
+            Integer.class,
+            subjectId,
+            java.sql.Timestamp.from(since));
+    return n == null ? 0 : n;
+  }
+
+  @Override
   public boolean anyInProgress(UUID subjectId) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
@@ -529,6 +594,22 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   @Override
   public int deleteSettledBySubject(UUID subjectId) {
+    // the free chats counted today stay counted: deleting the history must not give the day's
+    // free chats back (found 2026-12-11)
+    jdbc.update(
+        "insert into qa_free_deleted (subject_id, chart_hash, created_at)"
+            + " select subject_id, chart_hash, created_at from qa_reading where subject_id = ? and"
+            + COUNTED_FREE
+            + " and not "
+            + OWED
+            + " union all select r.subject_id, r.chart_hash, m.created_at from qa_message m"
+            + " join qa_reading r on r.id = m.reading_id where r.subject_id = ?"
+            + " and r.kind = 'FREE' and m.seq > 0 and m.created_at >= ? and not "
+            + OWED,
+        subjectId,
+        ts(Instant.EPOCH),
+        subjectId,
+        ts(Instant.EPOCH));
     // one statement: the tombstones commit with the delete, so a deleted PAID id is never both
     // gone from qa_reading and missing from qa_deleted_reading
     Integer n =
@@ -672,6 +753,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
   @Override
   public int purgeFree(Instant before) {
     jdbc.update("delete from qa_free_call where created_at < ?", ts(before));
+    jdbc.update("delete from qa_free_deleted where created_at < ?", ts(before));
     return jdbc.update(
         "delete from qa_reading where kind = 'FREE' and created_at < ? and not " + OWED,
         ts(before));

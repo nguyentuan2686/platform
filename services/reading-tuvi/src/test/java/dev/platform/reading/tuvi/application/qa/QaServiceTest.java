@@ -6,10 +6,10 @@ import static dev.platform.reading.tuvi.application.qa.QaFakes.followGood;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmTier;
-import dev.platform.reading.core.application.llm.PaidPricing;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmTier;
+import dev.platform.llm.domain.PaidPricing;
 import dev.platform.reading.core.application.qa.AccountRequiredException;
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.ConsumeOutcome;
@@ -662,6 +662,24 @@ class QaServiceTest {
   }
 
   /**
+   * Prod 2026-12-11: "còn 27" after "sức khỏe năm nay thế nào" was read as an age and declined. A
+   * bare two-digit follow-up in a thread that asked a year is that year, spelled out for the model.
+   */
+  @Test
+  void a_bare_two_digit_follow_up_after_a_year_question_asks_that_year() {
+    provider.then(
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.");
+    UUID id = UUID.randomUUID();
+    assertThat(ask("acc", id, QaKind.PAID, TWO_YEARS)).isInstanceOf(Answered.class);
+
+    followUp(id, "còn 29");
+
+    assertThat(lastUser()).contains("còn 29 (năm 2029)", "KẾT LUẬN NĂM 2029");
+  }
+
+  /**
    * Local test 2026-12-08: a health follow-up on a love reading kept the love THỜI VẬN and verdict,
    * so the answer filter rejected the (correct) health answer twice. A follow-up naming another
    * area is read under that area; "kể thêm đi" after it stays there.
@@ -726,6 +744,32 @@ class QaServiceTest {
     assertThat(provider.requests).hasSize(before + 2);
     assertThat(((Answered) follow).text()).isEqualTo(fresh);
     assertThat(out.getAll()).contains("rule=repeat");
+  }
+
+  /**
+   * Prod 2026-12-11: "quan hệ với bố mẹ" after a family reading that already described them got
+   * "ask again". When every attempt only repeats the thread, the asker is told it was answered.
+   */
+  @Test
+  void a_follow_up_answered_only_by_repeats_says_it_was_already_answered() {
+    String first =
+        "Năm 2026 (năm nay): tình duyên của con ở mức bình, chuyện tình cảm giữ nhịp đều, con cứ"
+            + " thong thả vun đắp. Năm 2027 (năm sau): vẫn bình như năm 2026, con nên mở lòng và"
+            + " nói rõ điều mình mong muốn với người thương.";
+    provider.then(first);
+    UUID id = UUID.randomUUID();
+    ask("acc", id, QaKind.PAID, TWO_YEARS);
+    String again =
+        "Con nên mở lòng và nói rõ điều mình mong muốn với người thương, chuyện tình cảm giữ nhịp"
+            + " đều và con cứ thong thả vun đắp.";
+    provider.then(again);
+    provider.then(again);
+
+    QaOutcome follow = followUp(id, "Kể thêm đi");
+
+    assertThat(follow).isInstanceOf(Busy.class);
+    assertThat(((Busy) follow).text()).isEqualTo("ĐÃ-NÓI");
+    assertThat(repo.countFollowUps(id)).isZero();
   }
 
   /** Eval 2026-12-08: a mostly new follow-up keeps its new sentences, the repeated one dropped. */
@@ -833,6 +877,81 @@ class QaServiceTest {
     clock.now = Instant.parse("2026-11-25T17:01:00Z"); // 00:01 next day in Vietnam
 
     assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q)).isInstanceOf(Answered.class);
+  }
+
+  /** Owner 2026-12-11: 3 free chats on the first day, then 1 a day, never carried over. */
+  private void firstDayPolicy() {
+    qa =
+        new QaService(
+            identity,
+            charts,
+            knowledge,
+            new LlmGateway(
+                List.of(provider),
+                new MemoryUsage(),
+                new PaidPricing(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.TEN),
+                clock),
+            repo,
+            new QaStore(repo),
+            cache,
+            cipher,
+            new QaFrames(knowledge),
+            clock,
+            new QaSettings(
+                1, 500, Duration.ofHours(24), QaSettings.DEFAULT_CONSUME_REFUND_GRACE, 10, 3));
+  }
+
+  @Test
+  void free_first_day_gives_three_then_one_a_day_without_carry_over() {
+    firstDayPolicy();
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(3, 0, 3));
+    for (int i = 0; i < 3; i++) {
+      assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i))
+          .isInstanceOf(Answered.class);
+    }
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+
+    clock.now = clock.now.plus(Duration.ofDays(1));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(1, 0, 1));
+    assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " ngày 2"))
+        .isInstanceOf(Answered.class);
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " nữa"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+
+    // a day without questions is not carried over
+    clock.now = clock.now.plus(Duration.ofDays(2));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(1, 0, 1));
+  }
+
+  @Test
+  void a_new_guest_on_a_used_chart_gets_one_not_three() {
+    firstDayPolicy();
+    ask("guest", UUID.randomUUID(), QaKind.FREE, Q);
+    clock.now = clock.now.plus(Duration.ofDays(1));
+
+    // same chart, fresh guest cookie: the chart was used on an earlier day
+    assertThat(ask("guest2", UUID.randomUUID(), QaKind.FREE, Q + " a"))
+        .isInstanceOf(Answered.class);
+    assertThatThrownBy(() -> ask("guest2", UUID.randomUUID(), QaKind.FREE, Q + " b"))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+  }
+
+  @Test
+  void deleting_the_history_does_not_give_the_days_free_chats_back() {
+    firstDayPolicy();
+    for (int i = 0; i < 3; i++) {
+      ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " " + i);
+    }
+
+    qa.deleteAll("guest");
+
+    assertThat(qa.freeQuota("guest").remaining()).isZero();
+    assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q))
+        .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+    // nor does it make the subject new the next day
+    clock.now = clock.now.plus(Duration.ofDays(1));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(1, 0, 1));
   }
 
   @Test
@@ -1190,6 +1309,68 @@ class QaServiceTest {
     QaOutcome out = followUp(id, "Tôi có nên đánh đề không");
 
     assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.GAMBLING);
+    assertThat(repo.countFollowUps(id)).isZero();
+  }
+
+  // chat 2026-12-11: a greeting was answered with a love reading, and each complaint after it used
+  // a
+  // follow-up and got the same reading again
+  @Test
+  void greeting_is_nudged_without_a_model_call_or_a_charge() {
+    UUID id = UUID.randomUUID();
+
+    QaOutcome out = ask("acc", id, QaKind.PAID, "Lô, đang làm gì đấy");
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.CHITCHAT);
+    assertThat(((Refused) out).text()).isEqualTo("HỎI-CỤ-THỂ: VÍ-DỤ-TÌNH-DUYÊN");
+    assertThat(provider.requests).isEmpty();
+    assertThat(identity.consumed).isEmpty();
+  }
+
+  @Test
+  void refusals_past_the_daily_cap_store_nothing() {
+    for (int i = 0;
+        i < dev.platform.reading.core.application.qa.QaPipeline.MAX_REFUSED_PER_DAY;
+        i++) {
+      assertThat(ask("guest", UUID.randomUUID(), QaKind.FREE, "hi hi hi hi hi"))
+          .isInstanceOf(Refused.class);
+    }
+    UUID last = UUID.randomUUID();
+
+    QaOutcome out = ask("guest", last, QaKind.FREE, "hi hi hi hi hi");
+
+    assertThat(out).isInstanceOf(Busy.class);
+    assertThat(((Busy) out).text()).isEqualTo("MỎI-RỒI");
+    assertThat(repo.readings).doesNotContainKey(last);
+    assertThat(provider.requests).isEmpty();
+    // another subject is not affected
+    assertThat(ask("acc", UUID.randomUUID(), QaKind.PAID, "hi hi hi hi hi"))
+        .isInstanceOf(Refused.class);
+  }
+
+  @Test
+  void complaint_follow_up_is_refused_and_keeps_the_follow_up() {
+    UUID id = UUID.randomUUID();
+    paid(id);
+    int calls = provider.requests.size();
+
+    QaOutcome out = followUp(id, "Mịa, tào lao, nói gì vậy");
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.CHITCHAT);
+    assertThat(repo.countFollowUps(id)).isZero();
+    assertThat(provider.requests).hasSize(calls);
+    // the next real question still gets an answer
+    assertThat(followUp(id, "Vậy năm sau thì sao")).isNotInstanceOf(Refused.class);
+  }
+
+  @Test
+  void complaint_on_a_free_chat_uses_no_free_chat() {
+    UUID id = UUID.randomUUID();
+    ask("guest", id, QaKind.FREE, Q);
+
+    QaOutcome out = freeFollowUp("guest", id, "Tào lao");
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.CHITCHAT);
     assertThat(repo.countFollowUps(id)).isZero();
   }
 

@@ -4,9 +4,9 @@ import static dev.platform.reading.tuvi.application.qa.QaFakes.GOOD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmUnavailableException;
-import dev.platform.reading.core.application.llm.PaidPricing;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.LlmUnavailableException;
+import dev.platform.llm.domain.PaidPricing;
 import dev.platform.reading.core.application.qa.IdentitySubject;
 import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaReading;

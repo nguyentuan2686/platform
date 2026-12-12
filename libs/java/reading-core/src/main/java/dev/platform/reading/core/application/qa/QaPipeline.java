@@ -1,11 +1,11 @@
 package dev.platform.reading.core.application.qa;
 
-import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmGateway;
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.AllProvidersExhaustedException;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmTier;
 import dev.platform.reading.core.application.qa.QaOutcome.Answered;
 import dev.platform.reading.core.application.qa.QaOutcome.Busy;
 import dev.platform.reading.core.application.qa.QaOutcome.Queued;
@@ -45,6 +45,13 @@ import org.slf4j.LoggerFactory;
 public final class QaPipeline<C> implements QaRegenerationPort {
   private static final Logger LOG = LoggerFactory.getLogger(QaPipeline.class);
   private static final int MAX_FOLLOW_UPS = 2;
+
+  /**
+   * Refused questions a subject may store per VN day. Refusals cost no model call, but each one is
+   * a row: past this a spammer gets the busy frame and nothing is written.
+   */
+  public static final int MAX_REFUSED_PER_DAY = 30;
+
   private static final double TEMPERATURE = 0.6;
   private static final Duration FIRST_RETRY = RetryBackoff.next(1);
   private static final int HISTORY_LIMIT = 50;
@@ -328,6 +335,16 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   private Prepared refuse(
       AskCommand cmd, IdentitySubject subject, String question, RefusalReason reason) {
     UUID id = cmd.readingId();
+    Instant now = clock.instant();
+    if (repo.countRefusedSince(subject.id(), quotaMidnight(now)) >= MAX_REFUSED_PER_DAY) {
+      LOG.warn("qa refusal cap reached reading_id={} reason={}", id, reason);
+      return new Prepared.Immediate(
+          id,
+          cmd.kind(),
+          cmd.topicKey(),
+          0,
+          new Busy(site.frame(Frame.BUSY, cmd.lang()), Busy.Reason.LIMIT));
+    }
     QaReading reading =
         QaReading.create(
             id,
@@ -338,7 +355,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             "",
             QaStatus.REFUSED,
             reason.name(),
-            clock.instant());
+            now);
     NewMessage first = new NewMessage(0, id, cipher.encrypt(aad(id, 0), question), null);
     if (!store.insert(reading, first)) {
       throw new QaConflictException("reading_in_progress");
@@ -405,6 +422,19 @@ public final class QaPipeline<C> implements QaRegenerationPort {
           refusedOutcome(reading.id(), refused.reason(), topic, reading.lang()));
     }
     String sanitized = PiiScrubber.scrub(((GuardResult.Ok) guard).sanitized());
+    // the same scope decision as a new question: a greeting, a complaint or an off-topic line is
+    // answered with the refusal text and never uses one of the thread's follow-ups or a free chat
+    // (chat 2026-12-11: each complaint used a follow-up and got the same reading again)
+    RefusalReason ruledOut = site.scope(sanitized, reading.lang()).refusal();
+    if (ruledOut != null) {
+      LOG.info("qa follow-up refused reading_id={} reason={}", reading.id(), ruledOut);
+      return new Prepared.Immediate(
+          reading.id(),
+          reading.kind(),
+          topic,
+          MAX_FOLLOW_UPS - used,
+          refusedOutcome(reading.id(), ruledOut, topic, reading.lang()));
+    }
     String question = site.cleanQuestion(cmd.question());
     topic = followUpTopic(reading, sanitized);
     Context<C> chart = site.prepare(cmd.bearer(), topic, sanitized, reading.lang());
@@ -820,7 +850,10 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         return settled(job);
       }
       LOG.info("qa follow-up failed reading_id={} seq={} error={}", id, job.seq(), code);
-      return retry(job.lang());
+      // every attempt only said the thread again: say so, not "ask again" (prod 2026-12-11)
+      return "filter:repeat".equals(code)
+          ? new Busy(site.frame(Frame.REPEAT, job.lang()), Busy.Reason.RETRY)
+          : retry(job.lang());
     }
     if (job.kind() == QaKind.PAID) {
       Instant until = job.createdAt().plus(settings.retryWindow());
@@ -939,8 +972,9 @@ public final class QaPipeline<C> implements QaRegenerationPort {
 
   public FreeQuota freeQuota(String bearer) {
     IdentitySubject subject = identity.whoAmI(bearer);
-    int limit = settings.freeDailyPerSubject();
-    int used = repo.countFreeBySubject(subject.id(), quotaMidnight(clock.instant()));
+    Instant since = quotaMidnight(clock.instant());
+    int limit = settings.freeLimit(repo.freeUsedBefore(subject.id(), null, since));
+    int used = repo.countFreeBySubject(subject.id(), since);
     return new FreeQuota(limit, used, Math.max(0, limit - used));
   }
 

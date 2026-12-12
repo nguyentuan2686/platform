@@ -1,7 +1,10 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
   output: "standalone",
+  // The npm workspace root: the standalone output keeps the repo layout (.next/standalone/services/web-find/server.js).
+  outputFileTracingRoot: path.join(__dirname, "..", ".."),
   poweredByHeader: false,
   experimental: { cpus: 2 },
   // identity-svc builds mail links as <FIND_WEB_BASE_URL>/<lang>/<path>?token=...; the site has no locale prefix,

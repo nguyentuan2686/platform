@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
 const getViewer = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/session", () => ({ getViewer }));
+vi.mock("@platform/web-core/session", () => ({ getViewer }));
 
 import { PassBanner } from "./PassBanner";
 import { UpstreamError } from "@/lib/http";

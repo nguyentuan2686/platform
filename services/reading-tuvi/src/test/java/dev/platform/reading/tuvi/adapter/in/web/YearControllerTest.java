@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import dev.platform.reading.core.application.qa.QaConflictException;
 import dev.platform.reading.core.application.qa.QaInvalidRequestException;
 import dev.platform.reading.tuvi.ContractSupport;
+import dev.platform.reading.tuvi.application.usage.FeatureUseUseCase;
 import dev.platform.reading.tuvi.application.year.YearOverviewService;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
@@ -33,6 +34,7 @@ class YearControllerTest {
 
   @Autowired MockMvc mvc;
   @MockitoBean YearOverviewService service;
+  @MockitoBean FeatureUseUseCase featureUse;
 
   private static MockHttpServletRequestBuilder year(String y) {
     return get("/tuvi/year/" + y)

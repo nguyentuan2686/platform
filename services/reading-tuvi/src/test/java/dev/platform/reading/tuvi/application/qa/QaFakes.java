@@ -1,10 +1,10 @@
 package dev.platform.reading.tuvi.application.qa;
 
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmProviderPort;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmUnavailableException;
-import dev.platform.reading.core.application.llm.LlmUsagePort;
+import dev.platform.llm.application.LlmProviderPort;
+import dev.platform.llm.application.LlmUsagePort;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmUnavailableException;
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.ConsumeOutcome;
 import dev.platform.reading.core.application.qa.IdentitySubject;
@@ -196,6 +196,7 @@ final class QaFakes {
       frames.put("qa_queued", "ĐANG-NGẪM");
       frames.put("qa_busy", "MỎI-RỒI");
       frames.put("qa_retry", "HỎI-LẠI");
+      frames.put("qa_repeat", "ĐÃ-NÓI");
       frames.put("qa_refunded", "ĐÃ-TRẢ");
       frames.put("qa_extractive", "TƯ-LIỆU-NOTE");
       frames.put("qa_no_material", "CHƯA-CÓ-TƯ-LIỆU");
@@ -203,6 +204,7 @@ final class QaFakes {
       frames.put("qa_out_of_scope", "NGOÀI-LÁ-SỐ:");
       frames.put("qa_examples_tinhduyen", "VÍ-DỤ-TÌNH-DUYÊN");
       frames.put("qa_daily_trivia", "XEM-VẬN-HÔM-NAY");
+      frames.put("qa_chitchat", "HỎI-CỤ-THỂ:");
       frames.put("qa_insufficient", "CHƯA-ĐỦ");
       frames.put("qa_refuse_offtopic", "NGOÀI-LỀ");
       for (String r :
@@ -653,7 +655,11 @@ final class QaFakes {
               readings.values().stream()
                   .filter(r -> r.subjectId().equals(subjectId) && countedFree(r, since))
                   .count()
-          + freeFollowUps(r -> r.subjectId().equals(subjectId), false, since);
+          + freeFollowUps(r -> r.subjectId().equals(subjectId), false, since)
+          + (int)
+              deletedFree.stream()
+                  .filter(r -> r.subjectId().equals(subjectId) && !r.createdAt().isBefore(since))
+                  .count();
     }
 
     @Override
@@ -662,7 +668,11 @@ final class QaFakes {
               readings.values().stream()
                   .filter(r -> r.chartHash().equals(chartHash) && countedFree(r, since))
                   .count()
-          + freeFollowUps(r -> r.chartHash().equals(chartHash), false, since);
+          + freeFollowUps(r -> r.chartHash().equals(chartHash), false, since)
+          + (int)
+              deletedFree.stream()
+                  .filter(r -> r.chartHash().equals(chartHash) && !r.createdAt().isBefore(since))
+                  .count();
     }
 
     /** As the JDBC adapter: follow-ups asked since {@code since} on matching FREE readings. */
@@ -758,6 +768,15 @@ final class QaFakes {
     }
 
     @Override
+    public int countRefusedSince(UUID subjectId, Instant since) {
+      return (int)
+          readings.values().stream()
+              .filter(r -> r.subjectId().equals(subjectId))
+              .filter(r -> r.status() == QaStatus.REFUSED && !r.createdAt().isBefore(since))
+              .count();
+    }
+
+    @Override
     public boolean anyInProgress(UUID subjectId) {
       return readings.values().stream().anyMatch(r -> r.subjectId().equals(subjectId) && r.owed());
     }
@@ -769,9 +788,35 @@ final class QaFakes {
               .filter(r -> r.subjectId().equals(subjectId) && !r.owed())
               .map(QaReading::id)
               .toList();
+      // as the JDBC adapter: counted free chats stay counted after the delete
+      for (UUID id : ids) {
+        QaReading r = readings.get(id);
+        if (countedFree(r, Instant.EPOCH)) {
+          deletedFree.add(r);
+        }
+      }
       ids.stream().filter(id -> readings.get(id).kind() == QaKind.PAID).forEach(tombstones::add);
       ids.forEach(this::remove);
       return ids.size();
+    }
+
+    /** Counted free readings the user deleted (qa_free_deleted). */
+    final List<QaReading> deletedFree = new ArrayList<>();
+
+    /** First free chat per subject ("s:") and chart ("c:") (qa_free_seen). */
+    final Map<String, Instant> freeSeen = new HashMap<>();
+
+    @Override
+    public boolean freeUsedBefore(UUID subjectId, String chartHash, Instant since) {
+      Instant s = freeSeen.get("s:" + subjectId);
+      Instant c = chartHash == null ? null : freeSeen.get("c:" + chartHash);
+      return (s != null && s.isBefore(since)) || (c != null && c.isBefore(since));
+    }
+
+    @Override
+    public void markFreeUsed(UUID subjectId, String chartHash, Instant at) {
+      freeSeen.putIfAbsent("s:" + subjectId, at);
+      freeSeen.putIfAbsent("c:" + chartHash, at);
     }
 
     /** Deleted PAID reading ids (qa_deleted_reading). */

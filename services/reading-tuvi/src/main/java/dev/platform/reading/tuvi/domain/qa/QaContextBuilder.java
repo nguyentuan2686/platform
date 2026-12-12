@@ -59,7 +59,16 @@ public final class QaContextBuilder {
     for (String key : keys) {
       Palace p = chart.palace(key);
       List<List<KnowledgeKey>> own = new ArrayList<>();
-      ReadingPlan.palaceLines(chart, p).forEach(line -> own.add(line.lookupOrder()));
+      // Vận năm: the lưu niên palace is the year's focus, not its people; its passages describe
+      // them ("cha mẹ đứng đắn" for Phụ Mẫu) and turned a year overview into a family reading
+      // (prod 2026-12-11), so only its facts go in
+      boolean flowOnly =
+          topic == QaTopic.VanNam
+              && !key.equals("Menh")
+              && firstPalace.filter(key::equals).isPresent();
+      if (!flowOnly) {
+        ReadingPlan.palaceLines(chart, p).forEach(line -> own.add(line.lookupOrder()));
+      }
       chains.addAll(own);
       palaceChains.add(List.copyOf(own));
       facts.add(
@@ -84,15 +93,39 @@ public final class QaContextBuilder {
                   ? y.withVerdict(YearlyVerdict.of(chart, topic, year, layer), topic)
                   : y);
         });
-    List<String> timing = intent.timing() ? TimingLines.lines(chart, keys, currentYear) : List.of();
+    List<String> timing =
+        new ArrayList<>(intent.timing() ? TimingLines.lines(chart, keys, currentYear) : List.of());
+    if (topic == QaTopic.VanNam) {
+      used.forEach((year, layer) -> timing.add(areasLine(chart, layer, year)));
+    }
     return new QaContext(
         List.copyOf(chains),
         List.copyOf(facts),
         years,
         currentYear,
-        timing,
+        List.copyOf(timing),
         List.copyOf(palaceChains),
         intent.targetYears());
+  }
+
+  /** The life areas a year overview walks through, with the level each gets that year. */
+  static final List<QaTopic> AREAS =
+      List.of(QaTopic.SuNghiep, QaTopic.TaiLoc, QaTopic.TinhDuyen, QaTopic.SucKhoe, QaTopic.GiaDao);
+
+  /**
+   * {@code Năm 2027 từng mặt (kết luận tính sẵn): sự nghiệp thuận; tài lộc bình; ...}: a Vận năm
+   * answer covers the year's areas at these levels instead of only the lưu niên palace.
+   */
+  static String areasLine(Chart chart, FlowLayer layer, int year) {
+    List<String> parts = new ArrayList<>();
+    for (QaTopic area : AREAS) {
+      parts.add(area.labelVi() + " " + YearlyVerdict.of(chart, area, year, layer).level().wordVi());
+    }
+    return (year > 0 ? "Năm " + year : "Năm nay")
+        + " từng mặt (kết luận tính sẵn): "
+        + String.join("; ", parts)
+        + ". Câu hỏi vận năm nói lần lượt các mặt này, giữ đúng mức; cung lưu niên là mặt"
+        + " nổi bật của năm, không tả tính cách người ở cung đó.";
   }
 
   /** {@code Năm 2026 (năm nay)}, {@code Năm 2027 (năm sau)}, {@code Năm 2028}; year 0 = this. */

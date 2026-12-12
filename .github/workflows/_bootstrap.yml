@@ -28,6 +28,8 @@ jobs:
       ARCH_NAME: ${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Generate throwaway CI sealing keys (an older one in a keys backup, the active one as a key dir)
         run: |

@@ -126,6 +126,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         switch (decision.scope()) {
           case OUT_OF_SCOPE -> RefusalReason.OFF_TOPIC;
           case DAILY_TRIVIA -> RefusalReason.DAILY_TRIVIA;
+          case CHITCHAT -> RefusalReason.CHITCHAT;
           case IN_SCOPE, AMBIGUOUS -> null;
         };
     return new Scope(
@@ -160,7 +161,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         timing(
             QaTopic.valueOf(topicKey),
             birth,
-            TimingIntent.detect(sanitized, clock.instant().atZone(VN).getYear()),
+            TimingIntent.detect(sanitized, clock.instant().atZone(VN).toLocalDate()),
             false);
     return new Context<>(
         chart.chartHash(), timing.currentYear(), new ChartContext(chart, timing, birth));
@@ -184,7 +185,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
             ? followUpTiming(context.facts(), topic, sanitized, history)
             : context.facts().timing(),
         topic,
-        sanitized,
+        followUp ? withBareYears(context.facts(), sanitized, history) : sanitized,
         history,
         promptKind);
   }
@@ -259,6 +260,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     return switch (frame) {
       case BUSY -> frames.busy();
       case RETRY -> frames.retry();
+      case REPEAT -> frames.repeat();
       case QUEUED -> frames.queued();
       case REFUNDED -> frames.refunded();
       case DISCLAIMER -> frames.disclaimer();
@@ -635,6 +637,30 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     return BACK.matcher(QuestionNormalizer.matchForm(question == null ? "" : question)).find();
   }
 
+  /**
+   * A follow-up such as "còn 27" after a question that asked a year, spelled out for the model as
+   * "còn 27 (năm 2027)": alone the model read it as an age or declined it (prod 2026-12-11).
+   */
+  private static String withBareYears(ChartContext facts, String question, List<Turn> history) {
+    Timing own = facts.timing();
+    if (own.intent().asksYears()) {
+      return question;
+    }
+    for (Turn t : history.reversed()) {
+      if (TimingIntent.detect(t.question(), own.currentYear()).asksYears()) {
+        TimingIntent bare = TimingIntent.detectFollowUp(question, own.currentYear());
+        if (!bare.asksYears()) {
+          return question;
+        }
+        return question
+            + " (năm "
+            + String.join(", ", bare.targetYears().stream().map(String::valueOf).toList())
+            + ")";
+      }
+    }
+    return question;
+  }
+
   private Timing followUpTiming(
       ChartContext facts, QaTopic topic, String question, List<Turn> history) {
     Timing own = facts.timing();
@@ -646,6 +672,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     for (Turn t : history.reversed()) {
       TimingIntent earlier = TimingIntent.detect(t.question(), own.currentYear());
       if (earlier.asksYears()) {
+        // the thread asked a year: a bare "27" in this follow-up is a year too ("còn 27")
+        TimingIntent bare = TimingIntent.detectFollowUp(question, own.currentYear());
+        if (bare.asksYears()) {
+          return timing(topic, facts.birth(), bare, false);
+        }
         return timing(topic, facts.birth(), earlier, true);
       }
     }

@@ -1,0 +1,26 @@
+# OSV-Scanner (CI job `dependency-vulns`, weekly in codeql.yml): accepted findings only.
+# Rule: fix by upgrading. An entry here only when no fixed version exists or the finding truly does not apply;
+# each entry needs a reason and an effectiveUntil date (the finding comes back on that day and is reviewed again).
+
+# "Unmaintained" notice, not a vulnerability; every version is affected, so there is nothing to upgrade to.
+# Reaches the workspace only through testcontainers (dev-dependency of notify-svc and platform-core tests),
+# never a shipped binary. Goes away when testcontainers replaces the crate.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0440"
+effectiveUntil = 2027-03-01
+reason = "astral-tokio-tar unmaintained (informational), no fixed version; dev-only via testcontainers, not in any image"
+
+# "Unmaintained" notice, not a vulnerability; every version is affected. chrono is used by the Rust services
+# (timestamps) and by sqlx/rdkafka dependencies; replacing it (jiff/time) is a refactor to plan, not a version bump.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+effectiveUntil = 2027-03-01
+reason = "chrono unmaintained (informational), no fixed version; no known vulnerability; migration to be planned"
+
+# i18next < 26.3.4 (DoS through addResourceBundle with deep+overwrite). Only in tools/fixtures/iztro, the offline
+# generator of chart-svc golden fixtures: iztro 2.6.x (latest) requires i18next ^23, the fix exists only in 26.x.
+# Never shipped or run in CI/prod; the generator loads iztro's own bundled locales, no untrusted input.
+[[IgnoredVulns]]
+id = "GHSA-6jcc-5g8w-32mx"
+effectiveUntil = 2027-03-01
+reason = "transitive of iztro in a local test-fixture generator, never shipped; iztro pins i18next ^23, fix only in 26.x"

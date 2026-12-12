@@ -1002,6 +1002,115 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /internal/page-views:
+    post:
+      operationId: recordPageViews
+      summary: A page-view batch flushed by web (its own in-memory aggregate of beacons).
+      description: >-
+        Upserts `page_view_day` (`views +=`) and inserts `visitor_day` once per (site, day, hash).
+        No IP and no user agent: the path is already normalised (no ids), the referrer is a source
+        name, the hash a daily HMAC. Limits: at most 500 view rows and 5000 visitor rows; `day`
+        within today-2 .. today+1 (Vietnam); `path` starts with `/`, at most 200 characters;
+        `referrer` 1 to 60 characters; `count` 1 to 100000; `hash` 64 lowercase hex. The whole
+        batch is refused (400 naming the field, never the value) on the first broken rule.
+      security:
+        - internalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PageViewBatch'}
+      responses:
+        '204':
+          description: Stored.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /admin/stats:
+    get:
+      operationId: adminStats
+      summary: The owner's user and credit KPIs of one site (read-only).
+      description: >-
+        Windows are Vietnam days (`today`, last 7 / 30 days including today, and the periods
+        before them); series are exactly 30 days, oldest first, zero-filled. Needs both
+        `X-Internal-Token` and `X-Admin-Token` (= ADMIN_API_TOKEN; closed while it is unset).
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminSite'
+      responses:
+        '200':
+          description: The statistics.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminStats'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /admin/accounts:
+    get:
+      operationId: adminAccounts
+      summary: Accounts of one site, 20 per page, newest first.
+      description: >-
+        `q` (trimmed, at most 100 characters) matches case-insensitively as a substring of the
+        email, the pending email, the username or the display name, or exactly an account id.
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminSite'
+        - {name: q, in: query, required: false, schema: {type: string, maxLength: 100}}
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: One page of accounts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminAccountList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /admin/accounts/{id}:
+    get:
+      operationId: adminAccount
+      summary: One account of the site with its last 50 ledger rows, passes and counts.
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminSite'
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminAccountDetail'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404':
+          description: No such account on this site.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/traffic:
+    get:
+      operationId: adminTraffic
+      summary: Page views and visitors of one site, counted by the site itself.
+      description: >-
+        `visitors` sums distinct daily hashes per day (a visitor on two days counts twice) and has
+        no `total` (hashes are kept 35 days). Top lists: 15 rows over the last 30 days.
+      security:
+        - internalToken: []
+          adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/AdminSite'
+      responses:
+        '200':
+          description: The traffic statistics.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminTraffic'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
   /me/display-name:
     parameters:
       - $ref: '#/components/parameters/Site'
@@ -1054,6 +1163,11 @@ components:
     sessionBearer:
       type: http
       scheme: bearer
+    adminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+      description: ADMIN_API_TOKEN (the web's value); the admin API is closed while it is unset.
     guestBearer:
       type: http
       scheme: bearer
@@ -1070,6 +1184,12 @@ components:
       in: header
       required: false
       description: The product site. Omitted or empty uses tuvi.
+      schema: {type: string, enum: [tuvi, astro, find], default: tuvi}
+    AdminSite:
+      name: site
+      in: query
+      required: false
+      description: The product site whose data is read.
       schema: {type: string, enum: [tuvi, astro, find], default: tuvi}
     ClientIp:
       name: X-Client-Ip
@@ -1430,6 +1550,198 @@ components:
             properties:
               provider: {type: string, enum: [google, facebook]}
               linked_at: {type: string, format: date-time}
+    StatWindow:
+      type: object
+      description: Vietnam-day windows; `total` is all time.
+      required: [total, today, d7, d30, prev_d7, prev_d30]
+      additionalProperties: false
+      properties:
+        total: {type: integer}
+        today: {type: integer}
+        d7: {type: integer}
+        d30: {type: integer}
+        prev_d7: {type: integer}
+        prev_d30: {type: integer}
+    StatWindowNoTotal:
+      type: object
+      description: Like StatWindow, for data kept a limited time (no all-time total).
+      required: [today, d7, d30, prev_d7, prev_d30]
+      additionalProperties: false
+      properties:
+        today: {type: integer}
+        d7: {type: integer}
+        d30: {type: integer}
+        prev_d7: {type: integer}
+        prev_d30: {type: integer}
+    DailySeries:
+      type: array
+      description: Exactly 30 Vietnam days ending today, oldest first, zero-filled.
+      minItems: 30
+      maxItems: 30
+      items:
+        type: object
+        required: [day, value]
+        properties:
+          day: {type: string, format: date}
+          value: {type: integer}
+    AdminStats:
+      type: object
+      required:
+        [accounts, guests, sign_ins, accounts_by_method, credits, admin_questions, shares,
+         saved_profiles, series]
+      properties:
+        accounts: {$ref: '#/components/schemas/StatWindow'}
+        guests: {$ref: '#/components/schemas/StatWindow'}
+        sign_ins: {$ref: '#/components/schemas/StatWindow'}
+        accounts_by_method:
+          type: object
+          required: [google, facebook, password, email_only]
+          properties:
+            google: {type: integer}
+            facebook: {type: integer}
+            password: {type: integer}
+            email_only: {type: integer}
+        credits:
+          type: object
+          required: [granted, consumed, reversed, outstanding, active_passes]
+          properties:
+            granted: {$ref: '#/components/schemas/StatWindow'}
+            consumed:
+              $ref: '#/components/schemas/StatWindow'
+              description: Minus the CREDIT consume rows, net of refunds.
+            reversed:
+              $ref: '#/components/schemas/StatWindow'
+              description: Purchased credits taken back after a refunded order (reversal rows).
+            outstanding: {type: integer}
+            active_passes: {type: integer}
+        admin_questions: {$ref: '#/components/schemas/StatWindow'}
+        shares: {$ref: '#/components/schemas/StatWindow'}
+        saved_profiles: {type: integer}
+        series:
+          type: object
+          required: [accounts, guests, sign_ins]
+          properties:
+            accounts: {$ref: '#/components/schemas/DailySeries'}
+            guests: {$ref: '#/components/schemas/DailySeries'}
+            sign_ins: {$ref: '#/components/schemas/DailySeries'}
+    AdminAccount:
+      type: object
+      required: [id, email, username, display_name, methods, created_at, last_sign_in_at, balance]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: [string, 'null']}
+        username: {type: [string, 'null']}
+        display_name: {type: [string, 'null']}
+        methods:
+          type: array
+          items: {type: string, enum: [google, facebook, password, email_only]}
+        created_at: {type: string, format: date-time}
+        last_sign_in_at: {type: [string, 'null'], format: date-time}
+        balance: {type: integer}
+    AdminAccountList:
+      type: object
+      required: [items, page, has_more]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/AdminAccount'}
+        page: {type: integer, minimum: 1}
+        has_more: {type: boolean}
+    AdminAccountDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminAccount'
+        - type: object
+          required: [ledger, passes, profiles, shares]
+          properties:
+            ledger:
+              type: array
+              maxItems: 50
+              items:
+                type: object
+                required: [delta, source, reason, created_at]
+                properties:
+                  delta: {type: integer}
+                  source: {type: string, enum: [CREDIT, PASS]}
+                  reason: {type: string, enum: [signup_bonus, purchase, consume, refund, reversal]}
+                  topic: {type: [string, 'null']}
+                  created_at: {type: string, format: date-time}
+            passes:
+              type: array
+              items:
+                type: object
+                required: [kind, starts_at, ends_at]
+                properties:
+                  kind: {type: string, enum: [MONTH, YEAR]}
+                  starts_at: {type: string, format: date-time}
+                  ends_at: {type: string, format: date-time}
+                  questions_included: {type: [integer, 'null']}
+            profiles: {type: integer}
+            shares: {type: integer}
+    PageViewBatch:
+      type: object
+      properties:
+        site: {type: string, enum: [tuvi, astro, find], default: tuvi}
+        views:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [day, path, referrer, device, count]
+            properties:
+              day: {type: string, format: date}
+              path: {type: string, pattern: '^/', maxLength: 200}
+              referrer: {type: string, minLength: 1, maxLength: 60}
+              device: {type: string, enum: [mobile, tablet, desktop]}
+              count: {type: integer, minimum: 1, maximum: 100000}
+        visitors:
+          type: array
+          maxItems: 5000
+          items:
+            type: object
+            required: [day, hash]
+            properties:
+              day: {type: string, format: date}
+              hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+    AdminTraffic:
+      type: object
+      required: [views, visitors, series, top_pages_d30, referrers_d30, devices_d30]
+      properties:
+        views:
+          $ref: '#/components/schemas/StatWindow'
+          description: "`total` covers the kept rows only (trong 400 ngày; page_view_day is purged after 400 days)."
+        visitors: {$ref: '#/components/schemas/StatWindowNoTotal'}
+        series:
+          type: object
+          required: [views, visitors]
+          properties:
+            views: {$ref: '#/components/schemas/DailySeries'}
+            visitors: {$ref: '#/components/schemas/DailySeries'}
+        top_pages_d30:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            required: [path, views]
+            properties:
+              path: {type: string}
+              views: {type: integer}
+        referrers_d30:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            required: [referrer, views]
+            properties:
+              referrer: {type: string}
+              views: {type: integer}
+        devices_d30:
+          type: object
+          required: [mobile, tablet, desktop]
+          properties:
+            mobile: {type: integer}
+            tablet: {type: integer}
+            desktop: {type: integer}
     Problem:
       type: object
       required: [type, title, status, trace_id]

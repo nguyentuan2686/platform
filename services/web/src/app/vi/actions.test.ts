@@ -17,7 +17,7 @@ vi.mock("@/lib/upstream", async () => {
   const http = await import("@/lib/http");
   return { ...http, getChart: (b: unknown) => m.getChart(b) };
 });
-vi.mock("@/lib/session", () => ({
+vi.mock("@platform/web-core/session", () => ({
   readSessionToken: () => m.readSessionToken(),
   ensureSession: (o?: unknown) => m.ensureSession(o),
   clearSessionCookie: () => m.clearSessionCookie(),

@@ -10,9 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import dev.platform.llm.application.LlmGateway;
+import dev.platform.llm.domain.AllProvidersExhaustedException;
 import dev.platform.reading.core.adapter.in.schedule.QaJobs;
-import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.core.application.qa.QaRepositoryPort;
 import dev.platform.reading.core.application.qa.QaRetentionUseCase;
 import dev.platform.reading.core.application.qa.QaRetryUseCase;

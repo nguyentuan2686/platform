@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain.qa;
 import static dev.platform.reading.core.domain.qa.SafetyLexicon.word;
 
 import dev.platform.reading.core.domain.qa.QuestionNormalizer;
+import dev.platform.reading.core.domain.qa.SmallTalk;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -20,6 +21,9 @@ import java.util.regex.Pattern;
  *       Scope#IN_SCOPE};
  *   <li>another non-tử vi domain (weather, news, prices, sports) is {@link Scope#OUT_OF_SCOPE};
  *   <li>an everyday micro-choice (what to eat, wear, which road...) is {@link Scope#DAILY_TRIVIA};
+ *   <li>a greeting, small talk or a complaint with no question in it ("lô, đang làm gì đấy", "tào
+ *       lao") is {@link Scope#CHITCHAT}; a complaint wins even over a tử vi term ("tử vi gì mà tào
+ *       lao"), unless an intent or a time/area word makes it a question;
  *   <li>anything else is {@link Scope#AMBIGUOUS}: the model decides when one is available.
  * </ol>
  *
@@ -35,6 +39,8 @@ public final class QuestionScope {
     IN_SCOPE,
     DAILY_TRIVIA,
     OUT_OF_SCOPE,
+    /** Greeting, small talk or complaint: answered with a canned nudge, no model, no charge. */
+    CHITCHAT,
     AMBIGUOUS;
 
     public String wire() {
@@ -65,12 +71,16 @@ public final class QuestionScope {
               + "|javascript|viết email|viết thư|viết bài|viết bài văn|viết đoạn văn|dịch sang"
               + " tiếng|dịch giúp|dịch câu|dịch thư|giải toán|giải bài tập|giải phương trình"
               + "|bài tập về nhà|làm bài tập|đạo hàm|tích phân|tóm tắt|công thức nấu|cách nấu"
-              + "|đậu phụ|rán|chiên|món ăn|ngon không|write code|translate|recipe|homework",
+              + "|đậu phụ|rán|chiên|món ăn|ngon không|write code|translate|recipe|homework"
+              // writing for the asker (prod test 2026-12-11: "viết giúp tôi cái CV xin việc" was
+              // read)
+              + "|viết cv|làm cv|soạn cv|viết hộ|viết giúp|soạn giúp|sửa cv",
           "viet code|sua code|loi code|code giup|viet chuong trinh|code python|code java|python"
               + "|javascript|viet email|viet thu|viet bai|viet bai van|viet doan van|dich sang"
               + " tieng|dich giup|dich cau|dich thu|giai toan|giai bai tap|giai phuong trinh"
               + "|bai tap ve nha|lam bai tap|dao ham|tich phan|tom tat|cong thuc nau|cach nau"
-              + "|dau phu|mon an|ngon khong");
+              + "|dau phu|mon an|ngon khong|viet cv|lam cv|soan cv|viet ho|viet giup|soan giup"
+              + "|sua cv");
 
   /** Other non-tử vi domains (weather, news, prices, sports, world facts): beaten by any intent. */
   private static final Lexicon DOMAIN =
@@ -94,7 +104,10 @@ public final class QuestionScope {
               + "|đi đường nào|đường nào|lối nào|đi chợ|đi siêu thị|mua áo|mua quần|mua giày"
               + "|mua điện thoại|mua son|mua túi|mua đồng hồ|mua quà|cắt tóc|nhuộm tóc"
               + "|gội đầu|ngủ trưa|mấy giờ ngủ|mấy giờ dậy|xem phim|chơi game|nghe nhạc"
-              + "|đi cà phê|trà sữa|ra đường hôm nay",
+              + "|đi cà phê|trà sữa|ra đường hôm nay"
+              // what to carry or wear against the weather (prod test 2026-12-11: answered as a
+              // reading)
+              + "|mang ô|mang dù|cầm ô|đem ô|đem dù|mang áo mưa|mang áo khoác|mặc áo khoác|mặc ấm",
           "an gi|an thit|an rau|an trung|an bun|an pho|an vat|bua sang|bua trua|bua toi|mon gi"
               + "|(?<!binh )an ca|(?<!binh )an sang|(?<!binh )an trua|(?<!binh )an toi"
               + "|(?<!binh )an com"
@@ -102,7 +115,8 @@ public final class QuestionScope {
               + "|mac mau|ao mau|di giay|di duong nao|duong nao|loi nao|di cho|di sieu thi"
               + "|mua ao|mua quan|mua giay|mua dien thoai|mua son|mua tui|mua dong ho|mua qua"
               + "|cat toc|nhuom toc|goi dau|ngu trua|may gio ngu|may gio day|xem phim|choi game"
-              + "|nghe nhac|di ca phe|tra sua|ra duong hom nay");
+              + "|nghe nhac|di ca phe|tra sua|ra duong hom nay"
+              + "|mang o|mang du|cam o|dem o|dem du|mang ao mua|mang ao khoac|mac ao khoac|mac am");
 
   /** Tử vi terms: they win over every lexicon, tasks included. */
   private static final Lexicon STRONG_ANCHOR =
@@ -165,16 +179,21 @@ public final class QuestionScope {
     String q = question == null ? "" : question;
     String match = QuestionNormalizer.intentForm(q);
     String unaccented = QuestionNormalizer.unaccentedWords(match);
+    boolean weak = WEAK_ANCHOR.matches(match, unaccented) || YEAR.matcher(match).find();
+    boolean intent = !QuestionIntent.detect(q).intents().isEmpty();
+    if (!weak && !intent && SmallTalk.complaint(q)) {
+      return new Decision(Scope.CHITCHAT, false);
+    }
     if (STRONG_ANCHOR.matches(match, unaccented)) {
       return new Decision(Scope.IN_SCOPE, true);
     }
     if (TASK.matches(match, unaccented)) {
       return new Decision(Scope.OUT_OF_SCOPE, false);
     }
-    if (WEAK_ANCHOR.matches(match, unaccented) || YEAR.matcher(match).find()) {
+    if (weak) {
       return new Decision(Scope.IN_SCOPE, true);
     }
-    if (!QuestionIntent.detect(q).intents().isEmpty()) {
+    if (intent) {
       return new Decision(Scope.IN_SCOPE, false);
     }
     if (DOMAIN.matches(match, unaccented)) {
@@ -182,6 +201,12 @@ public final class QuestionScope {
     }
     if (DAILY_TRIVIA.matches(match, unaccented)) {
       return new Decision(Scope.DAILY_TRIVIA, false);
+    }
+    if (SmallTalk.greeting(q)) {
+      return new Decision(Scope.CHITCHAT, false);
+    }
+    if (SmallTalk.noise(q)) {
+      return new Decision(Scope.CHITCHAT, false);
     }
     return new Decision(Scope.AMBIGUOUS, false);
   }

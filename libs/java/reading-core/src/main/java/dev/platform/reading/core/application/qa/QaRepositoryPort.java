@@ -141,6 +141,16 @@ public interface QaRepositoryPort {
   int countFreeByChart(String chartHash, Instant since);
 
   /**
+   * Whether the subject or the chart ({@code null}: the subject only) had a free chat before {@code
+   * since}: then today gets the daily free amount, not the first-day one. Kept apart from the
+   * readings, so deleting the history or the retention purge never makes a subject new again.
+   */
+  boolean freeUsedBefore(UUID subjectId, String chartHash, Instant since);
+
+  /** Records that the subject and the chart had a free chat at {@code at} (first time kept). */
+  void markFreeUsed(UUID subjectId, String chartHash, Instant at);
+
+  /**
    * FREE chats since {@code since}, for everyone, that are in flight ({@code PENDING}) or called a
    * model (whatever the user was shown): the provider-spend cap. Free follow-ups count each pending
    * one and each recorded model call ({@link #recordFreeFollowUpCall}).
@@ -169,6 +179,9 @@ public interface QaRepositoryPort {
   List<Listed> listBySubject(UUID subjectId, int limit);
 
   int countFollowUps(UUID readingId);
+
+  /** The subject's REFUSED readings created at or after {@code since} (a day's refusals). */
+  int countRefusedSince(UUID subjectId, Instant since);
 
   /** Any reading still owed an answer or a refund ({@link QaReading#owed()}). */
   boolean anyInProgress(UUID subjectId);

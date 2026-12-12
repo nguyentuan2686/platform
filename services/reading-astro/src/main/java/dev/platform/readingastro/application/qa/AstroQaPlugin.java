@@ -11,6 +11,7 @@ import dev.platform.reading.core.domain.qa.QuestionGuard;
 import dev.platform.reading.core.domain.qa.QuestionNormalizer;
 import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.core.domain.qa.Sentinel;
+import dev.platform.reading.core.domain.qa.SmallTalk;
 import dev.platform.reading.core.domain.qa.Turn;
 import dev.platform.readingastro.application.ReadingService.Knowledge;
 import dev.platform.readingastro.application.ReadingSources.Charts;
@@ -109,11 +110,21 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
       words(
           "bao gio|khi nao|nam nay|sang nam|tuan sau|thang sau|hom qua"
               + "|hom mai|ngay mai|20[0-9]{2}");
+
+  /** A life area: a complaint that names one still asks about it. */
+  private static final Pattern AREA =
+      words("tinh cach|tinh duyen|su nghiep|tai loc|suc khoe|gia dao|cong viec|tinh yeu");
+
+  /** "cung" bounded by non-letters; folded, "cùng" (together) reads the same. */
+  private static final Pattern CUNG = Pattern.compile("(?<!\\p{L})cung(?!\\p{L})");
+
+  private static final Pattern NON_ASCII_LETTER = Pattern.compile("[^\\x00-\\x7F]");
+
   private static final Pattern TODAY = words("hom nay|trong ngay|transit ngay nay");
   private static final Pattern EXPLICIT_DATE_OR_ZONE = words("20[0-9]{2}|mui gio|gio utc");
   private static final Pattern ASTRO =
       words(
-          "chiem tinh|la so|ban do sao|hoang dao|cung|goc chieu|nha "
+          "chiem tinh|la so|ban do sao|hoang dao|goc chieu|nha "
               + "[0-9]+|mat troi|mat trang|cung moc|thien dinh|sao thuy|sao kim|sao hoa|sao moc|sao tho"
               + "|tinh cach|tinh duyen|su nghiep|tai loc|suc khoe|gia dao|cong viec|tinh yeu|giao tiep|giai thich them"
               + "|hom nay|van nam|phan nay|noi ro hon|tai sao");
@@ -176,16 +187,38 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
   @Override
   public Scope scope(String sanitized, String lang) {
     String text = folded(sanitized);
+    // a complaint about the answer asks nothing (chat 2026-12-11, shared with tử vi)
+    if (SmallTalk.complaint(sanitized) && !AREA.matcher(text).find()) {
+      return new Scope("chitchat", RefusalReason.CHITCHAT, false);
+    }
     if (FORBIDDEN_POINTS.matcher(text).find()
         || FEAR.matcher(text).find()
         || EXPLICIT_DATE_OR_ZONE.matcher(text).find()
         || (TIMING.matcher(text).find() && !TODAY.matcher(text).find())) {
       return new Scope("insufficient", RefusalReason.INSUFFICIENT, false);
     }
-    if (OFF_TOPIC.matcher(text).find() || (!ASTRO.matcher(text).find() && points(text).isEmpty())) {
+    if (OFF_TOPIC.matcher(text).find()) {
       return new Scope("out_of_scope", RefusalReason.OFF_TOPIC, false);
     }
+    if (!ASTRO.matcher(text).find() && !cung(sanitized) && points(text).isEmpty()) {
+      // a greeting or keyboard noise gets a nudge with example questions, not "off topic"
+      return SmallTalk.greeting(sanitized) || SmallTalk.noise(sanitized)
+          ? new Scope("chitchat", RefusalReason.CHITCHAT, false)
+          : new Scope("out_of_scope", RefusalReason.OFF_TOPIC, false);
+    }
     return new Scope("in_scope", null, false);
+  }
+
+  /**
+   * The word "cung" (a sign or a house) as written: "cùng" (together) folds to it, so a line typed
+   * with diacritics counts only an unaccented "cung"; a line typed without any counts the folded
+   * one.
+   */
+  private static boolean cung(String sanitized) {
+    String match = QuestionNormalizer.matchForm(sanitized == null ? "" : sanitized);
+    return NON_ASCII_LETTER.matcher(match).find()
+        ? CUNG.matcher(match).find()
+        : CUNG.matcher(folded(sanitized)).find();
   }
 
   @Override
@@ -243,12 +276,13 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
       knowledge
           .find(candidate.key())
           .filter(text -> !text.isBlank())
+          .map(text -> render(candidate.fact(), text, facts.daily()))
+          // a follow-up never shows a passage the thread already got (the same E1 again was a
+          // repeat that used a follow-up; chat 2026-12-11 on tử vi)
+          .filter(rendered -> history.stream().noneMatch(t -> said(t, rendered)))
           .ifPresent(
-              text ->
-                  evidence.putIfAbsent(
-                      candidate.key(),
-                      new Material(
-                          candidate.key(), render(candidate.fact(), text, facts.daily()))));
+              rendered ->
+                  evidence.putIfAbsent(candidate.key(), new Material(candidate.key(), rendered)));
     }
 
     var messages = new ArrayList<Prompt.Msg>();
@@ -447,6 +481,10 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
   public String refusal(RefusalReason reason, String topicKey, String lang) {
     return switch (reason) {
       case INSUFFICIENT -> MISSING;
+      case CHITCHAT ->
+          "Ta vẫn ở đây. Bạn hỏi ta một câu cụ thể về bản đồ sao của mình nhé, ví dụ: Mặt Trời"
+              + " của tôi nói gì về tính cách? Sao Kim cho thấy gì về chuyện tình cảm của tôi?"
+              + " Hôm nay tôi nên lưu ý điều gì? Lượt này không bị tính.";
       case OFF_TOPIC, INJECTION, DAILY_TRIVIA -> "Ta có thể cùng bạn tìm hiểu bản đồ sao của mình.";
       case SELF_HARM ->
           "Ta không thể dùng bản đồ sao để đánh giá nguy cơ. Bạn có thể nói với một người tin cậy hoặc tìm hỗ trợ khẩn cấp tại nơi bạn sống nếu đang gặp nguy hiểm.";
@@ -460,6 +498,8 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
   public String frame(Frame frame, String lang) {
     return switch (frame) {
       case BUSY -> "Hôm nay phần hỏi miễn phí đã đạt giới hạn. Bạn có thể quay lại sau.";
+      case REPEAT ->
+          "Điều bạn hỏi ta đã nói ở lời đáp trên rồi. Bạn hỏi sâu hơn một ý cụ thể nhé, lượt này không bị tính.";
       case RETRY ->
           "Lần này ta chưa trả lời được câu hỏi. Bạn hỏi lại hoặc hỏi theo cách khác nhé, lượt này không bị tính.";
       case QUEUED -> "Ta sẽ thử xử lý lại. Bạn có thể xem trạng thái trong lịch sử.";
@@ -471,6 +511,11 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
       case FACTS -> "Ta đã dùng các dữ kiện tính được trên bản đồ sao của bạn.";
       case EXTRACTIVE -> "Ta đã dùng lời luận có sẵn trong kho đã duyệt.";
     };
+  }
+
+  /** Whether an earlier turn's answer already showed {@code passage}. */
+  private static boolean said(Turn turn, String passage) {
+    return turn.answer() != null && turn.answer().contains(passage);
   }
 
   private static String folded(String text) {

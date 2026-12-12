@@ -13,6 +13,18 @@
   <name>reading-core</name>
   <dependencies>
     <dependency>
+      <groupId>dev.platform</groupId>
+      <artifactId>llm-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- dev.platform.starter.stats (admin KPI windows); every reading service has the starter. -->
+    <dependency>
+      <groupId>dev.platform</groupId>
+      <artifactId>platform-starter</artifactId>
+      <version>${project.version}</version>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot</artifactId>
       <optional>true</optional>

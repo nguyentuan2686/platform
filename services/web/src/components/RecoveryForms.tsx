@@ -7,7 +7,7 @@ import {
   resetRequestAction,
   type PasswordFormState,
 } from "@/app/vi/dang-nhap/passwordActions";
-import { Turnstile } from "@/components/Turnstile";
+import { Turnstile } from "@platform/web-core/ui/Turnstile";
 
 type Errors = NonNullable<NonNullable<PasswordFormState>["errors"]>;
 

@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- Tài liệu hệ thống: CI, CD, Argo CD, truy cập prod, backup, sự cố. Lịch sử sửa ghi ở index.html#lich-su. -->
+<html lang="vi" data-updated="2026-12-10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deploy và vận hành · xemtuvingay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Lão Thiên Cơ · platform</div>
+  <ol class="pages">
+    <li><a href="index.html">Tổng quan</a></li>
+    <li><a href="kien-truc.html">Kiến trúc và các service</a></li>
+    <li><a href="luong.html">Các luồng nghiệp vụ</a></li>
+    <li><a href="bao-mat.html">Bảo mật, riêng tư, secret</a></li>
+    <li><a href="quan-sat.html">Log, trace, metrics</a></li>
+    <li><a href="van-hanh.html" aria-current="page">Deploy và vận hành</a></li>
+    <li><a href="phat-trien.html">Quy trình phát triển</a></li>
+  </ol>
+  <p class="here">Trong trang này</p>
+  <ol>
+    <li><a href="#deploy">1. Từ code đến prod</a></li>
+    <li><a href="#ci">2. CI và ảnh</a></li>
+    <li><a href="#cd">3. CD và Argo CD</a></li>
+    <li><a href="#rollback">4. Verify và rollback</a></li>
+    <li><a href="#deploy-tay">5. Deploy lại tay</a></li>
+    <li><a href="#host">6. Host và bootstrap</a></li>
+    <li><a href="#kubectl">7. kubectl vào prod</a></li>
+    <li><a href="#backup">8. Backup và khôi phục</a></li>
+    <li><a href="#grafana-pw">9. Đổi mật khẩu Grafana</a></li>
+    <li><a href="#su-co">10. Sự cố hay gặp</a></li>
+    <li><a href="#runbook">11. Runbook</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Deploy và vận hành</h1>
+  <p class="lede">Không ai SSH vào server để deploy. Mọi thay đổi đi qua Git: CI xanh, merge, CD đổi tag ảnh, Argo CD đồng bộ, verify-deploy kiểm, hỏng thì tự quay lui.</p>
+</header>
+
+<section id="deploy">
+  <h2><span class="no">1</span>Từ code đến prod</h2>
+  <div class="flow" role="img" aria-label="Chuỗi CI CD">
+    <div><b>Nhánh ngắn + PR</b></div><i>→</i>
+    <div><b>ci.yml</b>lọc theo path, chỉ chạy job của phần bị đổi</div><i>→</i>
+    <div><b>ci-gate</b>check bắt buộc duy nhất</div><i>→</i>
+    <div><b>squash-merge</b>Claude merge khi xanh</div><i>→</i>
+    <div><b>ci.yml trên main</b>build ảnh amd64 + arm64 native, push <code>ghcr.io/nguyentuan2686/&lt;svc&gt;:sha-&lt;commit&gt;</code></div><i>→</i>
+    <div><b>cd.yml gate</b>kiểm run ci, kiểm secrets</div><i>→</i>
+    <div><b>bump</b>GitHub App <code>xemtuvingay-cd</code>, <code>cd-bump.sh</code> sửa đúng 1 file, commit <code>deploy: … [skip ci]</code></div><i>→</i>
+    <div><b>Argo CD</b>poll Git ~3 phút, sync <code>prod-apps</code>, rolling update</div><i>→</i>
+    <div><b>verify-deploy</b>qua tailnet <code>tag:ci</code>: Synced + Healthy, smoke-web qua Traefik</div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Kết quả verify-deploy</th><th>CD làm gì</th></tr></thead>
+    <tbody>
+      <tr><td>0: ok</td><td>dời tag <code>deploy-verified</code> tới commit bump</td></tr>
+      <tr><td>1: deploy xong nhưng hỏng</td><td><code>deploy-rollback.sh</code>: revert các bump kể từ <code>deploy-verified</code> + issue <code>deploy-failed</code></td></tr>
+      <tr><td>4: không tới được cluster</td><td>issue <code>deploy-unverified</code>, không revert</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="ci">
+  <h2><span class="no">2</span>CI và ảnh container</h2>
+  <p><code>ci.yml</code> chạy cho PR, push lên <code>main</code> và chạy tay (<code>workflow_dispatch</code> với input <code>publish_all</code>, chỉ trên main). Mọi job (trừ <code>system-docs</code> và <code>ci-gate</code>) dựa vào job <code>changes</code> để biết phần nào đổi.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Job</th><th>Làm gì</th><th>Khi nào chạy</th></tr></thead>
+    <tbody>
+      <tr><td><code>changes</code></td><td>dorny/paths-filter chọn job cần chạy; tính <code>WEB_ORIGIN</code> từ domain.yaml</td><td>luôn chạy</td></tr>
+      <tr><td>Java (<code>_java-service.yml</code>)</td><td><code>mvn -pl svc -am verify</code>: Spotless, unit test, Testcontainers, JaCoCo ≥ 80%, ArchUnit; Trivy fs (CRITICAL); image-check: Trivy quét image (HIGH+, có bản sửa)</td><td>order, reading-tuvi, reading-astro, identity, payment bị đổi</td></tr>
+      <tr><td>Rust (<code>_rust-service.yml</code>)</td><td>fmt, clippy -D warnings, cargo deny (giấy phép, CVE, crate bị yank), llvm-cov ≥ 80%</td><td>notify, chart, astro-chart bị đổi</td></tr>
+      <tr><td>Node (<code>_node-service.yml</code>)</td><td>lint, typecheck, test (≥ 80% <code>src/lib</code>), build, <code>check:bundle</code> (bundle client không chứa secret hay URL nội bộ), Playwright e2e</td><td>web bị đổi; <code>web-astro</code> cùng workflow có Lighthouse, không publish ảnh</td></tr>
+      <tr><td><code>astro-knowledge</code></td><td>test và kiểm kho chiêm tinh (<code>tools/astro-knowledge</code>)</td><td>reading-astro bị đổi</td></tr>
+      <tr><td><code>k8s-manifests</code></td><td>kustomize + kubeconform + chính sách jq của <code>k8s-validate.sh</code> + Trivy config</td><td>deploy/** bị đổi</td></tr>
+      <tr><td><code>k8s-e2e</code> (<code>_k8s-e2e.yml</code>)</td><td>dựng cluster kind, deploy overlay e2e, chạy mọi smoke script, kiểm trace, metrics, log, backup và restore (<code>scripts/e2e-observability.sh</code>)</td><td>mọi push lên main + PR đổi hạ tầng</td></tr>
+      <tr><td><code>bootstrap</code> (<code>_bootstrap.yml</code>)</td><td>chạy <code>bootstrap.sh</code> hai lần trên runner x86 và ARM, kiểm firewall, khôi phục khóa seal, kiểm rate limit qua Traefik thật</td><td>mọi push lên main + PR đổi thứ nó thật sự chạy: <code>infra/</code>, Argo CD apps, <code>platform/</code>, slice <code>sealed</code>/<code>platform</code> của prod, <code>secrets.tsv</code>, <code>ci.yml</code>/<code>_bootstrap.yml</code></td></tr>
+      <tr><td><code>ops-scripts</code>, <code>scaffold</code></td><td>shellcheck, actionlint, action phải ghim SHA, không pipe vào lệnh đọc dừng sớm (<code>check-pipe-early-close.sh</code>), test script, promtool; render service mẫu từ template rồi chạy đủ gate</td><td>theo path</td></tr>
+      <tr><td><code>system-docs</code></td><td>PR đổi path được theo dõi mà không đổi <code>docs/system/</code> thì đỏ (trừ dòng <code>docs-system: n/a &lt;lý do&gt;</code>)</td><td>chỉ PR</td></tr>
+      <tr><td><code>dependency-vulns</code></td><td>OSV-Scanner: lỗ hổng đã công bố trong từng lockfile được liệt kê (npm, <code>Cargo.lock</code>, <code>requirements.txt</code>) theo osv.dev; job tự đỏ nếu repo có lockfile chưa nằm trong danh sách. Maven không quét ở đây (OSV không giải được parent nội bộ <code>0.1.0-SNAPSHOT</code>): thư viện Java do Trivy quét (fs ở job Java, image ở image-check). Ngoại lệ có lý do và hạn ở <code>osv-scanner.toml</code></td><td>mọi PR và push main</td></tr>
+      <tr><td><code>workflow-security</code></td><td>zizmor: lỗi bảo mật trong chính các workflow (template injection, lộ token, quyền rộng), mức medium trở lên</td><td>.github/** hoặc file gốc bị đổi</td></tr>
+      <tr><td><code>ci-gate</code></td><td>gom kết quả: fail nếu có job failure/cancelled, skipped tính là đạt</td><td>luôn chạy</td></tr>
+      <tr><td>CodeQL (<code>codeql.yml</code>)</td><td>phân tích bảo mật Java, JavaScript/TypeScript (web, web-astro, web-core) và GitHub Actions; thứ Hai còn chạy lại OSV-Scanner cho advisory mới (job <code>osv-weekly</code>)</td><td>PR, push main, thứ Hai hằng tuần</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Ảnh:</b> chỉ build và push khi chạy trên <code>main</code>. Mỗi kiến trúc build trên runner native (<code>ubuntu-24.04</code> và <code>ubuntu-24.04-arm</code>, không dùng QEMU), push theo digest, rồi gộp thành manifest đa kiến trúc với tag <code>sha-&lt;40 ký tự commit&gt;</code> và <code>main</code>. Image chạy non-root (uid 10001), root filesystem chỉ đọc. Package GHCR để public nên VM kéo ảnh không cần pull secret.</p>
+  <p><b>Riêng web:</b> <code>WEB_ORIGIN=https://xemtuvingay.com</code> được nướng vào lúc build (canonical URL, sitemap) và đặt lại lúc chạy (kiểm CSRF). Đổi domain thì web phải build lại.</p>
+  <p><b>Đọc CI đỏ:</b> đọc log job lỗi trước. HTTP 429/5xx hay "could not transfer artifact" từ registry, lỗi tải <code>next/font</code> là flake bên ngoài: <code>gh run rerun --failed</code> và ghi bài học, không sửa code. <code>dependency-vulns</code> hay Trivy image báo lỗ hổng: nâng gói hoặc base image lên bản đã sửa trong PR riêng; chỉ khi không áp dụng được hoặc chưa có bản sửa mới ghi vào <code>osv-scanner.toml</code> / <code>.trivyignore</code> kèm lý do và ngày xem lại. Lỗ hổng gói hệ điều hành trong image Java (Ubuntu): tăng <code>OS_PATCH_DATE</code> trong Dockerfile để lớp <code>apt-get upgrade</code> chạy lại. Image web không còn npm, npx, corepack, yarn (chỉ chạy <code>node server.js</code>). Image Rust (distroless) không có trình quản lý gói: chờ base image build lại, ngoại lệ tạm có hạn nằm ở <code>.trivyignore</code>. Dependabot chờ 7 ngày sau khi một bản mới phát hành rồi mới mở PR (<code>cooldown</code>; bản vá bảo mật không bị chờ). <code>cargo deny</code> báo <code>error[vulnerability]</code> hay <code>error[yanked]</code> trên Cargo.lock mà PR không đụng là advisory mới: xem mục 10.</p>
+</section>
+
+<section id="cd">
+  <h2><span class="no">3</span>CD và Argo CD</h2>
+  <ol class="steps">
+    <li><code>cd.yml</code> chạy sau mỗi run <code>ci</code> xanh trên <code>main</code> (hoặc chạy tay với một sha). Concurrency theo từng commit, để một loạt merge liên tiếp không làm rơi deploy nào.</li>
+    <li><b>gate</b> (Environment <code>prod</code>) kiểm run kích hoạt và secrets: CD cần <code>CD_APP_ID</code> + <code>CD_APP_PRIVATE_KEY</code>; verify cần thêm <code>TS_OAUTH_CLIENT_ID</code>, <code>TS_OAUTH_SECRET</code>, <code>PROD_KUBECONFIG</code>. Thiếu một phần của bộ là lỗi; thiếu cả bộ verify thì deploy không verify (cảnh báo trong run).</li>
+    <li><b>bump</b> lấy token của GitHub App <code>xemtuvingay-cd</code>, checkout <code>main</code> (không bao giờ checkout code của run kích hoạt), rồi kiểm từng service trong danh sách <code>SERVICES</code> (7 service của prod) xem ảnh <code>sha-&lt;commit&gt;</code> đã có trên GHCR chưa. Chỉ service nào có ảnh mới được bump.</li>
+    <li><code>cd-bump.sh</code> chỉ đổi tag tiến lên: tag hiện tại phải là tổ tiên của commit mới, tag ghim tay được giữ nguyên. Workflow kiểm có đúng 1 file đổi, rồi push commit <code>deploy: &lt;svcs&gt; to sha-xxxxxxx [skip ci]</code> lên <code>main</code> (thử lại 3 lần). App là bypass actor duy nhất của ruleset bảo vệ <code>main</code>.</li>
+    <li>Argo CD poll Git (không cần webhook vào), thấy commit mới thì sync. Kubernetes rolling update; readiness probe <code>/health/ready</code> giữ traffic ở pod cũ cho tới khi pod mới sẵn sàng.</li>
+  </ol>
+  <h4>Cấu trúc Argo CD (app-of-apps, deploy/argocd)</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Application</th><th>Wave</th><th>Path</th><th>Chứa</th></tr></thead>
+    <tbody>
+      <tr><td><code>root</code></td><td>–</td><td><code>deploy/argocd/apps</code></td><td>AppProject <code>prod</code> và 4 app con</td></tr>
+      <tr><td>AppProject <code>prod</code></td><td>-2</td><td></td><td>chỉ nhận nguồn từ repo này; <b>cấm <code>Secret</code> thường</b>, chỉ cho SealedSecret</td></tr>
+      <tr><td><code>prod-sealed</code></td><td>-1</td><td><code>overlays/prod/sealed</code></td><td>namespaces + các SealedSecret (danh sách: <a href="bao-mat.html#secrets">Bảo mật</a>)</td></tr>
+      <tr><td><code>prod-platform</code></td><td>0</td><td><code>overlays/prod/platform</code></td><td>Postgres, Redpanda, otel-collector, otel-lgtm, route Grafana <code>giamsat</code>, <code>ops-reader</code>, CronJob backup, log-export và heartbeat</td></tr>
+      <tr><td><code>prod-tunnel</code></td><td>1</td><td><code>overlays/prod/tunnel</code></td><td>cloudflared (named tunnel, <code>TUNNEL_TOKEN</code>)</td></tr>
+      <tr><td><code>prod-apps</code></td><td>1</td><td><code>overlays/prod/apps</code></td><td>7 service, Ingress, middleware rate limit, tag ảnh</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mọi app con chạy automated prune + selfHeal + ServerSideApply. Một health check Lua trong <code>argocd-cm</code> buộc wave sau chờ wave trước Healthy. <code>APP_DOMAIN</code> khai báo đúng một chỗ, rồi Kustomize <code>replacements</code> chép vào Ingress host, <code>WEB_ORIGIN</code>, <code>WEB_BASE_URL</code> và <code>MAIL_FROM</code> (chọn biến bằng <code>[name=^TÊN$]</code> có neo).</p>
+</section>
+
+<section id="rollback">
+  <h2><span class="no">4</span>Verify và rollback</h2>
+  <ol class="steps">
+    <li><b>verify-deploy</b> vào Tailscale với tag <code>tag:ci</code>. ACL chỉ cho tag này tới <code>tcp:6443</code> của host. Job dùng <code>PROD_KUBECONFIG</code> (ServiceAccount <code>cd-verify</code> chỉ đọc được Application và port-forward Traefik).</li>
+    <li>Nó chạy <code>scripts/verify-deploy.sh --app prod-platform,prod-tunnel,prod-apps --revision &lt;bump&gt; --allow-descendant</code>: chờ ba app cùng Synced + Healthy ở commit bump (hoặc một commit mới hơn), hạn 900 s, rồi port-forward Traefik và chạy <code>smoke-web.sh</code> với <code>Host: xemtuvingay.com</code>.</li>
+    <li><b>Thành công:</b> <code>deploy-mark-verified.sh</code> dời tag <code>deploy-verified</code> tới commit đó. Tag chỉ tiến, không lùi. Đẩy tag lỗi thì issue <code>deploy-unrecorded</code>; dời tay: <code>git fetch origin &amp;&amp; git tag -f deploy-verified &lt;bump sha&gt; &amp;&amp; git push -f origin deploy-verified</code> (chỉ App hoặc admin).</li>
+    <li><b>Exit 1 (deploy xong nhưng hỏng):</b> chỉ run có bump mới nhất mới được revert. Nó revert <i>mọi</i> commit bump của bot kể từ <code>deploy-verified</code> trong một commit (<code>revert: deploy sha-&lt;short&gt; failed verify-deploy [skip ci]</code>), rồi mở issue <code>deploy-failed</code>. Gặp commit không phải của bot hoặc đổi file ngoài <code>overlays/</code> thì từ chối (exit 2); gặp xung đột thì dừng (exit 3), cần người xử lý; đã có bump mới hơn thì để run mới quyết (exit 4).</li>
+    <li><b>Exit 4 (không tới được cluster):</b> không revert, chỉ mở hoặc bình luận issue <code>deploy-unverified</code>. Chưa xác minh được không có nghĩa là deploy hỏng.</li>
+  </ol>
+  <div class="note"><b>Lưu ý:</b> commit #47 <code>pin prod images to sha-66a1b2b</code> là commit tay, không phải của bot. Rollback tự động không lùi qua mốc đó. Muốn về trước nữa thì sửa tag bằng một PR.</div>
+</section>
+
+<section id="deploy-tay">
+  <h2><span class="no">5</span>Deploy lại hoặc quay lui bằng tay</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Muốn</th><th>Làm</th></tr></thead>
+    <tbody>
+      <tr><td>Chạy lại CD cho một commit đã có ảnh</td><td><code>gh workflow run cd -f sha=&lt;40 ký tự sha&gt;</code> (dispatch trên <code>main</code>; ghi trong bài học <code>2026-12-08-verify-deploy-no-resource-health.md</code>)</td></tr>
+      <tr><td>Publish ảnh mọi service cho commit hiện tại của main, để CD ghim cả 7</td><td><code>gh workflow run ci.yml --ref main -f publish_all=true</code>, rồi <code>gh run watch</code></td></tr>
+      <tr><td>Quay một service về bản cũ</td><td>PR đặt <code>newTag</code> của service đó trong <code>deploy/k8s/overlays/prod/apps/kustomization.yaml</code> về <code>sha-&lt;40 hex&gt;</code> cũ; CD không tự lùi tag, nên bản ghim giữ tới khi service có commit mới hơn</td></tr>
+      <tr><td>Revert khi rollback tự động báo xung đột</td><td><code>git revert &lt;bump sha&gt;</code> trên một nhánh, sửa file tag về bản tốt, mở PR; không bao giờ push thẳng main</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="host">
+  <h2><span class="no">6</span>Host và bootstrap</h2>
+  <p>Host: VM free trial GCP <code>tuvi-prod-1</code> (asia-southeast1-b, Ubuntu 24.04 x86, 2 vCPU / 12 GB, đĩa 40 GB, IP tạm), trên tailnet tên <code>platform-prod</code> (<code>tag:prod</code>). Trial hết 2027-02-24.</p>
+  <p><code>infra/bootstrap/bootstrap.sh</code> chạy được lặp lại nhiều lần, trên Ubuntu 24.04 x86 hoặc ARM. Mọi artifact ghim phiên bản + sha256 trong <code>versions.env</code> (k3s <code>v1.37.2+k3s1</code>, Argo CD <code>v3.6.3</code>, Sealed Secrets <code>0.41.2</code>, Tailscale <code>1.104.7</code>). Thứ tự các bước:</p>
+  <ol class="steps">
+    <li><b>Preflight k3s:</b> từ chối k3s lạ hoặc k3s mới hơn bản ghim.</li>
+    <li><b>Firewall trước tiên:</b> ufw chặn mọi kết nối vào, chỉ cho <code>lo</code>, <code>tailscale0</code> và CIDR pod/service. SSH public chỉ đóng khi bật <code>BOOTSTRAP_CLOSE_PUBLIC_SSH=1</code> và Tailscale đã kết nối.</li>
+    <li><b>k3s:</b> tắt servicelb, Traefik đặt kiểu ClusterIP, NodePort chỉ nghe loopback, <code>tls-san</code> là tên tailnet <code>platform-prod</code>.</li>
+    <li><b>Tailscale</b> (dùng <code>TS_AUTHKEY</code> một lần, tag <code>tag:prod</code>).</li>
+    <li><b>Sealed Secrets:</b> khôi phục mọi khóa từ <code>SEALED_SECRETS_KEYS_FILE</code> (khi chuyển host), rồi cài controller.</li>
+    <li><b>Argo CD</b> + patch <code>argocd-cm</code>, rồi apply Application <code>root</code> trỏ vào repo. Từ đây Argo tự kéo phần còn lại.</li>
+  </ol>
+  <p>Kiểm tra sau bootstrap: <code>sudo infra/bootstrap/verify.sh</code>. Chuyển host là bootstrap máy mới, khôi phục khóa seal, rồi <code>pg-restore.sh</code> từ backup (các bước đầy đủ: go-live.md §9 "Move to a new host"). Bootstrap không bao giờ chạy trên máy dev; CI job <code>bootstrap</code> chạy nó trên runner.</p>
+</section>
+
+<section id="kubectl">
+  <h2><span class="no">7</span>kubectl vào prod</h2>
+  <h4>Trên host (quyền admin)</h4>
+  <p>SSH vào host (qua Tailscale hoặc SSH trên trình duyệt của GCP), <code>cd ~/platform</code>; <code>sudo kubectl …</code> dùng kubeconfig admin của k3s, không file admin nào phải rời host. Ví dụ: <code>sudo kubectl -n apps get pods</code>, <code>sudo kubectl -n argocd get applications</code>. Argo CD UI không có domain công khai và repo chưa có hướng dẫn mở UI; trạng thái app xem bằng lệnh trên.</p>
+  <h4>Từ laptop, chỉ đọc, không cài Tailscale (go-live.md §6a)</h4>
+  <ol class="steps">
+    <li>Trên host, mỗi 30 ngày: <code>cd ~/platform &amp;&amp; git pull -q &amp;&amp; sudo scripts/ops-kubeconfig.sh</code>; tải file <code>ops-reader.kubeconfig</code> về thư mục Downloads (không bao giờ vào thư mục repo), rồi <code>shred -u ~/ops-reader.kubeconfig</code> trên host. Token sống 720 giờ (30 ngày).</li>
+    <li>Trong Tailscale → Settings → Keys: tạo auth key <b>Ephemeral</b>, pre-approved, không tag.</li>
+    <li>Trên máy (PowerShell), chạy Tailscale trong container dùng một lần tên <code>ts-prod</code>; key đọc ẩn và truyền qua biến môi trường, không nằm trên dòng lệnh:
+      <pre class="code"><code>$s = Read-Host -AsSecureString "TS key"; $env:TS_AUTHKEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+docker run -d --name ts-prod -p 127.0.0.1:3000:3000 -e TS_AUTHKEY -e TS_USERSPACE=true -e TS_HOSTNAME=ops-docker -e TS_SOCKS5_SERVER=127.0.0.1:1055 tailscale/tailscale:v1.104.7
+Remove-Item Env:TS_AUTHKEY</code></pre></li>
+    <li>kubectl chạy trong image tools ghim, dùng mạng của <code>ts-prod</code> qua SOCKS5:
+      <pre class="code"><code>docker run --rm --network container:ts-prod -e HTTPS_PROXY=socks5://127.0.0.1:1055 -e KUBECONFIG=/k -v "$HOME\Downloads\ops-reader.kubeconfig:/k:ro" alpine/k8s:1.33.4 kubectl get pods -A</code></pre>
+      Log: cùng lệnh với <code>kubectl -n apps logs deploy/reading-tuvi --since=1h</code>.</li>
+    <li>Grafana: cùng cách, <code>kubectl -n observability port-forward --address 0.0.0.0 svc/lgtm 3000:3000</code> trong container <code>grafana-pf</code>, mở <code>http://localhost:3000</code>, đăng nhập <code>admin</code>.</li>
+    <li>Xong: <code>docker rm -f grafana-pf ts-prod</code>.</li>
+  </ol>
+  <p><code>ops-reader</code> đọc được pod, log, event, workload ở mọi namespace, port-forward chỉ trong <code>observability</code>; không đọc Secret/ConfigMap, không exec, không sửa gì. Không bao giờ dùng trong CI.</p>
+</section>
+
+<section id="backup">
+  <h2><span class="no">8</span>Backup và khôi phục</h2>
+  <ul>
+    <li><b>pg-backup</b> (CronJob ns <code>data</code>): 03:00 giờ Việt Nam, <code>pg_dump -Fc</code> 5 DB, đẩy lên R2 <code>&lt;bucket&gt;/pg/&lt;STAMP&gt;</code>, giữ 14 ngày. Prod đặt <code>BACKUP_REQUIRED="1"</code>: thiếu cấu hình S3 thì job lỗi và cảnh báo <code>backup-skipped</code>.</li>
+    <li><b>log-export</b>: 00:30, log ngày hôm trước lên <code>&lt;bucket&gt;/logs/</code>, giữ 90 ngày.</li>
+    <li><b>heartbeat</b>: 5 phút một lần ping Healthchecks.io (nếu có URL) và ghi một dòng log.</li>
+  </ul>
+  <h4>Diễn tập khôi phục (trên host, go-live.md §8)</h4>
+  <pre class="code"><code>sudo kubectl -n data create job --from=cronjob/pg-backup pg-backup-now
+sudo kubectl -n data wait --for=condition=complete job/pg-backup-now --timeout=15m
+sudo scripts/pg-restore.sh --db orders --stamp latest     # khôi phục vào orders_restore_check; exit 0 = khôi phục được</code></pre>
+  <p><code>scripts/pg-restore.sh --db &lt;tên&gt; [--stamp &lt;STAMP&gt;|latest] [--target &lt;db&gt;] [--overwrite]</code>: mặc định vào <code>&lt;db&gt;_restore_check</code>; ghi đè DB thật cần <code>--target &lt;db&gt; --overwrite</code> (chỉ khi chuyển host). Cần yq v4 trên host (<code>sudo snap install yq</code>).</p>
+</section>
+
+<section id="grafana-pw">
+  <h2><span class="no">9</span>Đổi mật khẩu Grafana</h2>
+  <ol class="steps">
+    <li>Sinh mật khẩu mới (<code>openssl rand -base64 24</code>), lưu vào password manager.</li>
+    <li>Seal lại <code>grafana-secrets</code> và <code>notify-grafana-secrets</code> với <b>cùng</b> giá trị mới trong một PR; merge và chờ deploy.</li>
+    <li>PR riêng sau đó: tăng annotation <code>platform.dev/grafana-secrets-rev</code> trong <code>deploy/k8s/overlays/prod/platform/kustomization.yaml</code>. Argo restart lgtm, init container <code>grafana-admin-password</code> đặt lại mật khẩu. Không gộp vào PR seal: pod có thể khởi động trước khi Secret mới được giải mã và giữ mật khẩu cũ.</li>
+    <li>Trên host: <code>sudo kubectl -n apps rollout restart deployment/notify-svc</code> (báo cáo hằng ngày dùng mật khẩu này).</li>
+    <li>Không bao giờ đổi mật khẩu trong giao diện Grafana: lần restart sau sẽ bị đặt lại.</li>
+  </ol>
+</section>
+
+<section id="su-co">
+  <h2><span class="no">10</span>Sự cố hay gặp và bài học</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Triệu chứng</th><th>Nguyên nhân</th><th>Xử lý</th></tr></thead>
+    <tbody>
+      <tr><td>Deploy nhiều service Java cùng lúc thì pod restart lặp, CD tự rollback</td><td>Nhiều JVM khởi động cùng lúc trên host 2 vCPU vượt startup probe cũ 180 s (bài học <code>2026-12-10-java-startup-probe-window.md</code>)</td><td>startup probe <code>/health/live</code>, <code>periodSeconds: 5</code>, <code>failureThreshold: 120</code> = 600 s cho mọi service Java (và template); verify-deploy chờ 900 s nên vẫn đủ</td></tr>
+      <tr><td>Mọi job Rust đỏ ở <code>cargo deny</code> dù PR không đụng Rust</td><td>Một crate bị yank hoặc có advisory mới (pin-project-lite 2026-12-06; serde 1.0.229 2026-12-10, lần thứ ba)</td><td>PR riêng: <code>scripts/cargo.sh update -p &lt;crate&gt;</code>, merge, rồi cập nhật PR bị chặn từ main. Job deny chạy định kỳ mới chỉ là đề xuất, <span class="todo">chưa làm</span></td></tr>
+      <tr><td>Hostname mới (vd. <code>giamsat</code>) mở không được trên một máy dù DNS đã có</td><td>Máy hoặc resolver đã hỏi tên đó trước khi bản ghi tồn tại và lưu câu trả lời "không có" (negative cache) theo TTL của SOA</td><td>chờ hết TTL, hoặc xóa cache DNS (<code>ipconfig /flushdns</code> trên Windows), hoặc thử mạng khác/4G. Chưa có file bài học trong repo cho việc này</td></tr>
+      <tr><td>CI đỏ vì 429/5xx từ registry, "could not transfer artifact", lỗi tải font</td><td>Flake bên ngoài</td><td><code>gh run rerun --failed</code> + ghi bài học</td></tr>
+      <tr><td>Script chết với exit 141</td><td>SIGPIPE: <code>lệnh | grep -q</code>/<code>head</code> dưới <code>pipefail</code></td><td>lưu kết quả vào biến trước rồi <code>grep -q … &lt;&lt;&lt;"$x"</code>; check cứng <code>check-pipe-early-close.sh</code></td></tr>
+      <tr><td>Argo app kẹt Progressing vì Ingress</td><td>Traefik ClusterIP không ghi status LoadBalancer</td><td>đã sửa bằng health check Lua (cần chạy lại bootstrap khi dựng host mới)</td></tr>
+      <tr><td>Kustomize replacement đè nhầm biến (<code>MAIL_FROM</code> khớp cả <code>ASTRO_MAIL_FROM</code>)</td><td>selector không neo</td><td>dùng <code>[name=^TÊN$]</code></td></tr>
+      <tr><td>Hỏi thầy chỉ trả lời "từ tư liệu"</td><td>mọi provider hết lượt/429 hoặc bộ lọc chặn</td><td>xem log <code>llm completed</code>, <code>qa answer rejected</code>, bảng <code>llm_usage</code>; runbook <code>llm-gateway.md</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Mọi bài học nằm ở <code>docs/lessons/</code> (mẫu trong <code>docs/lessons/README.md</code>); quy trình ghi: <a href="phat-trien.html#bai-hoc">Phát triển → Bài học</a>.</p>
+</section>
+
+<section id="runbook">
+  <h2><span class="no">11</span>Runbook (docs/runbooks)</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>File</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td><code>go-live.md</code></td><td>dựng host, sao lưu khóa seal, seal secret, GitHub Environment <code>prod</code>, truy cập chỉ đọc (§6a), deploy đầu, kiểm hệ thống, Grafana trên điện thoại, rollback, chuyển host</td></tr>
+      <tr><td><code>alerts.md</code></td><td>một mục cho mỗi luật cảnh báo: nghĩa, kiểm gì, xử lý thế nào</td></tr>
+      <tr><td><code>llm-gateway.md</code></td><td>provider LLM (thêm key Claude §2a, OpenRouter, Cerebras), đọc <code>llm_usage</code>, câu kẹt RETRYING/REFUND_PENDING, diễn tập <code>LLM_FAKE_MODE=fail</code></td></tr>
+      <tr><td><code>payments.md</code></td><td>giao dịch SePay chưa khớp, hoàn tiền tay, chế độ xác thực webhook, đối soát, topic Kafka</td></tr>
+      <tr><td><code>login.md</code></td><td>Turnstile, Facebook (app Meta), mail qua relay; seal ở một PR, restart ở PR sau</td></tr>
+      <tr><td><code>web.md</code></td><td>env của web (gồm <code>ADMIN_ACCOUNT_IDS</code>), deploy prod, chạy full stack local, việc của anh</td></tr>
+      <tr><td><code>daily-report.md</code></td><td>báo cáo Excel 23:00: cài một lần, xử lý lỗi</td></tr>
+      <tr><td><code>seo.md</code></td><td>Search Console, những gì cần kiểm</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<div class="pager"><a href="quan-sat.html">← Log, trace, metrics</a><a href="phat-trien.html">Quy trình phát triển →</a></div>
+</main>
+</div>
+</body>
+</html>

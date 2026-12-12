@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { api, message } from "@/lib/client";
-import { Turnstile } from "./turnstile";
+import { Turnstile } from "@platform/web-core/ui/Turnstile";
 
 type Viewer = { kind: "anon" | "guest" | "account"; display_name?: string; username?: string; email_masked?: string };
 type Product = { product_code?: string; code?: string; label?: string; name?: string; amount: number };
@@ -43,7 +43,7 @@ export function AccountWorkspace({ turnstileSiteKey, providers, oauthError }: {
   }, []);
   async function doAction(action: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("");
-    try { await action(); } catch (error) { setError(message(error)); } finally { setBusy(false); }
+    try { await action(); } catch (error) { setError(message(error)); /* catch-ok: browser code; the error is shown to the user */ } finally { setBusy(false); }
   }
   function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,7 +144,7 @@ export function VerifyWorkspace({ token, mode, accountUrl }: { token: string; mo
     try {
       await api("auth/" + mode, "POST", { token, ...(mode === "reset" ? { new_password: form.get("new_password") } : {}) });
       setStatus("Đã xác nhận."); setDone(true); window.history.replaceState(null, "", window.location.pathname);
-    } catch (error) { setFailed(true); setStatus(message(error)); } finally { setBusy(false); }
+    } catch (error) { setFailed(true); setStatus(message(error)); /* catch-ok: browser code; shown to the user */ } finally { setBusy(false); }
   }
   return <section className="panel">{!token ? <p>Liên kết thiếu mã xác nhận.</p> : !done && <form className="form-stack" onSubmit={submit}>
     {mode === "reset" && <label>Mật khẩu mới<input type="password" name="new_password" required minLength={10} maxLength={128} autoComplete="new-password" /></label>}

@@ -1,10 +1,10 @@
 package dev.platform.reading.tuvi.adapter.config;
 
+import dev.platform.llm.application.LlmGateway;
 import dev.platform.reading.core.adapter.in.schedule.QaJobs;
 import dev.platform.reading.core.adapter.out.crypto.AesGcmQaCipherAdapter;
 import dev.platform.reading.core.adapter.out.persistence.JdbcQaAnswerCache;
 import dev.platform.reading.core.adapter.out.persistence.JdbcQaRepository;
-import dev.platform.reading.core.application.llm.LlmGateway;
 import dev.platform.reading.core.application.qa.QaAnswerCachePort;
 import dev.platform.reading.core.application.qa.QaMergeUseCase;
 import dev.platform.reading.core.application.qa.QaMetricsPort;
@@ -22,6 +22,7 @@ import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
 import dev.platform.reading.tuvi.application.qa.QaFrames;
 import dev.platform.reading.tuvi.application.qa.QaService;
+import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
 import dev.platform.starter.telemetry.PlatformMeter;
 import io.opentelemetry.api.OpenTelemetry;
 import java.security.SecureRandom;
@@ -41,7 +42,7 @@ class QaConfiguration {
 
   @Bean
   QaRepositoryPort qaRepository(JdbcTemplate jdbc) {
-    return new JdbcQaRepository(jdbc);
+    return new JdbcQaRepository(jdbc, PromptBuilder.PROMPT_VERSION);
   }
 
   @Bean
@@ -66,12 +67,14 @@ class QaConfiguration {
 
   @Bean
   QaSettings qaSettings(
-      @Value("${qa.free-daily-per-subject:3}") int perSubject,
+      @Value("${qa.free-daily-per-subject:1}") int perSubject,
+      @Value("${qa.free-first-day:3}") int firstDay,
       @Value("${qa.free-global-daily-cap:500}") int globalCap,
       @Value("${qa.retry-window:PT24H}") Duration retryWindow,
       @Value("${qa.consume-refund-grace:PT2M}") Duration consumeRefundGrace,
       @Value("${qa.free-model-daily-per-subject:10}") int modelPerSubject) {
-    return new QaSettings(perSubject, globalCap, retryWindow, consumeRefundGrace, modelPerSubject);
+    return new QaSettings(
+        perSubject, globalCap, retryWindow, consumeRefundGrace, modelPerSubject, firstDay);
   }
 
   @Bean

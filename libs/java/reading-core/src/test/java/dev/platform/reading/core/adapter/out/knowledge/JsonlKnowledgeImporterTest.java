@@ -43,6 +43,30 @@ class JsonlKnowledgeImporterTest {
     assertThat(astro.importDir(dir)).isEqualTo(new ImportResult(1, 0, 0));
   }
 
+  @Test
+  void change_listeners_run_after_an_import_that_changed_rows_never_after_a_rejected_one()
+      throws IOException {
+    Path file = dir.resolve("sample.jsonl");
+    Files.writeString(
+        file,
+        """
+        {"key":"astro:planet=Venus:sign=Taurus","school":"tropical-v1","lang":"en","topic":"love","content":"Fixture.","source_ref":"test","status":"approved"}
+        """);
+    JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
+    when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+    var importer = new JsonlKnowledgeImporter(new Policy("astro:", "en", "love"), jdbc, tx);
+    int[] calls = {0};
+    importer.onChange(() -> calls[0]++);
+
+    importer.importDir(dir);
+    assertThat(calls[0]).isEqualTo(1);
+
+    Files.writeString(file, "{not json\n");
+    assertThatThrownBy(() -> importer.importDir(dir)).isInstanceOf(KnowledgeImportException.class);
+    assertThat(calls[0]).isEqualTo(1);
+  }
+
   private record Policy(String prefix, String lang, String topic) implements KnowledgeKeyPolicy {
     @Override
     public boolean valid(String key) {

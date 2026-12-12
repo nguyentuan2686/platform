@@ -5,6 +5,7 @@
 // three sentences and is done.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { bump, series, wave, windowOf } from "./adminData.mjs";
 import * as identity from "./identity.mjs";
 
 export const NAME = "reading-tuvi";
@@ -79,6 +80,7 @@ export function reset() {
   readings.clear();
   freeUsed.clear();
   numberChecks.clear();
+  reviews.clear();
 }
 
 const problem = (status, reason) => ({ type: "urn:problem:stub", title: "stub", status, trace_id: "", ...(reason ? { reason } : {}) });
@@ -229,8 +231,200 @@ async function followUp(res, id, body, send, who) {
   await stream(res, frames, true);
 }
 
+/** reading_id -> { rating, note, reviewed_at } (the owner's admin review). */
+const reviews = new Map();
+const fold = (s) => String(s ?? "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/\p{M}+/gu, "");
+const adminKind = (r) => (r.admin ? "admin" : r.kind === "FREE" ? "free" : "paid");
+const adminSource = (r) => (r.status === "REFUSED" ? "refused" : r.status === "ANSWERED" ? "llm" : r.status === "FAILED" ? "failed" : "pending");
+const adminReview = (id) => reviews.get(id) ?? null;
+const UNANSWERED = ["PENDING", "RETRYING", "FAILED", "REFUND_PENDING"];
+
+/** GET /tuvi/admin/dashboard: a seeded month plus the readings the test created today (no question text). */
+function dashboard(all) {
+  const questions = series(wave(38, 0.6, 11, 2));
+  const answered = series(wave(36, 0.6, 10, 2));
+  const unansweredSeries = series((i) => (i % 9 === 4 ? 2 : i % 5 === 1 ? 1 : 0));
+  const cost = series(wave(410_000, 5_000, 120_000, 4));
+  const count = (s) => all.filter((r) => s.includes(r.status)).length;
+  const live = all.length;
+  const liveAnswered = count(["ANSWERED"]);
+  questions[29].value += live;
+  answered[29].value += liveAnswered;
+  unansweredSeries[29].value += count(UNANSWERED);
+  const w = (s, total, prev_d7, prev_d30) => windowOf(s, { total, prev_d7, prev_d30 });
+  const topics = new Map([
+    ["TinhDuyen", 402],
+    ["SuNghiep", 355],
+    ["TaiLoc", 318],
+    ["GiaDao", 141],
+    ["SucKhoe", 66],
+    ["VanNam", 59],
+  ]);
+  for (const r of all) topics.set(r.topic, (topics.get(r.topic) ?? 0) + 1);
+  return {
+    questions: w(questions, 9_870 + live, 240, 1_020),
+    follow_ups: bump(w(series(wave(12, 0.2, 4, 6)), 2_904, 70, 310), 0),
+    answered: w(answered, 9_640 + liveAnswered, 236, 1_001),
+    unanswered: {
+      pending: count(["PENDING"]),
+      retrying: count(["RETRYING"]),
+      failed: count(["FAILED"]),
+      refund_pending: count(["REFUND_PENDING"]),
+      refused_d30: 14,
+    },
+    by_kind_d30: { paid: 702 + all.filter((r) => r.kind === "PAID").length, free: 588, admin: 6 },
+    by_topic_d30: [...topics.entries()].sort((a, b) => b[1] - a[1]).map(([topic, n]) => ({ topic, count: n })),
+    latency_ms_d7: { avg: 6_400, p95: 14_800 },
+    llm: {
+      requests: w(series(wave(52, 0.8, 14, 2)), 13_220, 330, 1_390),
+      cost_micro_usd: w(cost, 41_260_000, 2_600_000, 10_900_000),
+      by_provider_d30: [
+        { provider: "cerebras", requests: 1_120, prompt_tokens: 3_904_000, completion_tokens: 702_000, cost_micro_usd: 0, exhausted_until: null },
+        { provider: "groq", requests: 402, prompt_tokens: 1_388_000, completion_tokens: 251_000, cost_micro_usd: 0, exhausted_until: null },
+        { provider: "gemini", requests: 96, prompt_tokens: 330_000, completion_tokens: 61_000, cost_micro_usd: 12_840_000, exhausted_until: null },
+      ],
+    },
+    features: {
+      chart: w(series(wave(70, 1.2, 20, 1)), 1_904, 430, 1_610),
+      number_check: w(series(wave(18, 0.3, 6, 3)), 512, 110, 420),
+      year: w(series(wave(9, 0.2, 4, 5)), 260, 55, 214),
+      today: w(series(wave(25, 0.4, 8, 7)), 701, 150, 600),
+    },
+    series: { questions, answered, unanswered: unansweredSeries, llm_cost_micro_usd: cost },
+    recent: all.slice(0, 10).map((r) => ({
+      id: r.id,
+      kind: r.admin ? "admin" : r.kind === "FREE" ? "free" : "paid",
+      topic: r.topic,
+      status: r.status,
+      created_at: r.created_at,
+      answered_at: r.status === "ANSWERED" ? r.created_at : null,
+    })),
+  };
+}
+
+/**
+ * The owner's /tuvi/admin/qa API over the in-memory readings (internal + admin token, X-Admin-Account required).
+ * Test control POST /__admin-qa-seed {question, answer, topic} stores one answered PAID reading of nobody.
+ */
+function adminQa(req, res, body, send, path, query) {
+  const want = process.env.STUB_INTERNAL_TOKEN;
+  const admin = process.env.STUB_ADMIN_TOKEN;
+  if ((want && req.headers["x-internal-token"] !== want) || (admin && req.headers["x-admin-token"] !== admin)) {
+    send(res, 401, problem(401), "application/problem+json");
+    return true;
+  }
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(req.headers["x-admin-account"] ?? "")) {
+    send(res, 400, { ...problem(400), errors: [{ field: "admin_account", message: "admin_account is invalid" }] }, "application/problem+json");
+    return true;
+  }
+  const all = [...readings.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (req.method === "GET" && path === "/tuvi/admin/dashboard") {
+    send(res, 200, dashboard(all));
+    return true;
+  }
+  if (req.method === "GET" && path === "/tuvi/admin/qa/stats") {
+    const by = { llm: 0, extractive: 0, facts: 0, refused: 0, failed: 0, pending: 0 };
+    for (const r of all) by[adminSource(r)] += 1;
+    const w = { total: all.length, by_source: by, refusal_rate: all.length ? by.refused / all.length : 0, avg_latency_ms: 1200, p95_latency_ms: 2400 };
+    send(res, 200, { today: w, week: w });
+    return true;
+  }
+  if (req.method === "GET" && path === "/tuvi/admin/qa") {
+    const q = fold(query.get("q") ?? "").trim();
+    const items = all
+      .filter((r) => !query.get("topic") || r.topic === query.get("topic"))
+      .filter((r) => !query.get("source") || adminSource(r) === query.get("source"))
+      .filter((r) => !query.get("kind") || adminKind(r) === query.get("kind"))
+      .filter((r) => query.get("status") !== "unanswered" || UNANSWERED.includes(r.status))
+      .filter((r) => !q || r.messages.some((m) => fold(m.question).includes(q) || fold(m.answer).includes(q)));
+    const today = new Date().toISOString().slice(0, 10);
+    send(res, 200, {
+      from: query.get("from") || today,
+      to: query.get("to") || today,
+      page: 1,
+      size: 20,
+      total: items.length,
+      has_more: false,
+      search: q ? { scanned: all.length, limit: 2000, truncated: false } : null,
+      items: items.map((r) => ({
+        reading_id: r.id,
+        created_at: r.created_at,
+        topic: r.topic,
+        kind: adminKind(r),
+        source: adminSource(r),
+        provider: r.status === "ANSWERED" ? "fake" : null,
+        turns: r.messages.length,
+        first_question: r.messages[0].question.slice(0, 160),
+        rating: adminReview(r.id)?.rating ?? null,
+      })),
+    });
+    return true;
+  }
+  const m = /^\/tuvi\/admin\/qa\/([^/]+)(\/review)?$/.exec(path);
+  const r = m ? readings.get(m[1]) : undefined;
+  if (!r) {
+    send(res, 404, problem(404), "application/problem+json");
+    return true;
+  }
+  if (req.method === "GET" && !m[2]) {
+    send(res, 200, {
+      reading_id: r.id,
+      created_at: r.created_at,
+      topic: r.topic,
+      kind: adminKind(r),
+      source: adminSource(r),
+      status: r.status,
+      refusal_reason: r.status === "REFUSED" ? "MEDICAL" : null,
+      prompt_version: 10,
+      turns: r.messages.map((x) => ({
+        seq: x.seq,
+        question: x.question,
+        answer: x.answer,
+        source: x.answer === null ? null : adminSource(r),
+        provider: x.answer === null ? null : "fake",
+        created_at: x.created_at,
+        answered_at: x.answer === null ? null : x.created_at,
+      })),
+      review: adminReview(r.id),
+    });
+    return true;
+  }
+  if (req.method === "PUT" && m[2]) {
+    const note = typeof body?.note === "string" && body.note.trim() ? body.note.trim() : null;
+    if ((body?.rating !== "good" && body?.rating !== "bad") || (note && note.length > 1000)) {
+      send(res, 400, { ...problem(400), errors: [{ field: "rating", message: "rating is invalid" }] }, "application/problem+json");
+      return true;
+    }
+    reviews.set(r.id, { rating: body.rating, note, reviewed_at: new Date().toISOString() });
+    send(res, 200, reviews.get(r.id));
+    return true;
+  }
+  return false;
+}
+
 export async function handle(req, res, body, send) {
-  const path = (req.url ?? "").split("?")[0];
+  const url = new URL(req.url ?? "/", "http://stub");
+  const path = url.pathname;
+  if (req.method === "POST" && path === "/__admin-qa-seed") {
+    const id = crypto.randomUUID();
+    const at = new Date().toISOString();
+    readings.set(id, {
+      id,
+      subject: "nobody",
+      kind: "PAID",
+      admin: false,
+      topic: body?.topic ?? "TaiLoc",
+      status: UNANSWERED.includes(body?.status) ? body.status : "ANSWERED",
+      created_at: at,
+      follow_ups_left: 2,
+      notice: null,
+      retry_until: null,
+      messages: [{ seq: 0, question: String(body?.question ?? "Câu hỏi?"), answer: UNANSWERED.includes(body?.status) ? null : String(body?.answer ?? "Câu trả lời."), created_at: at }],
+    });
+    send(res, 200, { reading_id: id });
+    return true;
+  }
+  if (path === "/tuvi/admin/qa" || path.startsWith("/tuvi/admin/qa/") || path === "/tuvi/admin/dashboard") return adminQa(req, res, body, send, path, url.searchParams);
   if (req.method === "POST" && path === "/internal/qa/merge") {
     // Internal token only, never a bearer (contract).
     const want = process.env.STUB_INTERNAL_TOKEN;

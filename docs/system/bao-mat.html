@@ -1,0 +1,208 @@
+<!doctype html>
+<!-- Tài liệu hệ thống: bảo mật, riêng tư, secret. Không bao giờ ghi giá trị secret vào đây. Lịch sử sửa ghi ở index.html#lich-su. -->
+<html lang="vi" data-updated="2026-12-10">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bảo mật, riêng tư, secret · xemtuvingay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Lão Thiên Cơ · platform</div>
+  <ol class="pages">
+    <li><a href="index.html">Tổng quan</a></li>
+    <li><a href="kien-truc.html">Kiến trúc và các service</a></li>
+    <li><a href="luong.html">Các luồng nghiệp vụ</a></li>
+    <li><a href="bao-mat.html" aria-current="page">Bảo mật, riêng tư, secret</a></li>
+    <li><a href="quan-sat.html">Log, trace, metrics</a></li>
+    <li><a href="van-hanh.html">Deploy và vận hành</a></li>
+    <li><a href="phat-trien.html">Quy trình phát triển</a></li>
+  </ol>
+  <p class="here">Trong trang này</p>
+  <ol>
+    <li><a href="#xac-thuc">1. Ba lớp xác thực</a></li>
+    <li><a href="#cookie">2. Phiên, cookie, CSRF</a></li>
+    <li><a href="#chong-lam-dung">3. Rate limit và chống lạm dụng</a></li>
+    <li><a href="#ma-hoa">4. Mã hóa</a></li>
+    <li><a href="#khong-log">5. Những gì không bao giờ vào log</a></li>
+    <li><a href="#luu-giu">6. Lưu giữ và xóa</a></li>
+    <li><a href="#secrets">7. Secret nằm ở đâu</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Bảo mật, riêng tư, secret</h1>
+  <p class="lede">Ai được gọi gì, dữ liệu nào được mã hóa, cái gì không bao giờ ghi log, dữ liệu giữ bao lâu, và mỗi secret nằm ở đâu. Trang này chỉ ghi <b>tên</b> secret, không bao giờ ghi giá trị.</p>
+</header>
+
+<section id="xac-thuc">
+  <h2><span class="no">1</span>Ba lớp xác thực</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Lớp</th><th>Cơ chế</th><th>Ai dùng</th></tr></thead>
+    <tbody>
+      <tr><td>Trình duyệt → web</td><td>Cookie <code>__Host-tv_sid</code> (HttpOnly, Secure, SameSite=Lax). Mọi POST thay đổi dữ liệu kiểm tra <code>Origin == WEB_ORIGIN</code> (chống CSRF, <code>lib/sameOrigin.ts</code>).</td><td>web</td></tr>
+      <tr><td>web → backend</td><td><code>X-Internal-Token</code> (secret dùng chung, so sánh constant-time trong <code>InternalTokenFilter</code> của platform-starter) + <code>Authorization: Bearer &lt;session token&gt;</code> của người dùng. Thao tác quản trị thêm <code>X-Admin-Token</code> (<code>ADMIN_API_TOKEN</code>; payment-svc, reading-tuvi và identity-svc kiểm, đọc từ <code>web-secrets</code>/<code>payment-svc-secrets</code>).</td><td>identity, reading, payment</td></tr>
+      <tr><td>Bên ngoài → payment-svc</td><td>SePay gửi <code>Authorization: Apikey &lt;secret&gt;</code> (hoặc chữ ký HMAC-SHA256 trong <code>X-SePay-Signature</code>, chọn bằng <code>SEPAY_WEBHOOK_AUTH</code>).</td><td>webhook SePay</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Session là gì?</b> identity-svc sinh 32 byte ngẫu nhiên, chỉ lưu SHA-256 của nó trong bảng <code>session</code>. Web giữ token gốc trong cookie. Khách (guest) có session 180 ngày, tài khoản 30 ngày. Một request backend biết "ai đang hỏi" bằng cách gọi <code>GET /me</code> với Bearer đó.</div>
+  <p>Đường mở không cần token nội bộ: <code>/health/**</code> ở mọi service; <code>/tuvi/readings/**</code> ở reading-tuvi; <code>/webhooks/**</code> và <code>/admin/**</code> ở payment-svc (hai nhóm này có kiểm riêng như trên). <code>/tuvi/admin/**</code> ở reading-tuvi và <code>/admin/**</code> ở identity-svc (thống kê chỉ đọc) cần cả token nội bộ lẫn <code>X-Admin-Token</code>. order-svc không bật token (service demo, không có Ingress). Không backend nào có Ingress ngoài <code>/webhooks/sepay</code>, nên mọi đường còn lại chỉ tới được từ trong cluster.</p>
+  <p><b>Quản trị cluster:</b> SSH và kube API chỉ qua Tailscale; người lạ không vào được Grafana nếu không qua Cloudflare Access (email OTP) và đăng nhập Grafana (xem <a href="quan-sat.html#grafana">Grafana</a>). Quyền chỉ đọc <code>ops-reader</code> không đọc Secret, không exec (xem <a href="van-hanh.html#kubectl">kubectl</a>).</p>
+</section>
+
+<section id="cookie">
+  <h2><span class="no">2</span>Phiên, cookie, CSRF</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Cookie</th><th>Để làm gì</th><th>Sống</th></tr></thead>
+    <tbody>
+      <tr><td><code>__Host-tv_sid</code> (local: <code>tv_sid</code>)</td><td>token phiên (khách hoặc tài khoản)</td><td>tới <code>expires_at</code> của phiên</td></tr>
+      <tr><td><code>__Host-tv_login</code></td><td>gắn lần đăng nhập Google/Facebook vào trình duyệt này để được gộp dữ liệu khách</td><td>15 phút</td></tr>
+      <tr><td><code>tv_oidc</code></td><td>state OAuth</td><td>10 phút</td></tr>
+      <tr><td><code>tv_next</code></td><td>trang quay lại sau đăng nhập</td><td>15 phút</td></tr>
+      <tr><td><code>tv_rc</code></td><td>mã khôi phục, chỉ cho trang <code>/vi/dang-nhap/ma-khoi-phuc</code></td><td>10 phút</td></tr>
+      <tr><td><code>tv_ai_ok</code></td><td>người dùng đồng ý gửi câu hỏi tới nhà cung cấp AI</td><td>365 ngày</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mọi cookie HttpOnly, SameSite=Lax, Secure khi <code>COOKIE_SECURE=1</code> (prod). Tiền tố <code>__Host-</code> buộc trình duyệt chỉ nhận cookie từ đúng host, Path=/, có Secure.</p>
+  <p><b>CSRF:</b> <code>src/lib/sameOrigin.ts</code> (<code>assertSameOrigin</code>) yêu cầu <code>Origin === WEB_ORIGIN</code>; thiếu Origin thì phải có <code>Sec-Fetch-Site: same-origin</code>. Server Action của Next.js cũng tự kiểm Origin. Vì thế <code>WEB_ORIGIN</code> phải đúng domain thật (Kustomize chép từ <code>APP_DOMAIN</code>).</p>
+  <p><b>Turnstile</b> (Cloudflare, chống bot): chỉ identity-svc kiểm (<code>TurnstileAdapter</code>) ở đăng ký, đăng nhập, khôi phục, gửi link đặt lại (<code>turnstile_token</code> trong body). Thiếu <code>TURNSTILE_SECRET</code> thì bỏ qua và WARN một lần lúc khởi động; web chỉ hiện widget khi có <code>TURNSTILE_SITE_KEY</code>. Trên prod hiện chưa bật (<code>identity-svc-auth-secrets</code> chưa seal).</p>
+  <p><b>Header bảo mật</b> (<code>packages/web-core/src/securityHeaders.ts</code>, gắn ở <code>next.config.ts</code> của cả hai web cho mọi đường dẫn): CSP chỉ cho tải script, khung và kết nối từ chính site, cộng Cloudflare Turnstile, script Web Analytics mà Cloudflare tự chèn (<code>static.cloudflareinsights.com</code>, gửi số liệu về <code>cloudflareinsights.com</code>) và ảnh QR từ <code>qr.sepay.vn</code> / <code>img.vietqr.io</code>; cấm nhúng site vào khung của trang khác (<code>frame-ancestors 'none'</code>, <code>X-Frame-Options: DENY</code>); HSTS một năm (không <code>includeSubDomains</code>); <code>nosniff</code>; <code>Referrer-Policy: strict-origin-when-cross-origin</code> (trang đặt lại mật khẩu và xác minh email vẫn <code>no-referrer</code>); <code>Permissions-Policy</code> tắt camera, micro, vị trí, payment, USB. CSP còn cho script inline (<code>'unsafe-inline'</code>) vì Next.js chèn script khởi động inline và trang được dựng sẵn; dùng nonce thì mọi trang phải render theo từng request. <code>form-action</code> để mở vì form đăng nhập Google/Facebook chuyển hướng sang nhà cung cấp. Thêm một nguồn ngoài mới (script, ảnh, iframe) thì phải thêm vào file đó, nếu không trình duyệt chặn.</p>
+</section>
+
+<section id="chong-lam-dung">
+  <h2><span class="no">3</span>Rate limit và chống lạm dụng</h2>
+  <h4>Lớp 1: Traefik (theo Cf-Connecting-IP)</h4>
+  <p>Toàn site 20 req/s (burst 40); <code>/vi/dang-nhap</code>, <code>/api/auth</code>, <code>/api/qa</code>, <code>/api/xem-so</code> 20 req/phút; Server Action (header <code>Next-Action</code>) 60 req/phút (burst 30); webhook 60 req/phút, body tối đa 64 KiB; Grafana 20 req/s. Bảng đầy đủ: <a href="index.html#duong-di">Tổng quan → Định tuyến</a>.</p>
+  <h4>Lớp 2: trong từng service</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Service</th><th>Giới hạn</th><th>Env / mặc định</th></tr></thead>
+    <tbody>
+      <tr><td>identity</td><td>Đăng nhập sai: khóa theo HMAC tên (5 lần) và IP (30 lần), thời gian khóa tăng gấp đôi tới 1 giờ; đăng ký 10/giờ/IP; khôi phục 20/IP; trả 429</td><td>hằng số trong <code>ThrottleScope</code></td></tr>
+      <tr><td>identity</td><td>Băm Argon2 tối đa 4 cùng lúc, chờ quá 5 s thì 503 (chống làm nghẽn CPU)</td><td><code>PASSWORD_HASH_PERMITS</code>, <code>PASSWORD_HASH_WAIT</code></td></tr>
+      <tr><td>identity</td><td>Thư: 3 thư/địa chỉ/15 phút, 20/ngày theo IP (IPv6 /64), tổng 200 thư/24 giờ</td><td><code>MAIL_DAILY_CAP</code> (cảnh báo <code>mail-cap-reached</code>, <code>mail-client-cap-hits</code>)</td></tr>
+      <tr><td>reading-tuvi</td><td>Hỏi thầy FREE: ngày đầu 3 câu, các ngày sau 1 câu/ngày (không cộng dồn), theo người và theo lá số; xóa lịch sử không trả lại lượt đã dùng; giới hạn ẩn 10 lần gọi model/ngày; trần chung 500/ngày</td><td><code>QA_FREE_FIRST_DAY</code>, <code>QA_FREE_DAILY_PER_SUBJECT</code>, <code>QA_FREE_MODEL_DAILY_PER_SUBJECT</code>, <code>QA_FREE_GLOBAL_DAILY_CAP</code></td></tr>
+      <tr><td>reading-tuvi</td><td>Thẻ năm: trần ngầm 30 câu/ngày; admin 200 câu/ngày (identity)</td><td><code>ADMIN_DAILY_CAP</code></td></tr>
+      <tr><td>reading-tuvi</td><td>Xem số: 2 số/người/ngày, 20/IP/ngày</td><td><code>NUMBER_CHECK_DAILY_PER_SUBJECT</code>, <code>NUMBER_CHECK_DAILY_PER_IP</code></td></tr>
+      <tr><td>reading-tuvi</td><td>LLM trả phí: ngân sách tháng (USD) theo provider</td><td><code>ANTHROPIC_MONTHLY_BUDGET_USD</code>, <code>OPENROUTER_MONTHLY_BUDGET_USD</code>, <code>LLM_PAID_MONTHLY_BUDGET_USD</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>PR #38 (abuse guards)</b> thêm: rate limit riêng cho Server Action ở Traefik (vì một POST có <code>Next-Action</code> chạy action bất kể URL), giới hạn 20 thư/ngày theo IP ở identity (web chuyển <code>Cf-Connecting-IP</code> thành <code>X-Client-Ip</code>; DB chỉ giữ HMAC), cùng metric và cảnh báo <code>mail-client-cap-hits</code>.</p>
+  <p><b>Chưa có giới hạn:</b> tạo khách (<code>POST /guests</code>), tạo đơn ở payment-svc, và Hỏi thầy theo IP; chỉ có lớp Traefik chặn.</p>
+</section>
+
+<section id="ma-hoa">
+  <h2><span class="no">4</span>Mã hóa</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Khóa (env)</th><th>Service</th><th>Thuật toán</th><th>Dùng cho</th></tr></thead>
+    <tbody>
+      <tr><td><code>PROFILE_ENC_KEY</code></td><td>identity</td><td>AES-256-GCM, nonce 12 byte, AAD = id hồ sơ (hồ sơ chiêm tinh thêm một byte)</td><td>ngày giờ sinh, nơi sinh (<code>AesGcmBirthCipherAdapter</code>)</td></tr>
+      <tr><td>khóa HMAC dẫn xuất từ <code>PROFILE_ENC_KEY</code></td><td>identity</td><td>HMAC-SHA256</td><td>IP khách và tên đăng nhập trong bảng chống dò (<code>auth_throttle</code>, giới hạn thư)</td></tr>
+      <tr><td><code>QA_ENC_KEY</code></td><td>reading-tuvi</td><td>AES-256-GCM, AAD <code>&lt;reading_id&gt;:&lt;seq&gt;</code> (prompt lưu thêm <code>:prompt</code>; cache dùng khóa cache làm AAD)</td><td>câu hỏi, câu trả lời, cache câu trả lời</td></tr>
+      <tr><td><code>NUMBER_CHECK_HMAC_KEY</code></td><td>reading-tuvi</td><td>HMAC-SHA256</td><td>dãy số và IP của xem số (không bao giờ lưu dạng rõ)</td></tr>
+      <tr><td>(không khóa)</td><td>identity</td><td>SHA-256</td><td>token phiên, mã khôi phục</td></tr>
+      <tr><td>(không khóa)</td><td>identity</td><td>Argon2id</td><td>mật khẩu</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cả ba khóa thiếu hoặc sai định dạng thì service không khởi động. AAD gắn bản mã với đúng hàng của nó: chép bản mã sang hàng khác thì giải mã thất bại.</p>
+</section>
+
+<section id="khong-log">
+  <h2><span class="no">5</span>Những gì không bao giờ vào log</h2>
+  <p>Theo thiết kế, log <b>không</b> chứa: câu hỏi, câu trả lời, prompt, ngày giờ sinh, email, tên, số điện thoại, token, dãy số xem số, body webhook (nội dung chuyển khoản, số tài khoản). Log chỉ có id (<code>reading_id</code>, <code>order_id</code>), trạng thái, chủ đề, id ý định, provider, độ trễ, số token.</p>
+  <p>Có test giữ luật này: <code>NoPiiInLogsIT</code> ở reading-tuvi (không câu hỏi, câu trả lời, ngày sinh, Bearer, khóa) và identity-svc (không email, token, ngày sinh); <code>AnthropicLlmAdapterTest.never_logs_prompt_question_or_answer</code>; <code>QaServiceTest.accepted_question_logs_the_intent_id_only</code>; <code>engine_failure_log.rs</code> (chart-svc) và <code>ephemeris_failure_log.rs</code> (astro-chart-svc). Kiểu <code>BirthData</code> ở identity tự che khi bị in ra.</p>
+  <p>Hệ quả: muốn đọc nội dung hỏi đáp để điều tra thì không tìm trong Grafana mà dùng trang quản trị <a href="luong.html#hoi-dap-admin"><code>/vi/quan-tri/hoi-dap</code></a>. reading-tuvi giải mã và trả nội dung chỉ cho web khi có cả <code>X-Internal-Token</code> và <code>X-Admin-Token</code>, không bao giờ trả ngày sinh, lá số, prompt hay người hỏi, và ghi một dòng audit (<code>qa admin view reading_id={} admin={}</code>) cho mỗi lần xem, không có chữ nào của câu hỏi.</p>
+</section>
+
+<section id="luu-giu">
+  <h2><span class="no">6</span>Lưu giữ và xóa</h2>
+  <p>Khung pháp lý được spec nhắc: Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025 (<code>docs/superpowers/specs/2026-11-24-fortune-platform-design.md</code>). <code>docs/compliance/app-store-policies.md</code> ghi hai chỗ còn thiếu: tự xóa tài khoản và xuất dữ liệu.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Dữ liệu</th><th>Giữ bao lâu</th><th>Ai xóa</th></tr></thead>
+    <tbody>
+      <tr><td>Câu hỏi FREE (+ cache câu trả lời)</td><td>90 ngày (<code>QA_FREE_RETENTION</code>)</td><td>job <code>QaJobs</code> mỗi 6 giờ</td></tr>
+      <tr><td>Đánh giá của anh (<code>qa_review</code>)</td><td>cùng cuộc trò chuyện (xóa dây chuyền)</td><td>theo <code>qa_reading</code></td></tr>
+      <tr><td>Câu hỏi PAID</td><td>tới khi người dùng xóa</td><td>người dùng (<code>/vi/lich-su</code>, <code>/vi/tai-khoan</code>)</td></tr>
+      <tr><td>Lượt xem số (HMAC)</td><td>khoảng 2 ngày</td><td>job <code>NumberJobs</code> hằng ngày</td></tr>
+      <tr><td>Lượt xem trang (<code>page_view_day</code>: ngày, trang đã gom id, nguồn, thiết bị, số lượt)</td><td>400 ngày</td><td>job <code>PageViewRetentionJob</code> của identity-svc mỗi 24 giờ</td></tr>
+      <tr><td>Mã khách theo ngày (<code>visitor_day</code>, HMAC của ngày + IP + user agent, khóa là <code>INTERNAL_API_TOKEN</code>; IP và user agent không lưu)</td><td>35 ngày</td><td>job <code>PageViewRetentionJob</code> của identity-svc mỗi 24 giờ</td></tr>
+      <tr><td>Hồ sơ sinh, link chia sẻ</td><td>tới khi người dùng xóa</td><td>người dùng</td></tr>
+      <tr><td>Phiên, khách, bảng chống dò, <code>basic_reading_cache</code></td><td>không có job dọn</td><td><span class="todo">chưa làm</span></td></tr>
+      <tr><td>Cả tài khoản</td><td>theo yêu cầu, xử lý tay trong 30 ngày (<code>/vi/xoa-du-lieu</code>)</td><td><span class="todo">chưa có endpoint tự xóa</span></td></tr>
+      <tr><td>Log trong Loki</td><td>30 ngày</td><td>Loki compactor</td></tr>
+      <tr><td>Log xuất ra R2</td><td>90 ngày</td><td>CronJob <code>log-export</code></td></tr>
+      <tr><td>Backup DB</td><td>14 ngày (bucket còn tự xóa file sau 100 ngày)</td><td>CronJob <code>pg-backup</code></td></tr>
+      <tr><td>Trace (Tempo), metric (Prometheus)</td><td>7 ngày, 15 ngày</td><td>lgtm</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cách người dùng tự xóa: <a href="luong.html#xoa">Luồng → Xóa dữ liệu</a>.</p>
+
+  <h3 id="luot-xem">Lượt xem trang (tự đếm, không dùng dịch vụ ngoài)</h3>
+  <p>Trang quản trị "Truy cập" đếm bằng dữ liệu của chính hệ thống: không có script bên thứ ba, không có cookie theo dõi. identity-svc lưu trong hai bảng (migration V11), web gửi vào qua <code>POST /internal/page-views</code> (chỉ token nội bộ):</p>
+  <ul>
+    <li><code>page_view_day</code>: số lượt xem theo (trang, ngày VN, đường dẫn đã chuẩn hóa, nguồn, loại thiết bị). Đường dẫn không chứa id (đoạn động bị gộp, đường lạ thành <code>/(khac)</code>), nguồn chỉ là tên (<code>google</code>, <code>facebook</code>, <code>(truc tiep)</code>…), thiết bị chỉ là <code>mobile</code>/<code>tablet</code>/<code>desktop</code>. Giữ 400 ngày.</li>
+    <li><code>visitor_day</code>: một mã khách mỗi ngày = <code>HMAC-SHA256(khóa phía server, ngày | IP | user agent)</code>, dạng 64 ký tự hex. Không lưu IP, không lưu user agent. Khóa không rời server và chuỗi đầu vào đổi mỗi ngày, nên không đảo ngược được và không nối được cùng một người qua hai ngày. Giữ 35 ngày.</li>
+  </ul>
+  <p>identity-svc kiểm từng lô (tối đa 500 dòng lượt xem, 5000 mã khách; ngày trong khoảng hôm nay −2 tới +1; đường dẫn ≤ 200 ký tự bắt đầu bằng <code>/</code>; nguồn ≤ 60 ký tự; mã đúng 64 hex thường), sai thì từ chối cả lô với 400 chỉ nêu tên trường. Log chỉ ghi số dòng, không ghi đường dẫn hay mã.</p>
+</section>
+
+<section id="secrets">
+  <h2><span class="no">7</span>Secret nằm ở đâu</h2>
+  <p class="sub">Không có giá trị secret nào ở dạng plaintext trong Git. Trang này chỉ liệt kê tên.</p>
+  <div class="flow" role="img" aria-label="Đường đi của một secret từ password manager tới pod">
+    <div><b>Password manager</b>bản gốc mọi giá trị</div><i>→</i>
+    <div><b>secrets.local/*.env</b>trên máy seal, gitignored</div><i>→</i>
+    <div><b>scripts/seal-secrets.sh</b>theo secrets.tsv, offline, mã hóa bằng <code>sealing-cert.crt</code> (khóa công khai, có trong Git)</div><i>→</i>
+    <div><b>overlays/prod/sealed/*.sealedsecret.yaml</b>bản mã hóa, commit qua PR</div><i>→</i>
+    <div><b>Argo CD prod-sealed</b></div><i>→</i>
+    <div><b>sealed-secrets controller</b>giữ khóa bí mật trong kube-system, giải mã</div><i>→</i>
+    <div><b>Secret thường</b>trong cluster</div><i>→</i>
+    <div><b>envFrom vào pod</b>(INTERNAL_API_TOKEN, DB_PASSWORD, ...)</div>
+  </div>
+
+  <h4>Năm chỗ cất secret</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Chỗ</th><th>Chứa gì</th><th>Ai đọc được</th></tr></thead>
+    <tbody>
+      <tr><td><b>Git</b>: <code>deploy/k8s/overlays/prod/sealed/</code></td><td>SealedSecret (đã mã hóa) + <code>sealing-cert.crt</code> (public)</td><td>ai cũng thấy file, nhưng chỉ controller trên cluster giải mã được</td></tr>
+      <tr><td><b>Cluster</b>: ns <code>kube-system</code></td><td>khóa bí mật của Sealed Secrets; tự gia hạn mỗi 30 ngày và giữ cả các khóa cũ</td><td>admin cluster</td></tr>
+      <tr><td><b>Password manager</b> của anh</td><td>bản gốc mọi giá trị; file export <i>toàn bộ</i> khóa seal (xuất lại sau mỗi lần gia hạn 30 ngày); private key <code>.pem</code> của GitHub App</td><td>chỉ anh</td></tr>
+      <tr><td><b>Máy seal</b>: <code>overlays/prod/secrets.local/*.env</code></td><td>giá trị thật dạng plaintext, chỉ để chạy seal; gitignored</td><td>máy dev; nên xóa hoặc chuyển vào password manager sau khi seal</td></tr>
+      <tr><td><b>GitHub Environment <code>prod</code></b> (chỉ nhánh main)</td><td>variable <code>CD_APP_ID</code>; secrets <code>CD_APP_PRIVATE_KEY</code>, <code>TS_OAUTH_CLIENT_ID</code>, <code>TS_OAUTH_SECRET</code>, <code>PROD_KUBECONFIG</code></td><td>chỉ job chạy trên main có khai <code>environment: prod</code> (gate, bump, verify-deploy); PR branch không đọc được</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Danh mục secret trong cluster (deploy/k8s/overlays/prod/secrets.tsv)</h4>
+  <p class="sub">"Đã seal" = có file trong <code>overlays/prod/sealed/</code> trên main ngày 2026-12-10.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Secret</th><th>NS</th><th>Khóa (dấu ? là được để trống)</th><th>Trạng thái</th></tr></thead>
+    <tbody>
+      <tr><td><code>postgres-secrets</code></td><td>data</td><td>POSTGRES_PASSWORD, *_DB_PASSWORD cho 5 DB</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>identity-svc-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, PROFILE_ENC_KEY, OIDC_GOOGLE_CLIENT_SECRET? (có từ 2026-11-29: OAuth client Web <code>dang-nhap-web</code>), MAIL_USERNAME?, MAIL_PASSWORD?</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>identity-svc-auth-secrets</code></td><td>apps</td><td>TURNSTILE_SECRET?, FACEBOOK_APP_SECRET? (tùy chọn: thiếu thì bỏ qua Turnstile, tắt Facebook)</td><td><span class="pill warn">chưa seal</span></td></tr>
+      <tr><td><code>identity-svc-admin-secrets</code></td><td>apps</td><td>ADMIN_USERNAMES?, ADMIN_EMAILS? (tài khoản admin tử vi không bị trừ lượt; tùy chọn: thiếu thì không có admin. Anh đăng nhập trên prod trước rồi mới seal; đổi giá trị xong cần restart identity-svc)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>reading-tuvi-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, QA_ENC_KEY, NUMBER_CHECK_HMAC_KEY, GROQ_API_KEY?, GEMINI_API_KEY?, OPENROUTER_API_KEY?</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>payment-svc-secrets</code></td><td>apps</td><td>DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, ADMIN_API_TOKEN, SEPAY_WEBHOOK_SECRET, PAYPAL_FAKE_WEBHOOK_SECRET, SEPAY_BANK_CODE, SEPAY_ACCOUNT_NUMBER, SEPAY_ACCOUNT_NAME (tài khoản nhận được seal vì số tài khoản có thể là số điện thoại của anh)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>web-secrets</code></td><td>apps</td><td>INTERNAL_API_TOKEN, ADMIN_API_TOKEN (reading-tuvi và identity-svc cũng đọc ADMIN_API_TOKEN này cho API quản trị; identity-svc đọc tùy chọn)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>order-svc-secrets</code>, <code>notify-svc-secrets</code></td><td>apps</td><td>thông tin DB</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>cloudflared-secrets</code></td><td>edge</td><td>TUNNEL_TOKEN</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>alerting-secrets</code></td><td>observability</td><td>TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>grafana-secrets</code></td><td>observability</td><td>GRAFANA_ADMIN_PASSWORD (mật khẩu user <code>admin</code> của Grafana; init container <code>grafana-admin-password</code> của lgtm đặt lại mật khẩu theo giá trị này mỗi lần khởi động; bắt buộc: thiếu thì lgtm không chạy). Bản gốc: password manager của anh</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>notify-grafana-secrets</code></td><td>apps</td><td>GRAFANA_ADMIN_PASSWORD (cùng giá trị với <code>grafana-secrets</code>; notify-svc đọc lịch sử cảnh báo cho báo cáo Excel; tùy chọn: thiếu thì báo cáo không có phần cảnh báo)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>notify-telegram-secrets</code></td><td>apps</td><td>TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (cùng bot và chat với <code>alerting-secrets</code>; tùy chọn: thiếu thì notify-svc chỉ xếp tin, không gửi)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>gdrive-secrets</code></td><td>apps</td><td>GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, GDRIVE_FOLDER_ID (OAuth của anh, scope drive.file; tùy chọn, mọi key được để trống: khi đó báo cáo không tải lên)</td><td><span class="pill ok">đã seal</span></td></tr>
+      <tr><td><code>ops-secrets</code></td><td>data</td><td>S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, HEALTHCHECKS_URL?, HEALTHCHECKS_BACKUP_URL?</td><td><span class="pill ok">đã seal</span> (R2)</td></tr>
+      <tr><td><code>reading-astro-secrets</code>, <code>web-astro-secrets</code>, <code>postgres-astro-secrets</code></td><td>apps, data</td><td>cho chiêm tinh (tùy chọn): DB, INTERNAL_API_TOKEN, QA_ENABLED, QA_PROVIDER, QA_ENC_KEY; TURNSTILE_SITE_KEY; READING_ASTRO_DB_PASSWORD</td><td><span class="pill warn">chưa seal</span> (chiêm tinh chưa lên prod)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Quy tắc khi tạo giá trị:</b> <code>INTERNAL_API_TOKEN</code> phải giống nhau ở mọi secret có nó. Mỗi <code>*_DB_PASSWORD</code> trong <code>postgres-secrets</code> phải khớp với <code>DB_PASSWORD</code> của service tương ứng. Token sinh bằng <code>openssl rand -hex 32</code>; khóa AES và HMAC sinh bằng <code>openssl rand -base64 32</code>. <code>seal-secrets.sh</code> từ chối giá trị trông giống giá trị test và không bao giờ in giá trị ra.</div>
+  <div class="note bad"><b>Mất khóa seal là mất hết:</b> SealedSecret gắn với khóa đang active lúc seal, và gia hạn không mã hóa lại bản cũ. Bản export trong password manager phải chứa <i>mọi</i> khóa và phải xuất lại hằng tháng. Nếu không, chuyển host xong sẽ không giải mã được các secret cũ.</div>
+  <p>Lệnh seal: <code>scripts/seal-secrets.sh --cert deploy/k8s/overlays/prod/sealed/sealing-cert.crt</code>, rồi <code>bash scripts/k8s-validate.sh --require-sealed deploy/k8s/overlays/prod</code>. Quy ước vận hành: seal trong một PR, restart service (hoặc bump annotation <code>*-rev</code>) ở PR sau, để pod không khởi động trước khi Secret mới được giải mã. Ví dụ đổi mật khẩu Grafana: <a href="van-hanh.html#grafana-pw">Vận hành</a>.</p>
+</section>
+<div class="pager"><a href="luong.html">← Các luồng nghiệp vụ</a><a href="quan-sat.html">Log, trace, metrics →</a></div>
+</main>
+</div>
+</body>
+</html>

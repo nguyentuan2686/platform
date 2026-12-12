@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
 const m = vi.hoisted(() => ({ getViewer: vi.fn(), getProfile: vi.fn() }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 vi.mock("@/lib/identity", () => ({ getProfile: (b: string) => m.getProfile(b) }));
 vi.mock("@/app/vi/actions", () => ({ submitBirth: vi.fn() }));
 

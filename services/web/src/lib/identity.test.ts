@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as id from "@/lib/identity";
-import { UpstreamProblem } from "@/lib/http";
+import { UpstreamProblem } from "@platform/web-core/http";
 
 type Call = { url: string; method: string; headers: Headers; body: unknown };
 let calls: Call[];

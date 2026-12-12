@@ -144,6 +144,8 @@ services:
       KNOWLEDGE_DIR: /app/knowledge/tuvi
       # Same token identity-svc expects; /tuvi/qa/** requires it.
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-test-internal-token}
+      # the owner's Q&A review API /tuvi/admin/qa (same value as the web's)
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-local-test-admin-token}
       IDENTITY_SVC_URL: http://identity-svc:8084
       # base64 of the 32-byte test phrase "local-test-qa-answer-key-0123456" (AES-256 key)
       QA_ENC_KEY: ${QA_ENC_KEY:-bG9jYWwtdGVzdC1xYS1hbnN3ZXIta2V5LTAxMjM0NTY=}
@@ -224,6 +226,8 @@ services:
       # Tử vi admins (questions not charged); empty = none. Local test values only, e.g. local-test-admin.
       ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # The owner's stats API (/admin/**): the same token as web and payment-svc.
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-local-test-admin-token}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     ports:

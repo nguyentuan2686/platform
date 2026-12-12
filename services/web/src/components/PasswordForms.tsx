@@ -7,7 +7,7 @@ import {
   signupAction,
   type PasswordFormState,
 } from "@/app/vi/dang-nhap/passwordActions";
-import { Turnstile } from "@/components/Turnstile";
+import { Turnstile } from "@platform/web-core/ui/Turnstile";
 
 function FieldError({ id, msg }: { id: string; msg?: string }) {
   if (!msg) return null;

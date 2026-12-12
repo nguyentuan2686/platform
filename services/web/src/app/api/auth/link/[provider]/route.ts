@@ -1,5 +1,5 @@
 import { isProvider, startLink } from "@/lib/oauthLogin";
-import { notFound } from "@/lib/googleLogin";
+import { notFound } from "@platform/web-core/responses";
 
 export const dynamic = "force-dynamic";
 

@@ -14,10 +14,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Scope corpus: the negatives and ambiguous lines of {@code qa/scope-corpus.tsv} plus every line of
- * the intent corpus as a positive (an intent means {@code IN_SCOPE}, {@code none} means {@code
- * AMBIGUOUS}). Prints precision and recall per class and holds each to a floor; the real line of
- * defence is that IN_SCOPE recall stays high (a tử vi question must never be turned away).
+ * Scope corpus: the negatives, chitchat and ambiguous lines of {@code qa/scope-corpus.tsv} plus
+ * every line of the intent corpus as a positive (an intent means {@code IN_SCOPE}, {@code none}
+ * means {@code AMBIGUOUS}). Prints precision and recall per class and holds each to a floor; the
+ * real line of defence is that IN_SCOPE recall stays high (a tử vi question must never be turned
+ * away).
  */
 class QuestionScopeCorpusTest {
 
@@ -49,8 +50,13 @@ class QuestionScopeCorpusTest {
     for (String[] f : rows("/qa/scope-corpus.tsv", 2)) {
       out.add(new Line(Scope.valueOf(f[0]), f[1].strip()));
     }
+    java.util.Set<String> labelled = new java.util.HashSet<>();
+    out.forEach(l -> labelled.add(l.q()));
     for (String[] f : rows("/qa/intent-corpus.tsv", 5)) {
       String intent = f[1].replace("~", "");
+      if (labelled.contains(f[4].strip())) {
+        continue; // the scope corpus labels this line itself (e.g. a greeting is CHITCHAT)
+      }
       out.add(
           new Line(
               intent.equals(QuestionIntent.NONE) ? Scope.AMBIGUOUS : Scope.IN_SCOPE, f[4].strip()));
@@ -89,7 +95,7 @@ class QuestionScopeCorpusTest {
 
     assertThat(negatives).isGreaterThanOrEqualTo(MIN_NEGATIVES);
     assertThat(recall(stats.get(Scope.IN_SCOPE))).isGreaterThanOrEqualTo(MIN_IN_SCOPE_RECALL);
-    for (Scope s : List.of(Scope.DAILY_TRIVIA, Scope.OUT_OF_SCOPE)) {
+    for (Scope s : List.of(Scope.DAILY_TRIVIA, Scope.OUT_OF_SCOPE, Scope.CHITCHAT)) {
       assertThat(precision(stats.get(s))).as(s + " precision").isGreaterThanOrEqualTo(MIN_OTHER);
       assertThat(recall(stats.get(s))).as(s + " recall").isGreaterThanOrEqualTo(MIN_OTHER);
     }

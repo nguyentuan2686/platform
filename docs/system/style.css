@@ -1,0 +1,113 @@
+/* Tài liệu hệ thống (docs/system): một file CSS cho mọi trang. Không tải gì từ mạng: font hệ thống, sơ đồ SVG nội tuyến.
+   Layout: sổ tay kỹ thuật, mục lục dính bên trái (desktop), nội dung một cột ~72ch. */
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --ink: #1b2230;
+  --muted: #586174;
+  --line: #dce0e7;
+  --son: #b3352b;        /* son đỏ: nhấn chính */
+  --gold: #8f6c17;       /* vàng lá: nhãn phụ */
+  --code-bg: #eceef2;
+  --ok: #2f7a4b; --warn: #9a6400; --bad: #b3352b;
+  --ok-bg: #e5f2ea; --warn-bg: #fbf0dc; --bad-bg: #f8e4e2;
+  --f-display: "Noto Serif", Georgia, "Times New Roman", serif;
+  --f-body: "Be Vietnam Pro", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141a; --surface: #181c24; --ink: #e5e8ee; --muted: #9aa3b4; --line: #2a303c;
+  --son: #e46b60; --gold: #d2ac52; --code-bg: #20252f;
+  --ok: #6cc28c; --warn: #e0ad4f; --bad: #ee7c72; --ok-bg: #18301f; --warn-bg: #332714; --bad-bg: #3a1c1a;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #11141a; --surface: #181c24; --ink: #e5e8ee; --muted: #9aa3b4; --line: #2a303c;
+  --son: #e46b60; --gold: #d2ac52; --code-bg: #20252f;
+  --ok: #6cc28c; --warn: #e0ad4f; --bad: #ee7c72; --ok-bg: #18301f; --warn-bg: #332714; --bad-bg: #3a1c1a;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15.5px; line-height: 1.65; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 32px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 48px; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 16px; } nav.toc { position: static !important; max-height: none !important; } }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; max-height: calc(100vh - 48px); overflow: auto;
+  font-size: 13.5px; border-left: 2px solid var(--line); padding-left: 14px; }
+nav.toc .brand { font-family: var(--f-display); font-size: 17px; color: var(--son); margin-bottom: 10px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+nav.toc ol ol { padding-left: 12px; margin-top: 2px; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--son); }
+nav.toc .pages { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+nav.toc .pages a[aria-current="page"] { color: var(--son); font-weight: 600; }
+nav.toc .here { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--gold); margin: 0 0 6px; }
+main { min-width: 0; max-width: 820px; }
+header.top h1 { font-family: var(--f-display); font-size: clamp(28px, 4vw, 38px); line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+header.top .lede { color: var(--muted); font-size: 16.5px; max-width: 68ch; margin: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.chip { font-family: var(--f-mono); font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface); }
+section { margin-top: 56px; }
+h2 { font-family: var(--f-display); font-size: 26px; line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
+h2 .no { color: var(--son); margin-right: 10px; }
+h3 { font-size: 18px; font-weight: 600; margin: 32px 0 6px; }
+h4 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--gold); margin: 22px 0 6px; }
+p { margin: 8px 0; max-width: 72ch; }
+.sub { color: var(--muted); margin-top: 0; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre.code { background: var(--code-bg); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-family: var(--f-mono); font-size: 12.5px; line-height: 1.5; margin: 10px 0; }
+pre.code code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+a { color: var(--son); }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; overflow-x: auto; margin: 14px 0; }
+.tbl { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: var(--code-bg); }
+tr:last-child td { border-bottom: none; }
+ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+ol.steps > li { counter-increment: s; position: relative; padding-left: 38px; }
+ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%;
+  border: 1.5px solid var(--son); color: var(--son); font-size: 13px; font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.note { border-left: 3px solid var(--gold); background: var(--surface); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 14px 0; }
+.note.bad { border-color: var(--bad); }
+.note b:first-child { color: var(--gold); }
+.note.bad b:first-child { color: var(--bad); }
+.pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.ok { color: var(--ok); background: var(--ok-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.pill.bad { color: var(--bad); background: var(--bad-bg); }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.card .k { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.card .v { font-family: var(--f-mono); font-size: 14px; overflow-wrap: anywhere; }
+.card p { font-size: 14px; }
+footer { margin-top: 64px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+:focus-visible { outline: 2px solid var(--son); outline-offset: 2px; }
+ol.hist { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
+ol.hist li { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+ol.hist time { font-family: var(--f-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { ol.hist li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.todo { color: var(--warn); font-weight: 600; }
+.pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 48px; font-size: 14px; }
+
+/* Sơ đồ kiến trúc (SVG nội tuyến, màu theo biến CSS nên tự đổi theo chế độ tối) */
+svg.arch { width: 100%; height: auto; min-width: 640px; font-family: var(--f-body); }
+svg.arch .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg.arch .box.hot { stroke: var(--son); }
+svg.arch .box.ext { stroke: var(--gold); stroke-dasharray: 5 3; }
+svg.arch .zone { fill: none; stroke: var(--muted); stroke-dasharray: 6 4; stroke-width: 1; }
+svg.arch .t { fill: var(--ink); font-size: 13px; font-weight: 600; }
+svg.arch .s { fill: var(--muted); font-size: 11px; }
+svg.arch .z { fill: var(--muted); font-size: 11.5px; font-style: italic; }
+svg.arch .e { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+svg.arch .e.hot { stroke: var(--son); }
+svg.arch .ah { fill: var(--muted); }
+
+/* Sơ đồ dạng chuỗi hộp (pipeline) bằng CSS */
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin: 14px 0; }
+.flow > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; flex: 1 1 140px; min-width: 0; }
+.flow > div b { display: block; font-size: 13px; }
+.flow > i { align-self: center; color: var(--muted); font-style: normal; }

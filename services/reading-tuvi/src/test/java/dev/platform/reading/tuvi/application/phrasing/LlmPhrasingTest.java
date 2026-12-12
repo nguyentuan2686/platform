@@ -2,11 +2,11 @@ package dev.platform.reading.tuvi.application.phrasing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.platform.reading.core.application.llm.AllProvidersExhaustedException;
-import dev.platform.reading.core.application.llm.LlmCompletion;
-import dev.platform.reading.core.application.llm.LlmMessage;
-import dev.platform.reading.core.application.llm.LlmRequest;
-import dev.platform.reading.core.application.llm.LlmTier;
+import dev.platform.llm.domain.AllProvidersExhaustedException;
+import dev.platform.llm.domain.LlmCompletion;
+import dev.platform.llm.domain.LlmMessage;
+import dev.platform.llm.domain.LlmRequest;
+import dev.platform.llm.domain.LlmTier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;

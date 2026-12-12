@@ -5,8 +5,10 @@
 .claude
 docs
 **/target
-services/web/node_modules
-services/web/.next
-services/web/coverage
-services/web/*.tsbuildinfo
+**/node_modules
+**/.next
+**/coverage
+**/*.tsbuildinfo
 services/web/.env*
+services/web/test-results
+services/web/playwright-report

@@ -12,6 +12,8 @@ spring:
     locations: classpath:db/migration
 
 platform:
+  # LLM gateway from llm-core (LLM_PROVIDERS and the provider keys: docs/runbooks/llm-gateway.md).
+  llm.enabled: true
   # Empty = internal-token filter off (local use only); set INTERNAL_API_TOKEN everywhere else.
   # Also sent to identity-svc on every call.
   internal-token: ${INTERNAL_API_TOKEN:}
@@ -30,10 +32,13 @@ qa:
   # base64 of 32 bytes (AES-256) for question/answer text; startup fails when missing or wrong.
   enc-key: ${QA_ENC_KEY:}
   # 0 disables free chat.
-  free-daily-per-subject: ${QA_FREE_DAILY_PER_SUBJECT:3}
+  # free chats: QA_FREE_FIRST_DAY on a subject's first day, then QA_FREE_DAILY_PER_SUBJECT a day, never
+  # carried over (owner 2026-12-11)
+  free-daily-per-subject: ${QA_FREE_DAILY_PER_SUBJECT:1}
+  free-first-day: ${QA_FREE_FIRST_DAY:3}
   free-global-daily-cap: ${QA_FREE_GLOBAL_DAILY_CAP:500}
   # hidden abuse limit: free readings a subject (or a chart) may send to a model a day, counted
-  # even when the user is shown a knowledge-base answer or a refusal; the UI counter stays 3.
+  # even when the user is shown a knowledge-base answer or a refusal; the UI counter stays as it is.
   free-model-daily-per-subject: ${QA_FREE_MODEL_DAILY_PER_SUBJECT:10}
   retry-window: ${QA_RETRY_WINDOW:PT24H}
   # wait before refunding a question whose credit consume failed (identity may still commit it).
@@ -44,6 +49,8 @@ qa:
   jobs-enabled: ${QA_JOBS_ENABLED:true}
   job-interval: ${QA_JOB_INTERVAL:PT1M}
   free-retention: ${QA_FREE_RETENTION:P90D}
+  # the owner's review API /tuvi/admin/qa (X-Admin-Token, same value as the web's); empty = closed (401).
+  admin-token: ${ADMIN_API_TOKEN:}
 
 # Free number check (xem số): only HMACs of the number and IP are stored, for two days.
 number-check:
@@ -61,3 +68,5 @@ knowledge:
   dir: ${KNOWLEDGE_DIR:}
   # local preview only: also serve draft records so the owner can review new texts; never in k8s.
   serve-drafts: ${KNOWLEDGE_SERVE_DRAFTS:false}
+  # how often the in-memory knowledge snapshot checks knowledge_meta.version for a newer import
+  refresh-interval: ${KNOWLEDGE_REFRESH_INTERVAL:PT30S}

@@ -9,9 +9,10 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: () => m.notFound() }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => m.revalidatePath(p) }));
-vi.mock("@/lib/session", () => ({ getViewer: () => m.getViewer() }));
+vi.mock("@platform/web-core/session", () => ({ getViewer: () => m.getViewer() }));
 
 import AdminPage from "@/app/vi/quan-tri/page";
+import PaymentsPage from "@/app/vi/quan-tri/thanh-toan/page";
 import { assignAction, completeRefundAction, resolveAction } from "@/app/vi/quan-tri/actions";
 
 const TOKEN = "local-test-admin-token";
@@ -75,13 +76,41 @@ describe("/vi/quan-tri page", () => {
     expect(calls).toEqual([]);
   });
 
-  it("loads the queues for an admin", async () => {
+  it("loads every part of the dashboard for an admin, in parallel, with the admin token", async () => {
     next = () => json(200, []);
     await AdminPage();
-    expect(calls.map((c) => c.url)).toEqual([
-      "http://localhost:8085/admin/unmatched-transactions",
+    expect(calls.map((c) => c.url).sort()).toEqual([
+      "http://localhost:8083/tuvi/admin/dashboard",
+      "http://localhost:8084/admin/stats?site=tuvi",
+      "http://localhost:8084/admin/traffic?site=tuvi",
+      "http://localhost:8085/admin/orders?site=tuvi&page=1",
       "http://localhost:8085/admin/refund-requests",
+      "http://localhost:8085/admin/stats?site=tuvi",
+      "http://localhost:8085/admin/unmatched-transactions",
     ]);
+    for (const c of calls) expect(c.headers.get("x-admin-token")).toBe(TOKEN);
+  });
+
+  it("still renders when every upstream is down", async () => {
+    next = () => json(503, { status: 503 });
+    await expect(AdminPage()).resolves.toBeTruthy();
+  });
+
+  it("loads the queues, stats and orders on the payments page", async () => {
+    next = () => json(200, []);
+    await PaymentsPage({ searchParams: Promise.resolve({ page: "2" }) });
+    expect(calls.map((c) => c.url).sort()).toEqual([
+      "http://localhost:8085/admin/orders?site=tuvi&page=2",
+      "http://localhost:8085/admin/refund-requests",
+      "http://localhost:8085/admin/stats?site=tuvi",
+      "http://localhost:8085/admin/unmatched-transactions",
+    ]);
+  });
+
+  it("is not found on the payments page for a non-admin", async () => {
+    m.getViewer.mockResolvedValue(admin(false));
+    await expect(PaymentsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
+    expect(calls).toEqual([]);
   });
 });
 
@@ -102,6 +131,7 @@ describe("admin actions", () => {
     expect(JSON.parse(calls[0].raw ?? "{}")).toEqual({ order_code: "TV7K3M9P" });
     expect(state).toEqual({ ok: "Đã gán giao dịch #7 cho đơn TV7K3M9P." });
     expect(JSON.stringify(state)).not.toContain(TOKEN);
+    expect(m.revalidatePath).toHaveBeenCalledWith("/vi/quan-tri/thanh-toan");
     expect(m.revalidatePath).toHaveBeenCalledWith("/vi/quan-tri");
   });
 

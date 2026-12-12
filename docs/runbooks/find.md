@@ -40,9 +40,9 @@ Danh sách đầy đủ của web-find: `services/web-find/README.md`.
 - find-svc: `mvn -q verify -pl services/find-svc -am` (build, test, Spotless, ngưỡng coverage).
 - web-find (không cài Node, dùng Docker):
   ```sh
-  docker run --rm -v "$PWD/services/web-find:/app" -w /app node:22-alpine sh -c "npm ci && npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle"
+  docker run --rm -v "$PWD:/src:ro" -v npmcache:/root/.npm node:22-alpine sh -c "mkdir -p /w && cd /src && tar cf - --exclude=node_modules --exclude=.next package.json package-lock.json packages services/web services/web-astro services/web-find | tar xf - -C /w && cd /w && npm ci && cd services/web-find && npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle"
   ```
-- E2E web-find: `npm run e2e` trong `services/web-find`, chạy trong ảnh Playwright (`mcr.microsoft.com/playwright:v1.65.1-noble`) như `docs/runbooks/web.md`.
+- E2E web-find: `npm run e2e` trong `services/web-find` (npm workspace: `npm ci` ở gốc repo, chép mã nguồn chứ không bind-mount), chạy trong ảnh Playwright (`mcr.microsoft.com/playwright:v1.65.1-noble`) như `docs/runbooks/web.md`.
 
 ## 5. Việc chờ anh (Tuấn)
 1. **Tên miền** cho Find Anything. Sau đó mới đăng ký prod (`scripts/new-service.sh --prod find-svc` và web-find), seal secret, đặt `FIND_WEB_BASE_URL`, `WEB_FIND_ORIGIN`, `COOKIE_SECURE=1`.

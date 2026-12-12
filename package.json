@@ -1,0 +1,14 @@
+{
+  "name": "platform-web",
+  "private": true,
+  "description": "npm workspace of the Next.js web apps and their shared core (packages/web-core): one lockfile for all of them.",
+  "workspaces": [
+    "packages/web-core",
+    "services/web",
+    "services/web-astro",
+    "services/web-find"
+  ],
+  "overrides": {
+    "postcss": "^8.5.23"
+  }
+}

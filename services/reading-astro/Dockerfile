@@ -8,6 +8,7 @@ WORKDIR /src
 COPY .mvn/ .mvn/
 COPY pom.xml ./
 COPY libs/java/platform-starter/pom.xml libs/java/platform-starter/
+COPY libs/java/llm-core/pom.xml libs/java/llm-core/
 COPY libs/java/reading-core/pom.xml libs/java/reading-core/
 COPY services/order-svc/pom.xml services/order-svc/
 COPY services/reading-tuvi/pom.xml services/reading-tuvi/
@@ -17,7 +18,7 @@ COPY services/reading-astro/pom.xml services/reading-astro/
 COPY services/find-svc/pom.xml services/find-svc/
 # new-service: java-poms (scripts/new-service.sh adds a COPY line per reactor module above this line)
 RUN mvn -q -B -pl services/reading-astro -am package -DskipTests -Dspring-boot.repackage.skip=true \
- && rm -rf libs/java/platform-starter/target libs/java/reading-core/target services/*/target
+ && rm -rf libs/java/*/target services/*/target
 COPY . .
 RUN mvn -q -B -pl services/reading-astro -am package -DskipTests \
  && cp services/reading-astro/target/reading-astro-*.jar /tmp/app.jar \
@@ -30,6 +31,13 @@ ADD --chmod=644 https://github.com/open-telemetry/opentelemetry-java-instrumenta
 RUN echo "${OTEL_AGENT_SHA256}  /otel/opentelemetry-javaagent.jar" | sha256sum -c -
 
 FROM eclipse-temurin:21-jre
+# The base image lags behind Ubuntu security updates (Trivy image scan, e.g. glibc CVE-2026-136270): apply the
+# published fixes. The layer is cached, so bump OS_PATCH_DATE to pull in newer fixes when Trivy reports one.
+ARG OS_PATCH_DATE=2026-12-11
+RUN echo "os patches as of ${OS_PATCH_DATE}" \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=agent /otel/opentelemetry-javaagent.jar /otel/opentelemetry-javaagent.jar

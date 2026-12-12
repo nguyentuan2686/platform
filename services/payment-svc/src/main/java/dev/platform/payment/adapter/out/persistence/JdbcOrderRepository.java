@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /** Plain JdbcClient persistence; joins the caller's transaction. */
 public class JdbcOrderRepository implements OrderRepositoryPort {
 
-  private static final String COLUMNS =
+  static final String COLUMNS =
       "id, code, account_id, site, product_code, chart_profile_id, amount, currency, provider,"
           + " status, provider_ref, note, created_at, expires_at, paid_at";
 
@@ -126,7 +126,7 @@ public class JdbcOrderRepository implements OrderRepositoryPort {
         .update();
   }
 
-  private static Order map(ResultSet rs, int rowNum) throws SQLException {
+  static Order map(ResultSet rs, int rowNum) throws SQLException {
     return Order.restore(
         rs.getObject("id", UUID.class),
         new OrderCode(rs.getString("code")),
