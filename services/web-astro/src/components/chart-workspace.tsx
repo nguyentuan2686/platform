@@ -1,16 +1,30 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { SegmentedInput } from "@platform/web-core/ui/SegmentedInput";
 import { api, message, RequestProblem } from "@/lib/client";
 import type { Chart, Place, Profile, Reading } from "@/lib/astro";
+import { apiTimeToHm, dmyToIso, hmToApi, isoToDmy } from "@/lib/birth-input";
 import { ChartData, Interpretation } from "./chart-data";
 
+/** `date` is typed as dd/mm/yyyy and `time` as hh:mm; the API gets yyyy-mm-dd and HH:mm (lib/birth-input). */
 type Input = { label: string; date: string; time: string; known: boolean; placeText: string; houseSystem: string };
 const empty: Input = { label: "", date: "", time: "", known: true, placeText: "", houseSystem: "placidus" };
+const DATE_SEGMENTS = [
+  { label: "Ngày", placeholder: "dd", len: 2 },
+  { label: "Tháng", placeholder: "mm", len: 2 },
+  { label: "Năm", placeholder: "yyyy", len: 4 },
+];
+const TIME_SEGMENTS = [
+  { label: "Giờ", placeholder: "giờ", len: 2 },
+  { label: "Phút", placeholder: "phút", len: 2 },
+];
 
 export function ChartWorkspace() {
+  const uid = useId();
   const [profile, setProfile] = useState<Profile>();
   const [draft, setDraft] = useState(empty);
+  const [fieldErrors, setFieldErrors] = useState<{ date?: string; time?: string }>({});
   const [place, setPlace] = useState<Place>();
   const [choices, setChoices] = useState<Place[]>([]);
   const [placedError, setPlaceError] = useState("");
@@ -26,7 +40,7 @@ export function ChartWorkspace() {
         const saved = await api<Profile>("profile", "GET", undefined, controller.signal);
         setProfile(saved);
         const [date, time] = saved.birth.birth.split("T");
-        setDraft({ date, time, label: saved.label, known: saved.birth.timeKnown, houseSystem: saved.houseSystem, placeText: saved.birth.placeLabel });
+        setDraft({ date: isoToDmy(date), time: apiTimeToHm(time), label: saved.label, known: saved.birth.timeKnown, houseSystem: saved.houseSystem, placeText: saved.birth.placeLabel });
         setPlace({ id: "saved", name: saved.birth.placeLabel, country: "", region: "", lat: saved.birth.lat, lon: saved.birth.lon, zone: saved.birth.zone });
         const [computed, interpretation] = await Promise.allSettled([
           api<Chart>("chart", "GET", undefined, controller.signal),
@@ -64,12 +78,16 @@ export function ChartWorkspace() {
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const date = dmyToIso(draft.date);
+    const time = draft.known ? hmToApi(draft.time) : { ok: true as const, value: "12:00" };
+    setFieldErrors({ date: date.ok ? undefined : date.error, time: time.ok ? undefined : time.error });
+    if (!date.ok || !time.ok) return;
     if (!place) { setError("Chọn một thành phố từ kết quả tìm kiếm."); return; }
     setBusy(true); setError(""); setChart(undefined); setReading(undefined);
     try {
       const saved = await api<Profile>("profile", "PUT", {
         label: draft.label.trim(), houseSystem: draft.houseSystem,
-        birth: { birth: draft.date + "T" + (draft.known ? draft.time : "12:00"), timeKnown: draft.known,
+        birth: { birth: date.value + "T" + time.value, timeKnown: draft.known,
           lat: place.lat, lon: place.lon, zone: place.zone, placeLabel: draft.placeText },
       });
       setProfile(saved);
@@ -87,22 +105,42 @@ export function ChartWorkspace() {
       <form onSubmit={submit} className="profile-form" aria-busy={busy}>
         <label>Tên hồ sơ<input required maxLength={40} value={draft.label} onChange={(event) => change("label", event.target.value)} /></label>
         <div className="date-row">
-          <label>Ngày sinh<input required type="date" min="1900-01-01" max="2100-12-31" value={draft.date}
-            disabled={profile?.birthLocked} onChange={(event) => change("date", event.target.value)} /></label>
-          <label>Giờ sinh<input required={draft.known} disabled={!draft.known || profile?.birthLocked} type="time" value={draft.time}
-            onChange={(event) => change("time", event.target.value)} /></label>
+          <div className="field" role="group" aria-labelledby={`${uid}-date-l`}>
+            <span id={`${uid}-date-l`}>Ngày sinh</span>
+            <SegmentedInput name="date" idPrefix={`${uid}-date`} sep="/" segments={DATE_SEGMENTS} maxFirst={[3, 1, 9]}
+              value={draft.date} onChange={(value) => { change("date", value); setFieldErrors((e) => ({ ...e, date: undefined })); }}
+              disabled={profile?.birthLocked} invalid={Boolean(fieldErrors.date)}
+              describedBy={fieldErrors.date ? `${uid}-date-e` : `${uid}-date-h`} />
+            {fieldErrors.date ? <p id={`${uid}-date-e`} className="field-error" role="alert">{fieldErrors.date}</p>
+              : <span id={`${uid}-date-h`} className="hint">Ngày/tháng/năm, ví dụ 12031994</span>}
+          </div>
+          <div className="field" role="group" aria-labelledby={`${uid}-time-l`}>
+            <span id={`${uid}-time-l`}>Giờ sinh</span>
+            <SegmentedInput name="time" idPrefix={`${uid}-time`} sep=":" segments={TIME_SEGMENTS} maxFirst={[2, 5]}
+              value={draft.time} onChange={(value) => { change("time", value); setFieldErrors((e) => ({ ...e, time: undefined })); }}
+              disabled={!draft.known || profile?.birthLocked} invalid={Boolean(fieldErrors.time)}
+              describedBy={fieldErrors.time ? `${uid}-time-e` : `${uid}-time-h`} />
+            {fieldErrors.time ? <p id={`${uid}-time-e`} className="field-error" role="alert">{fieldErrors.time}</p>
+              : <span id={`${uid}-time-h`} className="hint">Theo 24 giờ, ví dụ 08:30</span>}
+          </div>
         </div>
         <label className="checkbox"><input type="checkbox" checked={!draft.known} disabled={profile?.birthLocked}
-          onChange={(event) => change("known", !event.target.checked)} /> Tôi không biết giờ sinh</label>
+          onChange={(event) => { change("known", !event.target.checked); setFieldErrors((e) => ({ ...e, time: undefined })); }} /> Tôi không biết giờ sinh</label>
         <label>Nơi sinh<input autoComplete="off" disabled={profile?.birthLocked} value={draft.placeText}
           onChange={(event) => { change("placeText", event.target.value); setPlace(undefined); setChoices([]); setPlaceError(""); }} /></label>
-        {place ? <p className="hint">Múi giờ {place.zone}</p> : placedError ? <p role="status">{placedError}</p> : null}
+        {place ? <p className="hint">Múi giờ {place.zone}</p> : placedError ? <p role="status">{placedError}</p>
+          : <p className="hint">Gõ tên thành phố rồi chọn trong danh sách.</p>}
         {choices.length > 0 && !place && <ul className="places" aria-label="Thành phố tìm thấy">{choices.map((city) => <li key={city.id}>
           <button type="button" onClick={() => {
             setPlace(city); setChoices([]); change("placeText", [city.name, city.region, city.country].filter(Boolean).join(", ").slice(0, 80));
           }}>{city.name} {city.region && "· " + city.region} {city.country && "· " + city.country}</button></li>)}</ul>}
-        <label>Hệ nhà<select value={draft.houseSystem} disabled={profile?.birthLocked} onChange={(event) => change("houseSystem", event.target.value)}>
-          <option value="placidus">Placidus</option><option value="whole-sign">Whole Sign</option><option value="equal">Equal</option></select></label>
+        <details className="advanced">
+          <summary>Tùy chọn nâng cao</summary>
+          <label>Hệ nhà<select value={draft.houseSystem} disabled={profile?.birthLocked} aria-describedby={`${uid}-house-h`}
+            onChange={(event) => change("houseSystem", event.target.value)}>
+            <option value="placidus">Placidus</option><option value="whole-sign">Whole Sign</option><option value="equal">Equal</option></select></label>
+          <p id={`${uid}-house-h`} className="hint">Cách chia bầu trời thành 12 nhà. Không chắc thì giữ Placidus.</p>
+        </details>
         <button className="button" disabled={busy}>{busy ? "Đang tải…" : "Lưu và lập bản đồ sao"}</button>
       </form>
       <p className="disclaimer">Dữ liệu thành phố từ <a href="https://www.geonames.org/">GeoNames</a>.</p>

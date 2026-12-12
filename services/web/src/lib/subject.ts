@@ -5,7 +5,7 @@
  * The name input has no `name` attribute, so the server action never receives it.
  */
 import { resolveBirthDate, type InputCalendar } from "@/lib/birthForm";
-import { formatDmy } from "@/lib/dateInput";
+import { formatDmy } from "@platform/web-core/dateInput";
 import { GENDER_LABELS, ZONES } from "@/lib/labels";
 import { solarToLunar, yearCanChi } from "@/lib/lunar";
 import type { Gender } from "@/lib/types";
