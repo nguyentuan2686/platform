@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Chart } from "./astro";
-import { balance, bigThree, dominant, itemHeading } from "./chart-summary";
+import { balance, bigThree, degMin, dominant, itemHeading } from "./chart-summary";
 
 const chart: Chart = {
   timeKnown: true, houseSystem: "placidus", moonSignUncertain: false,
@@ -60,5 +60,13 @@ describe("chart summary", () => {
     expect(itemHeading({ key: "k", kind: "planet-sign", body: "Venus", sign: "Leo", text: "t" }))
       .toEqual({ glyph: "♀", text: "Sao Kim ở Sư Tử" });
     expect(itemHeading({ key: "k", kind: "frame", text: "t" }, chart)).toBeUndefined();
+  });
+});
+
+describe("degMin", () => {
+  it("keeps the whole degree of the cards and adds minutes", () => {
+    expect(degMin(23.97)).toBe("23°58′");
+    expect(degMin(9.05)).toBe("9°03′");
+    expect(degMin(0)).toBe("0°00′");
   });
 });

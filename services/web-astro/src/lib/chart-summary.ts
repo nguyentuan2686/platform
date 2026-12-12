@@ -96,3 +96,9 @@ export function itemHeading(item: ReadingItem, chart?: Chart): { glyph: string; 
       return undefined;
   }
 }
+
+/** 23.97 -> "23°58′": the whole degree matches the cards and headings, the minutes add precision. */
+export function degMin(deg: number) {
+  const whole = Math.floor(deg);
+  return whole + "°" + String(Math.floor((deg - whole) * 60)).padStart(2, "0") + "′";
+}

@@ -1,5 +1,5 @@
 import { planetSymbols, zodiac, type Chart, type Reading } from "@/lib/astro";
-import { balance, bigThree, degree, dominant, itemHeading, type Balance } from "@/lib/chart-summary";
+import { balance, bigThree, degMin, degree, dominant, itemHeading, type Balance } from "@/lib/chart-summary";
 import { Wheel } from "./wheel";
 
 /** Symbols get the text presentation selector so they never turn into colour emoji; letters (AC) stay as they are. */
@@ -58,7 +58,7 @@ export function ChartData({ chart }: { chart: Chart }) {
     <details><summary>Bảng vị trí hành tinh</summary><table><thead><tr><th scope="col">Thiên thể</th><th scope="col">Cung</th><th scope="col">Độ</th>{chart.timeKnown && <th scope="col">Nhà</th>}</tr></thead>
       <tbody>{chart.bodies.map((body) => <tr key={body.key}><th scope="row">{planetSymbols[body.key]?.[1] ?? body.key}{body.retrograde && " ℞"}</th>
         <td>{chart.moonSignUncertain && body.key === "Moon" ? "Chưa xác định" : zodiac.find(([key]) => key === body.sign)?.[1] ?? body.sign}</td>
-        <td>{chart.moonSignUncertain && body.key === "Moon" ? "—" : body.deg.toFixed(1) + "°"}</td>
+        <td>{chart.moonSignUncertain && body.key === "Moon" ? "—" : degMin(body.deg)}</td>
         {chart.timeKnown && <td>{body.house ?? "—"}</td>}</tr>)}</tbody></table></details>
   </section>;
 }
