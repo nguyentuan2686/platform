@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { HeroSky } from "@/components/sky";
 import { Wheel } from "@/components/wheel";
 import { enabledLocales, isLocale, url, type Route } from "@/i18n/locales";
 import { socialImage } from "@/lib/public-metadata";
@@ -45,7 +46,7 @@ export default async function Home({ params }: Input) {
     { route: "qa", symbol: "✧", copy: "Đặt câu hỏi dựa trên bản đồ sao cá nhân." },
   ];
   return <>
-    <section className="hero"><div className="container hero-inner">
+    <section className="hero"><HeroSky /><div className="container hero-inner">
       <div className="hero-copy"><h1>{t("headline")}</h1><p>{t("description")}</p>
         <div className="actions"><Link prefetch={false} className="button" href={url(locale,"chart")}>{t("start")}</Link>
           <Link prefetch={false} className="button secondary" href={url(locale,"zodiac")}>{t("explore")}</Link></div></div>
