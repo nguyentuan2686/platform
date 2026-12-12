@@ -84,6 +84,11 @@ class ReadingIT {
     assertThat(result.path("houseFallback").asString()).isEqualTo("whole-sign");
     var sun = find("astro:planet=Sun:sign=Aries");
     assertThat(result.path("sections").get(1).path("text").asString()).isEqualTo(sun);
+    var sunItem = result.path("sections").get(1).path("items").get(0);
+    assertThat(sunItem.path("kind").asString()).isEqualTo("planet-sign");
+    assertThat(sunItem.path("body").asString()).isEqualTo("Sun");
+    assertThat(sunItem.path("text").asString()).isEqualTo(sun);
+    assertThat(sunItem.has("house")).isFalse();
     assertThat(response.body())
         .doesNotContain("1990-04-02", "68.82", "private-fixture", "source_ref");
     assertThat(reading("basic", "{\"lang\":\"vi\"}", "known", INTERNAL).body())
@@ -109,6 +114,7 @@ class ReadingIT {
     assertThat(result.path("moonIngress").path("at").asString()).isEqualTo("16:25");
     assertThat(result.path("notices").get(0).path("code").asString()).isEqualTo("solar-house");
     assertThat(result.path("sections").get(5).path("status").asString()).isEqualTo("limited");
+    assertThat(result.path("sections").get(5).has("items")).isFalse();
 
     var unknown = reading("basic", "{\"lang\":\"vi\"}", "unknown", INTERNAL);
     assertThat(unknown.statusCode()).isEqualTo(200);

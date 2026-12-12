@@ -72,9 +72,119 @@ class ReadingServiceTest {
     assertThat(reading.sections())
         .extracting(ReadingService.Section::id)
         .containsExactly("opening", "sun", "moon", "planets", "angles", "houses", "aspects");
-    assertThat(reading.sections().getLast())
-        .isEqualTo(
-            new ReadingService.Section("aspects", "limited", "Góc vuông.\n\nThiếu nội dung."));
+    var aspects = reading.sections().getLast();
+    assertThat(aspects.status()).isEqualTo("limited");
+    assertThat(aspects.text()).isEqualTo("Góc vuông.\n\nThiếu nội dung.");
+    assertThat(aspects.items())
+        .containsExactly(
+            new ReadingService.Item(
+                "astro:aspect=Moon-square-Sun",
+                "aspect",
+                null,
+                null,
+                null,
+                null,
+                "Moon",
+                "Sun",
+                "square",
+                "Góc vuông."));
+  }
+
+  @Test
+  void items_carry_found_passages_with_their_subject_and_skip_missing_ones() {
+    var knowledge =
+        Map.of(
+            "astro:frame=basic_opening", "Mở đầu.",
+            "astro:frame=missing_knowledge", "Thiếu nội dung.",
+            "astro:planet=Sun:sign=Aries", "Mặt Trời Bạch Dương.",
+            "astro:planet=Venus:sign=Leo", "Kim Tinh Sư Tử.",
+            "astro:planet=Sun:house=10", "Mặt Trời nhà 10.",
+            "astro:angle=Asc:sign=Libra", "Mọc Thiên Bình.",
+            "astro:aspect=Saturn-trine-Sun", "Tam hợp.");
+    var reading =
+        new ReadingService(key -> Optional.ofNullable(knowledge.get(key)))
+            .basic(
+                new Natal(
+                    true,
+                    false,
+                    "placidus",
+                    null,
+                    List.of(
+                        new Body("Sun", "Aries", 10),
+                        new Body("Moon", "Gemini", 12),
+                        new Body("Venus", "Leo", 11),
+                        new Body("Mars", "Virgo", 12)),
+                    "Libra",
+                    "Cancer",
+                    List.of(
+                        new Aspect("Sun", "Saturn", "trine"),
+                        new Aspect("Saturn", "Sun", "trine"),
+                        new Aspect("Mars", "Moon", "square"))));
+    var byId = new java.util.HashMap<String, ReadingService.Section>();
+    reading.sections().forEach(section -> byId.put(section.id(), section));
+
+    assertThat(byId.get("opening").items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.kind()).isEqualTo("frame");
+              assertThat(item.text()).isEqualTo("Mở đầu.");
+            });
+    assertThat(byId.get("sun").status()).isEqualTo("available");
+    assertThat(byId.get("sun").items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.key()).isEqualTo("astro:planet=Sun:sign=Aries");
+              assertThat(item.kind()).isEqualTo("planet-sign");
+              assertThat(item.body()).isEqualTo("Sun");
+              assertThat(item.sign()).isEqualTo("Aries");
+              assertThat(item.house()).isNull();
+            });
+    assertThat(byId.get("moon").items()).isEmpty();
+    assertThat(byId.get("moon").text()).isEqualTo("Thiếu nội dung.");
+    assertThat(byId.get("planets").status()).isEqualTo("limited");
+    assertThat(byId.get("planets").text()).isEqualTo("Kim Tinh Sư Tử.\n\nThiếu nội dung.");
+    assertThat(byId.get("planets").items())
+        .extracting(ReadingService.Item::body, ReadingService.Item::text)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple("Venus", "Kim Tinh Sư Tử."));
+    assertThat(byId.get("houses").items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.kind()).isEqualTo("planet-house");
+              assertThat(item.body()).isEqualTo("Sun");
+              assertThat(item.house()).isEqualTo(10);
+              assertThat(item.sign()).isNull();
+            });
+    assertThat(byId.get("angles").items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.kind()).isEqualTo("angle-sign");
+              assertThat(item.angle()).isEqualTo("Asc");
+              assertThat(item.sign()).isEqualTo("Libra");
+            });
+    assertThat(byId.get("aspects").items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.key()).isEqualTo("astro:aspect=Saturn-trine-Sun");
+              assertThat(item.a()).isEqualTo("Saturn");
+              assertThat(item.b()).isEqualTo("Sun");
+              assertThat(item.aspect()).isEqualTo("trine");
+            });
+  }
+
+  @Test
+  void daily_sections_carry_no_items() {
+    var reading =
+        service.today(
+            LocalDate.of(2026, 12, 3),
+            "UTC",
+            new Transits(new Moon("Gemini", 12.5, 4, "natal", "full"), null, List.of()));
+
+    assertThat(reading.sections()).allSatisfy(section -> assertThat(section.items()).isNull());
   }
 
   @Test
