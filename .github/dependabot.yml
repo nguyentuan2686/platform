@@ -107,6 +107,9 @@ updates:
     directory: /services/find-svc
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release (supply-chain cooldown; security updates are not delayed).
+    cooldown:
+      default-days: 7
     # Java 21 LTS is a platform constraint: JDK/JRE major upgrades go through an ADR, not Dependabot.
     ignore:
       - dependency-name: eclipse-temurin

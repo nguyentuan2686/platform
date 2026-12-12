@@ -32,7 +32,20 @@ docker compose -f deploy/local/docker-compose.yml --profile app up -d --build --
 Danh sách đầy đủ của web-find: `services/web-find/README.md`.
 
 ## 3. Secret
-- Prod (sau khi có tên miền): `find-svc-secrets` gồm `DB_USER`, `DB_PASSWORD`, `INTERNAL_API_TOKEN`, `FIND_DOC_PEPPER`; seal bằng `scripts/seal-secrets.sh` theo `deploy/k8s/overlays/prod/secrets.tsv`, không bao giờ vào Git. Lưu bản gốc `FIND_DOC_PEPPER` trong password manager: mất pepper là mất khả năng đối chiếu số giấy tờ đã đăng.
+- Prod (sau khi có tên miền), ba secret, seal bằng `scripts/seal-secrets.sh` theo `deploy/k8s/overlays/prod/secrets.tsv`, không bao giờ vào Git:
+  - `find-svc-secrets` (ns `apps`): `DB_USER`, `DB_PASSWORD`, `INTERNAL_API_TOKEN`, `FIND_DOC_PEPPER`.
+  - `postgres-find-secrets` (ns `data`): `FIND_DB_PASSWORD`. **Phải bằng `DB_PASSWORD` của find-svc** (cùng mật khẩu của user `find`; Postgres đọc tên `FIND_DB_PASSWORD`, find-svc đọc tên `DB_PASSWORD`).
+  - `web-find-secrets` (ns `apps`): `INTERNAL_API_TOKEN`, `TURNSTILE_SITE_KEY`. `INTERNAL_API_TOKEN` giống nhau ở find-svc, web-find và identity-svc.
+- Lưu bản gốc `FIND_DOC_PEPPER` trong password manager: mất pepper là mất khả năng đối chiếu số giấy tờ đã đăng.
+- **Tạo user và database `find` trên prod bằng tay, trước khi seal và deploy find-svc.** `deploy/k8s/platform/postgres/init-db.sh` chỉ chạy khi PGDATA còn trống (lần khởi tạo đầu), nên với Postgres đã chạy thì secret `postgres-find-secrets` không tự tạo gì. Chạy trong pod Postgres (đặt `FIND_DB_PASSWORD` thành mật khẩu đã sinh, cùng giá trị với `DB_PASSWORD`):
+  ```sh
+  kubectl -n data exec -i postgres-0 -- sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres' <<SQL
+  CREATE USER find WITH PASSWORD '$FIND_DB_PASSWORD';
+  CREATE DATABASE find OWNER find;
+  SQL
+  ```
+  (Tên pod, user quản trị và namespace: kiểm tra bằng `kubectl -n data get pods` và `deploy/k8s/platform/postgres/init-db.sh`.)
+- Gộp PR này làm pod Postgres prod khởi động lại một lần (thêm `envFrom` tùy chọn `postgres-find-secrets`); chờ một lúc ngắn dịch vụ không kết nối được DB, rồi tự phục hồi.
 - Bản test cho local nằm trong `deploy/local/docker-compose.yml` và `deploy/local/.env.example`, không phải secret thật.
 
 ## 4. Smoke và kiểm tra
