@@ -1,0 +1,43 @@
+[
+  {"code": "dog", "label": "Chó", "synonyms": ["chó", "con chó", "cún", "cún con", "cậu vàng", "chó con", "chó cưng", "dog", "puppy", "chó cảnh", "chó nhà"],
+   "breeds": [
+     {"code": "dog.poodle", "label": "Poodle", "synonyms": ["poodle", "chó poodle", "toy poodle", "mini poodle", "tiny poodle"]},
+     {"code": "dog.corgi", "label": "Corgi", "synonyms": ["corgi", "chó corgi", "welsh corgi", "corgi chân ngắn"]},
+     {"code": "dog.golden", "label": "Golden Retriever", "synonyms": ["golden", "golden retriever", "chó golden"]},
+     {"code": "dog.husky", "label": "Husky", "synonyms": ["husky", "chó husky", "siberian husky", "husky mắt xanh"]},
+     {"code": "dog.alaska", "label": "Alaska", "synonyms": ["alaska", "chó alaska", "alaskan malamute", "malamute"]},
+     {"code": "dog.pomeranian", "label": "Phốc sóc", "synonyms": ["phốc sóc", "pomeranian", "chó phốc sóc", "phốc", "chó phốc", "pom", "chó pom"]},
+     {"code": "dog.pug", "label": "Pug", "synonyms": ["pug", "chó pug", "chó mặt xệ"]},
+     {"code": "dog.local", "label": "Chó ta / chó cỏ", "synonyms": ["chó ta", "chó cỏ", "chó lai", "chó mực", "chó vện", "chó phú quốc", "chó xoáy"]},
+     {"code": "dog.german_shepherd", "label": "Becgie", "synonyms": ["becgie", "béc giê", "berger", "chó becgie", "german shepherd", "malinois", "chó nghiệp vụ"]},
+     {"code": "dog.chihuahua", "label": "Chihuahua", "synonyms": ["chihuahua", "chó chihuahua"]},
+     {"code": "dog.shiba", "label": "Shiba", "synonyms": ["shiba", "shiba inu", "chó shiba", "akita", "chó nhật"]},
+     {"code": "dog.samoyed", "label": "Samoyed", "synonyms": ["samoyed", "chó samoyed"]},
+     {"code": "dog.labrador", "label": "Labrador", "synonyms": ["labrador", "chó labrador", "labrador retriever", "chó lab"]},
+     {"code": "dog.bulldog", "label": "Bulldog", "synonyms": ["bulldog", "bull pháp", "bull anh", "chó bull", "french bulldog", "pitbull", "pit bull", "chó pitbull"]},
+     {"code": "dog.maltese", "label": "Maltese / Shih Tzu", "synonyms": ["maltese", "chó maltese", "bichon", "bichon frise", "shih tzu", "chó shih tzu", "yorkshire", "chó yorkshire"]}
+   ]},
+  {"code": "cat", "label": "Mèo", "synonyms": ["mèo", "con mèo", "miu", "mèo con", "mèo cưng", "cat", "kitten", "mèo nhà", "mèo cảnh"],
+   "breeds": [
+     {"code": "cat.british_shorthair", "label": "Anh lông ngắn", "synonyms": ["anh lông ngắn", "aln", "british shorthair", "mèo anh lông ngắn", "mèo aln", "mèo anh"]},
+     {"code": "cat.british_longhair", "label": "Anh lông dài", "synonyms": ["anh lông dài", "ald", "british longhair", "mèo anh lông dài", "mèo ald"]},
+     {"code": "cat.persian", "label": "Ba Tư", "synonyms": ["ba tư", "persian", "mèo ba tư", "mèo mặt tịt", "exotic shorthair", "mèo exotic"]},
+     {"code": "cat.munchkin", "label": "Munchkin (chân ngắn)", "synonyms": ["munchkin", "mèo munchkin", "mèo chân ngắn", "mèo chân lùn"]},
+     {"code": "cat.scottish_fold", "label": "Tai cụp", "synonyms": ["tai cụp", "scottish fold", "mèo tai cụp", "mèo scottish", "scottish"]},
+     {"code": "cat.siamese", "label": "Xiêm", "synonyms": ["xiêm", "mèo xiêm", "siamese", "mèo siamese", "mèo thái"]},
+     {"code": "cat.local", "label": "Mèo ta", "synonyms": ["mèo ta", "mèo vàng", "mèo mướp", "mèo tam thể", "mèo mun", "mèo đen", "mèo trắng", "mèo cam", "mèo xám", "mèo khoang", "mèo vằn", "mèo hoang", "mèo lai", "mèo tabby"]},
+     {"code": "cat.bengal", "label": "Bengal", "synonyms": ["bengal", "mèo bengal", "mèo báo"]},
+     {"code": "cat.ragdoll", "label": "Ragdoll", "synonyms": ["ragdoll", "mèo ragdoll"]},
+     {"code": "cat.maine_coon", "label": "Maine Coon", "synonyms": ["maine coon", "mèo maine coon", "mainecoon"]},
+     {"code": "cat.sphynx", "label": "Sphynx (không lông)", "synonyms": ["sphynx", "mèo sphynx", "mèo không lông", "mèo trụi lông"]},
+     {"code": "cat.american_shorthair", "label": "Mỹ lông ngắn", "synonyms": ["american shorthair", "mèo mỹ lông ngắn", "mèo mỹ"]},
+     {"code": "cat.russian_blue", "label": "Nga xanh", "synonyms": ["nga xanh", "russian blue", "mèo nga"]}
+   ]},
+  {"code": "bird", "label": "Chim", "synonyms": ["chim", "con chim", "chim cảnh", "chim cưng", "bird", "chim non", "chim lồng", "chào mào", "chim chào mào", "họa mi", "chim họa mi", "sáo", "chim sáo", "khướu", "chim khướu", "bồ câu", "chim bồ câu", "chim yến", "chim sẻ", "vành khuyên", "chích chòe", "chim cu gáy", "cu gáy", "yểng", "nhồng", "chim cút"],
+   "breeds": [
+     {"code": "bird.parrot", "label": "Vẹt", "synonyms": ["vẹt", "con vẹt", "chim vẹt", "vẹt cảnh", "vẹt xám", "vẹt macaw", "macaw", "cockatiel", "vẹt yến phụng", "yến phụng", "vẹt senegal", "vẹt lovebird", "lovebird", "vẹt conure", "conure", "vẹt cockatoo", "cockatoo", "vẹt african grey", "african grey"]}
+   ]},
+  {"code": "rabbit", "label": "Thỏ", "synonyms": ["thỏ", "con thỏ", "thỏ cảnh", "thỏ cưng", "rabbit", "bunny", "thỏ lùn", "thỏ tai cụp", "thỏ hà lan"], "breeds": []},
+  {"code": "hamster", "label": "Hamster / chuột cảnh", "synonyms": ["hamster", "chuột hamster", "chuột cảnh", "chuột bạch", "chuột lang", "sóc cảnh", "nhím cảnh", "sóc bay"], "breeds": []},
+  {"code": "other", "label": "Khác", "synonyms": ["thú cưng khác", "vật nuôi khác", "rùa", "con rùa", "rắn", "thằn lằn", "tắc kè", "cá cảnh", "cá koi", "cá betta", "ếch", "khỉ", "heo cảnh", "lợn cảnh", "dê", "ngựa", "chồn", "chồn hương", "cáo", "gà cảnh", "vịt cảnh"], "breeds": []}
+]

@@ -64,7 +64,7 @@ public class EntitlementUseCase implements EntitlementGrantPort {
    * waits for its link is never read). Nothing from the request takes part.
    */
   private boolean isAdmin(UUID accountId, Site site) {
-    if (admins.empty() || site != Site.TUVI) {
+    if (admins.empty() || site == Site.ASTRO) {
       return false;
     }
     return admins.isAdmin(
@@ -80,8 +80,9 @@ public class EntitlementUseCase implements EntitlementGrantPort {
   public void signupBonus(UUID accountId) {
     tx.executeWithoutResult(
         status -> {
-          if (ledger.lockAccount(accountId).isEmpty()) {
-            throw new AccountNotFoundException();
+          Site site = ledger.lockAccount(accountId).orElseThrow(AccountNotFoundException::new);
+          if (site == Site.FIND) {
+            return; // Find has no credits: no signup bonus.
           }
           ledger.append(
               new LedgerPort.NewEntry(
@@ -136,6 +137,10 @@ public class EntitlementUseCase implements EntitlementGrantPort {
           Site site = ledger.lockAccount(accountId).orElseThrow(AccountNotFoundException::new);
           if (expectedSite != null && expectedSite != site) {
             throw new AccountNotFoundException();
+          }
+          if (site == Site.FIND) {
+            // Find has no credits or paid questions: nothing to spend, nothing to refund.
+            throw new CreditConflictException("not_available");
           }
           Enum<?>[] topics = site == Site.ASTRO ? AstroTopic.values() : Topic.values();
           if (Arrays.stream(topics).noneMatch(value -> value.name().equals(topic))) {

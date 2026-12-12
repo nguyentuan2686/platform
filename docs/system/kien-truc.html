@@ -29,10 +29,12 @@
       <ol>
         <li><a href="#web">web</a></li>
         <li><a href="#web-astro">web-astro</a></li>
+        <li><a href="#web-find">web-find</a></li>
         <li><a href="#identity">identity-svc</a></li>
         <li><a href="#payment">payment-svc</a></li>
         <li><a href="#reading-tuvi">reading-tuvi</a></li>
         <li><a href="#reading-astro">reading-astro</a></li>
+        <li><a href="#find-svc">find-svc</a></li>
         <li><a href="#chart">chart-svc</a></li>
         <li><a href="#astro-chart">astro-chart-svc</a></li>
         <li><a href="#notify">notify-svc</a></li>
@@ -57,10 +59,12 @@
     <tbody>
       <tr><td><a href="#web">web</a></td><td>Next.js</td><td>3000 (local 3001)</td><td>không</td><td>không</td><td><span class="pill ok">có</span></td></tr>
       <tr><td><a href="#web-astro">web-astro</a></td><td>Next.js</td><td>3002</td><td>không</td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
+      <tr><td><a href="#web-find">web-find</a></td><td>Next.js</td><td>3003</td><td>không</td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
       <tr><td><a href="#identity">identity-svc</a></td><td>Java</td><td>8084</td><td><code>identity</code></td><td>nhận <code>payments.payment-succeeded.v1</code></td><td><span class="pill ok">có</span></td></tr>
       <tr><td><a href="#payment">payment-svc</a></td><td>Java</td><td>8085</td><td><code>payment</code></td><td>phát <code>payments.payment-succeeded.v1</code> (outbox)</td><td><span class="pill ok">có</span></td></tr>
       <tr><td><a href="#reading-tuvi">reading-tuvi</a></td><td>Java</td><td>8083</td><td><code>reading_tuvi</code></td><td>không</td><td><span class="pill ok">có</span></td></tr>
       <tr><td><a href="#reading-astro">reading-astro</a></td><td>Java</td><td>8087</td><td><code>reading_astro</code></td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
+      <tr><td><a href="#find-svc">find-svc</a></td><td>Java</td><td>8088</td><td><code>find</code></td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
       <tr><td><a href="#chart">chart-svc</a></td><td>Rust</td><td>8082</td><td>không (hàm thuần)</td><td>không</td><td><span class="pill ok">có</span></td></tr>
       <tr><td><a href="#astro-chart">astro-chart-svc</a></td><td>Rust</td><td>8086</td><td>không</td><td>không</td><td><span class="pill warn">chưa</span></td></tr>
       <tr><td><a href="#notify">notify-svc</a></td><td>Rust</td><td>8081</td><td><code>notify</code></td><td>nhận <code>orders.order-placed.v1</code> và <code>payments.payment-succeeded.v1</code></td><td><span class="pill ok">có</span></td></tr>
@@ -130,8 +134,11 @@
   <h3 id="web-astro">web-astro (Next.js, <code>services/web-astro</code>) <span class="pill warn">chưa lên prod</span></h3>
   <p>Trang chiêm tinh "Người Giữ Sao" (next-intl, bản <code>/vi</code> xem trước, tắt index). Cổng 3002, gọi identity (gửi <code>X-Site: astro</code>), astro-chart-svc, reading-astro, payment. Cookie phiên <code>__Host-astro_sid</code>. CI chạy test và Lighthouse nhưng không publish ảnh (<code>publish: false</code>).</p>
 
+  <h3 id="web-find">web-find (Next.js, <code>services/web-find</code>) <span class="pill warn">chưa lên prod</span></h3>
+  <p>Web của Find Anything (tìm người, giấy tờ thất lạc; <a href="luong.html#find">Luồng → Find Anything</a>). Cổng 3003, gọi identity (gửi <code>X-Site: find</code>) và find-svc; cookie phiên <code>__Host-find_sid</code> trên prod (<code>find_sid</code> chỉ khi COOKIE_SECURE=0). Thuộc npm workspace ở gốc repo nhưng chưa dùng <code>@platform/web-core</code>. CI chạy lint, typecheck, test, build, e2e; chưa publish ảnh (<code>publish: false</code>).</p>
+
   <h3 id="identity">identity-svc (Java, :8084, DB <code>identity</code>)</h3>
-  <p><b>Việc:</b> khách, tài khoản, phiên, đăng nhập (mật khẩu, Google, Facebook; magic link vẫn còn endpoint nhưng web không dùng), hồ sơ sinh (mã hóa), chia sẻ lá số, sổ lượt và thẻ. Hai trang (<code>tuvi</code>, <code>astro</code>) tách tài khoản theo header <code>X-Site</code>. Mọi endpoint cần <code>X-Internal-Token</code> (chỉ <code>/health/**</code> mở).</p>
+  <p><b>Việc:</b> khách, tài khoản, phiên, đăng nhập (mật khẩu, Google, Facebook; magic link vẫn còn endpoint nhưng web không dùng), hồ sơ sinh (mã hóa), chia sẻ lá số, sổ lượt và thẻ. Ba trang (<code>tuvi</code>, <code>astro</code>, <code>find</code>) tách tài khoản theo header <code>X-Site</code>. Mọi endpoint cần <code>X-Internal-Token</code> (chỉ <code>/health/**</code> mở).</p>
   <div class="tbl"><table>
     <thead><tr><th>Nhóm</th><th>Endpoint</th></tr></thead>
     <tbody>
@@ -184,6 +191,9 @@
 
   <h3 id="reading-astro">reading-astro (Java, :8087, DB <code>reading_astro</code>) <span class="pill warn">chưa lên prod</span></h3>
   <p>Bản chiêm tinh của reading: <code>POST /astro/readings/basic</code>, <code>/astro/readings/today</code>, và Hỏi đáp "Người Giữ Sao" (<code>/astro/qa/...</code>, chỉ bật khi <code>QA_ENABLED=true</code>). Gọi astro-chart-svc và identity. Dùng một provider OpenAI-compatible qua <code>QA_PROVIDER</code> (<code>none</code>/<code>fake</code>/<code>openai</code>) và <code>QA_OPENAI_*</code>, không dùng <code>LLM_PROVIDERS</code>. Migration V1 kho, V2 Q&amp;A, V3 <code>qa_free_call</code>. Có trong overlay e2e (kind), không có trong overlay prod.</p>
+
+  <h3 id="find-svc">find-svc (Java, :8088, DB <code>find</code>) <span class="pill warn">chưa lên prod</span></h3>
+  <p>Hồ sơ người đăng, tin của bốn lĩnh vực, khóa đối chiếu số giấy tờ bằng HMAC (số gốc không lưu; env <code>FIND_DOC_PEPPER</code>), ảnh (xóa EXIF), danh mục tỉnh thành và từ khóa. Dùng identity <code>GET /internal/accounts/{id}/contact</code> từ M4 (thông báo email); M1 chưa gọi. Hợp đồng <code>contracts/openapi/find-svc.yaml</code>; có trong overlay e2e (kind), không có trong overlay prod. Vận hành: <code>docs/runbooks/find.md</code>.</p>
 
   <h3 id="chart">chart-svc (Rust, :8082, không DB)</h3>
   <p><code>POST /tuvi/chart</code> (lá số 12 cung) và <code>POST /tuvi/daily</code> (lưu niên, lưu nguyệt, lưu nhật). Env: <code>PORT</code>, <code>OTEL_*</code>. Không Kafka.</p>

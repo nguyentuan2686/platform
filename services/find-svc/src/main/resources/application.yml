@@ -1,0 +1,35 @@
+server:
+  port: ${PORT:8088}
+
+spring:
+  application:
+    name: find-svc
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/find}
+    username: ${DB_USER:find}
+    password: ${DB_PASSWORD:}
+    hikari:
+      connection-timeout: 3000
+  servlet:
+    multipart:
+      # Post images: 10 MB per file (ImagePolicy.MAX_INPUT_BYTES); a bigger request is a 413 problem.
+      max-file-size: 10MB
+      max-request-size: 11MB
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-reading-dup-tree-key: true
+      fail-on-trailing-tokens: true
+
+platform:
+  internal-token: ${INTERNAL_API_TOKEN:}
+
+identity-svc:
+  url: ${IDENTITY_SVC_URL:http://localhost:8084}
+
+find:
+  # Salt for document-number hashes; required non-blank at startup (a local/e2e value lives in the env files).
+  doc-pepper: ${FIND_DOC_PEPPER:}
+
+# Health probes (/health/live, /health/ready), JSON logs and Problem Details come from platform-starter.
+# OTLP export is configured by the OpenTelemetry agent from OTEL_EXPORTER_OTLP_ENDPOINT.

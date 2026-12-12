@@ -18,6 +18,9 @@ class SiteMailTest {
     assertThat(SiteMail.path(Site.ASTRO, Kind.MAGIC_LINK)).isEqualTo("/login/verify");
     assertThat(SiteMail.path(Site.ASTRO, Kind.VERIFY_EMAIL)).isEqualTo("/account/verify-email");
     assertThat(SiteMail.path(Site.ASTRO, Kind.PASSWORD_RESET)).isEqualTo("/login/reset-password");
+    assertThat(SiteMail.path(Site.FIND, Kind.MAGIC_LINK)).isEqualTo("/login/verify");
+    assertThat(SiteMail.path(Site.FIND, Kind.VERIFY_EMAIL)).isEqualTo("/account/verify-email");
+    assertThat(SiteMail.path(Site.FIND, Kind.PASSWORD_RESET)).isEqualTo("/login/reset-password");
   }
 
   @Test

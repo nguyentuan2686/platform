@@ -89,6 +89,43 @@ class SiteSchemaIT {
   }
 
   @Test
+  void find_accounts_and_usernames_are_separate_from_tuvi() {
+    UUID tuvi = account("tuvi", "same@x.vn");
+    UUID find = account("find", "same@x.vn");
+    UUID findOther = account("find", null);
+    String insert =
+        "insert into account_credential (account_id, site, username, password_hash)"
+            + " values (?, ?, ?, 'hash')";
+
+    jdbc.update(insert, tuvi, "tuvi", "shared-name");
+    jdbc.update(insert, find, "find", "shared-name");
+
+    assertThat(tuvi).isNotEqualTo(find);
+    assertThatThrownBy(() -> account("find", "same@x.vn"))
+        .satisfies(e -> assertThat(sqlState(e)).isEqualTo(UNIQUE_VIOLATION));
+    assertThatThrownBy(() -> jdbc.update(insert, findOther, "find", "SHARED-NAME"))
+        .satisfies(e -> assertThat(sqlState(e)).isEqualTo(UNIQUE_VIOLATION));
+    for (String table :
+        new String[] {
+          "guest",
+          "session",
+          "magic_link",
+          "oidc_login",
+          "account_identity",
+          "page_view_day",
+          "visitor_day"
+        }) {
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from pg_constraint where conrelid = ?::regclass"
+                      + " and contype = 'c' and pg_get_constraintdef(oid) like '%find%'",
+                  Long.class, table))
+          .as(table)
+          .isEqualTo(1L);
+    }
+  }
+
+  @Test
   void an_unknown_site_is_a_check_violation() {
     assertThatThrownBy(() -> account("moon", "moon@x.vn"))
         .satisfies(e -> assertThat(sqlState(e)).isEqualTo(CHECK_VIOLATION));

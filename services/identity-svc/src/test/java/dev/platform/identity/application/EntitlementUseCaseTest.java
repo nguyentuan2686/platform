@@ -114,6 +114,19 @@ class EntitlementUseCaseTest {
   }
 
   @Test
+  void find_has_no_credits_no_signup_bonus_and_refuses_consume() {
+    UUID find = ledger.newAccount(Site.FIND);
+
+    useCase.signupBonus(find);
+
+    assertThat(useCase.view(new Subject.Account(find)).credits()).isZero();
+    assertThat(useCase.ledger(new Subject.Account(find))).isEmpty();
+    assertThatThrownBy(() -> useCase.consume(find, UUID.randomUUID(), "TinhCach"))
+        .isInstanceOf(CreditConflictException.class)
+        .hasMessageContaining("not_available");
+  }
+
+  @Test
   void signup_bonus_is_granted_once() {
     useCase.signupBonus(account);
     useCase.signupBonus(account);

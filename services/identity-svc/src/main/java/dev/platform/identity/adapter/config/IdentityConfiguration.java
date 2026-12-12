@@ -20,6 +20,7 @@ import dev.platform.identity.adapter.out.persistence.JdbcSessionRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcShareRepository;
 import dev.platform.identity.adapter.out.persistence.JdbcThrottleRepository;
 import dev.platform.identity.adapter.out.turnstile.TurnstileAdapter;
+import dev.platform.identity.application.AccountContactUseCase;
 import dev.platform.identity.application.AccountMergePort;
 import dev.platform.identity.application.AccountNotFoundException;
 import dev.platform.identity.application.AccountRecoveryUseCase;
@@ -116,8 +117,8 @@ class IdentityConfiguration {
   }
 
   /**
-   * The sender, link base and brand of each site's mails. Fails startup when an astro value is
-   * blank: astro mails must never go out from the tử vi sender or link to the tử vi site.
+   * The sender, link base and brand of each site's mails. Fails startup when an astro or find value
+   * is blank: their mails must never go out from another site's sender or link to its site.
    */
   @Bean
   SiteMailSettings siteMailSettings(
@@ -125,21 +126,48 @@ class IdentityConfiguration {
       @Value("${identity.mail.from}") String from,
       @Value("${identity.astro.web-base-url:}") String astroWebBaseUrl,
       @Value("${identity.astro.mail-from:}") String astroFrom,
-      @Value("${identity.astro.brand:Star Keeper}") String astroBrand) {
-    return siteMail(webBaseUrl, from, astroWebBaseUrl, astroFrom, astroBrand);
+      @Value("${identity.astro.brand:Star Keeper}") String astroBrand,
+      @Value("${identity.find.web-base-url:}") String findWebBaseUrl,
+      @Value("${identity.find.mail-from:}") String findFrom,
+      @Value("${identity.find.brand:Find Anything}") String findBrand) {
+    return siteMail(
+        webBaseUrl,
+        from,
+        astroWebBaseUrl,
+        astroFrom,
+        astroBrand,
+        findWebBaseUrl,
+        findFrom,
+        findBrand);
   }
 
   static SiteMailSettings siteMail(
-      String webBaseUrl, String from, String astroWebBaseUrl, String astroFrom, String astroBrand) {
+      String webBaseUrl,
+      String from,
+      String astroWebBaseUrl,
+      String astroFrom,
+      String astroBrand,
+      String findWebBaseUrl,
+      String findFrom,
+      String findBrand) {
     requireSet(astroWebBaseUrl, "ASTRO_WEB_BASE_URL");
     requireSet(astroFrom, "ASTRO_MAIL_FROM");
     requireSet(astroBrand, "ASTRO_BRAND");
+    requireSet(findWebBaseUrl, "FIND_WEB_BASE_URL");
+    requireSet(findFrom, "FIND_MAIL_FROM");
+    requireSet(findBrand, "FIND_BRAND");
     if (astroFrom.strip().equalsIgnoreCase(from.strip())) {
       throw new IllegalStateException("ASTRO_MAIL_FROM must differ from MAIL_FROM");
     }
+    if (findFrom.strip().equalsIgnoreCase(from.strip())
+        || findFrom.strip().equalsIgnoreCase(astroFrom.strip())) {
+      throw new IllegalStateException(
+          "FIND_MAIL_FROM must differ from MAIL_FROM and ASTRO_MAIL_FROM");
+    }
     return new SiteMailSettings(
         new SiteMail(from, URI.create(webBaseUrl), null),
-        new SiteMail(astroFrom.strip(), URI.create(astroWebBaseUrl.strip()), astroBrand.strip()));
+        new SiteMail(astroFrom.strip(), URI.create(astroWebBaseUrl.strip()), astroBrand.strip()),
+        new SiteMail(findFrom.strip(), URI.create(findWebBaseUrl.strip()), findBrand.strip()));
   }
 
   private static void requireSet(String value, String env) {
@@ -192,6 +220,11 @@ class IdentityConfiguration {
   }
 
   @Bean
+  AccountContactUseCase accountContactUseCase(AccountRepositoryPort accounts) {
+    return new AccountContactUseCase(accounts);
+  }
+
+  @Bean
   AccountMergePort accountMerge(
       AccountRepositoryPort accounts, ProfileUseCase tuvi, AstroProfileUseCase astro) {
     return (guestId, accountId) -> {
@@ -199,6 +232,9 @@ class IdentityConfiguration {
       switch (site) {
         case ASTRO -> astro.mergeGuest(guestId, accountId);
         case TUVI -> tuvi.mergeGuest(guestId, accountId);
+        case FIND -> {
+          // Find has no guest data to carry over.
+        }
       }
     };
   }
@@ -255,8 +291,10 @@ class IdentityConfiguration {
   AdminPolicy adminPolicy(
       @Value("${identity.admin.usernames:}") String usernames,
       @Value("${identity.admin.emails:}") String emails,
+      @Value("${identity.admin.find-usernames:}") String findUsernames,
+      @Value("${identity.admin.find-emails:}") String findEmails,
       @Value("${identity.admin.daily-cap:200}") int dailyCap) {
-    AdminPolicy policy = AdminPolicy.parse(usernames, emails, dailyCap);
+    AdminPolicy policy = AdminPolicy.parse(usernames, emails, findUsernames, findEmails, dailyCap);
     if (!policy.empty()) {
       log.info("admin accounts configured {}", policy);
     }
@@ -335,7 +373,8 @@ class IdentityConfiguration {
       @Value("${identity.oidc.google.client-id}") String clientId,
       @Value("${identity.oidc.google.client-secret}") String clientSecret,
       @Value("${identity.oidc.google.redirect-uris}") String redirectUris,
-      @Value("${identity.oidc.google.astro-redirect-uris}") String astroRedirectUris) {
+      @Value("${identity.oidc.google.astro-redirect-uris}") String astroRedirectUris,
+      @Value("${identity.oidc.google.find-redirect-uris:}") String findRedirectUris) {
     return new OidcLoginUseCase(
         accounts,
         sessions,
@@ -345,7 +384,13 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        Map.of(Site.TUVI, redirects(redirectUris), Site.ASTRO, redirects(astroRedirectUris)),
+        Map.of(
+            Site.TUVI,
+            redirects(redirectUris),
+            Site.ASTRO,
+            redirects(astroRedirectUris),
+            Site.FIND,
+            redirects(findRedirectUris)),
         tx,
         credentials);
   }
@@ -366,7 +411,8 @@ class IdentityConfiguration {
       @Value("${identity.oidc.facebook.dialog-url}") String dialog,
       @Value("${identity.oidc.facebook.graph-url}") String graph,
       @Value("${identity.oidc.facebook.redirect-uris}") String redirectUris,
-      @Value("${identity.oidc.facebook.astro-redirect-uris}") String astroRedirectUris) {
+      @Value("${identity.oidc.facebook.astro-redirect-uris}") String astroRedirectUris,
+      @Value("${identity.oidc.facebook.find-redirect-uris:}") String findRedirectUris) {
     return new OidcLoginUseCase(
         accounts,
         sessions,
@@ -376,7 +422,13 @@ class IdentityConfiguration {
         grants,
         clock,
         random,
-        Map.of(Site.TUVI, redirects(redirectUris), Site.ASTRO, redirects(astroRedirectUris)),
+        Map.of(
+            Site.TUVI,
+            redirects(redirectUris),
+            Site.ASTRO,
+            redirects(astroRedirectUris),
+            Site.FIND,
+            redirects(findRedirectUris)),
         tx,
         credentials);
   }

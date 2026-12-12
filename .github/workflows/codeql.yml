@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # java-kotlin: the Java services and libs; javascript-typescript: web, web-astro, packages/web-core;
+        # java-kotlin: the Java services and libs; javascript-typescript: web, web-astro, web-find, packages/web-core;
         # actions: the GitHub workflows themselves (injection, over-broad permissions).
         language: [java-kotlin, javascript-typescript, actions]
     steps:

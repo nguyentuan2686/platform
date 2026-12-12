@@ -25,3 +25,11 @@ CREATE USER reading_astro WITH PASSWORD :'reading_astro_pw';
 CREATE DATABASE reading_astro OWNER reading_astro;
 SQL
 fi
+
+if [ -n "${FIND_DB_PASSWORD:-}" ]; then
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
+    -v find_pw="$FIND_DB_PASSWORD" <<'SQL'
+CREATE USER find WITH PASSWORD :'find_pw';
+CREATE DATABASE find OWNER find;
+SQL
+fi

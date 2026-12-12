@@ -1,0 +1,10 @@
+[
+  {"code": "material.leather", "label": "Da", "synonyms": ["da", "da thật", "da bò", "da cá sấu", "da lộn", "da pu", "giả da", "leather", "da trăn", "da dê", "da cừu"]},
+  {"code": "material.fabric", "label": "Vải", "synonyms": ["vải", "vải bố", "vải dù", "vải canvas", "canvas", "vải jean", "jean", "vải len", "len", "vải cotton", "cotton", "vải nỉ", "nỉ", "vải thun", "vải lụa", "lụa", "vải ren", "ren", "vải nhung", "nhung", "vải voan", "voan", "vải dạ", "vải kaki", "kaki"]},
+  {"code": "material.plastic", "label": "Nhựa", "synonyms": ["nhựa", "nhựa cứng", "nhựa dẻo", "plastic", "silicon", "silicone", "acrylic", "mica", "cao su", "rubber", "xốp", "mút"]},
+  {"code": "material.metal", "label": "Kim loại", "synonyms": ["kim loại", "sắt", "thép", "inox", "nhôm", "hợp kim", "titan", "titanium", "thép không gỉ", "kẽm", "metal", "gang", "carbon", "cacbon", "sợi carbon"]},
+  {"code": "material.gold", "label": "Vàng (trang sức)", "synonyms": ["vàng 24k", "vàng 18k", "vàng 14k", "vàng 10k", "vàng 9999", "vàng tây", "vàng ta", "vàng trắng", "vàng thật", "gold plated", "mạ vàng", "dát vàng", "vàng 610", "vàng 750"]},
+  {"code": "material.silver", "label": "Bạc (trang sức)", "synonyms": ["bạc 925", "bạc ta", "bạc thật", "bạc ý", "bạc thái", "bạc mạ vàng", "mạ bạc", "sterling silver", "bạc nguyên chất", "bạc 999"]},
+  {"code": "material.wood", "label": "Gỗ", "synonyms": ["gỗ", "gỗ thật", "gỗ sồi", "gỗ óc chó", "gỗ trắc", "gỗ hương", "gỗ lim", "gỗ tre", "tre", "trúc", "mây tre đan", "gỗ cẩm", "gỗ mun", "gỗ thông", "wood", "bamboo"]},
+  {"code": "material.glass", "label": "Thủy tinh / kính", "synonyms": ["thủy tinh", "pha lê", "thủy tinh cường lực", "cường lực", "glass", "gốm", "gốm sứ", "đá quý", "ngọc", "ngọc trai", "thạch anh", "đá phong thủy", "đá thạch anh", "ngọc bích", "ngọc lục bảo", "kim cương", "ruby", "sapphire", "đá cz", "cz", "đá mắt hổ", "mã não", "hổ phách", "san hô", "obsidian", "đá obsidian", "đá thiên nhiên", "đá tự nhiên", "đá mặt trăng", "đá moonstone"]}
+]

@@ -32,6 +32,7 @@
     <li><a href="#nam-cua-con">7. Năm 2027 của riêng con</a></li>
     <li><a href="#chia-se">8. Chia sẻ lá số</a></li>
     <li><a href="#xoa">9. Xóa dữ liệu</a></li>
+    <li><a href="#find">10. Find Anything</a></li>
   </ol>
 </nav>
 
@@ -306,6 +307,17 @@
     </tbody>
   </table></div>
   <p>Tự động xóa và thời hạn lưu: xem <a href="bao-mat.html#luu-giu">Bảo mật → Lưu giữ và xóa</a>.</p>
+</section>
+
+<section id="find">
+  <h2><span class="no">10</span>Find Anything (tìm người, giấy tờ) <span class="pill warn">chưa lên prod</span></h2>
+  <p>Sản phẩm thứ ba, đăng tin tìm người và tìm giấy tờ thất lạc. Chỉ có trong compose (profile <code>app</code>), CI và kind e2e; chưa có overlay prod, chờ anh mua tên miền. Đặc tả: <code>docs/superpowers/specs/2026-12-12-find-anything-design.md</code>, vận hành: <code>docs/runbooks/find.md</code>.</p>
+  <ul>
+    <li><b><code>web-find</code></b> (Next.js, :3003): BFF, cookie <code>__Host-find_sid</code> trên prod (<code>find_sid</code> chỉ khi COOKIE_SECURE=0), PWA manifest. Trang chủ, bốn danh sách theo lĩnh vực, chi tiết tin, đăng tin hai bước, "của tôi", hồ sơ, đăng nhập/đăng ký, trang liên kết email, chính sách, điều khoản, cảm ơn (chỗ giữ cho mã QR donate). Gửi <code>X-Site: find</code> cho identity-svc.</li>
+    <li><b><code>find-svc</code></b> (Java, :8088, DB <code>find</code>): hồ sơ (tuổi tối thiểu 16+/18+ theo lĩnh vực), tin của bốn lĩnh vực, khóa đối chiếu số giấy tờ bằng HMAC (số gốc không lưu; bí mật <code>FIND_DOC_PEPPER</code>), ảnh bị xóa EXIF, danh mục tỉnh thành (34 mới, 63 cũ), từ điển từ khóa. Hợp đồng <code>contracts/openapi/find-svc.yaml</code>; smoke <code>scripts/smoke-find.sh</code> chạy trong kind e2e.</li>
+    <li><b><code>identity-svc</code> trang <code>find</code></b>: migration V12, cấu hình <code>FIND_*</code> (mail, OIDC, admin), <code>GET /internal/accounts/{id}/contact</code> (find-svc dùng từ M4 cho thông báo email; M1 chưa gọi). Thống kê quản trị đọc được trang này bằng <code>?site=find</code>.</li>
+  </ul>
+  <p>Secret (khi lên prod): <code>find-svc-secrets</code> (DB_USER, DB_PASSWORD, INTERNAL_API_TOKEN, FIND_DOC_PEPPER), <code>web-find-secrets</code> (INTERNAL_API_TOKEN, TURNSTILE_SITE_KEY) và <code>postgres-find-secrets</code> (FIND_DB_PASSWORD, phải bằng DB_PASSWORD của find-svc; <code>init-db.sh</code> chỉ chạy khi PGDATA trống nên user và db <code>find</code> trên prod tạo tay, xem runbook). <code>INTERNAL_API_TOKEN</code> giống nhau ở find-svc, web-find và identity-svc. Mất hoặc đổi pepper thì khóa đối chiếu cũ không khớp nữa.</p>
 </section>
 <div class="pager"><a href="kien-truc.html">← Kiến trúc</a><a href="bao-mat.html">Bảo mật, riêng tư, secret →</a></div>
 </main>

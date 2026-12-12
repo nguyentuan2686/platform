@@ -135,15 +135,15 @@ java_renders_and_registers() {
   once "$c" '  - ../../base/demo-java' deploy/k8s/overlays/e2e/kustomization.yaml
   once "$c" "{name: $owner/demo-java, newName: demo-java, newTag: e2e}" deploy/k8s/overlays/e2e/kustomization.yaml
   not_in_prod "$c" demo-java
-  for f in order-svc reading-tuvi reading-astro identity-svc payment-svc demo-java; do
+  for f in order-svc reading-tuvi reading-astro identity-svc payment-svc find-svc demo-java; do
     once "$c" 'COPY services/demo-java/pom.xml services/demo-java/' "services/$f/Dockerfile"
   done
-  for m in libs/java/platform-starter libs/java/llm-core libs/java/reading-core services/order-svc services/reading-tuvi services/reading-astro services/identity-svc services/payment-svc; do
+  for m in libs/java/platform-starter libs/java/llm-core libs/java/reading-core services/order-svc services/reading-tuvi services/reading-astro services/identity-svc services/payment-svc services/find-svc; do
     once "$c" "COPY $m/pom.xml $m/" services/demo-java/Dockerfile
   done
   ! grep -q demo-java "$scr/Cargo.toml" "$scr/Cargo.lock" || fail "$c" "java registered in Cargo.toml/Cargo.lock"
   markers_intact "$c"
-  only_changed "$c" '^(services/demo-java/|deploy/k8s/base/demo-java/|contracts/openapi/demo-java\.yaml$|pom\.xml$|\.github/workflows/(ci|_k8s-e2e)\.yml$|\.github/dependabot\.yml$|deploy/local/docker-compose\.yml$|deploy/k8s/overlays/e2e/kustomization\.yaml$|services/(order-svc|reading-tuvi|reading-astro|identity-svc|payment-svc)/Dockerfile$)'
+  only_changed "$c" '^(services/demo-java/|deploy/k8s/base/demo-java/|contracts/openapi/demo-java\.yaml$|pom\.xml$|\.github/workflows/(ci|_k8s-e2e)\.yml$|\.github/dependabot\.yml$|deploy/local/docker-compose\.yml$|deploy/k8s/overlays/e2e/kustomization\.yaml$|services/(order-svc|reading-tuvi|reading-astro|identity-svc|payment-svc|find-svc)/Dockerfile$)'
   grep -q -- '--prod demo-java' "$tmp/out" || fail "$c" "checklist does not name the --prod follow-up: $(cat "$tmp/out")"
   echo "ok $c"
 }

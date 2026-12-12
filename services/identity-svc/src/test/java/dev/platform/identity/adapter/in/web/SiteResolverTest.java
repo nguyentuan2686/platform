@@ -76,7 +76,7 @@ class SiteResolverTest {
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.type").value("urn:problem:validation-error"))
         .andExpect(jsonPath("$.errors[0].field").value("X-Site"))
-        .andExpect(jsonPath("$.errors[0].message").value("must be tuvi or astro"))
+        .andExpect(jsonPath("$.errors[0].message").value("must be tuvi, astro or find"))
         .andExpect(jsonPath("$.trace_id").exists());
 
     verify(sessions, never()).resolve(any(), any());

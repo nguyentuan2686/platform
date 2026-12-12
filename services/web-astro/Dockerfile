@@ -8,6 +8,7 @@ COPY package.json package-lock.json ./
 COPY packages/web-core/package.json packages/web-core/
 COPY services/web/package.json services/web/
 COPY services/web-astro/package.json services/web-astro/
+COPY services/web-find/package.json services/web-find/
 # The npm cache survives a registry reset between retries; npm also retries a dropped download itself.
 RUN --mount=type=cache,target=/root/.npm npm ci --workspace services/web-astro --include-workspace-root=false --fetch-retries=5 --fetch-retry-mintimeout=20000 --no-audit --no-fund
 COPY packages/web-core/ packages/web-core/

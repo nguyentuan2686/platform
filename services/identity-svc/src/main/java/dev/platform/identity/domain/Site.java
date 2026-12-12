@@ -5,11 +5,12 @@ import java.util.Optional;
 
 /**
  * The product site a guest, account, session or link belongs to. {@code key} is the stored and wire
- * name; tử vi and astrology keep separate accounts, sessions and credits.
+ * name; tử vi, astrology and find keep separate accounts, sessions and credits.
  */
 public enum Site {
   TUVI("tuvi"),
-  ASTRO("astro");
+  ASTRO("astro"),
+  FIND("find");
 
   private final String key;
 
@@ -21,7 +22,10 @@ public enum Site {
     return key;
   }
 
-  /** The site for an exact key ({@code tuvi} or {@code astro}); empty for anything else. */
+  /**
+   * The site for an exact key ({@code tuvi}, {@code astro} or {@code find}); empty for anything
+   * else.
+   */
   public static Optional<Site> parse(String raw) {
     if (raw == null) {
       return Optional.empty();

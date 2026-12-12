@@ -36,6 +36,11 @@ spec:
             - {name: ASTRO_BRAND, value: "Star Keeper"}
             - {name: ASTRO_OIDC_REDIRECT_URIS, value: ""}
             - {name: ASTRO_OIDC_FACEBOOK_REDIRECT_URIS, value: ""}
+            - {name: FIND_WEB_BASE_URL, value: "https://find.invalid"}
+            - {name: FIND_MAIL_FROM, value: "no-reply@find.invalid"}
+            - {name: FIND_BRAND, value: "Find Anything"}
+            - {name: FIND_OIDC_REDIRECT_URIS, value: ""}
+            - {name: FIND_OIDC_FACEBOOK_REDIRECT_URIS, value: ""}
             # Google login stays off until a client id is configured.
             - {name: OIDC_GOOGLE_CLIENT_ID, value: ""}
             - {name: OIDC_REDIRECT_URIS, value: ""}

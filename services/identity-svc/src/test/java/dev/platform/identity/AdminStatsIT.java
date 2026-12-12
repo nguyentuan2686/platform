@@ -101,6 +101,8 @@ class AdminStatsIT {
     assertThat(body.get("series").get("sign_ins").size()).isEqualTo(30);
     assertThat(body.get("series").get("accounts").get(29).get("day").asString())
         .isEqualTo(VnDays.today(Clock.systemUTC()).toString());
+    assertThat(call("GET", "/admin/stats?site=find", INTERNAL, ADMIN, null).statusCode())
+        .isEqualTo(200);
     assertThat(call("GET", "/admin/stats?site=mars", INTERNAL, ADMIN, null).statusCode())
         .isEqualTo(400);
   }
@@ -152,6 +154,18 @@ class AdminStatsIT {
     assertThat(body.get("top_pages_d30").get(0).has("path")).isTrue();
     assertThat(body.get("devices_d30").has("tablet")).isTrue();
     assertThat(body.get("series").get("visitors").size()).isEqualTo(30);
+    // the find site counts its own page views (V12 widened the site checks)
+    assertThat(
+            call(
+                    "POST",
+                    "/internal/page-views",
+                    INTERNAL,
+                    null,
+                    batch.replace("\"tuvi\"", "\"find\""))
+                .statusCode())
+        .isEqualTo(204);
+    assertThat(call("GET", "/admin/traffic?site=find", INTERNAL, ADMIN, null).statusCode())
+        .isEqualTo(200);
 
     HttpResponse<String> bad =
         call("POST", "/internal/page-views", INTERNAL, null, batch.replace("mobile", "phone"));

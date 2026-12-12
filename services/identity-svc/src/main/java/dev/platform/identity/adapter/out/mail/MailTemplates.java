@@ -24,6 +24,7 @@ final class MailTemplates {
     return switch (site) {
       case TUVI -> tuvi(kind, link);
       case ASTRO -> "en".equals(lang) ? astroEn(kind, brand, link) : astroVi(kind, brand, link);
+      case FIND -> astroVi(kind, brand, link);
     };
   }
 

@@ -146,6 +146,36 @@ class PasswordLoginFlowIT {
   }
 
   @Test
+  void find_signup_is_a_separate_account_with_no_credits() throws Exception {
+    String username = unique();
+    String email = username + "@example.test";
+    String body =
+        "{\"username\":\""
+            + username
+            + "\",\"password\":\""
+            + PW
+            + "\",\"email\":\""
+            + email
+            + "\"}";
+    var tuvi = api.send("POST", "/auth/password/signup", null, body);
+    assertThat(tuvi.statusCode()).isEqualTo(201);
+
+    var find = api.send("POST", "/auth/password/signup", null, body, "find");
+    assertThat(find.statusCode()).isEqualTo(201);
+    String findToken = json(find).get("session_token").asString();
+
+    assertThat(json(find).get("account_id").asString())
+        .isNotEqualTo(json(tuvi).get("account_id").asString());
+    var me = api.send("GET", "/me", findToken, null, "find");
+    assertThat(me.statusCode()).isEqualTo(200);
+    assertThat(json(me).get("kind").asString()).isEqualTo("account");
+    assertThat(api.send("GET", "/me", findToken, null).statusCode()).isEqualTo(401);
+    var balance = api.send("GET", "/me/entitlements", findToken, null, "find");
+    assertThat(balance.statusCode()).isEqualTo(200);
+    assertThat(json(balance).get("credits").asInt()).isZero();
+  }
+
+  @Test
   void signup_login_change_and_recover(CapturedOutput output) throws Exception {
     String name = unique();
     String guest = api.guestToken();

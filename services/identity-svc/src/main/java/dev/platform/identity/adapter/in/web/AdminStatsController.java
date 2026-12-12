@@ -197,13 +197,16 @@ public class AdminStatsController {
         t.devices());
   }
 
-  /** {@code tuvi} (also when absent) or {@code astro}; anything else is a 400 on {@code site}. */
+  /**
+   * {@code tuvi} (also when absent), {@code astro} or {@code find}; anything else is a 400 on
+   * {@code site}.
+   */
   static Site site(String raw) {
     if (raw == null || raw.isEmpty()) {
       return Site.TUVI;
     }
     return Site.parse(raw)
-        .orElseThrow(() -> new InvalidAdminRequestException("site", "must be tuvi or astro"));
+        .orElseThrow(() -> new InvalidAdminRequestException("site", "must be tuvi, astro or find"));
   }
 
   private static int page(String raw) {

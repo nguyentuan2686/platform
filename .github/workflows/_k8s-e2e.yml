@@ -129,6 +129,26 @@ jobs:
           load: true
           tags: web-astro:e2e
           cache-from: type=gha,scope=web-astro-amd64
+      - name: Build find-svc
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/find-svc/Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: find-svc:e2e
+          cache-from: type=gha,scope=find-svc-amd64
+      - name: Build web-find
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/web-find/Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: web-find:e2e
+          cache-from: type=gha,scope=web-find-amd64
       # new-service: e2e-builds (scripts/new-service.sh inserts image builds above this line)
 
       - name: Install kind and kubectl (pinned, sha256 verified)
@@ -148,7 +168,7 @@ jobs:
 
       - name: Load images into kind
         run: |
-          for svc in order-svc notify-svc chart-svc reading-tuvi identity-svc payment-svc web astro-chart-svc reading-astro web-astro; do # new-service: e2e-load
+          for svc in order-svc notify-svc chart-svc reading-tuvi identity-svc payment-svc web astro-chart-svc reading-astro web-astro find-svc web-find; do # new-service: e2e-load
             kind load docker-image "${svc}:e2e"
           done
 

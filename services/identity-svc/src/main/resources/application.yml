@@ -50,6 +50,9 @@ identity:
   admin:
     usernames: ${ADMIN_USERNAMES:}
     emails: ${ADMIN_EMAILS:}
+    # Admins of the find site: its own lists, never mixed with the tử vi ones.
+    find-usernames: ${FIND_ADMIN_USERNAMES:}
+    find-emails: ${FIND_ADMIN_EMAILS:}
     daily-cap: ${ADMIN_DAILY_CAP:200}
     # The owner's read-only stats API (/admin/**, X-Admin-Token, the same value as the web's, from web-secrets).
     # Empty = closed (401).
@@ -70,6 +73,11 @@ identity:
     web-base-url: ${ASTRO_WEB_BASE_URL:http://localhost:3002}
     mail-from: ${ASTRO_MAIL_FROM:no-reply@astro.localhost}
     brand: ${ASTRO_BRAND:Star Keeper}
+  # The find site (Find Anything): same rules; FIND_MAIL_FROM must differ from MAIL_FROM and ASTRO_MAIL_FROM.
+  find:
+    web-base-url: ${FIND_WEB_BASE_URL:http://localhost:3003}
+    mail-from: ${FIND_MAIL_FROM:no-reply@find.localhost}
+    brand: ${FIND_BRAND:Find Anything}
   oidc:
     google:
       issuer: ${OIDC_GOOGLE_ISSUER:https://accounts.google.com}
@@ -79,6 +87,7 @@ identity:
       # Comma-separated exact redirect URIs the web app may use.
       redirect-uris: ${OIDC_REDIRECT_URIS:}
       astro-redirect-uris: ${ASTRO_OIDC_REDIRECT_URIS:}
+      find-redirect-uris: ${FIND_OIDC_REDIRECT_URIS:}
     facebook:
       # Empty app id or secret = Facebook login disabled (503, one WARN at startup). The app id is public.
       app-id: ${OIDC_FACEBOOK_APP_ID:}
@@ -88,6 +97,7 @@ identity:
       # Comma-separated exact redirect URIs the web app may use (https://<APP_DOMAIN>/vi/dang-nhap/facebook).
       redirect-uris: ${OIDC_FACEBOOK_REDIRECT_URIS:}
       astro-redirect-uris: ${ASTRO_OIDC_FACEBOOK_REDIRECT_URIS:}
+      find-redirect-uris: ${FIND_OIDC_FACEBOOK_REDIRECT_URIS:}
   turnstile:
     # Cloudflare Turnstile secret; empty = the bot check is skipped (one WARN at startup).
     secret: ${TURNSTILE_SECRET:}

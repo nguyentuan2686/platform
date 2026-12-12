@@ -18,12 +18,14 @@ import dev.platform.identity.adapter.in.web.FacebookAuthController;
 import dev.platform.identity.adapter.in.web.GoogleAuthController;
 import dev.platform.identity.adapter.in.web.IdentityExceptionHandler;
 import dev.platform.identity.adapter.in.web.IdentityLinkController;
+import dev.platform.identity.adapter.in.web.InternalContactController;
 import dev.platform.identity.adapter.in.web.InternalCreditController;
 import dev.platform.identity.adapter.in.web.MeController;
 import dev.platform.identity.adapter.in.web.PageViewController;
 import dev.platform.identity.adapter.in.web.PasswordAuthController;
 import dev.platform.identity.adapter.in.web.ProfileController;
 import dev.platform.identity.adapter.in.web.ShareController;
+import dev.platform.identity.application.AccountContactUseCase;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
 import dev.platform.identity.application.AdminStatsUseCase;
@@ -109,6 +111,7 @@ import tools.jackson.databind.json.JsonMapper;
   AstroProfileController.class,
   ShareController.class,
   EntitlementController.class,
+  InternalContactController.class,
   InternalCreditController.class,
   PasswordAuthController.class,
   AccountSecurityController.class,
@@ -135,6 +138,7 @@ class ContractTest {
   @MockitoBean AstroProfileUseCase astroProfiles;
   @MockitoBean ShareUseCase shares;
   @MockitoBean EntitlementUseCase entitlements;
+  @MockitoBean AccountContactUseCase contacts;
 
   @MockitoBean(name = "facebookLogin")
   OidcLoginUseCase facebook;
@@ -173,6 +177,7 @@ class ContractTest {
     assertThat(declared)
         .containsExactlyInAnyOrder(
             "POST /guests",
+            "GET /internal/accounts/{id}/contact",
             "POST /auth/magic-links",
             "POST /auth/magic-links/verify",
             "GET /auth/google/authorization",

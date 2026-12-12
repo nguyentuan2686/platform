@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: find-svc
+  labels:
+    app.kubernetes.io/name: find-svc
+    app.kubernetes.io/part-of: platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: find-svc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: find-svc
+        app.kubernetes.io/part-of: platform
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false # no <SVC>_PORT env injection (e.g. SERVER_PORT would override Spring server.port)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: find-svc
+          image: ghcr.io/nguyentuan2686/find-svc
+          ports:
+            - {name: http, containerPort: 8088}
+          env:
+            - {name: PORT, value: "8088"}
+            - {name: DB_URL, value: "jdbc:postgresql://postgres.data.svc.cluster.local:5432/find"}
+            - {name: IDENTITY_SVC_URL, value: "http://identity-svc:8084"}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector.observability.svc.cluster.local:4318"}
+            - {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
+            - {name: OTEL_SERVICE_NAME, value: find-svc}
+            - {name: OTEL_METRIC_EXPORT_INTERVAL, value: "60000"}
+            - {name: OTEL_LOGS_EXPORTER, value: none} # logs reach Loki via the collector's filelog, not OTLP
+            - {name: JAVA_TOOL_OPTIONS, value: "-javaagent:/otel/opentelemetry-javaagent.jar -XX:MaxRAMPercentage=60"}
+          envFrom:
+            - secretRef: {name: find-svc-secrets}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 512Mi}
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 5
+            failureThreshold: 120 # 600 s: several JVMs starting together on the small prod host take >180 s (lesson 2026-12-10)
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

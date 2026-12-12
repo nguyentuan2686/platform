@@ -46,7 +46,11 @@ public final class AuthThrottles {
     }
     return Optional.of(
         keyer.key(
-            (site == Site.TUVI ? "user:" : "user:astro:")
+            (switch (site) {
+                  case TUVI -> "user:";
+                  case ASTRO -> "user:astro:";
+                  case FIND -> "user:find:";
+                })
                 + (name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name)));
   }
 
