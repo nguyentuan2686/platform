@@ -96,6 +96,8 @@ pub fn package_label(code: &str) -> String {
         "CREDIT_5" => "5 lượt",
         "PASS_MONTH" => "gói tháng",
         "PASS_YEAR" => "gói năm",
+        "FAMILY_MONTH" => "gói Gia đình tháng",
+        "FAMILY_YEAR" => "gói Gia đình năm",
         _ => return code.to_owned(),
     };
     format!("{code} ({what})")
@@ -226,6 +228,14 @@ mod tests {
         assert_eq!(package_label("CREDIT_1"), "CREDIT_1 (1 lượt)");
         assert_eq!(package_label("PASS_MONTH"), "PASS_MONTH (gói tháng)");
         assert_eq!(package_label("PASS_YEAR"), "PASS_YEAR (gói năm)");
+        assert_eq!(
+            package_label("FAMILY_MONTH"),
+            "FAMILY_MONTH (gói Gia đình tháng)"
+        );
+        assert_eq!(
+            package_label("FAMILY_YEAR"),
+            "FAMILY_YEAR (gói Gia đình năm)"
+        );
         assert_eq!(package_label("CREDIT_50"), "CREDIT_50");
     }
 
