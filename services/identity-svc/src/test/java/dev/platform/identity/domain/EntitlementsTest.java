@@ -246,7 +246,8 @@ class EntitlementsTest {
   @Test
   void yearAndFamilyYear_familyOnlyPicksFamily() {
     UUID f = UUID.randomUUID();
-    Entitlements e = new Entitlements(0, List.of(year(UUID.randomUUID()), familyYear(f)), List.of());
+    Entitlements e =
+        new Entitlements(0, List.of(year(UUID.randomUUID()), familyYear(f)), List.of());
 
     assertThat(e.decide(NOW, VN, true)).isEqualTo(new ConsumeDecision.Use(CreditSource.PASS, f));
   }
