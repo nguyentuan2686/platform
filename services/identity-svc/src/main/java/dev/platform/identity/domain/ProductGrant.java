@@ -32,6 +32,8 @@ public sealed interface ProductGrant {
       case "CREDIT_5" -> new Credits(5);
       case "PASS_MONTH" -> new Pass(PassKind.MONTH, Duration.ofDays(30), 2);
       case "PASS_YEAR" -> new Pass(PassKind.YEAR, Duration.ofDays(365), null);
+      case "FAMILY_MONTH" -> new Pass(PassKind.FAMILY_MONTH, Duration.ofDays(30), 6);
+      case "FAMILY_YEAR" -> new Pass(PassKind.FAMILY_YEAR, Duration.ofDays(365), null);
       default -> throw new IllegalArgumentException("Unknown product code");
     };
   }

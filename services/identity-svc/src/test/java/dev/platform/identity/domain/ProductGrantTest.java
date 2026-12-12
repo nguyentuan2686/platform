@@ -25,6 +25,14 @@ class ProductGrantTest {
   }
 
   @Test
+  void familyPasses() {
+    assertThat(ProductGrant.of("FAMILY_MONTH"))
+        .isEqualTo(new ProductGrant.Pass(PassKind.FAMILY_MONTH, Duration.ofDays(30), 6));
+    assertThat(ProductGrant.of("FAMILY_YEAR"))
+        .isEqualTo(new ProductGrant.Pass(PassKind.FAMILY_YEAR, Duration.ofDays(365), null));
+  }
+
+  @Test
   void unknown_code_is_rejected_without_echoing_it() {
     assertThatThrownBy(() -> ProductGrant.of("CREDIT_9"))
         .isInstanceOf(IllegalArgumentException.class);

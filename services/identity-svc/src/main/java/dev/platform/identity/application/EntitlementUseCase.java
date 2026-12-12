@@ -5,7 +5,6 @@ import dev.platform.identity.domain.AstroTopic;
 import dev.platform.identity.domain.ConsumeDecision;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.Entitlements;
-import dev.platform.identity.domain.PassKind;
 import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Topic;
@@ -107,9 +106,12 @@ public class EntitlementUseCase implements EntitlementGrantPort {
     List<String> features = new ArrayList<>();
     if (pass != null) {
       features.add("daily_detail");
-      if (pass.kind() == PassKind.YEAR) {
+      if (pass.kind().yearly()) {
         features.add("yearly_reading");
       }
+    }
+    if (e.hasActiveFamily(now)) {
+      features.add("family");
     }
     boolean admin = accounts.siteOf(accountId).map(site -> isAdmin(accountId, site)).orElse(false);
     return new EntitlementView(e.credits(), pass, List.copyOf(features), admin);

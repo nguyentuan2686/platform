@@ -1364,12 +1364,12 @@ components:
           type: [object, 'null']
           required: [kind, ends_at, questions_left]
           properties:
-            kind: {type: string, enum: [MONTH, YEAR]}
+            kind: {type: string, enum: [MONTH, YEAR, FAMILY_MONTH, FAMILY_YEAR]}
             ends_at: {type: string, format: date-time}
             questions_left: {type: [integer, 'null'], description: Null means unlimited.}
         features:
           type: array
-          items: {type: string, enum: [daily_detail, yearly_reading]}
+          items: {type: string, enum: [daily_detail, yearly_reading, family]}
     LedgerEntry:
       type: object
       required: [delta, source, reason, created_at]
@@ -1650,7 +1650,7 @@ components:
                 type: object
                 required: [kind, starts_at, ends_at]
                 properties:
-                  kind: {type: string, enum: [MONTH, YEAR]}
+                  kind: {type: string, enum: [MONTH, YEAR, FAMILY_MONTH, FAMILY_YEAR]}
                   starts_at: {type: string, format: date-time}
                   ends_at: {type: string, format: date-time}
                   questions_included: {type: [integer, 'null']}
