@@ -8,14 +8,17 @@ import "@/styles/auth.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mã khôi phục", robots: { index: false, follow: false } };
 
-/** Shows the one-time recovery code (from a 10-minute cookie scoped to this page) until "Tôi đã lưu". */
+/**
+ * Shows the recovery code (from a 10-minute cookie scoped to this page) until "Tôi đã lưu mã". A reload within
+ * those minutes shows it again, so the copy says exactly that instead of "chỉ hiện một lần" (FB9).
+ */
 export default async function RecoveryCodePage() {
   const code = await readShownRecoveryCode();
   if (!code) {
     return (
       <main className="login">
         <h1 className="h-display">Mã khôi phục</h1>
-        <p className="lead">Mã chỉ hiện một lần và đã được ẩn. Con có thể tạo mã mới trong Tài khoản.</p>
+        <p className="lead">Mã khôi phục không còn hiện ở đây nữa. Nếu chưa kịp lưu, con tạo mã mới trong Tài khoản.</p>
         <Link href="/vi/tai-khoan" className="btn">
           Về Tài khoản
         </Link>
@@ -26,8 +29,9 @@ export default async function RecoveryCodePage() {
     <main className="login">
       <h1 className="h-display">Lưu mã khôi phục</h1>
       <p className="lead">
-        Khi quên mật khẩu, mã này giúp con đặt mật khẩu mới. Mã chỉ hiện <b>một lần</b>: chép lại hoặc chụp màn hình và
-        cất ở nơi an toàn. Mỗi mã dùng được một lần, sau đó con nhận mã mới.
+        Khi quên mật khẩu, mã này giúp con đặt mật khẩu mới. <b>Lưu mã ngay</b>: chép lại hoặc chụp màn hình và cất ở
+        nơi an toàn. Sau khi con bấm “Tôi đã lưu mã” (hoặc sau 10 phút), trang này không hiện lại mã nữa. Mỗi mã dùng
+        được một lần, sau đó con nhận mã mới.
       </p>
       <p className="recovery-code">{code}</p>
       <CopyButton value={code} label="mã khôi phục" />

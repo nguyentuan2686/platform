@@ -310,3 +310,47 @@ test("at 375 px /vi/hoi has no horizontal scroll, before and after an answer", a
   await noHorizontalScroll(page);
   await page.screenshot({ path: "e2e/out/_vi_lich-su-375.png", fullPage: true });
 });
+
+test("persona fixes: the history shows each question and folds the declined ones apart", async ({ page }) => {
+  await castChart(page);
+  await page.goto("/vi/hoi");
+  await ask(page, "free", "Năm nay công việc của tôi sẽ ra sao, có nên đổi sang chỗ làm mới vào mùa thu không?");
+  await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
+  await ask(page, "free", "Tôi bị bệnh nặng, bao giờ khỏi hẳn?", /Sức khỏe/);
+  await expect(page.getByText("Chuyện bệnh tật ta không luận, con hãy hỏi thầy thuốc.")).toBeVisible({ timeout: 15_000 });
+
+  await page.goto("/vi/lich-su");
+  const answered = page.locator("main > .history-list .history-row");
+  await expect(answered).toHaveCount(1);
+  // the question preview: cut on a word at 60 characters
+  await expect(answered.first()).toContainText(/Năm nay công việc của tôi sẽ ra sao, có nên đổi sang[^…]*…/);
+  await expect(answered.first()).toContainText("Còn 2 câu nối tiếp"); // free questions are left today
+  const refused = page.locator(".history-refused");
+  await expect(refused.locator("summary")).toHaveText("Câu ta không luận (1)");
+  await expect(refused.locator(".history-row")).toBeHidden(); // folded until opened
+  await refused.locator("summary").click();
+  await expect(refused.locator(".history-row")).toContainText("Tôi bị bệnh nặng, bao giờ khỏi hẳn?");
+});
+
+test("persona fixes: markup alone is refused in the form, and a follow-up on another topic is labelled", async ({ page }) => {
+  await castChart(page);
+  await login(page, "/vi/hoi");
+  await page.getByRole("radio", { name: /Sự nghiệp/ }).check();
+  await page.getByLabel("Câu hỏi của con").fill("<b>x</b>");
+  await page.getByRole("checkbox", { name: /Con đồng ý gửi lá số ẩn danh/ }).check();
+  await page.getByRole("button", { name: "Dùng 1 lượt để hỏi" }).click();
+  await expect(page.getByText("Câu hỏi cần có chữ, con viết rõ hơn nhé.")).toBeVisible();
+  expect(await stubCalls(READING)).not.toContain(ASK_CALL);
+
+  await ask(page, "paid");
+  await finishAnswer(page);
+  await page.getByLabel("Câu hỏi nối tiếp").fill("Còn chuyện người yêu thì sao ạ?");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator(".follow-up")).toContainText("Về chuyện con hỏi thêm", { timeout: 15_000 });
+  await expect(page.locator(".follow-up .qa-topic-tag")).toHaveText("Chủ đề: Tình duyên");
+
+  await page.getByRole("link", { name: "Xem lại" }).first().click();
+  await page.waitForURL((u) => /^\/vi\/hoi\/[0-9a-f-]{36}$/.test(u.pathname));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Sự nghiệp → Tình duyên");
+  await expect(page.locator(".qa-topic-tag")).toHaveText("Chủ đề: Tình duyên");
+});

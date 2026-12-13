@@ -15,8 +15,19 @@ export type QaReadingSummary = {
   status: QaStatus;
   created_at: string;
   follow_ups_left: number;
+  /** The cleaned question, at most 60 characters cut on a word (optional: older services omit it). */
+  question_preview?: string | null;
+  /** A refused question (no answer): listed apart in the history (optional; else status REFUSED). */
+  refused?: boolean;
 };
-export type QaMessage = { seq: number; question: string; answer: string | null; created_at: string };
+export type QaMessage = {
+  seq: number;
+  question: string;
+  answer: string | null;
+  created_at: string;
+  /** The topic a follow-up was answered under when it moved away from the reading's (optional). */
+  topic?: Topic | null;
+};
 export type QaReading = QaReadingSummary & {
   retry_until: string | null;
   notice: string | null;

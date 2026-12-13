@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   passwordLoginAction,
   signupAction,
@@ -30,10 +30,21 @@ function Alert({ state }: { state: PasswordFormState }) {
 const invalid = (msg?: string, id?: string) =>
   msg ? { "aria-invalid": true as const, "aria-describedby": id } : {};
 
+/**
+ * False until React has hydrated the form: a submit before that would post without the client action and come
+ * back with the typed fields wiped (FB9), so the button waits for it.
+ */
+export function useHydrated(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return ready;
+}
+
 /** "Đăng nhập" with a username and password. */
 export function PasswordLoginForm({ next, siteKey }: { next: string; siteKey: string }) {
   const [state, action, pending] = useActionState<PasswordFormState, FormData>(passwordLoginAction, null);
   const e = state?.errors ?? {};
+  const ready = useHydrated();
   return (
     <form action={action} className="slip" noValidate>
       <Alert state={state} />
@@ -69,8 +80,8 @@ export function PasswordLoginForm({ next, siteKey }: { next: string; siteKey: st
         <FieldError id="err-login-password" msg={e.password} />
       </div>
       <Turnstile siteKey={siteKey} resetKey={state} />
-      <button type="submit" className="btn" disabled={pending}>
-        Đăng nhập
+      <button type="submit" className="btn" disabled={!ready || pending} aria-busy={pending || undefined}>
+        {pending ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
       <p className="fine">
         <Link href="/vi/dang-nhap/khoi-phuc">Quên mật khẩu?</Link>
@@ -83,6 +94,7 @@ export function PasswordLoginForm({ next, siteKey }: { next: string; siteKey: st
 export function SignupForm({ next, siteKey, withEmail }: { next: string; siteKey: string; withEmail: boolean }) {
   const [state, action, pending] = useActionState<PasswordFormState, FormData>(signupAction, null);
   const e = state?.errors ?? {};
+  const ready = useHydrated();
   return (
     <form action={action} className="slip" noValidate>
       <Alert state={state} />
@@ -103,7 +115,8 @@ export function SignupForm({ next, siteKey, withEmail }: { next: string; siteKey
           {...invalid(e.username, "err-signup-username")}
         />
         <FieldError id="err-signup-username" msg={e.username} />
-        <p className="fine">3–30 ký tự: chữ thường không dấu, số, dấu chấm, gạch ngang, gạch dưới.</p>
+        {/* the hint once: an error under the field replaces it */}
+        {!e.username && <p className="fine">3–30 ký tự: chữ thường không dấu, số, dấu chấm, gạch ngang, gạch dưới.</p>}
       </div>
       <div className="field">
         <label htmlFor="signup-password">Mật khẩu</label>
@@ -119,7 +132,7 @@ export function SignupForm({ next, siteKey, withEmail }: { next: string; siteKey
           {...invalid(e.password, "err-signup-password")}
         />
         <FieldError id="err-signup-password" msg={e.password} />
-        <p className="fine">Ít nhất 10 ký tự. Một câu ngắn dễ nhớ là mật khẩu tốt.</p>
+        {!e.password && <p className="fine">Ít nhất 10 ký tự. Một câu ngắn dễ nhớ là mật khẩu tốt.</p>}
       </div>
       <div className="field">
         <label htmlFor="signup-password2">Nhập lại mật khẩu</label>
@@ -152,8 +165,8 @@ export function SignupForm({ next, siteKey, withEmail }: { next: string; siteKey
         </div>
       )}
       <Turnstile siteKey={siteKey} resetKey={state} />
-      <button type="submit" className="btn" disabled={pending}>
-        Tạo tài khoản
+      <button type="submit" className="btn" disabled={!ready || pending} aria-busy={pending || undefined}>
+        {pending ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
       </button>
       <p className="fine">Sau khi tạo, con sẽ nhận một mã khôi phục dùng khi quên mật khẩu. Tặng 1 lượt cho tài khoản mới.</p>
     </form>

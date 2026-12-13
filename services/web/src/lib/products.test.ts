@@ -15,11 +15,11 @@ describe("products", () => {
     expect(productCopy("CREDIT_5")).toEqual({ title: "5 lượt", hint: "23.800đ mỗi lượt" });
     expect(productCopy("PASS_MONTH")).toEqual({
       title: "Thẻ tháng",
-      hint: "30 ngày · 2 lượt hỏi · xem ngày chi tiết (sắp có)",
+      hint: "2 câu hỏi trong 30 ngày · xem ngày chi tiết (sắp có)",
     });
     expect(productCopy("PASS_YEAR")).toEqual({
       title: "Thẻ năm",
-      hint: "365 ngày · hỏi không giới hạn · bài vận năm (sắp có)",
+      hint: "Hỏi không giới hạn trong 365 ngày · bài vận năm (sắp có)",
     });
     expect(PRODUCT_ORDER).toEqual(["CREDIT_1", "CREDIT_5", "PASS_MONTH", "PASS_YEAR"]);
   });

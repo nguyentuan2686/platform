@@ -24,15 +24,15 @@ export function SubjectCard({ birth, hour, editable, compact = false }: { birth:
       <dl className="subject-kv">
         <div>
           <dt>Dương lịch</dt>
-          <dd>{s.solar}</dd>
+          <dd className="subject-num">{s.solar}</dd>
         </div>
         <div>
           <dt>Âm lịch</dt>
-          <dd>{s.lunar.replace(" âm lịch", "")}</dd>
+          <dd className="subject-num">{s.lunar.replace(" âm lịch", "")}</dd>
         </div>
         <div>
           <dt>Giờ sinh</dt>
-          <dd>{s.time}</dd>
+          <dd className="subject-num">{s.time}</dd>
         </div>
         <div>
           <dt>Năm</dt>

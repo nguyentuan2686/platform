@@ -88,6 +88,7 @@ export function useQaStream(initialLeft = 0) {
     let reason = "";
     const track = (e: QaEvent) => {
       if (e.type === "done" || e.type === "refused" || e.type === "queued" || e.type === "busy") phase = e.type;
+      if (e.type === "busy") reason = e.reason; // "limit" tells the caller its free count is stale
       else if (e.type === "error") phase = "error";
       apply(e);
       if (e.type === "meta") onMeta?.({ topic: e.topic, followUpsLeft: e.followUpsLeft });

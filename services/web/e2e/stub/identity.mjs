@@ -397,10 +397,18 @@ export function hasProfile(id) {
   return profiles.has(id);
 }
 
-/** reading-tuvi consuming one credit of the account behind `token`; false when it has none. */
+/**
+ * reading-tuvi consuming one question of the account behind `token`: a running pass with questions left first
+ * (as identity-svc), else a credit; false when it has neither.
+ */
 export function consume(token) {
   const who = token ? sessions.get(token) : undefined;
   const acc = who?.kind === "account" ? findAccount(who.account_id) : undefined;
+  const pass = acc?.pass;
+  if (pass && Date.parse(pass.ends_at) > Date.now() && (pass.questions_left === null || pass.questions_left > 0)) {
+    if (pass.questions_left !== null) pass.questions_left -= 1;
+    return true;
+  }
   if (!acc || acc.credits < 1) return false;
   acc.credits -= 1;
   acc.ledger.push({ delta: -1, source: "CREDIT", reason: "consume", topic: null, created_at: new Date().toISOString() });
