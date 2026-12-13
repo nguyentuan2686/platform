@@ -161,7 +161,7 @@ main.wide { max-width: 1180px; }
 .site-nav { display: none; }
 @media (min-width: 900px) {
   .site-header { gap: 18px; }
-  .site-nav { display: flex; flex: 1; justify-content: center; flex-wrap: wrap; gap: 2px 4px; }
+  .site-nav { display: flex; flex: 1; min-width: 0; justify-content: center; flex-wrap: nowrap; gap: 2px 4px; }
   .site-nav-item { padding: 6px 10px; font-family: var(--plain); font-size: 14px; color: var(--muted); text-decoration: none; border-radius: 999px; white-space: nowrap; }
   .site-nav-item:hover { color: var(--paper); }
   .site-nav-item[aria-current="page"] { color: var(--metal-soft); background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -171,6 +171,12 @@ main.wide { max-width: 1180px; }
   .tabbar { display: none; }
   body { padding-bottom: 0; }
   .guide { bottom: 18px; }
+}
+/* Narrow desktops (900-1099 px): seven items, the brand and the account badge on one line (prod 2026-12-13: the menu
+   wrapped "Tài khoản" onto a second line at 1366 px with an admin badge). */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .site-header { gap: 10px; }
+  .site-nav-item { padding: 6px 7px; font-size: 13px; }
 }
 button.tab { font: inherit; font-size: 12px; background: none; border: 0; cursor: pointer; }
 button.tab[data-current="true"], button.tab[aria-expanded="true"] { color: var(--metal-soft); background: color-mix(in srgb, var(--accent) 22%, transparent); }
