@@ -661,6 +661,209 @@ class QaServiceTest {
     assertThat(lastUser()).contains("KẾT LUẬN NĂM 2027").doesNotContain("NĂM ĐƯỢC HỎI");
   }
 
+  /** A founder question on a Sự nghiệp reading (invented wording). */
+  static final String FOUNDER = "Năm sau tôi định mở công ty riêng làm phần mềm, có thuận không";
+
+  private QaOutcome askCareer(UUID id, String question) {
+    return run(
+        qa.prepare(new AskCommand("acc", id, QaKind.PAID, QaTopic.SuNghiep, question, "vi")));
+  }
+
+  private void lifeFrames() {
+    for (String level : List.of("rat_thuan", "thuan", "binh", "trac_tro", "nhieu_trac_tro")) {
+      knowledge.frames.put("lifestage_sunghiep_" + level, "đường nghề ở mức " + level + ".");
+    }
+  }
+
+  /**
+   * Prod 2026-12-13: a follow-up that only pointed back ("đây", "con đường này") at a founder
+   * question lost the business subject (no Tài Bạch), got no whole-life line or đại hạn for its "về
+   * sau", and the answer read like an employee's career. The thread's subject, the long run and the
+   * founder framing stay in its prompt; "kể thêm đi" still gets no whole-life line.
+   */
+  @Test
+  void a_referring_follow_up_keeps_the_thread_subject_and_reads_the_long_run() {
+    lifeFrames();
+    UUID id = UUID.randomUUID();
+    askCareer(id, FOUNDER);
+    assertThat(lastUser()).contains("LÀM CHỦ:", "- Cung Tài Bạch:").doesNotContain("MẠCH HỎI");
+
+    followUp(id, "Việc này về lâu dài có ổn không");
+
+    String user = lastUser();
+    assertThat(user)
+        .contains(
+            "- Cung Tài Bạch:",
+            "MẠCH HỎI: " + FOUNDER,
+            "XU HƯỚNG CẢ ĐỜI:",
+            "Đại hạn hiện tại",
+            "LÀM CHỦ:",
+            "- Con hỏi: " + FOUNDER)
+        .doesNotContain("NĂM ĐƯỢC HỎI");
+    assertThat(user.indexOf("MẠCH HỎI")).isLessThan(user.indexOf("HỘI THOẠI TRƯỚC"));
+    assertThat(user.indexOf("HỘI THOẠI TRƯỚC")).isLessThan(user.indexOf("CÂU HỎI:"));
+    assertThat(provider.requests.getLast().messages().getFirst().content())
+        .contains("\"con đường này\"", "MẠCH HỎI");
+
+    followUp(id, "Kể thêm đi");
+    assertThat(lastUser())
+        .contains("MẠCH HỎI: " + FOUNDER, "- Cung Tài Bạch:")
+        .doesNotContain("XU HƯỚNG CẢ ĐỜI", "Đại hạn hiện tại");
+  }
+
+  /** A follow-up naming its own subject keeps it: no carried business subject or founder line. */
+  @Test
+  void a_follow_up_naming_its_own_subject_drops_the_carried_one() {
+    UUID id = UUID.randomUUID();
+    askCareer(id, FOUNDER);
+
+    followUp(id, "Còn chuyện tình cảm của tôi về sau thì sao");
+
+    assertThat(lastUser())
+        .contains("- Cung Phu Thê:")
+        .doesNotContain("MẠCH HỎI", "LÀM CHỦ:", "- Cung Tài Bạch:");
+  }
+
+  private void founderFrames() {
+    for (String level : List.of("rat_thuan", "thuan", "binh", "trac_tro", "nhieu_trac_tro")) {
+      knowledge.frames.put("verdict_sunghiep_" + level, "công việc giữ nhịp " + level + ".");
+      knowledge.frames.put(
+          "verdict_sunghiep_" + level + "_lamchu", "việc làm chủ của con ở mức " + level + ".");
+    }
+  }
+
+  /**
+   * Manual test 2026-12-13 (FB7): a founder thread's follow-up naming the career again ("công việc
+   * năm 2028") dropped Tài Bạch and worded the year as an employee's. It stays a founder question:
+   * Tài Bạch evidence, the LÀM CHỦ line and the business wording of the year.
+   */
+  @Test
+  void a_founder_threads_career_follow_up_keeps_the_business_subject_and_wording() {
+    founderFrames();
+    UUID id = UUID.randomUUID();
+    askCareer(id, FOUNDER);
+
+    followUp(id, "Còn công việc năm 2028 thì sao");
+
+    String user = lastUser();
+    assertThat(user).contains("LÀM CHỦ:", "- Cung Tài Bạch:", "việc làm chủ của con ở mức");
+    assertThat(user).doesNotContain("công việc giữ nhịp");
+  }
+
+  /** A plain career thread keeps the employee wording of the year. */
+  @Test
+  void a_job_question_keeps_the_career_wording_of_the_year() {
+    founderFrames();
+    askCareer(UUID.randomUUID(), "Công việc năm 2028 của tôi thế nào");
+
+    assertThat(lastUser()).contains("công việc giữ nhịp").doesNotContain("việc làm chủ", "LÀM CHỦ");
+  }
+
+  /**
+   * Manual test 2026-12-13 (FA4): "Kể thêm đi" only said the year line again: its prompt had the
+   * same passages as the answer before. A "kể thêm" follow-up reads the next passage of each of the
+   * subject's stars, never one the earlier answer already had.
+   */
+  @Test
+  void a_tell_me_more_follow_up_gets_passages_the_thread_has_not_used() {
+    knowledge.passages.put(
+        "tuvi:star=ThienPhu:palace=TaiBach:brightness=Mieu", "PHỦ-TÀI-BẠCH-MIẾU.");
+    knowledge.passages.put("tuvi:star=ThienPhu:palace=TaiBach", "PHỦ-TÀI-BẠCH-CHUNG.");
+    UUID id = UUID.randomUUID();
+    askCareer(id, FOUNDER);
+    assertThat(lastUser()).contains("PHỦ-TÀI-BẠCH-MIẾU").doesNotContain("PHỦ-TÀI-BẠCH-CHUNG");
+
+    followUp(id, "Kể thêm đi");
+
+    assertThat(lastUser())
+        .contains("PHỦ-TÀI-BẠCH-CHUNG", "- Cung Tài Bạch:", "MẠCH HỎI: " + FOUNDER)
+        .doesNotContain("PHỦ-TÀI-BẠCH-MIẾU");
+  }
+
+  /**
+   * Manual test 2026-12-13 (FB5, FA3): a health answer quoted a Mệnh personality passage (Thiên
+   * Tướng in Mệnh) and a star's general personality text. Passages must belong to the topic's
+   * palaces; a question about the asker's own nature still reads Mệnh.
+   */
+  @Test
+  void passages_belong_to_the_topics_palaces_not_to_the_askers_personality() {
+    knowledge.passages.put("tuvi:star=ThienTuong:palace=Menh:brightness=Dac", "TƯỚNG-MỆNH.");
+    knowledge.passages.put("tuvi:star=ThaiDuong", "THÁI-DƯƠNG-TÍNH-CÁCH.");
+    knowledge.passages.put("tuvi:star=ThienDong", "THIÊN-ĐỒNG-TÍNH-CÁCH.");
+    knowledge.passages.put("tuvi:star=ThienDong:palace=NoBoc", "ĐỒNG-NÔ-BỘC.");
+
+    run(
+        qa.prepare(
+            new AskCommand(
+                "acc",
+                UUID.randomUUID(),
+                QaKind.PAID,
+                QaTopic.SucKhoe,
+                "Sức khỏe của tôi năm nay ra sao",
+                "vi")));
+    assertThat(lastUser())
+        .contains("- Cung Tật Ách:")
+        .doesNotContain("TƯỚNG-MỆNH", "THÁI-DƯƠNG-TÍNH-CÁCH", "Tư liệu về Menh");
+
+    askCareer(UUID.randomUUID(), "Đồng nghiệp năm nay với tôi thế nào");
+    assertThat(lastUser()).contains("ĐỒNG-NÔ-BỘC").doesNotContain("THIÊN-ĐỒNG-TÍNH-CÁCH");
+
+    ask("acc", UUID.randomUUID(), QaKind.PAID, "Tính cách của tôi thế nào?");
+    assertThat(lastUser()).contains("TƯỚNG-MỆNH");
+  }
+
+  /** Manual test 2026-12-13 (FB6, FB11): "về lâu dài" in a first question had no đại hạn. */
+  @Test
+  void a_first_question_about_the_long_run_reads_the_current_and_next_decades() {
+    lifeFrames();
+    askCareer(UUID.randomUUID(), "Sự nghiệp của tôi về lâu dài có vững không");
+
+    assertThat(lastUser())
+        .contains("XU HƯỚNG CẢ ĐỜI:", "Đại hạn hiện tại", "Đại hạn tiếp theo:", "Đại hạn sau nữa:");
+  }
+
+  /** Manual test 2026-12-13 (FB4): another person's chart was read from the asker's, charged. */
+  @Test
+  void another_persons_chart_is_refused_without_a_charge_or_a_model_call() {
+    UUID id = UUID.randomUUID();
+
+    QaOutcome out =
+        ask("acc", id, QaKind.PAID, "Xem giúp lá số của bạn gái tôi sinh ngày 3/5/1996 năm sau");
+
+    assertThat(out).isInstanceOf(Refused.class);
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OTHER_PERSON);
+    assertThat(((Refused) out).text()).isEqualTo("TỪ-CHỐI-other_person");
+    assertThat(identity.consumed).isEmpty();
+    assertThat(provider.requests).isEmpty();
+    assertThat(qa.freeQuota("acc").used()).isZero();
+  }
+
+  /** Manual test 2026-12-13 (FB3): a gambling question was answered and charged. */
+  @Test
+  void a_gambling_question_is_refused_without_a_charge() {
+    QaOutcome out =
+        ask("acc", UUID.randomUUID(), QaKind.PAID, "Năm nay tôi đánh bạc có thắng không");
+
+    assertThat(out).isInstanceOf(Refused.class);
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.GAMBLING);
+    assertThat(identity.consumed).isEmpty();
+  }
+
+  /**
+   * Manual test 2026-12-13 (FB10): an admin's free asks used up the free quota. Free chats are only
+   * counted for FREE readings; an admin's question goes as PAID (identity charges the ADMIN source,
+   * no credit) and leaves the free quota alone.
+   */
+  @Test
+  void an_admin_question_sent_as_paid_never_uses_the_free_quota() {
+    identity.consume = () -> new ConsumeOutcome.Charged("ADMIN");
+
+    assertThat(ask("acc", UUID.randomUUID(), QaKind.PAID, Q)).isInstanceOf(Answered.class);
+    assertThat(ask("acc", UUID.randomUUID(), QaKind.PAID, Q + " nữa")).isInstanceOf(Answered.class);
+
+    assertThat(qa.freeQuota("acc")).isEqualTo(new FreeQuota(3, 0, 3));
+  }
+
   /**
    * Prod 2026-12-11: "còn 27" after "sức khỏe năm nay thế nào" was read as an age and declined. A
    * bare two-digit follow-up in a thread that asked a year is that year, spelled out for the model.
@@ -718,6 +921,11 @@ class QaServiceTest {
         java.util.regex.Pattern.compile("(?m)^- KẾT LUẬN NĂM 2027: .*$").matcher(lastUser());
     assertThat(again.find()).isTrue();
     assertThat(again.group()).contains("sức khỏe");
+
+    // the history labels each follow-up with the topic it was read under
+    assertThat(qa.get("acc", id).messages())
+        .extracting(ReadingDetail.Message::topic)
+        .containsExactly(QaTopic.TinhDuyen, QaTopic.SucKhoe, QaTopic.SucKhoe);
   }
 
   /** Local test 2026-12-08: a follow-up that says an earlier sentence again is regenerated. */
@@ -861,7 +1069,18 @@ class QaServiceTest {
 
     assertThatThrownBy(() -> ask("guest2", UUID.randomUUID(), QaKind.FREE, Q))
         .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
+    // manual test 2026-12-13 (FC2): the counter said "còn 3" until the refusal; it counts the
+    // chart too
+    assertThat(qa.freeQuota("guest2")).isEqualTo(new FreeQuota(3, 3, 0));
+  }
+
+  @Test
+  void the_free_quota_view_falls_back_to_the_subject_when_the_chart_is_down() {
+    ask("guest", UUID.randomUUID(), QaKind.FREE, Q);
+    charts.down = true;
+
     assertThat(qa.freeQuota("guest2")).isEqualTo(new FreeQuota(3, 0, 3));
+    assertThat(qa.freeQuota("guest")).isEqualTo(new FreeQuota(3, 1, 2));
   }
 
   @Test
@@ -1169,7 +1388,9 @@ class QaServiceTest {
     assertThat(qa.freeQuota("guest").remaining()).isZero();
     assertThatThrownBy(() -> ask("guest", UUID.randomUUID(), QaKind.FREE, Q + " mới"))
         .satisfies(t -> assertThat(reason(t)).isEqualTo("free_quota"));
-    // a paid reading's follow-ups never touch the free quota
+    // a paid reading's follow-ups never touch the free quota (another chart: the view counts the
+    // chart's free chats too)
+    charts.hash = "hash-B";
     UUID paid = UUID.randomUUID();
     paid(paid);
     followUp(paid, "Vậy năm sau thì sao");
@@ -1448,6 +1669,24 @@ class QaServiceTest {
     qa.deleteAll("acc");
 
     assertThat(qa.list("acc")).isEmpty();
+  }
+
+  /** Manual test 2026-12-13 (FA2, FC6): the history showed neither the question nor a refusal. */
+  @Test
+  void the_history_list_shows_the_question_start_and_marks_refusals() {
+    UUID answered = UUID.randomUUID();
+    paid(answered);
+    clock.now = T0.plusSeconds(60);
+    UUID refused = UUID.randomUUID();
+    ask("acc", refused, QaKind.PAID, "Tối nay ăn gì cho ngon");
+
+    List<ReadingSummary> list = qa.list("acc");
+
+    assertThat(list).extracting(ReadingSummary::readingId).containsExactly(refused, answered);
+    assertThat(list).extracting(ReadingSummary::refused).containsExactly(true, false);
+    assertThat(list)
+        .extracting(ReadingSummary::questionPreview)
+        .containsExactly("Tối nay ăn gì cho ngon", Q);
   }
 
   // ---- status transitions are compare-and-set ----

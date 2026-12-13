@@ -94,7 +94,10 @@ public final class QaContextBuilder {
                   : y);
         });
     List<String> timing =
-        new ArrayList<>(intent.timing() ? TimingLines.lines(chart, keys, currentYear) : List.of());
+        new ArrayList<>(
+            intent.timing()
+                ? TimingLines.lines(chart, keys, currentYear, intent.longRange())
+                : List.of());
     if (topic == QaTopic.VanNam) {
       used.forEach((year, layer) -> timing.add(areasLine(chart, layer, year)));
     }

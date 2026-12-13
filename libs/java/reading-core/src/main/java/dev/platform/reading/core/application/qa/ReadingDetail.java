@@ -22,8 +22,16 @@ public record ReadingDetail(
     List<Message> messages,
     AnswerSource answerSource) {
 
-  /** {@code answer} is null while unanswered. */
-  public record Message(int seq, String question, String answer, Instant createdAt) {
+  /**
+   * {@code answer} is null while unanswered. {@code topicKey}: the topic the message was read under
+   * (a follow-up naming another area moves it); null when unknown.
+   */
+  public record Message(
+      int seq, String question, String answer, Instant createdAt, String topicKey) {
+
+    public Message(int seq, String question, String answer, Instant createdAt) {
+      this(seq, question, answer, createdAt, null);
+    }
 
     @Override
     public String toString() {

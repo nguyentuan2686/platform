@@ -275,13 +275,29 @@ class ContractTest {
                     QaTopic.TaiLoc,
                     QaStatus.ANSWERED,
                     Instant.parse("2026-11-25T03:00:00Z"),
-                    2)));
+                    2),
+                new ReadingSummary(
+                    UUID.randomUUID(),
+                    QaKind.FREE,
+                    QaTopic.GiaDao,
+                    QaStatus.REFUSED,
+                    Instant.parse("2026-11-25T02:00:00Z"),
+                    0,
+                    "Năm sau nhà tôi có nên sửa lại bếp không",
+                    true)));
 
     JsonNode json = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings")));
 
     assertThat(ContractSupport.componentSchema("QaReadingList").validate(json)).isEmpty();
-    assertThat(json.get("readings").get(0).get("reading_id").asString())
-        .isEqualTo(QA_ID.toString());
+    JsonNode first = json.get("readings").get(0);
+    assertThat(first.get("reading_id").asString()).isEqualTo(QA_ID.toString());
+    // no preview known: the field is left out; refused is always there
+    assertThat(first.has("question_preview")).isFalse();
+    assertThat(first.get("refused").asBoolean()).isFalse();
+    JsonNode second = json.get("readings").get(1);
+    assertThat(second.get("question_preview").asString())
+        .isEqualTo("Năm sau nhà tôi có nên sửa lại bếp không");
+    assertThat(second.get("refused").asBoolean()).isTrue();
   }
 
   @Test
@@ -319,10 +335,16 @@ class ContractTest {
                 0,
                 null,
                 "Lời nhắc.",
-                List.of(new ReadingDetail.Message(0, "Tài lộc ra sao", "Con à.", at)),
+                List.of(
+                    new ReadingDetail.Message(0, "Tài lộc ra sao", "Con à.", at),
+                    new ReadingDetail.Message(
+                        1, "Thế sức khỏe năm sau thì sao", "Con à.", at, QaTopic.SucKhoe)),
                 AnswerSource.LLM));
     JsonNode answered = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings/" + QA_ID)));
     assertThat(ContractSupport.componentSchema("QaReading").validate(answered)).isEmpty();
+    // a message without its own topic carries the reading's; a moved follow-up its own
+    assertThat(answered.get("messages").get(0).get("topic").asString()).isEqualTo("TaiLoc");
+    assertThat(answered.get("messages").get(1).get("topic").asString()).isEqualTo("SucKhoe");
   }
 
   @Test

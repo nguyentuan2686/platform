@@ -83,6 +83,16 @@ class AnswerFilterTest {
     assertThat(AnswerFilter.contentRule("NĂM ĐƯỢC HỎI: 2026")).contains("leak");
   }
 
+  @Test
+  void the_thread_and_founder_headers_are_leaks_but_their_words_are_not() {
+    assertThat(AnswerFilter.contentRule("MẠCH HỎI: mở công ty")).contains("leak");
+    assertThat(AnswerFilter.contentRule("Mạch hỏi: mở công ty")).contains("leak");
+    assertThat(AnswerFilter.contentRule("LÀM CHỦ: luận Quan Lộc")).contains("leak");
+    assertThat(AnswerFilter.contentRule("Con hợp làm chủ: Quan Lộc có Tử Vi, tự quyết tốt."))
+        .isEmpty();
+    assertThat(AnswerFilter.contentRule("Con hỏi gì ta cũng đáp theo mạch của lá số.")).isEmpty();
+  }
+
   @ParameterizedTest(name = "{0}")
   @CsvSource(
       delimiter = '|',

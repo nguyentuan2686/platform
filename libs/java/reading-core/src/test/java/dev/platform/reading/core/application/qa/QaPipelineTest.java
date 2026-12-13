@@ -638,6 +638,88 @@ class QaPipelineTest {
         .isEqualTo(new QaOutcome.Busy("again", QaOutcome.Busy.Reason.RETRY));
   }
 
+  /** Manual test 2026-12-13: history rows had no question and refusals looked like answers. */
+  @Test
+  void the_history_list_carries_a_question_preview_and_marks_refusals() {
+    byte[] firstEnc = {7};
+    QaReading refused =
+        QaReading.create(
+            id, subject, QaKind.FREE, TOPIC, LANG, "", QaStatus.REFUSED, "OFF_TOPIC", NOW);
+    when(repo.listBySubject(subject.id(), 50))
+        .thenReturn(List.of(new QaRepositoryPort.Listed(refused, 0, firstEnc)));
+    when(cipher.decrypt(id + ":0", firstEnc))
+        .thenReturn("Năm sau tôi định mở một quán cà phê nhỏ ở đầu ngõ nhà mình, liệu có ổn");
+
+    ReadingSummary row = pipeline.list("token").getFirst();
+
+    assertThat(row.refused()).isTrue();
+    assertThat(row.questionPreview())
+        .startsWith("Năm sau tôi định mở một quán cà phê")
+        .endsWith("…")
+        .hasSizeLessThanOrEqualTo(60);
+  }
+
+  @Test
+  void a_listed_row_without_its_first_question_has_no_preview() {
+    when(repo.listBySubject(subject.id(), 50))
+        .thenReturn(List.of(new QaRepositoryPort.Listed(reading(QaStatus.ANSWERED), 1)));
+
+    ReadingSummary row = pipeline.list("token").getFirst();
+
+    assertThat(row.questionPreview()).isEmpty();
+    assertThat(row.refused()).isFalse();
+    verify(cipher, never()).decrypt(any(), any());
+  }
+
+  /** A follow-up that named another area is listed with the topic it was read under. */
+  @Test
+  void each_message_of_a_reading_carries_the_topic_it_was_read_under() {
+    byte[] q1 = {11};
+    byte[] q2 = {12};
+    when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
+    when(repo.messages(id))
+        .thenReturn(
+            List.of(
+                new QaRepositoryPort.StoredMessage(
+                    id, 2, UUID.randomUUID(), q2, ENC, null, NOW, NOW),
+                message(0, id, ENC),
+                new QaRepositoryPort.StoredMessage(
+                    id, 1, UUID.randomUUID(), q1, ENC, null, NOW, NOW)));
+    when(cipher.decrypt(any(), any())).thenReturn("text");
+    when(cipher.decrypt(id + ":1", q1)).thenReturn("other area");
+    when(cipher.decrypt(id + ":2", q2)).thenReturn("tell me more");
+    when(site.supportsTopic("health")).thenReturn(true);
+    when(site.answeredTopic(TOPIC, "other area", LANG)).thenReturn("health");
+    when(site.answeredTopic("health", "tell me more", LANG)).thenReturn("health");
+
+    var messages = pipeline.get("token", id).messages();
+
+    assertThat(messages).extracting(ReadingDetail.Message::seq).containsExactly(0, 1, 2);
+    assertThat(messages)
+        .extracting(ReadingDetail.Message::topicKey)
+        .containsExactly(TOPIC, "health", "health");
+  }
+
+  /** Manual test 2026-12-13: a fresh guest on a used chart was shown 3 free chats. */
+  @Test
+  void the_free_quota_counts_the_callers_chart_too() {
+    when(site.chartHash("token")).thenReturn(Optional.of("chart"));
+    when(repo.freeUsedBefore(eq(subject.id()), eq("chart"), any())).thenReturn(false);
+    when(repo.countFreeBySubject(eq(subject.id()), any())).thenReturn(0);
+    when(repo.countFreeByChart(eq("chart"), any())).thenReturn(3);
+
+    assertThat(pipeline.freeQuota("token")).isEqualTo(new FreeQuota(3, 3, 0));
+  }
+
+  @Test
+  void without_a_chart_the_free_quota_is_the_subjects_own() {
+    when(repo.countFreeBySubject(eq(subject.id()), any())).thenReturn(1);
+
+    assertThat(pipeline.freeQuota("token")).isEqualTo(new FreeQuota(3, 1, 2));
+    verify(repo, never()).countFreeByChart(any(), any());
+    verify(repo).freeUsedBefore(eq(subject.id()), isNull(), any());
+  }
+
   private QaReading reading(QaStatus status) {
     return QaReading.create(id, subject, QaKind.PAID, TOPIC, LANG, "chart", status, null, NOW);
   }

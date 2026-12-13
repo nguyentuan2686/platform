@@ -191,6 +191,9 @@ final class QaFakes {
     /** No passage at all (frames only): the no-material path. */
     boolean noMaterial;
 
+    /** Extra passages by full key (star texts and the like). */
+    final Map<String, String> passages = new HashMap<>();
+
     FakeKnowledge() {
       frames.put("qa_disclaimer", "LỜI-NHẮC");
       frames.put("qa_queued", "ĐANG-NGẪM");
@@ -208,7 +211,15 @@ final class QaFakes {
       frames.put("qa_insufficient", "CHƯA-ĐỦ");
       frames.put("qa_refuse_offtopic", "NGOÀI-LỀ");
       for (String r :
-          List.of("medical", "legal", "finance", "gambling", "death", "selfharm", "ritual")) {
+          List.of(
+              "medical",
+              "legal",
+              "finance",
+              "gambling",
+              "death",
+              "selfharm",
+              "ritual",
+              "other_person")) {
         frames.put("qa_refuse_" + r, "TỪ-CHỐI-" + r);
       }
     }
@@ -221,6 +232,9 @@ final class QaFakes {
       }
       if (v.startsWith("tuvi:frame=")) {
         return Optional.ofNullable(frames.get(v.substring("tuvi:frame=".length())));
+      }
+      if (!noMaterial && passages.containsKey(v)) {
+        return Optional.of(passages.get(v));
       }
       if (!noMaterial && v.startsWith("tuvi:napam=")) {
         return Optional.of("Bản mệnh " + v.substring("tuvi:napam=".length()) + ".");
@@ -758,7 +772,16 @@ final class QaFakes {
           .filter(r -> r.subjectId().equals(subjectId))
           .sorted(Comparator.comparing(QaReading::createdAt).reversed())
           .limit(limit)
-          .map(r -> new Listed(r, countFollowUps(r.id())))
+          .map(
+              r ->
+                  new Listed(
+                      r,
+                      countFollowUps(r.id()),
+                      messages(r.id()).stream()
+                          .filter(m -> m.seq() == 0)
+                          .map(StoredMessage::questionEnc)
+                          .findFirst()
+                          .orElse(null)))
           .toList();
     }
 

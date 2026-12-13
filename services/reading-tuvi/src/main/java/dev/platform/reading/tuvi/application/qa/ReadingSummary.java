@@ -6,11 +6,38 @@ import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.time.Instant;
 import java.util.UUID;
 
-/** One line of the caller's Q&A history. */
+/**
+ * One line of the caller's Q&A history. {@code questionPreview}: the start of the first question,
+ * for its owner only (never logged), empty when unknown; {@code refused}: declined, no answer.
+ * {@code toString} is redacted.
+ */
 public record ReadingSummary(
     UUID readingId,
     QaKind kind,
     QaTopic topic,
     QaStatus status,
     Instant createdAt,
-    int followUpsLeft) {}
+    int followUpsLeft,
+    String questionPreview,
+    boolean refused) {
+
+  public ReadingSummary {
+    questionPreview = questionPreview == null ? "" : questionPreview;
+  }
+
+  /** Without a preview; refused when the status says so. */
+  public ReadingSummary(
+      UUID readingId,
+      QaKind kind,
+      QaTopic topic,
+      QaStatus status,
+      Instant createdAt,
+      int followUpsLeft) {
+    this(readingId, kind, topic, status, createdAt, followUpsLeft, "", status == QaStatus.REFUSED);
+  }
+
+  @Override
+  public String toString() {
+    return "ReadingSummary[readingId=" + readingId + ", status=" + status + "]";
+  }
+}

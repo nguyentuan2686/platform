@@ -31,11 +31,13 @@ class AnsweredTopicTest {
     assertThat(of(QaTopic.SuNghiep, "bao giờ tôi có con")).isEqualTo(QaTopic.GiaDao);
     assertThat(of(QaTopic.SuNghiep, "anh chị em trong nhà có hòa thuận không"))
         .isEqualTo(QaTopic.GiaDao);
-    // buying a house or land is an asset question (Điền Trạch is a Tài lộc palace)
-    assertThat(of(QaTopic.SucKhoe, "năm nay tôi có mua được nhà không")).isEqualTo(QaTopic.TaiLoc);
-    assertThat(of(QaTopic.TinhDuyen, "Năm sau có nên mua đất không?")).isEqualTo(QaTopic.TaiLoc);
-    // under Gia đạo a house stays a family matter
+    // a house or land is a home (Gia đạo, Điền Trạch), manual test 2026-12-13 (FB2) ...
+    assertThat(of(QaTopic.SucKhoe, "năm nay tôi có mua được nhà không")).isEqualTo(QaTopic.GiaDao);
+    assertThat(of(QaTopic.TinhDuyen, "Năm sau có nên mua đất không?")).isEqualTo(QaTopic.GiaDao);
     assertThat(of(QaTopic.GiaDao, "Năm nay sửa nhà có được không?")).isEqualTo(QaTopic.GiaDao);
+    // ... and an asset under Tài lộc (Điền Trạch is a Tài lộc palace too)
+    assertThat(of(QaTopic.TaiLoc, "năm sau tôi có đủ tiền mua nhà không"))
+        .isEqualTo(QaTopic.TaiLoc);
   }
 
   @Test
@@ -88,12 +90,11 @@ class AnsweredTopicTest {
     // nothing named, or a bare time question: the chip says what it is about
     assertThat(of(QaTopic.SucKhoe, "năm sau tôi thế nào")).isEqualTo(QaTopic.SucKhoe);
     assertThat(of(QaTopic.TaiLoc, "xin thầy xem giúp con")).isEqualTo(QaTopic.TaiLoc);
-    // several areas other than the chip
-    assertThat(of(QaTopic.SucKhoe, "tiền bạc và tình duyên năm sau ra sao"))
+    // an area spanning chips keeps a chip it spans (business is career and money)
+    assertThat(of(QaTopic.TaiLoc, "kinh doanh năm sau có lãi không")).isEqualTo(QaTopic.TaiLoc);
+    // travel and colleagues name no chip
+    assertThat(of(QaTopic.SucKhoe, "đồng nghiệp năm nay đối với tôi thế nào"))
         .isEqualTo(QaTopic.SucKhoe);
-    // an area without a chip of its own (business is career and money)
-    assertThat(of(QaTopic.SucKhoe, "kinh doanh năm sau có lãi không")).isEqualTo(QaTopic.SucKhoe);
-    assertThat(of(QaTopic.SucKhoe, "đi du học có nhiều tiền không")).isEqualTo(QaTopic.SucKhoe);
     assertThat(of(QaTopic.TinhDuyen, null)).isEqualTo(QaTopic.TinhDuyen);
   }
 
@@ -102,5 +103,32 @@ class AnsweredTopicTest {
     assertThat(of(QaTopic.VanNam, "vận hạn tình duyên năm sau")).isEqualTo(QaTopic.TinhDuyen);
     assertThat(of(QaTopic.SucKhoe, "tình duyên năm tuổi có xui không"))
         .isEqualTo(QaTopic.TinhDuyen);
+  }
+
+  /**
+   * Manual test 2026-12-13 (FB2): a question naming two areas, neither of them the chip, stayed on
+   * the chip ("con" and "học" under Tình duyên). It moves to the strongest one: a life event before
+   * a relation or area, then the first mentioned.
+   */
+  @Test
+  void a_question_naming_only_other_areas_moves_to_the_strongest() {
+    assertThat(of(QaTopic.TinhDuyen, "con tôi năm nay học hành thi cử thế nào"))
+        .isEqualTo(QaTopic.GiaDao);
+    assertThat(of(QaTopic.SuNghiep, "vợ chồng tôi năm sau có nên sinh con không"))
+        .isEqualTo(QaTopic.GiaDao);
+    assertThat(of(QaTopic.SucKhoe, "tiền bạc và tình duyên năm sau ra sao"))
+        .isEqualTo(QaTopic.TaiLoc);
+    assertThat(of(QaTopic.SucKhoe, "kinh doanh năm sau có lãi không")).isEqualTo(QaTopic.SuNghiep);
+    assertThat(of(QaTopic.SucKhoe, "đi du học có nhiều tiền không")).isEqualTo(QaTopic.TaiLoc);
+    assertThat(of(QaTopic.TinhDuyen, "năm nay tôi thi đại học có đỗ không"))
+        .isEqualTo(QaTopic.SuNghiep);
+    assertThat(of(QaTopic.TinhDuyen, "năm sau tôi có nên mua nhà không")).isEqualTo(QaTopic.GiaDao);
+  }
+
+  @Test
+  void a_question_naming_the_chip_among_others_keeps_it() {
+    assertThat(of(QaTopic.TinhDuyen, "vợ chồng tôi năm sau có nên sinh con không"))
+        .isEqualTo(QaTopic.TinhDuyen);
+    assertThat(of(QaTopic.SuNghiep, "kinh doanh năm sau có lãi không")).isEqualTo(QaTopic.SuNghiep);
   }
 }
