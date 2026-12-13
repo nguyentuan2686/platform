@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Tài liệu hệ thống: các luồng nghiệp vụ. Lịch sử sửa ghi ở index.html#lich-su. -->
-<html lang="vi" data-updated="2026-12-10">
+<html lang="vi" data-updated="2026-12-13">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -127,7 +127,7 @@
   <ol class="steps">
     <li>Trình duyệt gửi <code>POST /api/qa/readings/[id]/follow-ups</code> → reading-tuvi <code>POST /tuvi/qa/readings/{id}/follow-ups</code> (SSE). Tối đa 2 câu (seq 1–2) cho cả PAID và FREE.</li>
     <li>PAID: không trừ thêm lượt. FREE: mỗi câu tính 1 câu miễn phí trong ngày (409 <code>free_quota</code> khi hết), ghi vào <code>qa_free_call</code>; câu lỗi hoặc bị từ chối bị xóa nhưng lời gọi model vẫn được đếm cho giới hạn ẩn.</li>
-    <li>Câu nối tiếp gửi kèm các lượt trước; phải nối với lượt trước và không lặp câu đã nói (luật <code>repeat</code>). Câu nói rõ chủ đề khác được luận theo chủ đề đó. Câu trả lời trích kho không có câu nối tiếp.</li>
+    <li>Câu nối tiếp gửi kèm các lượt trước; phải nối với lượt trước và không lặp câu đã nói (luật <code>repeat</code>). Câu nói rõ chủ đề khác được luận theo chủ đề đó. Câu chỉ trỏ về việc vừa hỏi ("việc này", "con đường này") mà không nêu chủ đề riêng được chọn cung và tư liệu theo câu hỏi trước gần nhất có chủ đề (<code>ThreadSubject</code>), prompt có dòng <code>MẠCH HỎI</code> ghi câu hỏi đó (đã che PII); câu về mở công ty, kinh doanh có dòng <code>LÀM CHỦ</code> để luận như người làm chủ; câu hỏi "về sau", "lâu dài", "về già" có thêm kết luận cả đời và đại hạn. Câu trả lời nói "trung niên", "về già" khi prompt không có các dòng đó bị sinh lại (luật <code>lifestage</code>). Câu trả lời trích kho không có câu nối tiếp.</li>
   </ol>
 
   <h4>LLM gateway và fallback</h4>
