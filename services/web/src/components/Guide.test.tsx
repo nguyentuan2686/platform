@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Guide } from "@/components/Guide";
+import { Guide, overlaps } from "@/components/Guide";
 import { GUIDE_LINES } from "@/content/guideLines";
 
 function motion(reduce: boolean, mobile = false) {
@@ -75,6 +75,66 @@ describe("Guide", () => {
     });
     expect(bubble()).toBeNull();
     expect(screen.getByRole("button", { name: "Nghe Lão Thiên Cơ nói" })).toBeTruthy();
+  });
+});
+
+describe("Guide stays out of the way (FA6, FC8)", () => {
+  it("greets once per tab: the next page does not greet again", () => {
+    motion(true);
+    render(<Guide page="home" />);
+    expect(bubble()).not.toBeNull();
+    cleanup();
+    render(<Guide page="ask" />);
+    expect(bubble()).toBeNull();
+    // the avatar still says hello when asked
+    fireEvent.click(screen.getByRole("button", { name: "Nghe Lão Thiên Cơ nói" }));
+    expect(GUIDE_LINES["greet.ask"]).toContain(bubble());
+  });
+
+  it("on a phone folds as soon as a field or checkbox is focused, without explaining it", () => {
+    motion(true, true);
+    render(
+      <div>
+        <Guide page="ask" />
+        <div data-guide="question">
+          <textarea aria-label="q" />
+        </div>
+        <input type="checkbox" aria-label="c" />
+      </div>,
+    );
+    expect(bubble()).not.toBeNull();
+    fireEvent.focusIn(screen.getByLabelText("q"));
+    fireEvent.click(screen.getByLabelText("q"));
+    expect(bubble()).toBeNull();
+    fireEvent.focusIn(screen.getByLabelText("c"));
+    expect(bubble()).toBeNull();
+  });
+
+  it("on a computer folds when the bubble would cover the focused control", () => {
+    motion(true);
+    const rect = (r: Partial<DOMRect>) => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r });
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("guide-bubble") ? rect({ left: 900, top: 600, right: 1200, bottom: 700 }) : rect({ left: 800, top: 650, right: 1000, bottom: 690 });
+    });
+    render(
+      <div>
+        <Guide page="ask" />
+        <div data-guide="question">
+          <textarea aria-label="q" />
+        </div>
+      </div>,
+    );
+    const q = screen.getByLabelText("q");
+    act(() => q.focus());
+    expect(bubble()).toBeNull();
+    spy.mockRestore();
+  });
+
+  it("overlaps: shared area only", () => {
+    const a = { left: 0, top: 0, right: 10, bottom: 10 };
+    expect(overlaps(a, { left: 5, top: 5, right: 15, bottom: 15 })).toBe(true);
+    expect(overlaps(a, { left: 10, top: 0, right: 20, bottom: 10 })).toBe(false);
+    expect(overlaps(a, { left: 0, top: 20, right: 10, bottom: 30 })).toBe(false);
   });
 });
 

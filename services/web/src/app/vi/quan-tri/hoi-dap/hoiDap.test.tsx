@@ -155,7 +155,7 @@ describe("/vi/quan-tri/hoi-dap", () => {
       expect(c.headers.get("x-admin-account")).toBe(ACC);
     }
     expect(screen.getByText(/Năm nay tình duyên của tôi/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Tình duyên · Trả phí · Mô hình AI \(groq\) · 2 lượt/ }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /Tình duyên · Trả phí · Mô hình AI \(groq\) · 2 câu/ }).getAttribute("href")).toBe(
       `/vi/quan-tri/hoi-dap/${RID}`,
     );
     expect(screen.getAllByText(/từ chối 25%/)).toHaveLength(2);
@@ -269,7 +269,8 @@ describe("reviewAction", () => {
     const note = screen.getByLabelText("Nhận xét của bạn") as HTMLTextAreaElement;
     fireEvent.change(note, { target: { value: "Rõ ràng" } });
     fireEvent.click(screen.getByRole("button", { name: "Tốt" }));
-    await waitFor(() => expect(screen.getByText("Đã lưu đánh giá.")).toBeTruthy());
+    // the server action round trip under a loaded suite can pass the default 1 s (2.4 s seen with the full run on 2 cores)
+    await waitFor(() => expect(screen.getByText("Đã lưu đánh giá.")).toBeTruthy(), { timeout: 10_000 });
     expect((screen.getByLabelText("Nhận xét của bạn") as HTMLTextAreaElement).value).toBe("Rõ ràng");
     expect(screen.getByRole("button", { name: "Tốt" }).getAttribute("aria-pressed")).toBe("true");
   });
