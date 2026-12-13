@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDmy, joinSegments, parseDmy, splitSegments, typeIntoSegments } from "@/lib/dateInput";
+import { formatDmy, joinSegments, parseDmy, splitSegments, typeIntoSegments } from "./dateInput";
 
 describe("parseDmy", () => {
   it("reads dd/MM/yyyy and d/M/yyyy", () => {

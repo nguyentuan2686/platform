@@ -41,10 +41,9 @@ describe("TabBar (phones)", () => {
 });
 
 describe("SiteNav (desktop)", () => {
-  it("lists every section, Nạp lượt included", () => {
+  it("lists every section but Trang chủ and Tài khoản (brand and header name link there), Nạp lượt included", () => {
     render(<SiteNav />);
     expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Trang chủ",
       "Hôm nay",
       "Lá số",
       "Hỏi thầy",
@@ -52,7 +51,6 @@ describe("SiteNav (desktop)", () => {
       "Tử vi 2027",
       "Kiến thức",
       "Nạp lượt",
-      "Tài khoản",
     ]);
   });
 });

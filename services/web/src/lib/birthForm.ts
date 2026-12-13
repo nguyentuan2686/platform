@@ -1,6 +1,6 @@
 import type { Birth } from "@/lib/types";
 import { ZONES } from "@/lib/labels";
-import { parseDmy, type Dmy } from "@/lib/dateInput";
+import { parseDmy, type Dmy } from "@platform/web-core/dateInput";
 import { lunarToSolar } from "@/lib/lunar";
 
 export type FormErrors = Record<"date" | "time" | "gender" | "zone" | "consent", string>;

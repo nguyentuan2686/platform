@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { joinSegments, splitSegments, typeIntoSegments } from "@/lib/dateInput";
+import { joinSegments, splitSegments, typeIntoSegments } from "../dateInput";
 
 export type Segment = { label: string; placeholder: string; len: number };
 
@@ -21,6 +21,7 @@ export function SegmentedInput({
   describedBy,
   idPrefix,
   onBlur,
+  disabled,
 }: {
   name: string;
   segments: Segment[];
@@ -32,6 +33,8 @@ export function SegmentedInput({
   describedBy?: string;
   idPrefix: string;
   onBlur?: () => void;
+  /** Disables every segment and the hidden input (a disabled field is not posted). */
+  disabled?: boolean;
 }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const parts = splitSegments(value, sep, segments.length);
@@ -96,7 +99,7 @@ export function SegmentedInput({
   };
 
   return (
-    <div className="seg-input" data-invalid={invalid ? "true" : undefined}>
+    <div className="seg-input" data-invalid={invalid ? "true" : undefined} data-disabled={disabled ? "true" : undefined}>
       {segments.map((s, i) => (
         <span key={s.label} className="seg-part">
           {i > 0 && (
@@ -113,6 +116,7 @@ export function SegmentedInput({
             value={parts[i]}
             placeholder={s.placeholder}
             inputMode="numeric"
+            disabled={disabled}
             autoComplete="off"
             // Wide enough for the placeholder too ("phút" is 4 letters for a 2-digit field).
             size={Math.max(s.len, s.placeholder.length) + 1}
@@ -129,7 +133,7 @@ export function SegmentedInput({
           />
         </span>
       ))}
-      <input type="hidden" name={name} value={joinSegments(parts, sep)} />
+      <input type="hidden" name={name} value={joinSegments(parts, sep)} disabled={disabled} />
     </div>
   );
 }
