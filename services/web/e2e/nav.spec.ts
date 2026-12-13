@@ -18,11 +18,29 @@ const EXPECTED: { label: string; path: string; h1: RegExp }[] = [
   { label: "Tài khoản", path: "/vi/tai-khoan", h1: /.+/ },
 ];
 
+/** The desktop menu leaves out Trang chủ (the brand links home) and Tài khoản (the header name or "Đăng nhập"). */
+const TOP = EXPECTED.filter((e) => e.label !== "Trang chủ" && e.label !== "Tài khoản");
+
+test("the desktop menu stays on one line and the brand leads home", async ({ page }) => {
+  for (const width of [1366, 1100, 900]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/vi/kien-thuc");
+    const links = page.getByRole("navigation", { name: "Mục chính" }).getByRole("link");
+    await expect(links).toHaveText(TOP.map((e) => e.label));
+    const tops = await links.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `one line at ${width}px`).toBe(1);
+    const header = await page.locator(".site-header").evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(header, `no horizontal overflow at ${width}px`).toBe(true);
+  }
+  await page.getByRole("link", { name: "Tử Vi Đẩu Số" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/vi");
+});
+
 test("every top-menu item opens its own page", async ({ page }) => {
-  // One chart plus 18 page loads: the 30 s default per test is too tight for that on a loaded 2-core machine.
+  // One chart plus 14 page loads: the 30 s default per test is too tight for that on a loaded 2-core machine.
   test.setTimeout(120_000);
   await castChart(page);
-  for (const e of EXPECTED) {
+  for (const e of TOP) {
     await page.goto("/vi/kien-thuc"); // start away from every target but one
     const menu = page.getByRole("navigation", { name: "Mục chính" });
     await menu.getByRole("link", { name: e.label, exact: true }).click();

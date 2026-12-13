@@ -1,4 +1,4 @@
-/** The site's sections: the desktop top menu shows all of them, the phone tab bar the first four plus "Thêm". */
+/** The site's sections: the desktop top menu (TOP_NAV) shows all but Trang chủ and Tài khoản, the phone tab bar the first four plus "Thêm". */
 export type NavItem = { key: string; label: string; glyph: string; href: string; also?: string[]; exact?: boolean };
 
 export const NAV: NavItem[] = [
@@ -12,6 +12,9 @@ export const NAV: NavItem[] = [
   { key: "buy", label: "Nạp lượt", glyph: "錢", href: "/vi/mua", also: ["/vi/thanh-toan"] },
   { key: "account", label: "Tài khoản", glyph: "我", href: "/vi/tai-khoan" },
 ];
+
+/** Desktop top menu: every section but Trang chủ (the brand links home) and Tài khoản (the name or "Đăng nhập" in the header links there), so it fits on one line. */
+export const TOP_NAV: NavItem[] = NAV.filter((n) => n.key !== "home" && n.key !== "account");
 
 /** On phones: these four get a tab, the rest go under "Thêm". */
 export const TAB_KEYS = ["home", "today", "chart", "ask"];
