@@ -20,7 +20,7 @@ class PromptBuilderCharacterizationTest {
 
   @Test
   void prompts_keep_their_exact_system_text_and_turns() throws IOException {
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(14);
     assertThat(Sentinel.KHONG_DU_TU_LIEU).isEqualTo("KHONG_DU_TU_LIEU");
     assertThat(Sentinel.NGOAI_PHAM_VI).isEqualTo("NGOAI_PHAM_VI");
     snapshot(
@@ -45,6 +45,18 @@ class PromptBuilderCharacterizationTest {
         Map.of(),
         List.of(new Turn("Đường tình duyên ra sao?", "Con có thể xem xét kỹ hơn.")),
         PromptKind.FOLLOW_UP);
+    // a follow-up that only points back at a founder question (prod 2026-12-13): MẠCH HỎI and
+    // LÀM CHỦ lines, the business palaces
+    snapshot(
+        "follow-up-founder",
+        QaTopic.SuNghiep,
+        "Việc này về lâu dài có ổn không?",
+        Map.of(),
+        List.of(
+            new Turn(
+                "Năm sau tôi mở công ty riêng có thuận không?",
+                "Con có Tử Vi ở Quan Lộc, việc riêng thuận.")),
+        PromptKind.FOLLOW_UP);
   }
 
   private static void snapshot(
@@ -55,17 +67,29 @@ class PromptBuilderCharacterizationTest {
       List<Turn> history,
       PromptKind kind)
       throws IOException {
+    ThreadSubject subject =
+        kind == PromptKind.FOLLOW_UP
+            ? ThreadSubject.of(question, history.stream().map(Turn::question).toList())
+            : ThreadSubject.own(question);
     var context =
         QaContextBuilder.build(
             ChartFixture.load(),
             years,
             topic,
-            QuestionNormalizer.normalize(question),
+            QuestionNormalizer.normalize(subject.selection()),
             TimingIntent.detect(question, 2026),
             2026);
     Prompt prompt =
         PromptBuilder.build(
-            topic, "vi", List.of("Luận theo dữ kiện lá số."), context, question, history, kind);
+            topic,
+            "vi",
+            List.of("Luận theo dữ kiện lá số."),
+            context,
+            question,
+            history,
+            kind,
+            false,
+            subject);
     StringBuilder contents =
         new StringBuilder("maxTokens=").append(prompt.maxTokens()).append('\n');
     for (Prompt.Msg message : prompt.messages()) {

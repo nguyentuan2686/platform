@@ -24,6 +24,7 @@ import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.qa.AnsweredTopic;
 import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
+import dev.platform.reading.tuvi.domain.qa.LifeStageGrounding;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
 import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
 import dev.platform.reading.tuvi.domain.qa.PromptKind;
@@ -34,6 +35,7 @@ import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import dev.platform.reading.tuvi.domain.qa.StarGrounding;
 import dev.platform.reading.tuvi.domain.qa.ThreadRepeat;
+import dev.platform.reading.tuvi.domain.qa.ThreadSubject;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
 import dev.platform.reading.tuvi.domain.qa.Trajectory;
 import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
@@ -179,6 +181,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     PromptKind promptKind =
         followUp ? PromptKind.FOLLOW_UP : kind == QaKind.PAID ? PromptKind.PAID : PromptKind.FREE;
     QaTopic topic = QaTopic.valueOf(topicKey);
+    TimingIntent own = context.facts().timing().intent();
     return build(
         context.facts().chart(),
         followUp
@@ -187,7 +190,12 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         topic,
         followUp ? withBareYears(context.facts(), sanitized, history) : sanitized,
         history,
-        promptKind);
+        promptKind,
+        followUp
+            ? ThreadSubject.of(sanitized, history.stream().map(Turn::question).toList())
+            : ThreadSubject.own(sanitized),
+        // "về sau", "lâu dài" in a follow-up that names no year (prod 2026-12-13)
+        followUp && own.longRange() && !own.asksYears());
   }
 
   @Override
@@ -202,9 +210,14 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       if (StarGrounding.ungrounded(pass.cleaned(), promptText).isPresent()) {
         return new FilterResult.Reject("grounding");
       }
+      String user = prompt.messages().getLast().content();
+      // "trung niên", "về già" only with a whole-life line or material that says them (prod
+      // 2026-12-13)
+      if (LifeStageGrounding.ungrounded(pass.cleaned(), user).isPresent()) {
+        return new FilterResult.Reject("lifestage");
+      }
       // a follow-up must add to the thread, never say an earlier answer again (local test
       // 2026-12-08: a repeat wastes a paid or limited question)
-      String user = prompt.messages().getLast().content();
       List<String> earlier = ThreadRepeat.earlierAnswers(user);
       if (ThreadRepeat.repeated(pass.cleaned(), earlier).isPresent()) {
         return withoutRepeats(pass.cleaned(), earlier, prompt, limits);
@@ -269,21 +282,28 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     };
   }
 
-  /** Context, snippets (first hit per chain, at most 12 and 3,500 chars) and the prompt. */
+  /**
+   * Context, snippets (first hit per chain, at most 12 and 3,500 chars) and the prompt. Palaces and
+   * passages come from {@code subject}'s selection: a follow-up that only points back is read on
+   * the thread's subject. {@code longRange}: a follow-up about the long run also gets the
+   * whole-life line and the đại hạn, even with an earlier question's years.
+   */
   private PromptData build(
       ChartResult chart,
       Timing timing,
       QaTopic topic,
       String sanitized,
       List<Turn> history,
-      PromptKind kind) {
+      PromptKind kind,
+      ThreadSubject subject,
+      boolean longRange) {
     QaContext ctx =
         QaContextBuilder.build(
             chart.chart(),
             timing.layers(),
             topic,
-            QuestionNormalizer.normalize(sanitized),
-            timing.intent(),
+            QuestionNormalizer.normalize(subject.selection()),
+            longRange ? timing.intent().withTiming() : timing.intent(),
             timing.currentYear());
     ctx = worded(ctx, topic);
     if (timing.inherited()) {
@@ -299,10 +319,10 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
               List.of(),
               "");
     }
-    if (ctx.askedYears().isEmpty() && !timing.inherited()) {
+    if (ctx.askedYears().isEmpty() && (!timing.inherited() || longRange)) {
       ctx = ctx.withLifeLine(lifeLine(chart, topic));
     }
-    boolean caution = QuestionGuard.financeCaution(sanitized);
+    boolean caution = QuestionGuard.financeCaution(subject.selection());
     boolean keepMenh = SELF.equals(QuestionIntent.detect(sanitized).primary());
     List<String> snippets = new ArrayList<>();
     List<String> keys = new ArrayList<>();
@@ -363,7 +383,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       }
     }
     Prompt prompt =
-        PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind, caution);
+        PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind, caution, subject);
     Fallback fallback =
         kind == PromptKind.FOLLOW_UP
             ? null

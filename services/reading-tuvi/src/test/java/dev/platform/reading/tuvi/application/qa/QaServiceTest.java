@@ -661,6 +661,69 @@ class QaServiceTest {
     assertThat(lastUser()).contains("KẾT LUẬN NĂM 2027").doesNotContain("NĂM ĐƯỢC HỎI");
   }
 
+  /** A founder question on a Sự nghiệp reading (invented wording). */
+  static final String FOUNDER = "Năm sau tôi định mở công ty riêng làm phần mềm, có thuận không";
+
+  private QaOutcome askCareer(UUID id, String question) {
+    return run(
+        qa.prepare(new AskCommand("acc", id, QaKind.PAID, QaTopic.SuNghiep, question, "vi")));
+  }
+
+  private void lifeFrames() {
+    for (String level : List.of("rat_thuan", "thuan", "binh", "trac_tro", "nhieu_trac_tro")) {
+      knowledge.frames.put("lifestage_sunghiep_" + level, "đường nghề ở mức " + level + ".");
+    }
+  }
+
+  /**
+   * Prod 2026-12-13: a follow-up that only pointed back ("đây", "con đường này") at a founder
+   * question lost the business subject (no Tài Bạch), got no whole-life line or đại hạn for its "về
+   * sau", and the answer read like an employee's career. The thread's subject, the long run and the
+   * founder framing stay in its prompt; "kể thêm đi" still gets no whole-life line.
+   */
+  @Test
+  void a_referring_follow_up_keeps_the_thread_subject_and_reads_the_long_run() {
+    lifeFrames();
+    UUID id = UUID.randomUUID();
+    askCareer(id, FOUNDER);
+    assertThat(lastUser()).contains("LÀM CHỦ:", "- Cung Tài Bạch:").doesNotContain("MẠCH HỎI");
+
+    followUp(id, "Việc này về lâu dài có ổn không");
+
+    String user = lastUser();
+    assertThat(user)
+        .contains(
+            "- Cung Tài Bạch:",
+            "MẠCH HỎI: " + FOUNDER,
+            "XU HƯỚNG CẢ ĐỜI:",
+            "Đại hạn hiện tại",
+            "LÀM CHỦ:",
+            "- Con hỏi: " + FOUNDER)
+        .doesNotContain("NĂM ĐƯỢC HỎI");
+    assertThat(user.indexOf("MẠCH HỎI")).isLessThan(user.indexOf("HỘI THOẠI TRƯỚC"));
+    assertThat(user.indexOf("HỘI THOẠI TRƯỚC")).isLessThan(user.indexOf("CÂU HỎI:"));
+    assertThat(provider.requests.getLast().messages().getFirst().content())
+        .contains("\"con đường này\"", "MẠCH HỎI");
+
+    followUp(id, "Kể thêm đi");
+    assertThat(lastUser())
+        .contains("MẠCH HỎI: " + FOUNDER, "- Cung Tài Bạch:")
+        .doesNotContain("XU HƯỚNG CẢ ĐỜI", "Đại hạn hiện tại");
+  }
+
+  /** A follow-up naming its own subject keeps it: no carried business subject or founder line. */
+  @Test
+  void a_follow_up_naming_its_own_subject_drops_the_carried_one() {
+    UUID id = UUID.randomUUID();
+    askCareer(id, FOUNDER);
+
+    followUp(id, "Còn chuyện tình cảm của tôi về sau thì sao");
+
+    assertThat(lastUser())
+        .contains("- Cung Phu Thê:")
+        .doesNotContain("MẠCH HỎI", "LÀM CHỦ:", "- Cung Tài Bạch:");
+  }
+
   /**
    * Prod 2026-12-11: "còn 27" after "sức khỏe năm nay thế nào" was read as an age and declined. A
    * bare two-digit follow-up in a thread that asked a year is that year, spelled out for the model.
