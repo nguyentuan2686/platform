@@ -31,6 +31,7 @@
     <li><a href="#xem-so">6. Xem số hợp mệnh</a></li>
     <li><a href="#nam-cua-con">7. Năm 2027 của riêng con</a></li>
     <li><a href="#chia-se">8. Chia sẻ lá số</a></li>
+    <li><a href="#nguoi-than">8b. Người thân, gói Gia đình</a></li>
     <li><a href="#xoa">9. Xóa dữ liệu</a></li>
   </ol>
 </nav>
@@ -164,6 +165,7 @@
   </table></div>
   <details><summary>Quy tắc trừ lượt ở identity-svc</summary>
     <p>Mỗi lần trừ khóa hàng account. Thứ tự ưu tiên: thẻ năm còn hạn → thẻ tháng sắp hết hạn nhất → credits lẻ. Thẻ năm không giới hạn nhưng có trần ngầm 30 câu/ngày. Lần trừ đầu tiên khóa ngày giờ sinh của hồ sơ, để một tài khoản không xem hộ nhiều người.</p>
+    <p>Câu hỏi cho <b>người thân</b> (body có <code>relative_id</code>, mục 8b): <code>relative_id</code> không thuộc tài khoản thì 404. Chỉ gói Gia đình trả lượt (<code>FAMILY_YEAR</code> trước, rồi <code>FAMILY_MONTH</code> còn câu); credits lẻ và thẻ tháng/năm thường không dùng được, khi đó trả 409 <code>family_pass_required</code> (cùng status với <code>no_credits</code>) và không trừ gì. Câu cho người thân không cần hồ sơ của chính tài khoản. Lần trừ đầu khóa ngày giờ sinh và quan hệ của <b>người thân đó</b> (<code>relative_profile.birth_locked_at</code>), trong cùng transaction và dưới cùng khóa hàng account, nên một lệnh xóa đồng thời không lọt qua; ngày sinh của tài khoản không bị khóa. Admin vẫn không trừ gì và cũng khóa người thân. Câu cho chính mình vẫn dùng thứ tự cũ, gói Gia đình cũng trả được.</p>
     <p>Tài khoản admin (chỉ trang tử vi): tên đăng nhập nằm trong <code>ADMIN_USERNAMES</code> hoặc email đã xác minh (Google, link email, email của tài khoản mật khẩu sau khi bấm link; email đang chờ xác minh không tính) nằm trong <code>ADMIN_EMAILS</code>. Được xét trước thẻ và credits: nguồn <code>ADMIN</code>, không trừ gì, không ghi sổ <code>credit_ledger</code>, chỉ ghi bảng <code>admin_use</code> (migration V10) để đếm trần ngầm <code>ADMIN_DAILY_CAP</code> (mặc định 200 câu/ngày giờ VN, tính cả câu đã hoàn). <code>GET /me/entitlements</code> có <code>admin</code>; web hiện "Admin · không giới hạn" ở đầu trang, nút hỏi và Tài khoản. Câu của admin đi đường PAID (2 câu nối tiếp, không đụng quota miễn phí), <code>qa_reading.credit_source = 'ADMIN'</code> đánh dấu để thống kê loại ra. Hai danh sách chỉ đọc từ env (Sealed Secret <code>identity-svc-admin-secrets</code>), không từ request; ngoài không bị trừ lượt, cờ này còn mở trang quản trị (mục 5).</p>
     <p>Trừ và hoàn đều idempotent theo <code>reading_id</code>. Khi lời gọi trừ bị timeout (có thể đã trừ), hệ thống lên lịch hoàn sau <code>QA_CONSUME_REFUND_GRACE</code> (2 phút).</p>
   </details>
@@ -181,6 +183,8 @@
       <tr><td><code>CREDIT_5</code></td><td>119.000đ</td><td>5 lượt, không hết hạn</td></tr>
       <tr><td><code>PASS_MONTH</code></td><td>49.000đ</td><td>30 ngày, xem ngày chi tiết + 2 câu hỏi</td></tr>
       <tr><td><code>PASS_YEAR</code></td><td>399.000đ</td><td>365 ngày, mở tất cả, hỏi không giới hạn (trần 30/ngày)</td></tr>
+      <tr><td><code>FAMILY_MONTH</code></td><td>89.000đ</td><td>30 ngày, 6 câu hỏi cho chính mình hoặc người thân (mục 8b)</td></tr>
+      <tr><td><code>FAMILY_YEAR</code></td><td>699.000đ</td><td>365 ngày, hỏi không giới hạn cho chính mình hoặc người thân (chung trần 30/ngày như thẻ năm)</td></tr>
     </tbody>
   </table></div>
   <div class="tbl"><table>
@@ -290,6 +294,13 @@
 <section id="chia-se">
   <h2><span class="no">8</span>Chia sẻ lá số</h2>
   <p>Server Action <code>createShareAction</code> gọi identity <code>PUT /me/profile/share</code>, nhận một share id ngẫu nhiên 16 byte (tạo lại vẫn trả id cũ). Trang <code>/vi/chia-se/[shareId]</code> (noindex, no-store) dùng token nội bộ gọi <code>GET /shares/{id}</code>, rồi tính lại lá số và luận cơ bản. Trang chỉ hiện năm can chi và giờ địa chi, không hiện ngày dương lịch đầy đủ. Thẻ ảnh OG nằm ở <code>the.png</code>. Tắt chia sẻ bằng <code>DELETE /me/profile/share</code>; id sai, đã tắt hoặc hồ sơ đã xóa thì trang không có gì.</p>
+</section>
+
+<section id="nguoi-than">
+  <h2><span class="no">8b</span>Người thân và gói Gia đình</h2>
+  <p>Tài khoản tử vi lưu tối đa 2 người thân ở identity-svc (bảng <code>relative_profile</code>, migration V13): quan hệ (<code>con_trai, con_gai, vo, chong, bo, me, anh, chi, em_trai, em_gai, chau, khac</code>), tên gọi 1–40 ký tự, ngày giờ sinh mã hóa bằng cùng khóa và <code>key_id</code> với <code>chart_profile</code>. API <code>/me/relatives</code> (GET danh sách, POST, GET/PUT/DELETE <code>/{id}</code>); khách và tài khoản chiêm tinh nhận 404, id của tài khoản khác cũng 404. Lỗi: thứ ba 409 <code>relatives_full</code>, quan hệ trái giới tính 400 <code>relation_gender_mismatch</code>.</p>
+  <p>Xem lá số người thân là miễn phí. Hỏi thầy cho người thân cần gói Gia đình (<code>FAMILY_MONTH</code> 89.000đ / 3,49 USD, 30 ngày, 6 câu; <code>FAMILY_YEAR</code> 699.000đ / 27,99 USD, 365 ngày, không giới hạn, trần ngầm 30 câu/ngày); <code>GET /me/entitlements</code> có tính năng <code>family</code> khi gói còn dùng được. Gói Gia đình mua như các gói khác (mục 4).</p>
+  <p>Khóa: lần trừ lượt đầu cho người thân khóa người đó. Sau khóa, sửa ngày giờ sinh trả 409 <code>profile_locked</code>, đổi quan hệ hoặc xóa trả 409 <code>relative_locked</code>; tên gọi vẫn sửa được. Phần reading-tuvi (chọn người được hỏi) và trang web đến ở các PR sau.</p>
 </section>
 
 <section id="xoa">

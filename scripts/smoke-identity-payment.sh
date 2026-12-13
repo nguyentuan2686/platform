@@ -2,7 +2,8 @@
 # Usage: scripts/smoke-identity-payment.sh [IDENTITY_URL] [PAYMENT_URL] [MAILPIT_URL] [WEB_URL]   (curl + sed only)
 # Needs identity-svc, payment-svc, Mailpit, Postgres and Redpanda (local compose, --profile app).
 # Flow: guest -> magic link (mail read from Mailpit) -> login (1 signup credit) -> CREDIT_5 order
-#       -> simulated SePay transfer -> credits 6 -> duplicate delivery -> credits still 6.
+#       -> simulated SePay transfer -> credits 6 -> duplicate delivery -> credits still 6
+#       -> FAMILY_MONTH order paid the same way -> entitlements show "family" -> one saved relative.
 # The astrology run reuses the same email and username and checks that the two accounts and wallets are separate.
 # With WEB_URL (web with DEV_PAYMENT_SIMULATOR=1, e.g. k8s-e2e): a second CREDIT_5 order is paid through web's dev
 # simulator (POST /api/dev/sepay as the logged-in viewer) -> credits 11. That proves web signs with the same
@@ -117,6 +118,32 @@ echo "OK order=$CODE credits=$C"
 TUVI_SESSION=$SESSION
 TUVI_ACCOUNT=$ACCOUNT
 TUVI_CREDITS=$C
+
+# Family pass: FAMILY_MONTH paid by a simulated transfer -> the "family" feature; then one saved relative.
+call POST "$PAYMENT/orders" "{\"account_id\":\"$ACCOUNT\",\"site\":\"tuvi\",\"product_code\":\"FAMILY_MONTH\",\"currency\":\"VND\",\"provider\":\"SEPAY\",\"adult_confirmed\":true}"
+[ "$STATUS" = "201" ] || fail "POST /orders FAMILY_MONTH expected 201, got $STATUS: $JSON"
+FAMILY_CODE=$(field code)
+[ -n "$FAMILY_CODE" ] || fail "family order has no code"
+OUT=$("$HERE/sepay-simulate.sh" "$PAYMENT" "$FAMILY_CODE" 89000 "$((TX + 2))") || fail "family payment simulation failed: $OUT"
+grep -q 'HTTP 200' <<<"$OUT" || fail "family webhook not accepted: $OUT"
+FAMILY=""
+for _ in $(seq 1 30); do
+  call GET "$IDENTITY/me/entitlements" "" "$TUVI_SESSION"
+  [ "$STATUS" = "200" ] || fail "GET /me/entitlements expected 200, got $STATUS"
+  if grep -qF '"family"' <<<"$JSON"; then FAMILY=1; break; fi
+  sleep 0.5
+done
+[ -n "$FAMILY" ] || fail "no family feature within 15 s after the FAMILY_MONTH transfer: $JSON"
+grep -qF '"kind":"FAMILY_MONTH"' <<<"$JSON" || fail "entitlements pass is not FAMILY_MONTH: $JSON"
+[ "$(credits "$TUVI_SESSION")" = "$TUVI_CREDITS" ] || fail "a family pass changed the credits"
+call POST "$IDENTITY/me/relatives" '{"relation":"me","label":"Mẹ","birth":{"birth":"1965-02-10T23:30","gender":"female"},"calendar":"VN"}' "$TUVI_SESSION"
+[ "$STATUS" = "201" ] || fail "POST /me/relatives expected 201, got $STATUS"
+RELATIVE=$(field id)
+[ -n "$RELATIVE" ] || fail "relative has no id"
+call GET "$IDENTITY/me/relatives" "" "$TUVI_SESSION"
+[ "$STATUS" = "200" ] || fail "GET /me/relatives expected 200, got $STATUS"
+grep -qF "\"id\":\"$RELATIVE\"" <<<"$JSON" || fail "the new relative is not listed"
+echo "OK family order=$FAMILY_CODE relative=$RELATIVE"
 
 # Username/password: sign-up (1 signup credit, a recovery code), login, and the same 401 for a wrong password.
 # The Turnstile token is Cloudflare's dummy one: it passes with the e2e test secret and is ignored without a secret.

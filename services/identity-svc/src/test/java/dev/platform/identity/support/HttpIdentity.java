@@ -89,6 +89,24 @@ public final class HttpIdentity {
             + "\"}");
   }
 
+  /** A consume for a question about one of the account's relatives. */
+  public HttpResponse<String> consume(UUID accountId, UUID readingId, String topic, UUID relativeId)
+      throws Exception {
+    return send(
+        "POST",
+        "/internal/credits/consume",
+        null,
+        "{\"account_id\":\""
+            + accountId
+            + "\",\"reading_id\":\""
+            + readingId
+            + "\",\"topic\":\""
+            + topic
+            + "\",\"relative_id\":\""
+            + relativeId
+            + "\"}");
+  }
+
   public int credits(Login login) throws Exception {
     return json(send("GET", "/me/entitlements", login.token(), null)).get("credits").asInt();
   }

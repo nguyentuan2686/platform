@@ -118,7 +118,13 @@ class OrderFlowIT {
     assertThat(tuvi.statusCode()).isEqualTo(200);
     assertThat(astro.statusCode()).isEqualTo(200);
     assertThat(JSON.readTree(astro.body()).size()).isEqualTo(4);
-    assertThat(JSON.readTree(astro.body())).isEqualTo(JSON.readTree(tuvi.body()));
+    // Family passes are sold on the tuvi site only; the rest of the catalog starts equal.
+    assertThat(astro.body()).doesNotContain("FAMILY_");
+    assertThat(JSON.readTree(astro.body()))
+        .containsExactlyInAnyOrderElementsOf(
+            java.util.stream.StreamSupport.stream(JSON.readTree(tuvi.body()).spliterator(), false)
+                .filter(p -> !p.get("code").asString().startsWith("FAMILY_"))
+                .toList());
 
     String update =
         "update price set amount = ? where site = 'astro' and currency = 'VND'"
@@ -220,8 +226,11 @@ class OrderFlowIT {
     HttpResponse<String> products = get("/products?site=tuvi&currency=VND");
     assertThat(products.statusCode()).isEqualTo(200);
     JsonNode list = JSON.readTree(products.body());
-    assertThat(list).hasSize(4);
+    assertThat(list).hasSize(6);
     assertThat(list.toString()).contains("\"code\":\"PASS_YEAR\"").contains("399000.00");
+    assertThat(list.toString())
+        .contains("\"code\":\"FAMILY_MONTH\",\"amount\":\"89000.00\"")
+        .contains("\"code\":\"FAMILY_YEAR\",\"amount\":\"699000.00\"");
 
     HttpResponse<String> noToken =
         http.send(
