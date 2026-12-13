@@ -54,11 +54,11 @@ replacements:
         fieldPaths: ["spec.template.spec.containers.[name=identity-svc].env.[name=^OIDC_FACEBOOK_REDIRECT_URIS$].value"]
         options: {delimiter: "/", index: 2} # https://<APP_DOMAIN>/vi/dang-nhap/facebook
 images:
-  - {name: ghcr.io/nguyentuan2686/order-svc, newTag: sha-c20bd0074806edeff9f7a409a98658aad8385879}
-  - {name: ghcr.io/nguyentuan2686/notify-svc, newTag: sha-c20bd0074806edeff9f7a409a98658aad8385879}
+  - {name: ghcr.io/nguyentuan2686/order-svc, newTag: sha-115c26d8bf7503c4ac79f404b46ed6c640c2deb3}
+  - {name: ghcr.io/nguyentuan2686/notify-svc, newTag: sha-115c26d8bf7503c4ac79f404b46ed6c640c2deb3}
   - {name: ghcr.io/nguyentuan2686/chart-svc, newTag: sha-5574976f0b3362343e163a24dfc39a5019b8afa8}
   - {name: ghcr.io/nguyentuan2686/reading-tuvi, newTag: sha-8666269ca3946a57c96abbcd96f2e6948da220b4}
   - {name: ghcr.io/nguyentuan2686/identity-svc, newTag: sha-c20bd0074806edeff9f7a409a98658aad8385879}
   - {name: ghcr.io/nguyentuan2686/payment-svc, newTag: sha-c20bd0074806edeff9f7a409a98658aad8385879}
-  - {name: ghcr.io/nguyentuan2686/web, newTag: sha-eb6de817961c7156db7113ab155a1a060fcdeee9}
+  - {name: ghcr.io/nguyentuan2686/web, newTag: sha-350e5d46f7bf4947c9e5e3bbca9ca2510f5fc9a6}
   # new-service: prod-images (scripts/new-service.sh inserts above this line; CD bumps these tags)

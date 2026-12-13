@@ -17,7 +17,13 @@ test("desktop landing links to zodiac knowledge and mobile layout fits", async (
 });
 
 test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) => {
-  const reading = { sections: [{ id: "sun", status: "available", text: "Dữ kiện Mặt Trời." }], notices: [], disclaimer: "Chỉ tham khảo." };
+  const missing = "Ta có dữ kiện của vị trí này, nhưng kho hiện chưa có đoạn luận tương ứng.";
+  const reading = { sections: [
+    { id: "opening", status: "available", text: "Lời mở đầu.", items: [{ key: "astro:frame=basic_opening", kind: "frame", text: "Lời mở đầu." }] },
+    { id: "sun", status: "available", text: "Dữ kiện Mặt Trời.",
+      items: [{ key: "astro:planet=Sun:sign=Pisces", kind: "planet-sign", body: "Sun", sign: "Pisces", text: "Dữ kiện Mặt Trời." }] },
+    { id: "planets", status: "limited", text: missing, items: [] },
+  ], notices: [], disclaimer: "Chỉ tham khảo." };
   let profile = false;
   const saves: unknown[] = [];
   await page.route("**/api/profile", async (route) => {
@@ -29,7 +35,7 @@ test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) =
       houseSystem: "placidus", birthLocked: false } });
   });
   await page.route("**/api/places?*", (route) => route.fulfill({ json: [{ id:"1581130", name:"Hà Nội", country:"Việt Nam", region:"", zone:"Asia/Ho_Chi_Minh", lat:21, lon:105 }] }));
-  await page.route("**/api/chart", (route) => route.fulfill({ json: { bodies:[{key:"Sun",lon:350,sign:"Pisces",deg:20,retrograde:false}],timeKnown:false,moonSignUncertain:false,houseSystem:"placidus",aspects:[] } }));
+  await page.route("**/api/chart", (route) => route.fulfill({ json: { bodies:[{key:"Sun",lon:350,sign:"Pisces",deg:20,retrograde:false},{key:"Moon",lon:130,sign:"Leo",deg:10,retrograde:false}],timeKnown:false,moonSignUncertain:false,houseSystem:"placidus",aspects:[] } }));
   await page.route("**/api/readings/basic", (route) => route.fulfill({ json: reading }));
   await page.route("**/api/qa/readings", (route) => route.request().method() === "POST"
     ? route.fulfill({ contentType: "text/event-stream", body: 'event:meta\ndata: {}\n\nevent:delta\ndata: {"text":"Ta thấy Mặt Trời."}\n\nevent:done\ndata: {"disclaimer":"Chỉ tham khảo."}\n\n' })
@@ -59,6 +65,14 @@ test("chart form and SSE render through BFF-shaped fixtures", async ({ page }) =
   expect(saves).toEqual([expect.objectContaining({ houseSystem: "placidus",
     birth: expect.objectContaining({ birth: "1994-03-12T12:00", timeKnown: false }) })]);
   await expect(page.getByText("Dữ kiện Mặt Trời.")).toBeVisible();
+  // Bộ ba cards, then one titled passage per knowledge entry; a section without a passage is left out.
+  await expect(page.getByRole("heading", { name: "Bộ ba" })).toBeVisible();
+  await expect(page.locator(".placement").filter({ hasText: "Cung Mọc" })).toContainText("Cần giờ sinh");
+  await expect(page.locator(".placement").filter({ hasText: "Mặt Trăng" })).toContainText("Sư Tử");
+  await expect(page.getByRole("heading", { name: "Mặt Trời ở Song Ngư · 20°" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Vòng bản đồ sao, có bảng dữ kiện bên dưới" })).toBeVisible();
+  await expect(page.getByText(missing)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Hành tinh", exact: true })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Hỏi đáp" }).click();
   await page.getByLabel("Câu hỏi", { exact: true }).fill("Mặt Trời trong lá số nói gì?");
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
