@@ -81,4 +81,36 @@ class ThreadSubjectTest {
   void a_job_question_is_not_a_founder_one(String q) {
     assertThat(ThreadSubject.own(q).founder()).as(q).isFalse();
   }
+
+  /** Manual test 2026-12-13 (FB7): "công việc năm 2028" in a founder thread lost Tài Bạch. */
+  @Test
+  void a_business_area_follow_up_in_a_founder_thread_stays_a_founder_question() {
+    ThreadSubject s = ThreadSubject.of("Còn công việc năm 2028 thì sao", List.of(FOUNDER));
+
+    assertThat(s.founder()).isTrue();
+    assertThat(s.carried()).isEqualTo(FOUNDER);
+    assertThat(QuestionIntent.detect(s.selection()).palaces()).contains("QuanLoc", "TaiBach");
+    // its own palaces still rank first
+    assertThat(QuestionIntent.detect(s.selection()).palaces().getFirst()).isEqualTo("QuanLoc");
+  }
+
+  @Test
+  void another_area_in_a_founder_thread_is_its_own_question() {
+    ThreadSubject s = ThreadSubject.of("Còn sức khỏe của tôi năm sau thì sao", List.of(FOUNDER));
+
+    assertThat(s.founder()).isFalse();
+    assertThat(s.carries()).isFalse();
+  }
+
+  /** Manual test 2026-12-13 (FA4): each "kể thêm" reads one passage further down. */
+  @Test
+  void tell_me_more_counts_how_far_the_thread_has_gone() {
+    assertThat(ThreadSubject.own(FOUNDER).more()).isZero();
+    assertThat(ThreadSubject.of("Kể thêm đi", List.of(FOUNDER)).more()).isEqualTo(1);
+    assertThat(ThreadSubject.of("còn gì nữa không", List.of(FOUNDER, "Kể thêm đi")).more())
+        .isEqualTo(2);
+    assertThat(ThreadSubject.of("noi them chut nua di", List.of(FOUNDER)).more()).isEqualTo(1);
+    assertThat(ThreadSubject.of("Việc này về lâu dài có ổn không", List.of(FOUNDER)).more())
+        .isZero();
+  }
 }
