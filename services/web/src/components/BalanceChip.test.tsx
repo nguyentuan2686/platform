@@ -34,11 +34,16 @@ describe("BalanceChip", () => {
     expect(await text()).toBe("Còn 3 lượt");
   });
 
-  it("shows an active pass instead of credits", async () => {
+  it("shows an active pass with its questions left instead of credits", async () => {
     getViewer.mockResolvedValue(account({ credits: 3, pass: { kind: "MONTH", ends_at: future(), questions_left: 2 }, features: [] }));
-    expect(await text()).toBe("Thẻ tháng");
+    expect(await text()).toBe("Thẻ tháng · còn 2 câu");
     getViewer.mockResolvedValue(account({ credits: 0, pass: { kind: "YEAR", ends_at: future(), questions_left: null }, features: [] }));
     expect(await text()).toBe("Thẻ năm");
+  });
+
+  it("shows the credits once the pass has no question left (the credits pay now)", async () => {
+    getViewer.mockResolvedValue(account({ credits: 3, pass: { kind: "MONTH", ends_at: future(), questions_left: 0 }, features: [] }));
+    expect(await text()).toBe("Còn 3 lượt");
   });
 
   it("shows an admin account as unlimited instead of its credits or pass", async () => {

@@ -11,7 +11,8 @@ const PENDING_POLL_MS = 3000;
 const LATE_POLL_MS = 30_000;
 const LATE_WINDOW_MS = 24 * 3600_000;
 
-const REFRESH_AFTER_PAID_MS = [2000, 5000, 10_000];
+/** The header balance follows the grant (PaymentSucceeded over Kafka, usually under a second): early re-reads, then a few later ones (FA5). */
+const REFRESH_AFTER_PAID_MS = [400, 1000, 2000, 3500, 6000, 10_000];
 
 const PAID_TEXT = "Đã nhận tiền. Lượt của con đã được cộng.";
 const LATE_TEXT =
