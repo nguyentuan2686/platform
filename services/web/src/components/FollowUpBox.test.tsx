@@ -233,4 +233,62 @@ describe("FollowUpBox", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("ít nhất 5");
   });
+
+  it("FB8: out of free questions with a way to pay: no 'Còn N câu', the paid ask first, buying second", () => {
+    const onAskNew = vi.fn();
+    render(<FollowUpBox readingId={RID} left={2} kind="FREE" freeLeft={0} canPay payLabel="Dùng thẻ tháng" onAskNew={onAskNew} />);
+    expect(screen.queryByText(/câu hỏi nối tiếp trong chủ đề này/)).toBeNull();
+    const buttons = Array.from(document.querySelectorAll(".qa-out a, .qa-out button")).map((e) => e.textContent);
+    expect(buttons).toEqual(["Dùng thẻ tháng", "Nạp lượt"]);
+    fireEvent.click(screen.getByRole("button", { name: "Dùng thẻ tháng" }));
+    expect(onAskNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("FB8: on the reading page (no ask form) the paid ask links to /vi/hoi", () => {
+    render(<FollowUpBox readingId={RID} left={2} kind="FREE" freeLeft={0} canPay />);
+    expect(screen.getByRole("link", { name: "Dùng 1 lượt để hỏi" }).getAttribute("href")).toBe("/vi/hoi");
+  });
+
+  it("FA8: says the thread is over once the last follow-up is answered", async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(enc.encode('event: meta\ndata: {"follow_ups_left":0}\n\nevent: delta\ndata: {"text":"Xong."}\n\nevent: done\ndata: {"disclaimer":"d"}\n\n'), {
+          status: 200,
+        }),
+    );
+    render(<FollowUpBox readingId={RID} left={1} />);
+    ask();
+    await waitFor(() => expect(screen.getByText("Chủ đề này đã hết câu hỏi nối tiếp. Con có thể hỏi câu mới.")).toBeTruthy());
+  });
+
+  it("FA3: a follow-up answered under another topic carries its label; one under the thread's topic does not", async () => {
+    const moved =
+      'event: meta\ndata: {"topic":"TinhDuyen","follow_ups_left":1}\n\nevent: delta\ndata: {"text":"Chuyện tình."}\n\nevent: done\ndata: {"disclaimer":"d"}\n\n';
+    const same =
+      'event: meta\ndata: {"topic":"SuNghiep","follow_ups_left":0}\n\nevent: delta\ndata: {"text":"Chuyện việc."}\n\nevent: done\ndata: {"disclaimer":"d"}\n\n';
+    fetchMock
+      .mockImplementationOnce(async () => new Response(enc.encode(moved), { status: 200 }))
+      .mockImplementationOnce(async () => new Response(enc.encode(same), { status: 200 }));
+    render(<FollowUpBox readingId={RID} left={2} topic="SuNghiep" />);
+    ask("Còn chuyện người yêu thì sao ạ?");
+    await waitFor(() => expect(screen.getByText("Chủ đề: Tình duyên")).toBeTruthy());
+    ask("Quay lại công việc thì sao ạ?");
+    await waitFor(() => expect(document.body.textContent).toContain("Chuyện việc."));
+    expect(Array.from(document.querySelectorAll(".qa-topic-tag")).map((e) => e.textContent)).toEqual(["Chủ đề: Tình duyên"]);
+  });
+
+  it("FC1: emoji or markup alone is refused in the box", () => {
+    render(<FollowUpBox readingId={RID} left={2} />);
+    ask("🙂🙂🙂🙂🙂🙂");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Câu hỏi cần có chữ, con viết rõ hơn nhé.");
+  });
+
+  it("FC7: Ctrl+Enter sends the follow-up", async () => {
+    render(<FollowUpBox readingId={RID} left={2} />);
+    const box = screen.getByLabelText("Câu hỏi nối tiếp");
+    fireEvent.change(box, { target: { value: "Còn chuyện tiền bạc thì sao ạ?" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
 });

@@ -6,8 +6,9 @@ import { QaAsk } from "@/components/QaAsk";
 import { Sage } from "@/components/Sage";
 import { SubjectCard } from "@/components/SubjectCard";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, type Entitlements, type Profile } from "@/lib/identity";
+import { getProfile, type Profile } from "@/lib/identity";
 import { hourLabel } from "@/lib/labels";
+import { canPayFor, payWith } from "@/lib/pass";
 import { freeQuota } from "@/lib/qa";
 import { AI_CONSENT_COOKIE } from "@/lib/qaRoute";
 import { getViewer } from "@/lib/session";
@@ -17,14 +18,6 @@ import { getChart } from "@/lib/upstream";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Hỏi thầy", robots: { index: false, follow: false } };
-
-/** An admin account, a credit, or a pass that is running and still has questions (null = unlimited). */
-function canPayFor(e: Entitlements): boolean {
-  if (e.admin === true) return true;
-  const pass = e.pass;
-  const passOk = pass !== null && Date.parse(pass.ends_at) > Date.now() && (pass.questions_left === null || pass.questions_left > 0);
-  return e.credits > 0 || passOk;
-}
 
 function NeedChart() {
   return (
@@ -75,6 +68,7 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
     degradeOrThrow(e, "free-quota"); // quota trouble: free asks are offered as used up (logged); a bug rethrows
   }
   const hour = profile ? await hourOf(profile) : null;
+  const pay = viewer.kind === "account" ? payWith(viewer.entitlements) : null;
   const needsConsent = (await cookies()).get(AI_CONSENT_COOKIE)?.value !== "1";
   return (
     <main className="wide ask-page">
@@ -92,6 +86,8 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
       <QaAsk
         canPay={viewer.kind === "account" && canPayFor(viewer.entitlements)}
         unlimited={viewer.kind === "account" && viewer.entitlements.admin === true}
+        payLabel={pay?.label}
+        payWarning={pay?.warning ?? null}
         freeLeft={freeLeft}
         needsConsent={needsConsent}
         isGuest={viewer.kind === "guest"}

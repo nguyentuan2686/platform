@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { QaMessages } from "./QaMessages";
+import { QaMessages, shiftedTopic } from "./QaMessages";
 
 afterEach(cleanup);
 
@@ -21,6 +21,18 @@ describe("QaMessages", () => {
     expect(screen.getByText("Nội dung do AI biên soạn từ kho tư liệu.")).toBeTruthy();
   });
 
+
+  it("labels a follow-up answered under another topic, and only that one", () => {
+    const moved = [
+      { ...msgs[0], topic: "SuNghiep" as const },
+      { ...msgs[1], topic: "TinhDuyen" as const },
+      { seq: 2, question: "Còn gì nữa?", answer: "Thêm.", created_at: "2026-11-25T05:00:00Z", topic: null },
+    ];
+    const { container } = render(<QaMessages messages={moved} status="ANSWERED" notice={null} disclaimer="d" topic="SuNghiep" />);
+    expect(Array.from(container.querySelectorAll(".qa-topic-tag")).map((e) => e.textContent)).toEqual(["Chủ đề: Tình duyên"]);
+    expect(shiftedTopic("SuNghiep", moved)).toBe("TinhDuyen");
+    expect(shiftedTopic("SuNghiep", msgs)).toBeNull();
+  });
 
   it("keeps the notice's live region mounted (empty) when there is no notice", () => {
     render(<QaMessages messages={msgs} status="ANSWERED" notice={null} disclaimer="Chỉ để tham khảo." />);
