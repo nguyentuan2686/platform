@@ -24,6 +24,7 @@ import dev.platform.reading.core.domain.qa.FilterResult;
 import dev.platform.reading.core.domain.qa.GuardResult;
 import dev.platform.reading.core.domain.qa.PiiScrubber;
 import dev.platform.reading.core.domain.qa.Prompt;
+import dev.platform.reading.core.domain.qa.QuestionPreview;
 import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.core.domain.qa.Turn;
 import java.nio.charset.StandardCharsets;
@@ -912,15 +913,27 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     IdentitySubject subject = identity.whoAmI(bearer);
     return repo.listBySubject(subject.id(), HISTORY_LIMIT).stream()
         .map(
-            l ->
-                new ReadingSummary(
-                    l.reading().id(),
-                    l.reading().kind(),
-                    l.reading().topicKey(),
-                    shownStatus(l.reading()),
-                    l.reading().createdAt(),
-                    followUpsLeft(l.reading(), l.followUps())))
+            l -> {
+              QaStatus status = shownStatus(l.reading());
+              return new ReadingSummary(
+                  l.reading().id(),
+                  l.reading().kind(),
+                  l.reading().topicKey(),
+                  status,
+                  l.reading().createdAt(),
+                  followUpsLeft(l.reading(), l.followUps()),
+                  preview(l),
+                  status == QaStatus.REFUSED);
+            })
         .toList();
+  }
+
+  /** The start of the first question, for its owner's list only (never logged). */
+  private String preview(QaRepositoryPort.Listed l) {
+    if (l.firstQuestionEnc() == null) {
+      return "";
+    }
+    return QuestionPreview.of(cipher.decrypt(aad(l.reading().id(), 0), l.firstQuestionEnc()));
   }
 
   /** Another subject's reading is reported as not found. */
@@ -930,16 +943,29 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         repo.find(readingId)
             .filter(x -> x.subjectId().equals(subject.id()))
             .orElseThrow(QaNotFoundException::new);
-    List<StoredMessage> stored = repo.messages(r.id());
+    List<StoredMessage> stored = new ArrayList<>(repo.messages(r.id()));
+    stored.sort(java.util.Comparator.comparingInt(StoredMessage::seq));
     List<ReadingDetail.Message> messages = new ArrayList<>();
+    // each follow-up is read under the topic it was asked under: moved by each earlier answered
+    // follow-up that named another area, then by its own question (as followUpTopic)
+    String running = r.topicKey();
     for (StoredMessage m : stored) {
       String aad = aad(r.id(), m.seq());
+      String question = cipher.decrypt(aad, m.questionEnc());
+      String topic = r.topicKey();
+      if (m.seq() > 0) {
+        topic = answeredTopic(running, sanitize(question, r.lang()), r.lang());
+        if (m.answerEnc() != null) {
+          running = topic;
+        }
+      }
       messages.add(
           new ReadingDetail.Message(
               m.seq(),
-              cipher.decrypt(aad, m.questionEnc()),
+              question,
               m.answerEnc() == null ? null : cipher.decrypt(aad, m.answerEnc()),
-              m.createdAt()));
+              m.createdAt(),
+              topic));
     }
     String notice =
         r.extractive()
@@ -973,8 +999,15 @@ public final class QaPipeline<C> implements QaRegenerationPort {
   public FreeQuota freeQuota(String bearer) {
     IdentitySubject subject = identity.whoAmI(bearer);
     Instant since = quotaMidnight(clock.instant());
-    int limit = settings.freeLimit(repo.freeUsedBefore(subject.id(), null, since));
+    // the same limits as a new free chat (QaStore.freeLimits): per subject and per chart, so a
+    // fresh
+    // guest on a used chart is not shown chats it cannot have
+    String chart = site.chartHash(bearer).orElse(null);
+    int limit = settings.freeLimit(repo.freeUsedBefore(subject.id(), chart, since));
     int used = repo.countFreeBySubject(subject.id(), since);
+    if (chart != null) {
+      used = Math.max(used, repo.countFreeByChart(chart, since));
+    }
     return new FreeQuota(limit, used, Math.max(0, limit - used));
   }
 
