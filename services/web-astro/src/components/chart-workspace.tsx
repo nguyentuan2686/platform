@@ -148,7 +148,7 @@ export function ChartWorkspace() {
     <div className="stack" aria-live="polite">
       {error && <p className="form-error" role="alert">{error}</p>}
       {chart && <ChartData chart={chart} />}
-      {reading && <Interpretation reading={reading} title="Luận cơ bản" />}
+      {reading && <Interpretation reading={reading} title="Luận cơ bản" chart={chart} />}
       {!chart && !busy && !error && <section className="panel"><h2>Đọc bản đồ sao</h2><p>Điền hồ sơ sinh để xem vị trí các hành tinh, nhà và góc chiếu của bạn.</p></section>}
     </div>
   </div>;
