@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.platform.llm.application.LlmGateway;
 import dev.platform.llm.domain.LlmUnavailableException;
 import dev.platform.llm.domain.PaidPricing;
-import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.QaConflictException;
 import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaNotFoundException;
@@ -171,6 +170,13 @@ class TuviQaPluginRelativesTest {
     assertThat(out.relation()).isEqualTo("me");
     assertThat(out.options()).isEmpty();
     assertThat(out.text()).isEqualTo("THÊM-mẹ");
+    nothingStoredOrCharged();
+
+    // the brief's case: a son named on an account without relatives
+    NeedsChoice son = (NeedsChoice) ask("acc2", UUID.randomUUID(), QaKind.PAID, SON_Q, AUTO);
+    assertThat(son.kind()).isEqualTo("need_relative");
+    assertThat(son.relation()).isEqualTo("con_trai");
+    assertThat(son.text()).isEqualTo("THÊM-con trai");
     nothingStoredOrCharged();
   }
 
@@ -397,13 +403,115 @@ class TuviQaPluginRelativesTest {
           throw new LlmUnavailableException("down");
         };
 
-    QaOutcome out = ask("acc", UUID.randomUUID(), QaKind.PAID, SON_Q, AUTO);
+    Prepared prepared =
+        qa.prepare(
+            new AskCommand(
+                "acc", UUID.randomUUID(), QaKind.PAID, QaTopic.TinhDuyen, SON_Q, "vi", AUTO));
 
-    assertThat(out)
-        .isNotInstanceOf(Answered.class)
-        .satisfiesAnyOf(
-            o -> assertThat(o).isInstanceOf(QaOutcome.Queued.class),
-            o -> assertThat(o).isInstanceOf(QaOutcome.Busy.class));
-    assertThat(AnswerSource.EXTRACTIVE).isNotNull();
+    assertThat(((Prepared.Job) prepared).fallback()).isNull();
+    QaOutcome out = qa.generate((Prepared.Job) prepared);
+    assertThat(out).isNotInstanceOf(Answered.class);
+    assertThat(repo.readings.values()).noneMatch(QaReading::extractive);
+  }
+
+  // ---------------------------------------------------------------- review I1: another person
+
+  static final String MOTHER_BORN = "Mẹ tôi sinh năm 1960 năm nay sức khỏe thế nào?";
+
+  /**
+   * Review I1: with the son picked, a question giving the mother's birth data is refused, never
+   * read on the son's chart and charged (the relative is not locked: nothing is consumed).
+   */
+  @Test
+  void a_picked_relative_does_not_read_another_persons_birth_data() {
+    identity.family.add("acc");
+    UUID id = UUID.randomUUID();
+
+    QaOutcome out =
+        ask("acc", id, QaKind.PAID, MOTHER_BORN, new SubjectChoice(son.id(), false, false));
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OTHER_PERSON);
+    assertThat(identity.consumed).isEmpty();
+    assertThat(provider.requests).isEmpty();
+    assertThat(repo.reading(id).relativeLabel()).isEqualTo("Minh");
+  }
+
+  /** Review I1: the same on a follow-up of the son's reading: refused, no follow-up used. */
+  @Test
+  void a_follow_up_on_a_relative_does_not_read_another_persons_birth_data() {
+    identity.family.add("acc");
+    UUID id = UUID.randomUUID();
+    ask("acc", id, QaKind.PAID, SON_Q, AUTO);
+    int requests = provider.requests.size();
+
+    QaOutcome out =
+        run(qa.prepareFollowUp(new FollowUpCommand("acc", id, UUID.randomUUID(), MOTHER_BORN)));
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OTHER_PERSON);
+    assertThat(provider.requests).hasSize(requests);
+    assertThat(qa.get("acc", id).messages()).hasSize(1);
+    assertThat(qa.get("acc", id).followUpsLeft()).isEqualTo(2);
+    assertThat(identity.consumed).hasSize(1);
+  }
+
+  /** Review I1: auto, son saved: a third person's birth data next to the son is refused. */
+  @Test
+  void an_auto_match_with_a_third_persons_birth_data_is_refused() {
+    identity.family.add("acc");
+
+    QaOutcome out =
+        ask(
+            "acc",
+            UUID.randomUUID(),
+            QaKind.PAID,
+            "Con trai tôi với bạn gái nó sinh năm 1996 có hợp không",
+            AUTO);
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OTHER_PERSON);
+    assertThat(identity.consumed).isEmpty();
+  }
+
+  /** The picked relative's own chart or birth data is still answered. */
+  @Test
+  void a_question_naming_the_picked_relative_itself_is_answered() {
+    identity.family.add("acc");
+    SubjectChoice pick = new SubjectChoice(son.id(), false, false);
+
+    assertThat(ask("acc", UUID.randomUUID(), QaKind.PAID, "Con trai tôi năm nay thế nào", pick))
+        .isInstanceOf(Answered.class);
+    assertThat(
+            ask(
+                "acc",
+                UUID.randomUUID(),
+                QaKind.PAID,
+                "Xem lá số của con trai tôi năm nay tình duyên ra sao",
+                pick))
+        .isInstanceOf(Answered.class);
+    assertThat(
+            ask(
+                "acc",
+                UUID.randomUUID(),
+                QaKind.PAID,
+                "Con trai tôi sinh năm 2015 thì năm nay tình duyên ra sao",
+                pick))
+        .isInstanceOf(Answered.class);
+  }
+
+  /** Review M4: without relative_mode a family member's chart is still refused other_person. */
+  @Test
+  void a_legacy_family_chart_request_is_still_refused() {
+    QaOutcome out =
+        run(
+            qa.prepare(
+                new AskCommand(
+                    "acc",
+                    UUID.randomUUID(),
+                    QaKind.PAID,
+                    QaTopic.TinhDuyen,
+                    "Xem lá số của mẹ tôi năm nay ra sao",
+                    "vi")));
+
+    assertThat(((Refused) out).reason()).isEqualTo(RefusalReason.OTHER_PERSON);
+    assertThat(identity.consumed).isEmpty();
   }
 }

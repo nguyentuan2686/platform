@@ -197,6 +197,23 @@ public final class RelativeMention {
     return Optional.of(best);
   }
 
+  /**
+   * {@code sanitized} in matching form with every mention of the relation {@code code} ("con trai
+   * tôi", "con trai toi") replaced by "nó", so a check for another person ({@link
+   * OtherPersonChart}) no longer sees the relative the question is read for. Unchanged (in matching
+   * form) for a code with no pattern ({@code khac}).
+   */
+  public static String withoutRelation(String sanitized, String code) {
+    String text = QuestionNormalizer.intentForm(sanitized == null ? "" : sanitized);
+    for (Relation r : RELATIONS) {
+      if (r.code().equals(code)) {
+        text = r.accented().matcher(text).replaceAll("nó");
+        text = r.folded().matcher(text).replaceAll("nó");
+      }
+    }
+    return text;
+  }
+
   private static int start(Pattern p, String text) {
     Matcher m = p.matcher(text);
     return m.find() ? m.start() : Integer.MAX_VALUE;

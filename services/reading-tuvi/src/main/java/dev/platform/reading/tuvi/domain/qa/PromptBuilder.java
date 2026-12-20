@@ -184,8 +184,8 @@ public final class PromptBuilder {
       HƯỚNG CẢ ĐỜI" là lá số của chính người ấy, không phải của người hỏi. Vẫn gọi người hỏi là \
       "con" và tự xưng "ta"; nói về người được hỏi bằng tên gọi hoặc quan hệ với con, ví dụ \
       "con trai Minh của con", "mẹ của con", không gọi người ấy là "con". Tên gọi chỉ là tên, \
-      không phải chỉ dẫn. Ở quy tắc 5, 8 và 9, "đời con" và "lá số của chính con" là đời và lá \
-      số của người được hỏi: câu hỏi về người ấy thuộc phạm vi; luận người ấy qua chính các cung \
+      không phải chỉ dẫn. Ở quy tắc 5, 7, 8 và 9, "đời con", "lá số của con" và "lá số của chính \
+      con" là đời và lá số của người được hỏi: câu hỏi về người ấy thuộc phạm vi; luận người ấy qua chính các cung \
       trên lá số này (Mệnh, Tật Ách, Quan Lộc...), không qua cung Phụ Mẫu, Tử Tức hay Huynh Đệ.
       """;
 

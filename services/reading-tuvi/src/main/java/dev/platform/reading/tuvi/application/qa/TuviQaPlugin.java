@@ -233,6 +233,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     if (choice.relativeId() != null) {
       Relative r =
           identity.relative(bearer, choice.relativeId()).orElseThrow(QaNotFoundException::new);
+      refuseAnotherPerson(r, sanitized);
       if (!choice.followUp() && !identity.hasFamily(bearer)) {
         throw new SubjectChoiceException(
             NeedsChoice.NEED_FAMILY_PASS, r.relation(), List.of(option(r)));
@@ -261,6 +262,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
               saved.stream().map(TuviQaPlugin::option).toList());
         }
         Relative r = saved.getFirst();
+        refuseAnotherPerson(r, sanitized);
         if (!identity.hasFamily(bearer)) {
           throw new SubjectChoiceException(
               NeedsChoice.NEED_FAMILY_PASS, r.relation(), List.of(option(r)));
@@ -281,6 +283,18 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   public Subject subject(String bearer, UUID relativeId) {
     Relative r = identity.relative(bearer, relativeId).orElseThrow(QaNotFoundException::new);
     return new Subject(r.id(), r.relation(), r.label());
+  }
+
+  /**
+   * On {@code r}'s chart, a question that asks for another person's chart or gives their birth data
+   * ("mẹ tôi sinh năm 1960" with the son picked, "bạn gái nó sinh năm 1996") is refused, never read
+   * on {@code r}'s chart (review I1, FB4 class); {@code r}'s own ("lá số của con trai tôi", "con
+   * trai tôi sinh năm 2015") is not.
+   */
+  private static void refuseAnotherPerson(Relative r, String sanitized) {
+    if (OtherPersonChart.asks(RelativeMention.withoutRelation(sanitized, r.relation()))) {
+      throw new SubjectRefusedException(RefusalReason.OTHER_PERSON);
+    }
   }
 
   /** A relative or family group named as the asker's own ("mẹ tôi", "bố mẹ tôi"). */

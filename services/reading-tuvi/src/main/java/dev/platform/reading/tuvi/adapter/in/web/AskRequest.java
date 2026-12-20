@@ -11,9 +11,9 @@ import java.util.UUID;
 /**
  * Body of {@code POST /tuvi/qa/readings}. Fields are parsed by hand so a bad value is reported on
  * its own field; {@code lang} and {@code question} are checked by the service. Relatives: {@code
- * relative_id} reads that relative's chart; {@code relative_mode} {@code "auto"} (or absent) lets
- * the service detect a relative the question names; {@code as_self} reads the caller's own chart
- * even then. {@code toString} is redacted.
+ * relative_id} reads that relative's chart; {@code relative_mode} {@code "auto"} lets the service
+ * detect a relative the question names (absent: the caller's own chart, no detection); {@code
+ * as_self} reads the caller's own chart even then. {@code toString} is redacted.
  */
 public record AskRequest(
     @JsonProperty("reading_id") String readingId,

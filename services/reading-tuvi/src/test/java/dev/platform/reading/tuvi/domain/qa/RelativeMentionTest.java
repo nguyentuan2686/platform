@@ -3,6 +3,7 @@ package dev.platform.reading.tuvi.domain.qa;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Optional;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -120,5 +121,18 @@ class RelativeMentionTest {
       })
   void namesNoFamilyGroup(String question) {
     assertThat(RelativeMention.group(question)).isEmpty();
+  }
+
+  /** Review I1: the relative read for is masked; another person stays. */
+  @Test
+  void withoutRelationMasksOnlyThatRelative() {
+    assertThat(RelativeMention.withoutRelation("Con trai tôi sinh năm 2015 thế nào", "con_trai"))
+        .startsWith("nó sinh năm");
+    assertThat(RelativeMention.withoutRelation("con trai toi sinh nam 2015", "con_trai"))
+        .startsWith("nó sinh nam");
+    assertThat(RelativeMention.withoutRelation("Mẹ tôi sinh năm 1960", "con_trai"))
+        .startsWith("mẹ tôi sinh");
+    assertThat(RelativeMention.withoutRelation("Bạn tôi ra sao", "khac"))
+        .contains("bạn tôi ra sao");
   }
 }
