@@ -570,9 +570,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     // topic's own passages: first in a Tình duyên answer they led the model off the topic
     boolean yearFocus = topic == QaTopic.VanNam || folkIntent.direct();
     List<Passage> ring = subject.more() > 0 ? List.<Passage>of() : ringPassages(chart, ctx, omens);
-    List<Passage> early = new ArrayList<>(yearFocus ? ring : List.of());
-    if (subject.more() == 0) {
-      early.addAll(folkPassages(ctx, omens));
+    List<Passage> folkList = subject.more() > 0 ? List.<Passage>of() : folkPassages(ctx, omens);
+    List<Passage> early = new ArrayList<>();
+    if (yearFocus) {
+      early.addAll(ring);
+      early.addAll(folkList);
     }
     chars = addPassages(early, snippets, keys, chars);
     // only the topic's palaces ground the answer (PassageRelevance); a "kể thêm" turn skips the
@@ -605,7 +607,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       }
     }
     if (!yearFocus) {
-      addPassages(ring, snippets, keys, chars);
+      chars = addPassages(ring, snippets, keys, chars);
+      addPassages(folkList, snippets, keys, chars);
     }
     Prompt prompt =
         PromptBuilder.build(

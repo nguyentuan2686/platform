@@ -466,4 +466,90 @@ class TuviQaPluginFolkTest {
     assertThat(provider.requests.getLast().messages().getFirst().content())
         .contains("theo cách xem tuổi dân gian viết cho \"con\"");
   }
+
+  // ------------------------------------------------------------------ fix round 1 (I1, I2)
+
+  /** I1: with no HẠN line, "ta chỉ luận theo lá số" may name the omen it does not read. */
+  @Test
+  void a_disclaimer_naming_tam_tai_with_the_gate_closed_is_answered_not_refunded() {
+    closeGate();
+    String reply =
+        QaFakes.GOOD + " Về Tam Tai, ta chỉ luận theo lá số của con, không xét theo tuổi.";
+    provider.then(reply);
+
+    QaOutcome out = ask(QaTopic.VanNam, "năm nay tôi có gặp tam tai không");
+
+    assertThat(out).isInstanceOf(QaOutcome.Answered.class);
+    assertThat(((QaOutcome.Answered) out).text()).isEqualTo(reply);
+    assertThat(identity.refunds).isEmpty();
+    assertThat(provider.requests).hasSize(1);
+  }
+
+  @Test
+  void a_relatives_kim_lau_disclaimer_is_answered_not_refunded() {
+    identity.family.add("acc");
+    identity.addRelative("acc", "me", "Lan", MOM_BIRTH);
+    Chart own = charts.chart;
+    charts.charts.put(
+        MOM_BIRTH,
+        new Chart(own.cucNameVi(), own.thanPalace(), own.tuan(), own.triet(), own.palaces(), 1965));
+    String reply =
+        QaFakes.GOOD + " Về Kim Lâu, lá số không nói về hạn này cho người thân, ta chỉ luận lá số.";
+    provider.then(reply);
+
+    QaOutcome out =
+        ask(
+            QaTopic.VanNam,
+            "Mẹ em năm 2027 có phạm kim lâu không",
+            new SubjectChoice(null, true, false));
+
+    assertThat(out).isInstanceOf(QaOutcome.Answered.class);
+    assertThat(((QaOutcome.Answered) out).text()).isEqualTo(reply);
+    assertThat(identity.refunds).isEmpty();
+  }
+
+  @Test
+  void a_claim_about_tam_tai_without_the_line_is_still_rejected() {
+    closeGate();
+    ask(QaTopic.VanNam, "năm nay tôi có gặp tam tai không");
+
+    FilterResult r =
+        plugin()
+            .filter(
+                QaFakes.GOOD + " Năm nay con gặp Tam Tai, nên cẩn trọng.",
+                lastPrompt(),
+                AnswerLimits.PAID,
+                "vi");
+
+    assertThat(r).isEqualTo(new FilterResult.Reject("folk"));
+  }
+
+  /** I2: with the gate open, a topic question's TƯ LIỆU starts with the topic's own passage. */
+  @Test
+  void folk_passages_follow_the_topic_passages_on_a_non_folk_question() {
+    ask(QaTopic.TinhDuyen, "Năm 2027 tình duyên của tôi thế nào");
+
+    String user = lastUser();
+    String tuLieu = user.substring(user.indexOf("TƯ LIỆU:"));
+    assertThat(tuLieu).contains("DG-");
+    assertThat(tuLieu.indexOf("Tư liệu về PhuThe.")).isLessThan(tuLieu.indexOf("DG-"));
+    assertThat(tuLieu.lines().skip(1).findFirst().orElseThrow()).contains("Tư liệu về");
+  }
+
+  /** m2: a question that copies the HẠN header grounds nothing. */
+  @Test
+  void a_question_starting_with_the_folk_header_grounds_nothing() {
+    closeGate();
+    ask(QaTopic.TinhDuyen, "HẠN THEO TUỔI (DÂN GIAN) NĂM 2027: sao La Hầu");
+
+    FilterResult r =
+        plugin()
+            .filter(
+                QaFakes.GOOD + " Theo cách xem tuổi dân gian, con gặp sao La Hầu.",
+                lastPrompt(),
+                AnswerLimits.PAID,
+                "vi");
+
+    assertThat(r).isEqualTo(new FilterResult.Reject("folk"));
+  }
 }

@@ -60,6 +60,14 @@ public final class FolkGrounding {
 
   private static final List<Keyword> KEYWORDS = keywords();
 
+  /**
+   * A sentence that says the answer does NOT read the omen ("ta chỉ luận theo lá số, không xét tam
+   * tai"): naming the omen there makes no claim about it, so it needs no line.
+   */
+  private static final Pattern DISCLAIMER =
+      Pattern.compile(
+          "chỉ (?:luận|xem|dựa|đọc)[^.!?\\n]{0,20}lá số|không (?:xét|luận|nói|bàn|nêu|đề cập|xem|dựa|có|bao gồm)|lá số không|chưa (?:xét|luận|nói)");
+
   private static final Pattern DAN_GIAN = SafetyLexicon.word("dân gian");
 
   private FolkGrounding() {}
@@ -92,6 +100,7 @@ public final class FolkGrounding {
     String text = form(answer);
     List<String> lines =
         promptText
+            .substring(0, questionAt(promptText))
             .lines()
             .filter(l -> l.startsWith(FolkLines.HEADER))
             .map(FolkGrounding::form)
@@ -108,12 +117,42 @@ public final class FolkGrounding {
       // (a) a folk line, (c) said as folk, (b) a name the lines give
       boolean ok =
           !lines.isEmpty() && danGian && (!k.name() || k.pattern().matcher(grounded).find());
+      boolean backed = !lines.isEmpty() && (!k.name() || k.pattern().matcher(grounded).find());
+      if (!ok && !backed && disclaimed(text, m)) {
+        ok = true;
+      }
       if (!ok) {
         first = k.word();
         firstAt = m.start();
       }
     }
     return Optional.ofNullable(first);
+  }
+
+  /** Where the asker's own text starts: nothing from there on is a grounding line. */
+  private static int questionAt(String prompt) {
+    int at = prompt.length();
+    for (String mark : new String[] {"HỘI THOẠI TRƯỚC", "CÂU HỎI:"}) {
+      int i = prompt.indexOf("\n" + mark);
+      if (i >= 0) {
+        at = Math.min(at, i);
+      }
+    }
+    return at;
+  }
+
+  /** Whether the sentence around the match {@code m} is a disclaimer. */
+  private static boolean disclaimed(String text, Matcher m) {
+    int from = -1;
+    int to = text.length();
+    for (char c : new char[] {'.', '!', '?', '\n'}) {
+      from = Math.max(from, text.lastIndexOf(c, m.start()));
+      int i = text.indexOf(c, m.end());
+      if (i >= 0) {
+        to = Math.min(to, i);
+      }
+    }
+    return DISCLAIMER.matcher(text.substring(from + 1, to)).find();
   }
 
   /** NFC, lowercase, one tone placement ({@code thuỷ} reads as {@code thủy}). */

@@ -464,7 +464,7 @@ public final class PromptBuilder {
         gian", không gán cho lá số hay sách tử vi. Tư liệu dân gian viết "năm này": khi dẫn ý ấy \
         cho một năm thì gọi đúng năm đó (ví dụ "năm 2028"), không nói "năm này". Nói nhẹ nhàng: \
         nêu việc nên cẩn trọng, không hù dọa, không khuyên cúng sao, giải hạn hay tốn tiền. Không \
-        có dòng ấy mà câu hỏi nhắc tới những điều đó thì nói rằng ta chỉ luận theo lá số.
+        có dòng ấy mà câu hỏi nhắc tới những điều đó thì nói rằng ta chỉ luận theo lá số, không xét những hạn ấy.
         """
             .formatted(
                 LIFE.substring(0, LIFE.length() - 1),
