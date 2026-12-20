@@ -308,6 +308,9 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       case DISCLAIMER -> frames.disclaimer();
       case FACTS -> frames.noMaterial();
       case EXTRACTIVE -> frames.extractive();
+      // the tử vi plugin does not offer relatives yet (its prepare never asks for a choice)
+      case NEED_RELATIVE, CHOOSE_RELATIVE, NEED_FAMILY_PASS ->
+          throw new IllegalStateException("relative frames are not offered");
     };
   }
 

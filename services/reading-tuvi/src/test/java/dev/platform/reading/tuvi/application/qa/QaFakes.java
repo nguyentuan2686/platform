@@ -653,13 +653,14 @@ final class QaFakes {
     }
 
     /**
-     * As the JDBC adapter: used a free chat (pending, or a model answer); refusals, redirects and
-     * extractive answers never do.
+     * As the JDBC adapter: used a free chat (pending, or a model answer); refusals, redirects,
+     * extractive answers and a relative's reading never do.
      */
     private boolean countedFree(QaReading r, Instant since) {
       return r.kind() == QaKind.FREE
           && (r.status() == QaStatus.PENDING
               || (r.status() == QaStatus.ANSWERED && !r.extractive()))
+          && r.relativeId() == null
           && !r.createdAt().isBefore(since);
     }
 
@@ -696,6 +697,11 @@ final class QaFakes {
           messages.stream()
               .filter(m -> m.seq() > 0 && !m.createdAt().isBefore(since))
               .filter(m -> !pendingOnly || m.answerEnc() == null)
+              .filter(
+                  m ->
+                      pendingOnly
+                          || readings.get(m.readingId()) == null
+                          || readings.get(m.readingId()).relativeId() == null)
               .filter(
                   m -> {
                     QaReading r = readings.get(m.readingId());

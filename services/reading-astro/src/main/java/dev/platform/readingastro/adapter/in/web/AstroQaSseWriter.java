@@ -136,6 +136,9 @@ final class AstroQaSseWriter {
       case QaOutcome.Queued q ->
           send(emitter, "queued", new Queued(q.readingId(), q.retryUntil(), q.text()));
       case QaOutcome.Busy b -> send(emitter, "busy", new Busy(b.text(), b.reason().wire()));
+      // astrology reads the caller's own chart only: no question ends in a subject choice
+      case QaOutcome.NeedsChoice n ->
+          throw new IllegalStateException("astrology offers no relatives");
     }
     complete(emitter);
   }

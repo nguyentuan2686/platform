@@ -27,7 +27,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
   private static final String READING_COLUMNS =
       "id, subject_kind, subject_id, kind, topic, lang, chart_hash, status, refusal_reason,"
           + " credit_source, attempts, next_attempt_at, retry_until, last_error, created_at,"
-          + " answered_at, refunded_at, answer_source";
+          + " answered_at, refunded_at, answer_source, relative_id, relative_label, relation";
 
   /** SQL form of {@code QaReading.refundedAfterOutcome()}: a model refusal or extractive answer. */
   private static final String REFUNDED_AFTER_OUTCOME =
@@ -43,12 +43,13 @@ public class JdbcQaRepository implements QaRepositoryPort {
 
   /**
    * FREE chats that used a free chat: pending, or answered by a model. A refusal or redirect (by
-   * the guard, the scope or the model) and an answer compiled from the knowledge base never do.
+   * the guard, the scope or the model), an answer compiled from the knowledge base and a reading
+   * for a relative (read on a family pass, never the caller's free chats) never do.
    */
   private static final String COUNTED_FREE =
       " kind = 'FREE' and (status = 'PENDING'"
           + " or (status = 'ANSWERED' and coalesce(answer_source, 'llm') = 'llm'))"
-          + " and created_at >= ?";
+          + " and created_at >= ? and relative_id is null";
 
   /**
    * FREE chats in flight or that called a model, whatever the user was shown (an answer, a model
@@ -79,7 +80,10 @@ public class JdbcQaRepository implements QaRepositoryPort {
               instant(rs, "created_at"),
               instant(rs, "answered_at"),
               instant(rs, "refunded_at"),
-              AnswerSource.fromWire(rs.getString("answer_source")));
+              AnswerSource.fromWire(rs.getString("answer_source")),
+              rs.getObject("relative_id", UUID.class),
+              rs.getString("relative_label"),
+              rs.getString("relation"));
 
   private static final RowMapper<StoredMessage> MESSAGE =
       (rs, n) ->
@@ -126,7 +130,10 @@ public class JdbcQaRepository implements QaRepositoryPort {
       r.chartHash(),
       r.status().name(),
       r.refusalReason(),
-      ts(r.createdAt())
+      ts(r.createdAt()),
+      r.relativeId(),
+      r.relativeLabel(),
+      r.relation()
     };
     Object[] args = base;
     if (versioned) {
@@ -136,9 +143,9 @@ public class JdbcQaRepository implements QaRepositoryPort {
     int rows =
         jdbc.update(
             "insert into qa_reading (id, subject_kind, subject_id, kind, topic, lang, chart_hash,"
-                + " status, refusal_reason, created_at"
+                + " status, refusal_reason, created_at, relative_id, relative_label, relation"
                 + (versioned ? ", prompt_version" : "")
-                + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+                + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
                 + (versioned ? ", ?" : "")
                 + ") on conflict (id) do nothing",
             args);
@@ -527,7 +534,7 @@ public class JdbcQaRepository implements QaRepositoryPort {
         "select count(*) from qa_message m join qa_reading r on r.id = m.reading_id where "
             + where
             + "r.kind = 'FREE' and m.seq > 0"
-            + (pendingOnly ? " and m.answer_enc is null" : "")
+            + (pendingOnly ? " and m.answer_enc is null" : " and r.relative_id is null")
             + " and m.created_at >= ?",
         args);
   }
@@ -607,7 +614,8 @@ public class JdbcQaRepository implements QaRepositoryPort {
             + OWED
             + " union all select r.subject_id, r.chart_hash, m.created_at from qa_message m"
             + " join qa_reading r on r.id = m.reading_id where r.subject_id = ?"
-            + " and r.kind = 'FREE' and m.seq > 0 and m.created_at >= ? and not "
+            + " and r.kind = 'FREE' and r.relative_id is null and m.seq > 0 and m.created_at >= ?"
+            + " and not "
             + OWED,
         subjectId,
         ts(Instant.EPOCH),

@@ -27,7 +27,10 @@ public record QaReading(
     Instant createdAt,
     Instant answeredAt,
     Instant refundedAt,
-    AnswerSource answerSource) {
+    AnswerSource answerSource,
+    UUID relativeId,
+    String relativeLabel,
+    String relation) {
 
   /**
    * identity-svc's consume source for an admin account's question (never charged). Stored in {@code
@@ -88,7 +91,10 @@ public record QaReading(
         createdAt,
         answeredAt,
         refundedAt,
-        source);
+        source,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   /** A new reading in {@code status}, created at {@code now}. */
@@ -120,7 +126,96 @@ public record QaReading(
         now,
         null,
         null,
+        null,
+        null,
+        null,
         null);
+  }
+
+  /** A row on the caller's own chart (no relative). */
+  public QaReading(
+      UUID id,
+      String subjectKind,
+      UUID subjectId,
+      QaKind kind,
+      String topicKey,
+      String lang,
+      String chartHash,
+      QaStatus status,
+      String refusalReason,
+      String creditSource,
+      int attempts,
+      Instant nextAttemptAt,
+      Instant retryUntil,
+      String lastError,
+      Instant createdAt,
+      Instant answeredAt,
+      Instant refundedAt,
+      AnswerSource answerSource) {
+    this(
+        id,
+        subjectKind,
+        subjectId,
+        kind,
+        topicKey,
+        lang,
+        chartHash,
+        status,
+        refusalReason,
+        creditSource,
+        attempts,
+        nextAttemptAt,
+        retryUntil,
+        lastError,
+        createdAt,
+        answeredAt,
+        refundedAt,
+        answerSource,
+        null,
+        null,
+        null);
+  }
+
+  /** Read on a relative's chart (null id: the caller's own; label and relation are dropped). */
+  public QaReading withRelative(UUID relative, String label, String relationCode) {
+    return new QaReading(
+        id,
+        subjectKind,
+        subjectId,
+        kind,
+        topicKey,
+        lang,
+        chartHash,
+        status,
+        refusalReason,
+        creditSource,
+        attempts,
+        nextAttemptAt,
+        retryUntil,
+        lastError,
+        createdAt,
+        answeredAt,
+        refundedAt,
+        answerSource,
+        relative,
+        relative == null ? null : label,
+        relative == null ? null : relationCode);
+  }
+
+  /** Redacted: the relative's label is a name. */
+  @Override
+  public String toString() {
+    return "QaReading[id="
+        + id
+        + ", kind="
+        + kind
+        + ", topic="
+        + topicKey
+        + ", status="
+        + status
+        + ", relativeId="
+        + relativeId
+        + "]";
   }
 
   public QaReading withStatus(QaStatus s) {
@@ -142,7 +237,10 @@ public record QaReading(
         createdAt,
         answeredAt,
         refundedAt,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   public QaReading withCreditSource(String source) {
@@ -164,7 +262,10 @@ public record QaReading(
         createdAt,
         answeredAt,
         refundedAt,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   public QaReading withRefusal(String reason) {
@@ -186,7 +287,10 @@ public record QaReading(
         createdAt,
         answeredAt,
         refundedAt,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   public QaReading withLastError(String error) {
@@ -208,7 +312,10 @@ public record QaReading(
         createdAt,
         answeredAt,
         refundedAt,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   public QaReading withRetry(int tries, Instant next, Instant until, String error) {
@@ -230,7 +337,10 @@ public record QaReading(
         createdAt,
         answeredAt,
         refundedAt,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   public QaReading withAnsweredAt(Instant at) {
@@ -252,7 +362,10 @@ public record QaReading(
         createdAt,
         at,
         refundedAt,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 
   public QaReading withRefundedAt(Instant at) {
@@ -274,6 +387,9 @@ public record QaReading(
         createdAt,
         answeredAt,
         at,
-        answerSource);
+        answerSource,
+        relativeId,
+        relativeLabel,
+        relation);
   }
 }

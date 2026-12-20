@@ -71,7 +71,7 @@ class QaPipelineTest {
     when(site.cleanQuestion(any())).thenAnswer(call -> call.getArgument(0));
     when(site.normalizeForCache(any())).thenAnswer(call -> call.getArgument(0));
     when(site.scope(any(), eq(LANG))).thenReturn(new Scope("in_scope", null, false));
-    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG)))
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), any()))
         .thenReturn(new Context<>("chart", 2026, "facts"));
     when(site.prompt(any(), eq(TOPIC), any(), any(), any(), eq(false), eq(LANG)))
         .thenAnswer(call -> echo(call.getArgument(2), null));
@@ -91,7 +91,7 @@ class QaPipelineTest {
     when(site.guard(QUESTION, LANG)).thenReturn(new GuardResult.Refused(RefusalReason.OFF_TOPIC));
     assertThat(pipeline.prepare(command(QaKind.PAID, QUESTION)))
         .isInstanceOf(Prepared.Immediate.class);
-    verify(site, never()).prepare(any(), any(), any(), any());
+    verify(site, never()).prepare(any(), any(), any(), any(), any());
     verify(identity, never()).consume(any(), any(), any());
     verifyNoInteractions(gateway);
   }
@@ -124,7 +124,7 @@ class QaPipelineTest {
 
   @Test
   void upstream_failure_during_prepare_precedes_the_charge() {
-    when(site.prepare("token", TOPIC, QUESTION, LANG))
+    when(site.prepare("token", TOPIC, QUESTION, LANG, SubjectChoice.SELF_AUTO_OFF))
         .thenThrow(new IllegalStateException("chart"));
     assertThatThrownBy(() -> pipeline.prepare(command(QaKind.PAID, QUESTION)))
         .isInstanceOf(IllegalStateException.class);
@@ -140,7 +140,7 @@ class QaPipelineTest {
     assertThat(pipeline.generate(job)).isInstanceOf(QaOutcome.Answered.class);
 
     var order = inOrder(site, identity, gateway);
-    order.verify(site).prepare(eq("token"), eq(TOPIC), any(), eq(LANG));
+    order.verify(site).prepare(eq("token"), eq(TOPIC), any(), eq(LANG), any());
     order.verify(identity).consume(subject.id(), id, TOPIC);
     order.verify(gateway).complete(any());
     verify(identity, times(1)).consume(subject.id(), id, TOPIC);
@@ -292,7 +292,7 @@ class QaPipelineTest {
     when(site.scope(QUESTION, LANG)).thenReturn(new Scope("out", RefusalReason.OFF_TOPIC, false));
     var result = (Prepared.Immediate) pipeline.prepare(command(QaKind.PAID, QUESTION));
     assertThat(result.outcome()).isInstanceOf(QaOutcome.Refused.class);
-    verify(site, never()).prepare(any(), any(), any(), any());
+    verify(site, never()).prepare(any(), any(), any(), any(), any());
     verify(identity, never()).consume(any(), any(), any());
   }
 
@@ -466,7 +466,7 @@ class QaPipelineTest {
     String named = "career";
     when(site.answeredTopic(TOPIC, QUESTION, LANG)).thenReturn(named);
     when(site.supportsTopic(named)).thenReturn(true);
-    when(site.prepare(eq("token"), eq(named), any(), eq(LANG)))
+    when(site.prepare(eq("token"), eq(named), any(), eq(LANG), any()))
         .thenReturn(new Context<>("chart", 2026, "facts"));
     when(site.prompt(any(), eq(named), any(), any(), any(), eq(false), eq(LANG)))
         .thenAnswer(call -> echo(call.getArgument(2), null));
@@ -534,7 +534,7 @@ class QaPipelineTest {
     when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
     when(site.answeredTopic(TOPIC, QUESTION, LANG)).thenReturn(named);
     when(site.supportsTopic(named)).thenReturn(true);
-    when(site.prepare(eq("token"), eq(named), any(), eq(LANG)))
+    when(site.prepare(eq("token"), eq(named), any(), eq(LANG), any()))
         .thenReturn(new Context<>("chart", 2026, "facts"));
     when(site.prompt(any(), eq(named), any(), any(), any(), eq(true), eq(LANG)))
         .thenAnswer(call -> echo(call.getArgument(2), null));
@@ -548,7 +548,7 @@ class QaPipelineTest {
 
     assertThat(job.topicKey()).isEqualTo(named);
     verify(site).prompt(any(), eq(named), eq(QUESTION), any(), any(), eq(true), eq(LANG));
-    verify(site, never()).prepare(any(), eq(TOPIC), any(), any());
+    verify(site, never()).prepare(any(), eq(TOPIC), any(), any(), any());
   }
 
   @Test
@@ -582,7 +582,7 @@ class QaPipelineTest {
     when(cipher.decrypt(id + ":1", q1)).thenReturn("And my career?");
     when(site.answeredTopic(TOPIC, "And my career?", LANG)).thenReturn(named);
     when(site.supportsTopic(named)).thenReturn(true);
-    when(site.prepare(eq("token"), eq(named), any(), eq(LANG)))
+    when(site.prepare(eq("token"), eq(named), any(), eq(LANG), any()))
         .thenReturn(new Context<>("chart", 2026, "facts"));
     when(site.prompt(any(), eq(named), any(), any(), any(), eq(true), eq(LANG)))
         .thenAnswer(call -> echo(call.getArgument(2), null));
@@ -718,6 +718,240 @@ class QaPipelineTest {
     assertThat(pipeline.freeQuota("token")).isEqualTo(new FreeQuota(3, 1, 2));
     verify(repo, never()).countFreeByChart(any(), any());
     verify(repo).freeUsedBefore(eq(subject.id()), isNull(), any());
+  }
+
+  // ---------------------------------------------------------------- relatives
+
+  private final UUID relative = UUID.randomUUID();
+  private final QaSitePlugin.Subject son = new QaSitePlugin.Subject(relative, "con_trai", "Minh");
+
+  @Test
+  void needsChoice_notStoredNotCharged() {
+    SubjectChoice auto = new SubjectChoice(null, true, false);
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(auto)))
+        .thenThrow(new SubjectChoiceException("need_relative", "con_trai", List.of()));
+    when(site.frame(QaSitePlugin.Frame.NEED_RELATIVE, LANG)).thenReturn("add your son");
+
+    var result = (Prepared.Immediate) pipeline.prepare(command(QaKind.PAID, QUESTION, auto));
+
+    assertThat(result.outcome())
+        .isEqualTo(
+            new QaOutcome.NeedsChoice("need_relative", "con_trai", List.of(), "add your son"));
+    verify(store, never()).insert(any(), any());
+    verify(store, never()).insertFree(any(), any(), any(), any());
+    verify(identity, never()).consume(any(), any(), any());
+    verify(identity, never()).consume(any(), any(), any(), any());
+    verifyNoInteractions(gateway);
+  }
+
+  @Test
+  void needsChoice_frames_each_kind_and_carries_the_options() {
+    SubjectChoice auto = new SubjectChoice(null, true, false);
+    var options =
+        List.of(
+            new QaOutcome.NeedsChoice.Option(UUID.randomUUID(), "Minh"),
+            new QaOutcome.NeedsChoice.Option(UUID.randomUUID(), "An"));
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(auto)))
+        .thenThrow(new SubjectChoiceException("choose_relative", "con_trai", options));
+    when(site.frame(QaSitePlugin.Frame.CHOOSE_RELATIVE, LANG)).thenReturn("which one");
+
+    var chosen = (Prepared.Immediate) pipeline.prepare(command(QaKind.FREE, QUESTION, auto));
+    assertThat(chosen.outcome())
+        .isEqualTo(new QaOutcome.NeedsChoice("choose_relative", "con_trai", options, "which one"));
+    assertThat(chosen.outcome().toString()).doesNotContain("Minh");
+
+    org.mockito.Mockito.doThrow(new SubjectChoiceException("need_family_pass", "con_trai", null))
+        .when(site)
+        .prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(auto));
+    when(site.frame(QaSitePlugin.Frame.NEED_FAMILY_PASS, LANG)).thenReturn("buy the pass");
+    var pass = (Prepared.Immediate) pipeline.prepare(command(QaKind.PAID, QUESTION, auto));
+    assertThat(((QaOutcome.NeedsChoice) pass.outcome()).text()).isEqualTo("buy the pass");
+    assertThat(((QaOutcome.NeedsChoice) pass.outcome()).options()).isEmpty();
+    verify(store, never()).insertFree(any(), any(), any(), any());
+    verify(store, never()).insert(any(), any());
+    assertThatThrownBy(() -> new SubjectChoiceException("bogus", null, List.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void freeWithRelative_conflict() {
+    assertThatThrownBy(
+            () ->
+                pipeline.prepare(
+                    command(QaKind.FREE, QUESTION, new SubjectChoice(relative, false, false))))
+        .isInstanceOf(QaConflictException.class)
+        .hasMessage("Q&A conflict: free_self_only");
+    verify(site, never()).prepare(any(), any(), any(), any(), any());
+
+    // a relative the site detected in a free question is refused the same way, before any insert
+    SubjectChoice auto = new SubjectChoice(null, true, false);
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(auto)))
+        .thenReturn(new Context<>("son-chart", 2026, "facts", son));
+    assertThatThrownBy(() -> pipeline.prepare(command(QaKind.FREE, QUESTION, auto)))
+        .isInstanceOf(QaConflictException.class)
+        .hasMessage("Q&A conflict: free_self_only");
+    verify(store, never()).insertFree(any(), any(), any(), any());
+    verify(store, never()).insert(any(), any());
+  }
+
+  @Test
+  void paidWithRelative_passesRelativeIdToConsume() {
+    SubjectChoice pick = new SubjectChoice(relative, false, false);
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(pick)))
+        .thenReturn(new Context<>("son-chart", 2026, "facts", son));
+    when(identity.consume(subject.id(), id, TOPIC, relative))
+        .thenReturn(new ConsumeOutcome.Charged("PASS"));
+    when(repo.markCharged(id, "PASS")).thenReturn(true);
+
+    var job = (Prepared.Job) pipeline.prepare(command(QaKind.PAID, QUESTION, pick));
+
+    verify(identity).consume(subject.id(), id, TOPIC, relative);
+    verify(identity, never()).consume(any(), any(), any());
+    var stored = ArgumentCaptor.forClass(QaReading.class);
+    verify(store).insert(stored.capture(), any());
+    assertThat(stored.getValue().relativeId()).isEqualTo(relative);
+    assertThat(stored.getValue().relativeLabel()).isEqualTo("Minh");
+    assertThat(stored.getValue().relation()).isEqualTo("con_trai");
+    assertThat(stored.getValue().chartHash()).isEqualTo("son-chart");
+    assertThat(stored.getValue().toString()).doesNotContain("Minh");
+
+    // the same chart and question for the caller's own reading caches apart from the relative's
+    UUID own = UUID.randomUUID();
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(SubjectChoice.SELF_AUTO_OFF)))
+        .thenReturn(new Context<>("son-chart", 2026, "facts"));
+    when(identity.consume(subject.id(), own, TOPIC)).thenReturn(new ConsumeOutcome.Charged("PASS"));
+    when(repo.markCharged(own, "PASS")).thenReturn(true);
+    var self =
+        (Prepared.Job)
+            pipeline.prepare(
+                new AskCommand("token", own, QaKind.PAID, TOPIC, QUESTION, LANG, null));
+    assertThat(self.cacheKey()).isNotEqualTo(job.cacheKey());
+  }
+
+  @Test
+  void a_relative_reading_refused_by_identity_is_discarded_with_its_reason() {
+    SubjectChoice pick = new SubjectChoice(relative, false, false);
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(pick)))
+        .thenReturn(new Context<>("son-chart", 2026, "facts", son));
+    when(identity.consume(subject.id(), id, TOPIC, relative))
+        .thenReturn(new ConsumeOutcome.Refused("family_pass_required"));
+    when(repo.deleteUncharged(id)).thenReturn(true);
+
+    assertThatThrownBy(() -> pipeline.prepare(command(QaKind.PAID, QUESTION, pick)))
+        .isInstanceOf(QaConflictException.class)
+        .hasMessage("Q&A conflict: family_pass_required");
+    verify(repo).deleteUncharged(id);
+  }
+
+  @Test
+  void followUpKeepsSubject() {
+    UUID followUp = UUID.randomUUID();
+    QaReading forSon = reading(QaStatus.ANSWERED).withRelative(relative, "Minh", "con_trai");
+    when(repo.find(id)).thenReturn(Optional.of(forSon));
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), any()))
+        .thenReturn(new Context<>("son-chart", 2026, "facts", son));
+    when(site.prompt(any(), eq(TOPIC), any(), any(), any(), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of()));
+
+    var job =
+        (Prepared.Job)
+            pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    assertThat(job.seq()).isEqualTo(1);
+    verify(site)
+        .prepare(
+            eq("token"), eq(TOPIC), any(), eq(LANG), eq(new SubjectChoice(relative, false, false)));
+    verify(identity, never()).consume(any(), any(), any(), any());
+  }
+
+  @Test
+  void a_follow_up_on_the_callers_own_reading_stays_on_their_chart() {
+    UUID followUp = UUID.randomUUID();
+    when(repo.find(id)).thenReturn(Optional.of(reading(QaStatus.ANSWERED)));
+    when(site.prompt(any(), eq(TOPIC), any(), any(), any(), eq(true), eq(LANG)))
+        .thenAnswer(call -> echo(call.getArgument(2), null));
+    when(store.reserveFollowUp(
+            eq(id), eq(subject.id()), eq(followUp), any(), eq(NOW), isNull(), eq(NOW)))
+        .thenReturn(new QaStore.FollowUpSlot.Reserved(1, List.of()));
+
+    pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    verify(site).prepare(eq("token"), eq(TOPIC), any(), eq(LANG), eq(SubjectChoice.SELF_AUTO_OFF));
+  }
+
+  @Test
+  void a_follow_up_whose_subject_needs_a_choice_is_not_reserved() {
+    UUID followUp = UUID.randomUUID();
+    when(repo.find(id))
+        .thenReturn(
+            Optional.of(reading(QaStatus.ANSWERED).withRelative(relative, "Minh", "con_trai")));
+    when(site.prepare(eq("token"), eq(TOPIC), any(), eq(LANG), any()))
+        .thenThrow(new SubjectChoiceException("need_family_pass", "con_trai", List.of()));
+    when(site.frame(QaSitePlugin.Frame.NEED_FAMILY_PASS, LANG)).thenReturn("buy the pass");
+
+    var result =
+        (Prepared.Immediate)
+            pipeline.prepareFollowUp(new FollowUpCommand("token", id, followUp, QUESTION, LANG));
+
+    assertThat(result.outcome()).isInstanceOf(QaOutcome.NeedsChoice.class);
+    verify(store, never()).reserveFollowUp(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void history_and_detail_carry_the_relative() {
+    QaReading forSon = reading(QaStatus.ANSWERED).withRelative(relative, "Minh", "con_trai");
+    when(repo.listBySubject(subject.id(), 50))
+        .thenReturn(List.of(new QaRepositoryPort.Listed(forSon, 0)));
+    ReadingSummary row = pipeline.list("token").getFirst();
+    assertThat(row.relativeId()).isEqualTo(relative);
+    assertThat(row.relativeLabel()).isEqualTo("Minh");
+    assertThat(row.relation()).isEqualTo("con_trai");
+
+    when(repo.find(id)).thenReturn(Optional.of(forSon));
+    when(repo.messages(id)).thenReturn(List.of(message(0, id, ENC)));
+    when(cipher.decrypt(any(), any())).thenReturn("text");
+    ReadingDetail detail = pipeline.get("token", id);
+    assertThat(detail.relativeId()).isEqualTo(relative);
+    assertThat(detail.relativeLabel()).isEqualTo("Minh");
+    assertThat(detail.relation()).isEqualTo("con_trai");
+    assertThat(pipeline.get("token", id).toString()).doesNotContain("Minh");
+
+    QaReading own = reading(QaStatus.ANSWERED).withRelative(null, "Minh", "con_trai");
+    assertThat(own.relativeLabel()).isNull();
+    assertThat(own.relation()).isNull();
+  }
+
+  @Test
+  void the_default_plugin_and_identity_overloads_keep_the_callers_own_chart() {
+    QaSitePlugin<String> plugin = mock(TestSite.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+    org.mockito.Mockito.doReturn(new Context<>("chart", 2026, "facts"))
+        .when(plugin)
+        .prepare("token", TOPIC, QUESTION, LANG);
+    var context =
+        plugin.prepare("token", TOPIC, QUESTION, LANG, new SubjectChoice(null, true, false));
+    assertThat(context.subject()).isEqualTo(QaSitePlugin.Subject.SELF);
+    assertThat(context.subject().self()).isTrue();
+    assertThat(son.toString()).doesNotContain("Minh");
+    assertThat(new Context<>("c", 2026, "f", null).subject()).isEqualTo(QaSitePlugin.Subject.SELF);
+
+    IdentityPort port = mock(IdentityPort.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+    org.mockito.Mockito.doReturn(new ConsumeOutcome.Charged("CREDIT"))
+        .when(port)
+        .consume(subject.id(), id, TOPIC);
+    assertThat(port.consume(subject.id(), id, TOPIC, null))
+        .isEqualTo(new ConsumeOutcome.Charged("CREDIT"));
+    assertThatThrownBy(() -> port.consume(subject.id(), id, TOPIC, relative))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(SubjectChoice.of(null)).isSameAs(SubjectChoice.SELF_AUTO_OFF);
+    assertThat(new AskCommand("t", id, QaKind.FREE, TOPIC, QUESTION, LANG).choice())
+        .isEqualTo(SubjectChoice.SELF_AUTO_OFF);
+  }
+
+  private AskCommand command(QaKind kind, String question, SubjectChoice choice) {
+    return new AskCommand("token", id, kind, TOPIC, question, LANG, choice);
   }
 
   private QaReading reading(QaStatus status) {

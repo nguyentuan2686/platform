@@ -244,6 +244,9 @@ public class QaService {
           new QaOutcome.Queued(q.readingId(), q.retryUntil(), q.text());
       case dev.platform.reading.core.application.qa.QaOutcome.Busy b ->
           new QaOutcome.Busy(b.text(), b.reason().wire());
+      // the tử vi plugin does not offer relatives yet: its prepare never asks for a choice
+      case dev.platform.reading.core.application.qa.QaOutcome.NeedsChoice n ->
+          throw new IllegalStateException("subject choice is not offered");
     };
   }
 }
