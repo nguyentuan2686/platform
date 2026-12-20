@@ -9,7 +9,8 @@ import java.util.UUID;
 
 /**
  * Body of {@code GET /tuvi/qa/readings}: newest 50. {@code question_preview} (left out when
- * unknown) is the start of the owner's own question; {@code refused} marks a declined question.
+ * unknown) is the start of the owner's own question; {@code refused} marks a declined question;
+ * {@code relative} is the person it was read for (null: the caller).
  */
 public record QaListResponse(List<Item> readings) {
 
@@ -22,7 +23,8 @@ public record QaListResponse(List<Item> readings) {
       @JsonProperty("follow_ups_left") int followUpsLeft,
       @JsonProperty("question_preview") @JsonInclude(JsonInclude.Include.NON_EMPTY)
           String questionPreview,
-      boolean refused) {
+      boolean refused,
+      @JsonInclude(JsonInclude.Include.ALWAYS) RelativeView relative) {
 
     @Override
     public String toString() {
@@ -43,7 +45,8 @@ public record QaListResponse(List<Item> readings) {
                         s.createdAt(),
                         s.followUpsLeft(),
                         s.questionPreview(),
-                        s.refused()))
+                        s.refused(),
+                        RelativeView.of(s.relative())))
             .toList());
   }
 

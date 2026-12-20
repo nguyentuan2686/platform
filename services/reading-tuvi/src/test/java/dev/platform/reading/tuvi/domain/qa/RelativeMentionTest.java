@@ -83,5 +83,42 @@ class RelativeMentionTest {
   void emptyQuestion(String question) {
     assertThat(RelativeMention.find(question)).isEmpty();
     assertThat(RelativeMention.find(null)).isEmpty();
+    assertThat(RelativeMention.group(question)).isEmpty();
+    assertThat(RelativeMention.group(null)).isEmpty();
+  }
+
+  /** Ruling (Task 7): two relations in one phrase let the caller choose among those relatives. */
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "bố mẹ tôi năm nay có khỏe không|bo me",
+        "ba má em có khỏe không|bo me",
+        "cha mẹ của con năm nay thế nào|bo me",
+        "bo me toi nam nay co khoe khong|bo me",
+        "anh chị tôi có hòa thuận không|anh chi em_trai em_gai",
+        "anh chị em của tôi làm ăn ra sao|anh chi em_trai em_gai",
+        "vợ con tôi năm nay thế nào|vo con_trai con_gai",
+        "chồng con em có khỏe không|chong con_trai con_gai",
+        "con cái tôi sau này ra sao|con_trai con_gai"
+      })
+  void namesAFamilyGroup(String question, String codes) {
+    assertThat(RelativeMention.group(question))
+        .isEqualTo(Optional.of(java.util.Set.of(codes.split(" "))));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "vợ chồng em năm nay có hòa thuận không",
+        "mẹ con mình có hợp không",
+        "anh chị em trong nhà có hòa thuận không",
+        "con trai em bao giờ lấy vợ",
+        "ông bà tôi có khỏe không",
+        "bố mẹ anh ấy có khỏe không",
+        "bao giờ anh có vợ con"
+      })
+  void namesNoFamilyGroup(String question) {
+    assertThat(RelativeMention.group(question)).isEmpty();
   }
 }

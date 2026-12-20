@@ -5,6 +5,7 @@ import static dev.platform.reading.core.domain.qa.SafetyLexicon.word;
 import dev.platform.reading.core.domain.qa.QuestionNormalizer;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -124,6 +125,76 @@ public final class RelativeMention {
       return Optional.empty();
     }
     return Optional.ofNullable(best);
+  }
+
+  private record Group(Set<String> codes, Pattern accented, Pattern folded) {}
+
+  /** The owner of a group: never "em" after "anh chị" ("anh chị em trong nhà" is no owner). */
+  private static final String GROUP_OWNER = " (?:của )?(?:tôi|mình|con|anh|chị|cháu|em)" + AFTER;
+
+  private static final String GROUP_OWNER_FOLDED =
+      " (?:cua )?(?:toi|minh|con|anh|chi|chau|em)" + AFTER_FOLDED;
+
+  private static final Set<String> PARENTS = Set.of("bo", "me");
+  private static final Set<String> SIBLINGS = Set.of("anh", "chi", "em_trai", "em_gai");
+  private static final Set<String> CHILDREN = Set.of("con_trai", "con_gai");
+
+  /**
+   * Family groups named with one owner ("bố mẹ tôi", "anh chị tôi", "vợ con tôi"): the caller picks
+   * which relative is meant. Not the asker with family ("vợ chồng em", "mẹ con mình").
+   */
+  private static final List<Group> GROUPS =
+      List.of(
+          group(
+              PARENTS,
+              "(?:bố mẹ|cha mẹ|ba mẹ|ba má|bố má)" + GROUP_OWNER,
+              "(?:bo me|cha me|ba me|ba ma|bo ma)" + GROUP_OWNER_FOLDED),
+          group(
+              SIBLINGS,
+              "anh chị em" + OWNER + "|anh chị (?:của )?(?:tôi|mình|con)" + AFTER,
+              "anh chi em" + OWNER_FOLDED + "|anh chi (?:cua )?(?:toi|minh|con)" + AFTER_FOLDED),
+          group(
+              Set.of("vo", "con_trai", "con_gai"),
+              "vợ con" + OWNER_NO_CON,
+              "vo con" + OWNER_NO_CON_FOLDED),
+          group(
+              Set.of("chong", "con_trai", "con_gai"),
+              "chồng con" + OWNER_NO_CON,
+              "chong con" + OWNER_NO_CON_FOLDED),
+          group(
+              CHILDREN,
+              "(?:con cái|các con)" + GROUP_OWNER,
+              "(?:con cai|cac con)" + GROUP_OWNER_FOLDED));
+
+  private static Group group(Set<String> codes, String accented, String folded) {
+    return new Group(codes, word("(?:" + accented + ")"), word("(?:" + folded + ")"));
+  }
+
+  /**
+   * The relation codes of the earliest family group named ("bố mẹ tôi": {@code bo}, {@code me}),
+   * when it comes before any single relative; empty otherwise. {@code sanitized} in any form.
+   */
+  public static Optional<Set<String>> group(String sanitized) {
+    String match = QuestionNormalizer.intentForm(sanitized == null ? "" : sanitized);
+    String unaccented = QuestionNormalizer.unaccentedWords(match);
+    Set<String> best = null;
+    int bestAt = Integer.MAX_VALUE;
+    for (Group g : GROUPS) {
+      int at = Math.min(start(g.accented(), match), start(g.folded(), unaccented));
+      if (at < bestAt) {
+        bestAt = at;
+        best = g.codes();
+      }
+    }
+    if (best == null) {
+      return Optional.empty();
+    }
+    for (Relation r : RELATIONS) {
+      if (Math.min(start(r.accented(), match), start(r.folded(), unaccented)) < bestAt) {
+        return Optional.empty();
+      }
+    }
+    return Optional.of(best);
   }
 
   private static int start(Pattern p, String text) {

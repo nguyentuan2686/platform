@@ -69,12 +69,24 @@ public interface QaSitePlugin<C> {
   /**
    * As {@link #prepare(String, String, String, String)}, on the chart {@code choice} names: the
    * returned {@link Context#subject} says whose it is. Throws {@link SubjectChoiceException} when
-   * the caller must choose first (then nothing is stored or charged). May perform I/O. Default: the
-   * caller's own chart, whatever the choice (a site without relatives).
+   * the caller must choose first (then nothing is stored or charged), {@link
+   * dev.platform.reading.core.application.qa.SubjectRefusedException} when the question is refused
+   * once its subject is known. May perform I/O. Default: the caller's own chart, whatever the
+   * choice (a site without relatives).
    */
   default Context<C> prepare(
       String bearer, String topicKey, String sanitized, String lang, SubjectChoice choice) {
     return prepare(bearer, topicKey, sanitized, lang);
+  }
+
+  /**
+   * The relative {@code relativeId} the caller picked, as stored with a question refused before its
+   * chart was read (so the refusal is listed under that relative). May perform I/O; throws {@link
+   * dev.platform.reading.core.application.qa.QaNotFoundException} for an id that is not the
+   * caller's. Default: the caller's own chart (a site without relatives).
+   */
+  default Subject subject(String bearer, UUID relativeId) {
+    return Subject.SELF;
   }
 
   /**

@@ -97,7 +97,7 @@ run smoke-astro-chart http://localhost:8086
 run smoke-reading-astro http://localhost:8087 http://localhost:8084
 run smoke-reading http://localhost:8083 http://localhost:8084
 run smoke-identity-payment http://localhost:8084 http://localhost:8085 http://localhost:8025 http://localhost:3001
-run smoke-qa http://localhost:8084 http://localhost:8083 http://localhost:8025
+run smoke-qa http://localhost:8084 http://localhost:8083 http://localhost:8025 http://localhost:8085
 run smoke-astro-qa http://localhost:8084 http://localhost:8087 http://localhost:8025
 run smoke-web-astro http://localhost:3002
 run smoke-web-astro-payment http://localhost:3002 http://localhost:8085

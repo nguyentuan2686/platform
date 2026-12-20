@@ -152,6 +152,55 @@ final class QaFakes {
       return consume.get();
     }
 
+    /**
+     * Relatives by bearer; family passes by bearer; relative consumes as "reading:topic:relative".
+     */
+    final Map<String, List<Relative>> relatives = new HashMap<>();
+
+    final java.util.Set<String> family = new java.util.HashSet<>();
+    int relativeCalls;
+
+    Relative addRelative(String bearer, String relation, String label, String birth) {
+      Relative r =
+          new Relative(
+              UUID.randomUUID(),
+              relation,
+              label,
+              new Birth(
+                  birth, "Asia/Ho_Chi_Minh", relation.equals("me") ? "female" : "male", "VN"));
+      relatives.computeIfAbsent(bearer, b -> new ArrayList<>()).add(r);
+      return r;
+    }
+
+    @Override
+    public List<Relative> relatives(String bearer) {
+      relativeCalls++;
+      return List.copyOf(relatives.getOrDefault(bearer, List.of()));
+    }
+
+    @Override
+    public Optional<Relative> relative(String bearer, UUID id) {
+      relativeCalls++;
+      return relatives.getOrDefault(bearer, List.of()).stream()
+          .filter(r -> r.id().equals(id))
+          .findFirst();
+    }
+
+    @Override
+    public boolean hasFamily(String bearer) {
+      return family.contains(bearer);
+    }
+
+    @Override
+    public ConsumeOutcome consume(
+        UUID accountId, UUID readingId, String topicKey, UUID relativeId) {
+      if (relativeId == null) {
+        return consume(accountId, readingId, topicKey);
+      }
+      consumed.add(readingId + ":" + topicKey + ":" + relativeId);
+      return consume.get();
+    }
+
     @Override
     public RefundOutcome refund(UUID readingId) {
       RefundOutcome out = refund.get();
@@ -163,6 +212,10 @@ final class QaFakes {
   static final class FakeCharts implements ChartPort {
     final Chart chart = ChartFixture.load();
     String hash = "hash-A";
+
+    /** A chart hash per birth datum (a relative's chart); {@link #hash} otherwise. */
+    final Map<String, String> hashes = new HashMap<>();
+
     boolean down;
     int dailyCalls;
     final List<LocalDate> dailyDates = new ArrayList<>();
@@ -172,7 +225,7 @@ final class QaFakes {
       if (down) {
         throw new UpstreamUnavailableException("chart");
       }
-      return new ChartResult(chart, hash, "school-x");
+      return new ChartResult(chart, hashes.getOrDefault(birth.birth(), hash), "school-x");
     }
 
     @Override
@@ -210,6 +263,9 @@ final class QaFakes {
       frames.put("qa_chitchat", "HỎI-CỤ-THỂ:");
       frames.put("qa_insufficient", "CHƯA-ĐỦ");
       frames.put("qa_refuse_offtopic", "NGOÀI-LỀ");
+      frames.put("qa_need_relative", "THÊM-{relation}");
+      frames.put("qa_choose_relative", "CHỌN-{relation}");
+      frames.put("qa_need_family_pass", "GÓI-GIA-ĐÌNH-{label}");
       for (String r :
           List.of(
               "medical",

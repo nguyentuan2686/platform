@@ -184,10 +184,24 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     } catch (SubjectChoiceException e) {
       // whose chart is not settled yet: nothing is stored, charged or counted
       return needsChoice(cmd.readingId(), cmd.kind(), topic, 0, e, cmd.lang());
+    } catch (SubjectRefusedException e) {
+      // refused once the site knows whose question it is (stored refused, never charged)
+      return refuse(cmd, subject, question, e.reason());
     }
     Subject asked = chart.subject();
     if (cmd.kind() == QaKind.FREE && !asked.self()) {
-      throw new QaConflictException(FREE_SELF_ONLY);
+      // a relative the site detected in a free chat: offered as the family pass (or the caller's
+      // own chart), never a free answer and never a 409 (an explicit relative id was refused above)
+      return needsChoice(
+          cmd.readingId(),
+          cmd.kind(),
+          topic,
+          0,
+          new SubjectChoiceException(
+              NeedsChoice.NEED_FAMILY_PASS,
+              asked.relation(),
+              List.of(new NeedsChoice.Option(asked.relativeId(), asked.label()))),
+          cmd.lang());
     }
 
     Instant now = clock.instant();
@@ -196,13 +210,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
         site.prompt(chart, topic, sanitized, List.of(), cmd.kind(), false, cmd.lang());
     String cacheKey =
         cacheKey(
-            chart.chartHash(),
-            topic,
-            cmd.kind(),
-            sanitized,
-            chart.cacheYear(),
-            cmd.lang(),
-            asked.relativeId());
+            chart.chartHash(), topic, cmd.kind(), sanitized, chart.cacheYear(), cmd.lang(), asked);
     String intent = site.intent(sanitized, cmd.lang());
     QaReading reading =
         QaReading.create(
@@ -415,6 +423,13 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             QaStatus.REFUSED,
             reason.name(),
             now);
+    if (cmd.choice().relativeId() != null) {
+      // a refusal for a picked relative is listed under that relative (Task 6 review)
+      Subject picked = site.subject(cmd.bearer(), cmd.choice().relativeId());
+      if (picked != null && !picked.self()) {
+        reading = reading.withRelative(picked.relativeId(), picked.label(), picked.relation());
+      }
+    }
     NewMessage first = new NewMessage(0, id, cipher.encrypt(aad(id, 0), question), null);
     if (!store.insert(reading, first)) {
       throw new QaConflictException("reading_in_progress");
@@ -510,6 +525,15 @@ public final class QaPipeline<C> implements QaRegenerationPort {
     } catch (SubjectChoiceException e) {
       return needsChoice(
           reading.id(), reading.kind(), topic, MAX_FOLLOW_UPS - used, e, reading.lang());
+    } catch (SubjectRefusedException e) {
+      // as a scope refusal: answered with the refusal text, never uses a follow-up
+      LOG.info("qa follow-up refused reading_id={} reason={}", reading.id(), e.reason());
+      return new Prepared.Immediate(
+          reading.id(),
+          reading.kind(),
+          topic,
+          MAX_FOLLOW_UPS - used,
+          refusedOutcome(reading.id(), e.reason(), topic, reading.lang()));
     }
 
     Instant now = clock.instant();
@@ -1158,8 +1182,8 @@ public final class QaPipeline<C> implements QaRegenerationPort {
 
   /**
    * {@code year}: the Vietnam year, since timing answers and relative years depend on it. {@code
-   * relativeId}: the relative read for (null: the caller), so a relative's answer, which speaks of
-   * that person, is never served to the caller's own question on the same chart; the caller's own
+   * asked}: the person read for: a relative (id and label, so a renamed relative is not answered
+   * under the old name) is never served the caller's own answer on the same chart; the caller's own
    * keys stay as before.
    */
   private String cacheKey(
@@ -1169,7 +1193,7 @@ public final class QaPipeline<C> implements QaRegenerationPort {
       String sanitized,
       int year,
       String lang,
-      UUID relativeId) {
+      Subject asked) {
     String material =
         String.join(
             "|",
@@ -1181,8 +1205,8 @@ public final class QaPipeline<C> implements QaRegenerationPort {
             Integer.toString(site.promptVersion()),
             Integer.toString(year),
             site.normalizeForCache(sanitized));
-    if (relativeId != null) {
-      material = material + "|relative:" + relativeId;
+    if (!asked.self()) {
+      material = material + "|relative:" + asked.relativeId() + "|label:" + asked.label();
     }
     try {
       return HexFormat.of()

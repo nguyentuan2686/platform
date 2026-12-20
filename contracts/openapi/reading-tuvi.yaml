@@ -98,6 +98,19 @@ paths:
         (among others) or no topic keeps the chip. Another person's chart or birth data (refusal
         other_person) and gambling are refused, never charged. `meta.topic` and the stored
         reading's `topic` carry the answered topic; one question is still one charge or free chat.
+        Whose chart (relatives): `relative_id` reads that saved relative's chart (GET
+        /me/relatives on identity-svc; another account's id is 404) and needs an active family pass,
+        else the stream ends with `choice` kind `need_family_pass` (nothing stored or charged);
+        PAID only (FREE with `relative_id` is 409 `free_self_only`). With `relative_mode: auto`
+        (and no `as_self`) a relative the question names as the asker's own ("con trai em", "mẹ
+        tôi") is detected: one saved relative of that relation and a family pass reads their chart;
+        no pass (or a FREE question) gives `choice` `need_family_pass`; several, or a family group
+        ("bố mẹ tôi"), `choose_relative` with the options; none saved, `need_relative` (or the
+        refusal other_person when the question gives that person's birth data). Without
+        `relative_mode`, or with `as_self: true`, the caller's own chart is read as before. A
+        relative's question is charged to the family pass only (identity-svc consume with
+        `relative_id`, else 409 `family_pass_required`), has no knowledge-base fallback, and its
+        follow-ups stay on that relative without a new pass check.
       security:
         - internalToken: []
           sessionBearer: []
@@ -115,8 +128,8 @@ paths:
             deltas concatenate to the answer) followed by `done` (QaEventDone), or exactly one
             of `refused` (QaEventRefused), `queued` (QaEventQueued: the paid answer arrives in
             the history within QA_RETRY_WINDOW, else the credit is refunded), `busy`
-            (QaEventBusy) or `error` (QaEventError, an unexpected failure after streaming
-            started; a charged reading is retried). Then the stream completes. A repeated
+            (QaEventBusy), `choice` (QaEventChoice: choose whose chart first) or `error`
+            (QaEventError, an unexpected failure after streaming started; a charged reading is retried). Then the stream completes. A repeated
             reading_id replays the stored outcome without a second charge.
           content:
             text/event-stream:
@@ -125,7 +138,8 @@ paths:
         '400':
           description: >-
             Malformed JSON (field `body`), or an invalid `reading_id`, `kind`, `topic`, `lang`
-            (only `vi`) or `question` (5 to 500 characters).
+            (only `vi`), `question` (5 to 500 characters), `relative_id` (not a uuid) or
+            `relative_mode` (only `auto`).
           content:
             application/problem+json:
               schema:
@@ -142,9 +156,18 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '404':
+          description: >-
+            `relative_id` is not one of the caller's relatives (unknown, or another account's).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '409':
           description: >-
-            `reason` is one of `no_profile`, `no_credits`, `daily_cap`, `free_quota`,
+            `reason` is one of `no_profile`, `no_credits`, `family_pass_required` (a relative's
+            question without a usable family pass), `free_self_only` (FREE with `relative_id`),
+            `daily_cap`, `free_quota`,
             `reading_conflict` (the id belongs to another subject, or was a PAID reading deleted
             from history; use a new reading_id), `reading_in_progress` (the
             same id is being answered), `reading_refunded` (use a new reading_id).
@@ -968,6 +991,20 @@ components:
         lang:
           type: string
           enum: [vi]
+        relative_id:
+          type: string
+          format: uuid
+          description: Optional. One of the caller's saved relatives; the question is read on their chart (PAID, family pass).
+        relative_mode:
+          type: string
+          enum: [auto]
+          description: >-
+            Optional. `auto`: detect a relative the question names (see askQuestion); absent: the
+            caller's own chart (behaviour before relatives). Another value is 400 on
+            `relative_mode`.
+        as_self:
+          type: boolean
+          description: Optional. True reads the caller's own chart even when the question names a relative.
     QaFollowUpRequest:
       type: object
       required: [message_id, question]
@@ -1011,6 +1048,8 @@ components:
           maxLength: 60
         refused:
           type: boolean
+        relative:
+          $ref: '#/components/schemas/QaRelative'
     QaReadingList:
       type: object
       required: [readings]
@@ -1099,6 +1138,23 @@ components:
             $ref: '#/components/schemas/QaMessage'
         answer_source:
           $ref: '#/components/schemas/QaAnswerSource'
+        relative:
+          $ref: '#/components/schemas/QaRelative'
+    QaRelative:
+      type: [object, 'null']
+      description: >-
+        The relative the reading was read for, as at the time of the question (label and relation
+        wire code, as identity-svc GET /me/relatives); null for the caller's own chart.
+      required: [label, relation]
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+        relation:
+          type: string
+          enum: [con_trai, con_gai, vo, chong, bo, me, anh, chi, em_trai, em_gai, chau, khac]
     QaAnswerSource:
       type: [string, 'null']
       enum: [llm, extractive, facts, null]
@@ -1282,6 +1338,39 @@ components:
         reason:
           type: string
           enum: [limit, retry]
+    QaEventChoice:
+      type: object
+      description: >-
+        SSE `event: choice`: not answered, nothing stored, charged or counted; the caller chooses
+        whose chart first. `need_relative`: the question names a relative (`relation`, null for a
+        family group such as "bố mẹ") the caller has not saved; `choose_relative`: several saved
+        relatives fit, `options` lists them; `need_family_pass`: reading that relative's chart needs
+        the family pass (`options` holds that relative). The caller may always ask again with
+        `as_self: true` (own chart) or `relative_id` (one option). `text` is the server frame.
+      required: [kind, relation, options, text]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [need_relative, choose_relative, need_family_pass]
+        relation:
+          type: [string, 'null']
+          enum: [con_trai, con_gai, vo, chong, bo, me, anh, chi, em_trai, em_gai, chau, khac, null]
+        options:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            required: [id, label]
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+              label:
+                type: string
+        text:
+          type: string
     QaEventError:
       type: object
       description: 'SSE `event: error`: an unexpected failure after the stream started.'

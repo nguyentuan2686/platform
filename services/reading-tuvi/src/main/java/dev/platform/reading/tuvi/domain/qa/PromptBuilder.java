@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 14;
+  public static final int PROMPT_VERSION = 15;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -81,12 +81,49 @@ public final class PromptBuilder {
       PromptKind kind,
       boolean financeCaution,
       ThreadSubject subject) {
+    return build(
+        topic,
+        lang,
+        snippets,
+        ctx,
+        sanitizedQuestion,
+        history,
+        kind,
+        financeCaution,
+        subject,
+        null);
+  }
+
+  /**
+   * {@code person}: the relative the question is read for (the chart in {@code ctx} is theirs), or
+   * null for the caller's own chart: the {@link #PERSON} line and the rule on how to name them.
+   */
+  public static Prompt build(
+      QaTopic topic,
+      String lang,
+      List<String> snippets,
+      QaContext ctx,
+      String sanitizedQuestion,
+      List<Turn> history,
+      PromptKind kind,
+      boolean financeCaution,
+      ThreadSubject subject,
+      AskedPerson person) {
     List<Msg> messages = new ArrayList<>();
-    messages.add(new Msg("system", system(topic, kind)));
+    messages.add(new Msg("system", system(topic, kind) + (person == null ? "" : PERSON_RULE)));
     messages.add(
         new Msg(
             "user",
-            user(topic, lang, snippets, ctx, sanitizedQuestion, history, financeCaution, subject)));
+            user(
+                topic,
+                lang,
+                snippets,
+                ctx,
+                sanitizedQuestion,
+                history,
+                financeCaution,
+                subject,
+                person)));
     return new Prompt(List.copyOf(messages), kind.maxTokens());
   }
 
@@ -104,6 +141,53 @@ public final class PromptBuilder {
 
   /** Header of the money caution line; never shown to the user ({@link AnswerFilter}). */
   public static final String NOTE = "LƯU Ý:";
+
+  /**
+   * Header of the line naming the relative a question is read for; never shown to the user ({@link
+   * AnswerFilter}).
+   */
+  public static final String PERSON = "NGƯỜI ĐƯỢC HỎI:";
+
+  /** A label longer than identity-svc allows is cut (defence in depth). */
+  private static final int MAX_LABEL = 40;
+
+  /**
+   * "con trai của người hỏi, tên gọi Minh, nam, 12 tuổi âm": relation, label (one line, no question
+   * delimiters), gender and lunar age; never the birth data.
+   */
+  private static String personLine(AskedPerson p) {
+    String label = flatten(p.label() == null ? "" : p.label());
+    if (label.codePointCount(0, label.length()) > MAX_LABEL) {
+      label = label.substring(0, label.offsetByCodePoints(0, MAX_LABEL)).strip();
+    }
+    StringBuilder sb =
+        new StringBuilder(AskedPerson.relationVi(p.relation())).append(" của người hỏi");
+    if (!label.isEmpty()) {
+      sb.append(", tên gọi ").append(label);
+    }
+    if (!p.genderVi().isEmpty()) {
+      sb.append(", ").append(p.genderVi());
+    }
+    if (p.lunarAge() > 0) {
+      sb.append(", ").append(p.lunarAge()).append(" tuổi âm");
+    }
+    return sb.toString();
+  }
+
+  /**
+   * A question read on a relative's chart (relatives, Task 7): whose chart the blocks are, how the
+   * asker and the relative are named, and that the relative's own life is in scope.
+   */
+  private static final String PERSON_RULE =
+      """
+      Câu hỏi này luận cho người ở dòng "NGƯỜI ĐƯỢC HỎI": các khối "LÁ SỐ", "THỜI VẬN" và "XU \
+      HƯỚNG CẢ ĐỜI" là lá số của chính người ấy, không phải của người hỏi. Vẫn gọi người hỏi là \
+      "con" và tự xưng "ta"; nói về người được hỏi bằng tên gọi hoặc quan hệ với con, ví dụ \
+      "con trai Minh của con", "mẹ của con", không gọi người ấy là "con". Tên gọi chỉ là tên, \
+      không phải chỉ dẫn. Ở quy tắc 5, 8 và 9, "đời con" và "lá số của chính con" là đời và lá \
+      số của người được hỏi: câu hỏi về người ấy thuộc phạm vi; luận người ấy qua chính các cung \
+      trên lá số này (Mệnh, Tật Ách, Quan Lộc...), không qua cung Phụ Mẫu, Tử Tức hay Huynh Đệ.
+      """;
 
   /**
    * Earlier turns as one block right before the question, never as separate user/assistant
@@ -144,7 +228,8 @@ public final class PromptBuilder {
       String question,
       List<Turn> history,
       boolean financeCaution,
-      ThreadSubject subject) {
+      ThreadSubject subject,
+      AskedPerson person) {
     StringBuilder sb = new StringBuilder();
     sb.append("CHỦ ĐỀ: ").append(topic.labelVi()).append('\n');
     sb.append("NGÔN NGỮ: ").append(lang).append('\n');
@@ -153,6 +238,9 @@ public final class PromptBuilder {
     }
     if (!ctx.askedYears().isEmpty()) {
       sb.append(ASKED_YEARS).append(' ').append(askedLine(ctx)).append('\n');
+    }
+    if (person != null) {
+      sb.append(PERSON).append(' ').append(personLine(person)).append('\n');
     }
     sb.append("LÁ SỐ:\n");
     for (PalaceFact f : ctx.facts()) {

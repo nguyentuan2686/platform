@@ -108,7 +108,8 @@ public class QaService {
                 command.kind(),
                 command.topic().name(),
                 command.question(),
-                command.lang())));
+                command.lang(),
+                command.choice())));
   }
 
   public Prepared prepareFollowUp(FollowUpCommand command) {
@@ -146,7 +147,8 @@ public class QaService {
                     row.createdAt(),
                     row.followUpsLeft(),
                     row.questionPreview(),
-                    row.refused()))
+                    row.refused(),
+                    AskedRelative.of(row.relativeId(), row.relativeLabel(), row.relation())))
         .toList();
   }
 
@@ -174,7 +176,8 @@ public class QaService {
         row.notice(),
         row.disclaimer(),
         messages,
-        row.answerSource());
+        row.answerSource(),
+        AskedRelative.of(row.relativeId(), row.relativeLabel(), row.relation()));
   }
 
   public void deleteAll(String bearer) {
@@ -244,9 +247,14 @@ public class QaService {
           new QaOutcome.Queued(q.readingId(), q.retryUntil(), q.text());
       case dev.platform.reading.core.application.qa.QaOutcome.Busy b ->
           new QaOutcome.Busy(b.text(), b.reason().wire());
-      // the tử vi plugin does not offer relatives yet: its prepare never asks for a choice
       case dev.platform.reading.core.application.qa.QaOutcome.NeedsChoice n ->
-          throw new IllegalStateException("subject choice is not offered");
+          new QaOutcome.NeedsChoice(
+              n.kind(),
+              n.relation(),
+              n.options().stream()
+                  .map(o -> new QaOutcome.NeedsChoice.Option(o.id(), o.label()))
+                  .toList(),
+              QaFrames.fill(n.text(), n.relation(), n.options()));
     };
   }
 }

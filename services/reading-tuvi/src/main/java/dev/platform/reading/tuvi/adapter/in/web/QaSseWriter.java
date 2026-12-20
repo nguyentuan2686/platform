@@ -23,9 +23,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * Streams a prepared question: {@code meta}, then either the deltas and {@code done}, or one of
- * {@code refused}, {@code queued}, {@code busy}, {@code error}; then completes. The answer is
- * generated in full first (buffered), then sent one sentence per {@code delta}; the web paces it. A
- * client that disconnects does not stop generation: the answer is stored for the history.
+ * {@code refused}, {@code queued}, {@code busy}, {@code choice}, {@code error}; then completes. The
+ * answer is generated in full first (buffered), then sent one sentence per {@code delta}; the web
+ * paces it. A client that disconnects does not stop generation: the answer is stored for the
+ * history.
  */
 final class QaSseWriter {
 
@@ -65,6 +66,26 @@ final class QaSseWriter {
   record Busy(String text, String reason) {}
 
   record Failure(String reason) {}
+
+  /**
+   * {@code kind}: {@code need_relative}, {@code choose_relative} or {@code need_family_pass};
+   * {@code relation} (wire code) may be null; {@code options}: the relatives offered. Labels are
+   * the caller's own data, sent to the caller only. {@code toString} is redacted.
+   */
+  @JsonInclude(JsonInclude.Include.ALWAYS)
+  record Choice(String kind, String relation, List<Option> options, String text) {
+    @Override
+    public String toString() {
+      return "Choice[kind=" + kind + "]";
+    }
+  }
+
+  record Option(UUID id, String label) {
+    @Override
+    public String toString() {
+      return "Option[id=" + id + "]";
+    }
+  }
 
   private final QaService qa;
   private final Executor executor;
@@ -136,6 +157,15 @@ final class QaSseWriter {
       case QaOutcome.Queued q ->
           send(emitter, "queued", new Queued(q.readingId(), q.retryUntil(), q.text()));
       case QaOutcome.Busy b -> send(emitter, "busy", new Busy(b.text(), b.reason()));
+      case QaOutcome.NeedsChoice n ->
+          send(
+              emitter,
+              "choice",
+              new Choice(
+                  n.kind(),
+                  n.relation(),
+                  n.options().stream().map(o -> new Option(o.id(), o.label())).toList(),
+                  n.text()));
     }
     complete(emitter);
   }

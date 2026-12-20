@@ -39,6 +39,7 @@ public final class AnswerFilter {
           "KẾT LUẬN",
           "MẠCH HỎI",
           "LÀM CHỦ:",
+          "NGƯỜI ĐƯỢC HỎI",
           "<<<",
           ">>>",
           Sentinel.NGOAI_PHAM_VI,

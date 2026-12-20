@@ -162,7 +162,10 @@ class KnowledgeQualityTest {
             "qa_daily_trivia",
             "qa_chitchat",
             "qa_no_material",
-            "qa_finance_caution");
+            "qa_finance_caution",
+            "qa_need_relative",
+            "qa_choose_relative",
+            "qa_need_family_pass");
     for (JsonNode r : qa) {
       assertThat(r.get("source_ref").stringValue()).isEqualTo("original:frame");
       assertThat(r.get("status").stringValue()).isEqualTo("approved");

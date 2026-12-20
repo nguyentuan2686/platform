@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Tài liệu hệ thống: các luồng nghiệp vụ. Lịch sử sửa ghi ở index.html#lich-su. -->
-<html lang="vi" data-updated="2026-12-13">
+<html lang="vi" data-updated="2026-12-20">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -300,7 +300,15 @@
   <h2><span class="no">8b</span>Người thân và gói Gia đình</h2>
   <p>Tài khoản tử vi lưu tối đa 2 người thân ở identity-svc (bảng <code>relative_profile</code>, migration V13): quan hệ (<code>con_trai, con_gai, vo, chong, bo, me, anh, chi, em_trai, em_gai, chau, khac</code>), tên gọi 1–40 ký tự, ngày giờ sinh mã hóa bằng cùng khóa và <code>key_id</code> với <code>chart_profile</code>. API <code>/me/relatives</code> (GET danh sách, POST, GET/PUT/DELETE <code>/{id}</code>); khách và tài khoản chiêm tinh nhận 404, id của tài khoản khác cũng 404. Lỗi: thứ ba 409 <code>relatives_full</code>, quan hệ trái giới tính 400 <code>relation_gender_mismatch</code>.</p>
   <p>Xem lá số người thân là miễn phí. Hỏi thầy cho người thân cần gói Gia đình (<code>FAMILY_MONTH</code> 89.000đ / 3,49 USD, 30 ngày, 6 câu; <code>FAMILY_YEAR</code> 699.000đ / 27,99 USD, 365 ngày, không giới hạn, trần ngầm 30 câu/ngày); <code>GET /me/entitlements</code> có tính năng <code>family</code> khi gói còn dùng được. Gói Gia đình mua như các gói khác (mục 4).</p>
-  <p>Khóa: lần trừ lượt đầu cho người thân khóa người đó. Sau khóa, sửa ngày giờ sinh trả 409 <code>profile_locked</code>, đổi quan hệ hoặc xóa trả 409 <code>relative_locked</code>; tên gọi vẫn sửa được. Phần reading-tuvi (chọn người được hỏi) và trang web đến ở các PR sau.</p>
+  <p>Khóa: lần trừ lượt đầu cho người thân khóa người đó. Sau khóa, sửa ngày giờ sinh trả 409 <code>profile_locked</code>, đổi quan hệ hoặc xóa trả 409 <code>relative_locked</code>; tên gọi vẫn sửa được.</p>
+  <p><b>Hỏi thầy cho người thân (reading-tuvi).</b> <code>POST /tuvi/qa/readings</code> nhận thêm <code>relative_id</code>, <code>relative_mode</code> (chỉ <code>"auto"</code>, giá trị khác 400) và <code>as_self</code>. reading-tuvi chọn lá số theo thứ tự:</p>
+  <ol>
+    <li><b>Có <code>relative_id</code>:</b> đọc người thân qua identity <code>GET /me/relatives/{id}</code> (id của tài khoản khác: 404, cả từ reading-tuvi). Không có gói Gia đình (tính năng <code>family</code> ở <code>/me/entitlements</code>) thì trả sự kiện SSE <code>choice</code> loại <code>need_family_pass</code>. Câu FREE kèm <code>relative_id</code> trả 409 <code>free_self_only</code>.</li>
+    <li><b><code>relative_mode: "auto"</code>, không có <code>as_self</code>:</b> tìm quan hệ trong câu hỏi (<code>RelativeMention</code>: "con trai em", "mẹ tôi"; "bao giờ con lấy chồng" vẫn là câu của chính người hỏi). Một người thân đúng quan hệ và có gói: luận lá số người ấy. Không có gói, hoặc câu FREE: <code>choice</code> <code>need_family_pass</code> (kèm người ấy). Nhiều người cùng quan hệ, hoặc câu nói một nhóm ("bố mẹ tôi", "vợ con tôi"): <code>choose_relative</code> kèm danh sách. Chưa lưu ai: <code>need_relative</code> kèm quan hệ; riêng câu có ngày sinh của người thân chưa lưu thì vẫn từ chối <code>other_person</code>.</li>
+    <li><b>Còn lại</b> (không có <code>relative_mode</code>, có <code>as_self</code>, hoặc câu không nhắc người thân): luận lá số người hỏi như trước; xin xem lá số hay đưa ngày sinh của người khác vẫn bị từ chối <code>other_person</code>.</li>
+  </ol>
+  <p>Sự kiện <code>choice</code> có dạng <code>{kind, relation, options:[{id,label}], text}</code>; khi đó không lưu, không trừ lượt, không tính lượt miễn phí. Câu cho người thân luôn là PAID: identity trừ gói Gia đình (consume kèm <code>relative_id</code>). Prompt có dòng "NGƯỜI ĐƯỢC HỎI: &lt;quan hệ&gt; của người hỏi, tên gọi &lt;tên&gt;, nam/nữ, &lt;tuổi âm&gt;"; thầy vẫn gọi người hỏi là "con" và gọi người thân bằng tên hoặc quan hệ. Câu cho người thân không có lời đáp dự phòng từ kho tư liệu. <code>PROMPT_VERSION</code> = 15; khóa cache lời đáp có id và tên gọi người thân. Ba khung lời mới: <code>qa_need_relative</code>, <code>qa_choose_relative</code>, <code>qa_need_family_pass</code>.</p>
+  <p>Lịch sử: migration reading-tuvi <code>V12__qa_relative.sql</code> (reading-astro <code>V5</code>, cùng cột) thêm vào <code>qa_reading</code> các cột <code>relative_id</code>, <code>relative_label</code>, <code>relation</code>, lưu lúc hỏi; câu bị từ chối khi đã chọn người thân cũng lưu dưới người đó. <code>GET /tuvi/qa/readings</code> và <code>/{id}</code> trả <code>relative: {label, relation}</code> hoặc null. Câu hỏi tiếp giữ đúng người của câu gốc, không nhận diện lại, và không cần gói còn hạn (đã trả ở câu đầu). Lượt miễn phí chỉ đếm reading của chính người hỏi. Trang web cho phần này đến ở PR sau.</p>
 </section>
 
 <section id="xoa">

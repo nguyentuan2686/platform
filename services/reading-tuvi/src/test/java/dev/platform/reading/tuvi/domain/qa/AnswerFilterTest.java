@@ -81,6 +81,7 @@ class AnswerFilterTest {
   @Test
   void the_asked_years_header_is_a_leak() {
     assertThat(AnswerFilter.contentRule("NĂM ĐƯỢC HỎI: 2026")).contains("leak");
+    assertThat(AnswerFilter.contentRule("NGƯỜI ĐƯỢC HỎI: con trai")).contains("leak");
   }
 
   @Test

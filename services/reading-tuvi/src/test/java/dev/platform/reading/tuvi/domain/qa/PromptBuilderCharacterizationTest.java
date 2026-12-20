@@ -20,7 +20,7 @@ class PromptBuilderCharacterizationTest {
 
   @Test
   void prompts_keep_their_exact_system_text_and_turns() throws IOException {
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(14);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(15);
     assertThat(Sentinel.KHONG_DU_TU_LIEU).isEqualTo("KHONG_DU_TU_LIEU");
     assertThat(Sentinel.NGOAI_PHAM_VI).isEqualTo("NGOAI_PHAM_VI");
     snapshot(
@@ -57,6 +57,16 @@ class PromptBuilderCharacterizationTest {
                 "Năm sau tôi mở công ty riêng có thuận không?",
                 "Con có Tử Vi ở Quan Lộc, việc riêng thuận.")),
         PromptKind.FOLLOW_UP);
+    // a question read on a relative's chart (relatives, Task 7): the NGƯỜI ĐƯỢC HỎI line and the
+    // way the asker and the relative are named
+    snapshot(
+        "relative",
+        QaTopic.SucKhoe,
+        "Con trai em năm nay sức khỏe thế nào?",
+        Map.of(),
+        List.of(),
+        PromptKind.PAID,
+        new AskedPerson("con_trai", "Minh", "male", 12));
   }
 
   private static void snapshot(
@@ -66,6 +76,18 @@ class PromptBuilderCharacterizationTest {
       Map<Integer, dev.platform.reading.tuvi.domain.FlowLayer> years,
       List<Turn> history,
       PromptKind kind)
+      throws IOException {
+    snapshot(fixture, topic, question, years, history, kind, null);
+  }
+
+  private static void snapshot(
+      String fixture,
+      QaTopic topic,
+      String question,
+      Map<Integer, dev.platform.reading.tuvi.domain.FlowLayer> years,
+      List<Turn> history,
+      PromptKind kind,
+      AskedPerson person)
       throws IOException {
     ThreadSubject subject =
         kind == PromptKind.FOLLOW_UP
@@ -89,7 +111,8 @@ class PromptBuilderCharacterizationTest {
             history,
             kind,
             false,
-            subject);
+            subject,
+            person);
     StringBuilder contents =
         new StringBuilder("maxTokens=").append(prompt.maxTokens()).append('\n');
     for (Prompt.Msg message : prompt.messages()) {
