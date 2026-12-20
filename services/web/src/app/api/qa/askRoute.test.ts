@@ -163,6 +163,46 @@ describe("POST /api/qa/readings", () => {
     });
   });
 
+  it("forwards whose chart: relative_id, relative_mode auto and as_self, and nothing else", async () => {
+    const REL = "55555555-5555-4555-8555-555555555555";
+    await ask(askReq(body({ kind: "PAID", relative_id: REL, relative_mode: "auto", as_self: false, extra: 1 })));
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      reading_id: RID,
+      kind: "PAID",
+      topic: "SuNghiep",
+      question: QUESTION,
+      lang: "vi",
+      relative_id: REL,
+      relative_mode: "auto",
+      as_self: false,
+    });
+    await ask(askReq(body({ relative_mode: "auto", as_self: true })));
+    expect(JSON.parse(String(calls[1].init.body))).toMatchObject({ relative_mode: "auto", as_self: true });
+    expect(JSON.parse(String(calls[1].init.body))).not.toHaveProperty("relative_id");
+  });
+
+  it.each([
+    ["relative_id", { relative_id: "../me" }],
+    ["relative_id", { relative_id: 7 }],
+    ["relative_mode", { relative_mode: "always" }],
+    ["as_self", { as_self: "yes" }],
+  ])("answers 400 invalid for a bad %s and calls nothing", async (field, over) => {
+    const res = await ask(askReq(body(over)));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ reason: "invalid", field });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    [409, "free_self_only"],
+    [409, "family_pass_required"],
+  ])("passes a relative's refusal %i %s through", async (status, reason) => {
+    next = () => json(status, { status, reason });
+    const res = await ask(askReq(body({ relative_id: "55555555-5555-4555-8555-555555555555" })));
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ reason });
+  });
+
   it("aborts the upstream fetch when the client disconnects", async () => {
     const ac = new AbortController();
     await ask(askReq(body(), undefined, ac.signal));
@@ -296,6 +336,14 @@ describe("GET /api/qa/readings/[id]", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({ status: "RETRYING", follow_ups_left: 2 });
+  });
+
+  it("adds whose chart a relative's reading was read on (Tên gọi and relation), never the question", async () => {
+    const r = { ...READING, status: "ANSWERED", relative: { label: "Bin", relation: "con_trai" } };
+    next = () => new Response(JSON.stringify(r), { status: 200, headers: { "content-type": "application/json" } });
+    expect(await (await get()).json()).toEqual({ status: "ANSWERED", follow_ups_left: 2, relative: { label: "Bin", relation: "con_trai" } });
+    next = () => new Response(JSON.stringify({ ...r, relative: null }), { status: 200, headers: { "content-type": "application/json" } });
+    expect(await (await get()).json()).toEqual({ status: "ANSWERED", follow_ups_left: 2 });
   });
 
   it("answers 401 without a session, 404 for a malformed or unknown id, 503 when down", async () => {

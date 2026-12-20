@@ -58,3 +58,9 @@ export function relativeSummary(b: { birth: string; zone: string; gender: Gender
   const [y, m, d] = day.split("-");
   return { date: `${d}/${m}/${y}`, time: time.slice(0, 5) };
 }
+
+/** "Má Hai (Mẹ)": how a relative is named in pickers, headings and the Q&A. */
+export const relativeName = (r: { label: string; relation: Relation }): string => `${r.label} (${RELATION_LABEL[r.relation]})`;
+
+/** The line over an answer (live, history, reading page) read on a relative's chart. */
+export const readOnLine = (r: { label: string; relation: Relation }): string => `Luận theo lá số của ${relativeName(r)}`;

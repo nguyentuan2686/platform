@@ -73,6 +73,20 @@ describe("saveRelativeAction", () => {
     expect(s?.values?.label).toBe("Bé Bin");
   });
 
+  it("goes back to the question after adding a relative from it (next=/vi/hoi only, never elsewhere)", async () => {
+    await expect(saveRelativeAction(null, form({ ...SON, next: "/vi/hoi" }))).rejects.toThrow("REDIRECT:/vi/hoi");
+    expect(m.createRelative).toHaveBeenCalledTimes(1);
+    for (const next of ["https://evil.example", "/vi/mua", "//evil.example/vi/hoi"]) {
+      const s = await saveRelativeAction(null, form({ ...SON, next }));
+      expect(s?.done).toBe("Đã lưu Bé Bin.");
+    }
+    // an edit stays on the account page
+    expect((await saveRelativeAction(null, form({ ...SON, id: ID, next: "/vi/hoi" })))?.done).toBe("Đã lưu Bé Bin.");
+    // a refused save stays on the form
+    m.createRelative.mockRejectedValueOnce(new UpstreamProblem(409, "relatives_full"));
+    expect((await saveRelativeAction(null, form({ ...SON, next: "/vi/hoi" })))?.alert).toContain("tối đa 2 người thân");
+  });
+
   it("updates by id and keeps the relative's calendar", async () => {
     await saveRelativeAction(null, form({ ...SON, id: ID, calendar: "CN", label: "  Bin  " }));
     expect(m.updateRelative).toHaveBeenCalledWith("acc-token", ID, expect.objectContaining({ label: "Bin", calendar: "CN" }));

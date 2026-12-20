@@ -52,9 +52,21 @@ function Outcome({ state }: { state: RelativeState }) {
  * The relation fixes the gender (Nam/Nữ locked), except Cháu and Khác. The birth date is solar or lunar
  * as typed; identity stores the solar one. Consent is asked once, when the relative is added.
  */
-export function RelativeForm({ relative }: { relative?: Relative }) {
+export function RelativeForm({
+  relative,
+  initialRelation,
+  next,
+}: {
+  relative?: Relative;
+  /** A new relative of this relation (from the ask page); its gender follows as when picked. */
+  initialRelation?: Relation;
+  /** Posted back so the action returns there once the relative is saved (the ask page only). */
+  next?: "/vi/hoi";
+}) {
   const [state, action, pending] = useActionState<RelativeState, FormData>(saveRelativeAction, null);
-  const [d, setD] = useState<Draft>(() => draftOf(relative));
+  const [d, setD] = useState<Draft>(() =>
+    relative || !initialRelation ? draftOf(relative) : { ...EMPTY, relation: initialRelation, gender: impliedGender(initialRelation) ?? "" },
+  );
   const [consent, setConsent] = useState(false);
   const uid = useId();
   // React resets a <form action> after it runs, and a controlled <select> does not survive that reset: with
@@ -81,6 +93,7 @@ export function RelativeForm({ relative }: { relative?: Relative }) {
     <form action={action} onSubmit={submit} className="slip relative-form" noValidate autoComplete="off">
       <Outcome state={state} />
       {relative && <input type="hidden" name="id" value={relative.id} />}
+      {next && !relative && <input type="hidden" name="next" value={next} />}
       <input type="hidden" name="calendar" value={relative?.calendar ?? "VN"} />
       <input type="hidden" name="zone" value={relative?.birth.zone ?? "Asia/Ho_Chi_Minh"} />
       <div className="form-row">

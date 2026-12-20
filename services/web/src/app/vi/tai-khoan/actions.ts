@@ -14,6 +14,8 @@ import { logRefusalOrThrow } from "@/lib/degrade";
 import { RECOVERY_CODE_PATH, rememberNext, setShownRecoveryCode } from "@/lib/loginCookies";
 
 const ACCOUNT_PAGE = "/vi/tai-khoan";
+/** Where "Thêm thông tin" of a Q&A choice comes from, and goes back to after the relative is added. */
+const ASK_PAGE = "/vi/hoi";
 const LOGIN_FOR_ACCOUNT = "/vi/dang-nhap?next=/vi/tai-khoan";
 
 /** The account bearer, or a redirect to login. */
@@ -282,6 +284,8 @@ export async function saveRelativeAction(_prev: RelativeState, fd: FormData): Pr
     return { alert: MSG.unavailable, values };
   }
   revalidatePath(ACCOUNT_PAGE);
+  // Added from the ask page ("Thêm thông tin"): back to the kept question. Only that one path, never a posted URL.
+  if (!id && str(fd, "next") === ASK_PAGE) redirect(ASK_PAGE);
   return { done: `Đã lưu ${label}.`, values: { ...values, label } };
 }
 

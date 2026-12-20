@@ -4,7 +4,8 @@ import { DeleteChart } from "@/components/DeleteChart";
 import { ProfileCard, type ChartSummary } from "@/components/ProfileCard";
 import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, listRelatives, loginMethods, type LoginMethods, type Profile, type Relative } from "@/lib/identity";
+import { getProfile, listRelatives, loginMethods, type LoginMethods, type Profile, type Relation, type Relative } from "@/lib/identity";
+import { isRelation } from "@/lib/relatives";
 import { RelativesCard } from "@/components/RelativesCard";
 import { LoginMethodsSection } from "@/components/LoginMethodsSection";
 import { cfg } from "@/lib/config";
@@ -66,6 +67,16 @@ function noticeOf(sp: Awaited<Search>): string | undefined {
   return undefined;
 }
 
+/**
+ * "Thêm thông tin" of a Q&A choice: /vi/tai-khoan?them=<relation>&next=/vi/hoi opens "Thêm người thân" on
+ * that relation (any or none when it is not one) and returns to the ask page once saved. Only /vi/hoi.
+ */
+function addFromAsk(sp: Awaited<Search>): { relation: Relation | null; next: "/vi/hoi" } | undefined {
+  if (one(sp.next) !== "/vi/hoi") return undefined;
+  const them = one(sp.them);
+  return { relation: isRelation(them) ? them : null, next: "/vi/hoi" };
+}
+
 function LoginInvite() {
   return (
     <main className="login">
@@ -116,7 +127,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           </Link>
         </p>
       )}
-      <RelativesCard relatives={relatives} notice={one(sp.loi) === "nguoi-than-khoa" ? "locked" : undefined} />
+      <RelativesCard relatives={relatives} notice={one(sp.loi) === "nguoi-than-khoa" ? "locked" : undefined} add={addFromAsk(sp)} />
       <div className="list-item">
         <div>
           <div className="t">Số lượt còn lại</div>

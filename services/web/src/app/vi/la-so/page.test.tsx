@@ -175,6 +175,34 @@ describe("/vi/la-so?nguoi=<id> (a relative's chart)", () => {
     expect(getByRole("link", { name: "Hỏi thầy về lá số này" }).getAttribute("href")).toBe(`/vi/hoi?nguoi=${ID}`);
   });
 
+  it("never links the owner's Vận hôm nay on a relative's chart (it would be the owner's day)", async () => {
+    const { container } = render(await at(ID));
+    const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(hrefs).not.toContain("/vi/hom-nay");
+    expect(container.textContent).not.toContain("Xem vận hôm nay");
+  });
+
+  it("promotes the Gia đình pass (not the year pass) on a relative's chart, and hides it with the pass", async () => {
+    const YEAR_AD = "Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.";
+    const FAMILY_AD = "Hỏi thầy theo lá số riêng của Má Hai với gói Gia đình.";
+    const first = render(await at(ID));
+    expect(first.getByRole("link", { name: FAMILY_AD }).getAttribute("href")).toBe("/vi/mua");
+    expect(first.queryByRole("link", { name: YEAR_AD })).toBeNull();
+    first.unmount();
+    // a year pass does not pay for a relative: the family ad stays
+    const future = new Date(Date.now() + 86400_000).toISOString();
+    const yearPass = { kind: "YEAR", ends_at: future, questions_left: null };
+    m.getViewer.mockResolvedValue({ ...account, entitlements: { credits: 0, pass: yearPass, features: ["daily_detail"] } });
+    const second = render(await at(ID));
+    expect(second.getByRole("link", { name: FAMILY_AD })).toBeTruthy();
+    second.unmount();
+    const familyPass = { kind: "FAMILY_YEAR", ends_at: future, questions_left: null };
+    m.getViewer.mockResolvedValue({ ...account, entitlements: { credits: 0, pass: familyPass, features: ["daily_detail", "family"] } });
+    const third = render(await at(ID));
+    expect(third.queryByRole("link", { name: FAMILY_AD })).toBeNull();
+    expect(third.queryByRole("link", { name: YEAR_AD })).toBeNull();
+  });
+
   it("keeps the person in the reload link when the reading is late", async () => {
     const { UpstreamError } = await import("@/lib/http");
     vi.mocked(upstream.getBasicReading).mockRejectedValueOnce(new UpstreamError());

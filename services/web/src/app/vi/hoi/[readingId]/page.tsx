@@ -62,6 +62,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ readin
         notice={reading.notice}
         disclaimer={reading.disclaimer}
         topic={reading.topic}
+        relative={reading.relative}
       />
       {isWaiting(reading.status) && <ReadingStatusPoller readingId={reading.reading_id} status={reading.status} />}
       {reading.status === "ANSWERED" && reading.follow_ups_left > 0 && (

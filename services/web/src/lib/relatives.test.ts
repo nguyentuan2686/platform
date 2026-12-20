@@ -40,3 +40,11 @@ describe("relations", () => {
     });
   });
 });
+
+describe("relativeName / readOnLine", () => {
+  it("names a relative by Tên gọi and relation, and says whose chart an answer is read on", async () => {
+    const { readOnLine, relativeName } = await import("@/lib/relatives");
+    expect(relativeName({ label: "Má Hai", relation: "me" })).toBe("Má Hai (Mẹ)");
+    expect(readOnLine({ label: "Bin", relation: "con_trai" })).toBe("Luận theo lá số của Bin (Con trai)");
+  });
+});

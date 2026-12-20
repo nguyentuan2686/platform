@@ -1,4 +1,25 @@
+import type { Relation } from "@/lib/identity";
+import { isRelation } from "@/lib/relatives";
 import { createSseParser } from "@/lib/sse";
+
+export type ChoiceKind = "need_relative" | "choose_relative" | "need_family_pass";
+/**
+ * reading-tuvi's `choice` frame: the question is not answered (nothing stored, charged or counted)
+ * until the visitor says whose chart to read. `relation`: the relative the question names (null for
+ * a family group such as "bố mẹ"); `options`: the saved relatives that fit (id and Tên gọi).
+ */
+export type QaChoice = { kind: ChoiceKind; relation: Relation | null; options: { id: string; label: string }[]; text: string };
+
+const CHOICE_KINDS: readonly string[] = ["need_relative", "choose_relative", "need_family_pass"];
+
+function toChoice(d: Record<string, unknown>): QaChoice | null {
+  if (typeof d.kind !== "string" || !CHOICE_KINDS.includes(d.kind)) return null;
+  const options = (Array.isArray(d.options) ? d.options : [])
+    .map(obj)
+    .filter((o) => typeof o.id === "string" && typeof o.label === "string")
+    .map((o) => ({ id: o.id as string, label: o.label as string }));
+  return { kind: d.kind as ChoiceKind, relation: isRelation(d.relation) ? d.relation : null, options, text: str(d.text) };
+}
 
 /** The frames of reading-tuvi's Q&A stream that the UI reacts to (client-safe). */
 export type QaEvent =
@@ -11,6 +32,8 @@ export type QaEvent =
   | { type: "queued"; text: string }
   /** `reason`: "limit" (a daily limit, come back later) or "retry" (this question failed, ask again; nothing counted). */
   | { type: "busy"; text: string; reason: string }
+  /** Whose chart to read first (relatives): see QaChoice. */
+  | { type: "choice"; choice: QaChoice }
   | { type: "error" };
 
 export type QaOutcome =
@@ -40,6 +63,11 @@ function toEvent(name: string, data: unknown): QaEvent | null {
       return { type: "queued", text: str(d.text) };
     case "busy":
       return { type: "busy", text: str(d.text), reason: str(d.reason) };
+    case "choice": {
+      const choice = toChoice(d);
+      // an unknown kind (a newer service) is no answer the page can act on: an error, never a hang
+      return choice ? { type: "choice", choice } : { type: "error" };
+    }
     case "error":
       return { type: "error" };
     default:
@@ -47,7 +75,7 @@ function toEvent(name: string, data: unknown): QaEvent | null {
   }
 }
 
-const TERMINAL = new Set<QaEvent["type"]>(["done", "refused", "queued", "busy", "error"]);
+const TERMINAL = new Set<QaEvent["type"]>(["done", "refused", "queued", "busy", "choice", "error"]);
 
 async function reasonOf(res: Response): Promise<string> {
   try {

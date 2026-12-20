@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DeleteRelative, RelativeForm, RenameRelativeForm } from "@/components/RelativeForm";
-import type { Relative } from "@/lib/identity";
+import type { Relation, Relative } from "@/lib/identity";
 import { GENDER_LABELS } from "@/lib/labels";
 import { MAX_RELATIVES, RELATION_LABEL, relativeSummary } from "@/lib/relatives";
 
@@ -53,7 +53,16 @@ function RelativeItem({ r }: { r: Relative }) {
  * (asked about once) keeps its birth and relation and cannot be deleted; only its Tên gọi changes.
  * `relatives` is null when identity could not list them (the rest of the page still shows).
  */
-export function RelativesCard({ relatives, notice }: { relatives: Relative[] | null; notice?: "locked" }) {
+export function RelativesCard({
+  relatives,
+  notice,
+  add,
+}: {
+  relatives: Relative[] | null;
+  notice?: "locked";
+  /** From the ask page ("Thêm thông tin"): open the add form on this relation, then go back to `next`. */
+  add?: { relation: Relation | null; next: "/vi/hoi" };
+}) {
   return (
     <section className="relatives" aria-labelledby="relatives-title">
       <h2 id="relatives-title" className="relatives-h">
@@ -80,9 +89,9 @@ export function RelativesCard({ relatives, notice }: { relatives: Relative[] | n
           )}
           {relatives.length < MAX_RELATIVES && (
             // keyed by the count: a saved relative closes and empties the form
-            <details key={relatives.length} className="relative-add">
+            <details key={relatives.length} className="relative-add" open={add ? true : undefined}>
               <summary>Thêm người thân</summary>
-              <RelativeForm />
+              <RelativeForm initialRelation={add?.relation ?? undefined} next={add?.next} />
             </details>
           )}
         </>

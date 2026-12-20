@@ -402,5 +402,14 @@ a.balance-chip { text-decoration: none; }
 .history-refused { margin: 16px 0 0; }
 .history-refused summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .history-refused .history-row { opacity: 0.8; }
+/* Relatives: "Hỏi cho" picker, whose chart an answer is read on, and the server's choice of chart. */
+.qa-subject { margin: 0 0 12px; }
+.qa-read-on { margin: 8px 0 4px; font-family: var(--plain); font-size: 13px; color: var(--metal-soft); }
+.history-row .w { color: var(--metal-soft); font-size: 12px; overflow-wrap: anywhere; }
+.qa-choice { margin: 10px 0 0; }
+.qa-choice > p { margin: 8px 0; font-size: 14px; line-height: 1.6; color: var(--paper); }
+.qa-choice-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.qa-choice-actions .btn { text-decoration: none; }
+.qa-choice-actions .fine { margin: 0; }
 /* Phones: the guide avatar sits above the tab bar; the page ends above both so the last control is never under it (FA6). */
 @media (max-width: 899px) { main:has(.guide) { padding-bottom: calc(40px + 72px); } }

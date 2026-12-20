@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { IDENTITY, login, signUp, stub } from "./helpers";
+import { castChart, IDENTITY, login, signUp, stub } from "./helpers";
 
 test.beforeEach(async () => {
   await stub("/__reset");
@@ -118,4 +118,106 @@ test("a relative's chart: picked from the account page, named on the page, by id
   await expect(otherPage.getByRole("heading", { level: 1 })).toHaveText("Ta không tìm thấy trang này.");
   await expect(otherPage.getByText("Má Hai")).toHaveCount(0);
   await other.close();
+});
+
+const AI = "Nội dung do AI biên soạn từ kho tư liệu.";
+
+/** On /vi/hoi: a topic, the question, the consent once, then the button `button`. */
+async function askOn(page: Page, question: string, button: string | RegExp) {
+  await page.getByRole("radio", { name: /Gia đạo/ }).check();
+  await page.getByLabel("Câu hỏi của con").fill(question);
+  const consent = page.getByRole("checkbox", { name: /Con đồng ý gửi lá số ẩn danh/ });
+  if (await consent.count()) await consent.check();
+  await page.getByRole("button", { name: button, exact: typeof button === "string" }).click();
+}
+
+/** Buys "Gia đình năm" on /vi/mua and pays it with the simulated transfer. */
+async function buyFamily(page: Page) {
+  await page.goto("/vi/mua");
+  await page.getByRole("radio", { name: /^Gia đình năm/ }).check();
+  await page.getByLabel("Tôi đủ 18 tuổi").check();
+  await page.getByRole("button", { name: "Thanh toán 699.000đ" }).click();
+  await page.waitForURL((u) => u.pathname.startsWith("/vi/thanh-toan/"));
+  await page.getByRole("button", { name: "Giả lập chuyển khoản (môi trường thử)" }).click();
+  await expect(page.locator(".balance-chip")).toHaveText("Gia đình năm", { timeout: 10_000 });
+}
+
+test("ask about a relative: detected in the question, added from the ask page, then asked with the family pass", async ({ page }) => {
+  await castChart(page);
+  await login(page, "/vi/tai-khoan"); // the guest's chart follows into the account
+  await page.getByText("Thêm người thân").click();
+  const add = page.locator(".relative-add form");
+  await fill(add, { relation: "Con trai", label: "Bin", date: "09032015", time: "0705" });
+  await add.getByRole("checkbox", { name: /lưu ngày giờ sinh của người thân/ }).check();
+  await add.getByRole("button", { name: "Lưu người thân" }).click();
+  await expect(card(page, "Bin")).toBeVisible();
+
+  // 1. "Tôi" asks with auto-detection: the son is named, no family pass → buy it, or ask on my own chart.
+  await page.goto("/vi/hoi");
+  const who = page.getByLabel("Hỏi cho");
+  await expect(who).toHaveValue("");
+  await askOn(page, "Con trai em năm nay học hành thế nào?", /^Hỏi miễn phí/);
+  await expect(page.getByText("Muốn ta luận theo lá số riêng của Bin, con cần có gói Gia đình.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Mua gói Gia đình" })).toHaveAttribute("href", "/vi/mua");
+  await page.getByRole("button", { name: "Hỏi theo lá số của tôi" }).click();
+  await expect(page.getByText(AI)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^Luận theo lá số của/)).toHaveCount(0); // the asker's own chart
+
+  // 2. A relative not saved yet: "Thêm thông tin" opens the add form on that relation and comes back with the question.
+  await page.getByRole("button", { name: "Hỏi câu khác" }).click();
+  await askOn(page, "Vợ em năm nay sức khỏe ra sao?", /^Hỏi miễn phí/);
+  await page.getByRole("link", { name: "Thêm thông tin" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/tai-khoan" && u.searchParams.get("them") === "vo");
+  const addWife = page.locator(".relative-add form");
+  await expect(addWife.getByLabel("Quan hệ")).toHaveValue("vo");
+  await addWife.getByLabel("Tên gọi").fill("Na");
+  await addWife.getByLabel("Ngày", { exact: true }).fill("21071994");
+  await addWife.getByLabel("Giờ", { exact: true }).fill("2210");
+  await addWife.getByRole("checkbox", { name: /lưu ngày giờ sinh của người thân/ }).check();
+  await addWife.getByRole("button", { name: "Lưu người thân" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/hoi");
+  await expect(page.getByLabel("Câu hỏi của con")).toHaveValue("Vợ em năm nay sức khỏe ra sao?");
+  await expect(page.getByLabel("Hỏi cho").locator("option")).toHaveText(["Tôi", "Bin (Con trai)", "Na (Vợ)"]);
+
+  // 3. Picking a relative without the pass: an invitation instead of any ask button.
+  await page.getByLabel("Hỏi cho").selectOption({ label: "Bin (Con trai)" });
+  await expect(page.getByText("Hỏi theo lá số riêng của Bin cần gói Gia đình")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Hỏi miễn phí/ })).toHaveCount(0);
+
+  // 4. With Gia đình năm, from Bin's chart: asked PAID on his chart, said over the answer, in the history.
+  await buyFamily(page);
+  await page.goto(`/vi/la-so?nguoi=${await binId(page)}`);
+  await expect(page.getByRole("link", { name: "Xem vận hôm nay" })).toHaveCount(0); // the owner's day, not Bin's
+  await expect(page.getByRole("link", { name: /thẻ năm/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Hỏi thầy về lá số này" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/hoi" && u.searchParams.has("nguoi"));
+  await expect(page.getByLabel("Hỏi cho")).toHaveValue(new URL(page.url()).searchParams.get("nguoi") ?? "");
+  await askOn(page, "Năm nay cháu học hành thế nào?", "Dùng gói Gia đình");
+  await expect(page.getByText(AI)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".qa-thread .qa-read-on")).toHaveText("Luận theo lá số của Bin (Con trai)");
+  await expect(page.getByLabel("Hỏi cho")).toHaveValue(new URL(page.url()).searchParams.get("nguoi") ?? ""); // still Bin
+
+  await page.goto("/vi/lich-su");
+  const row = page.locator(".history-row", { hasText: "Năm nay cháu học hành" });
+  await expect(row).toContainText("Luận theo lá số của Bin (Con trai)");
+  await row.click();
+  await page.waitForURL((u) => u.pathname.startsWith("/vi/hoi/"));
+  await expect(page.locator(".qa-read-on")).toHaveText("Luận theo lá số của Bin (Con trai)");
+});
+
+/** Bin's id, read from the account page's "Xem lá số" link (the only place it shows). */
+async function binId(page: Page): Promise<string> {
+  await page.goto("/vi/tai-khoan");
+  const href = (await card(page, "Bin").getByRole("link", { name: "Xem lá số của Bin" }).getAttribute("href")) ?? "";
+  return new URL(href, "http://x").searchParams.get("nguoi") ?? "";
+}
+
+test("M6: a guest whose question names a relative is asked to log in, never to add one", async ({ page }) => {
+  await castChart(page);
+  await page.goto("/vi/hoi");
+  await expect(page.getByLabel("Hỏi cho")).toHaveCount(0);
+  await askOn(page, "Mẹ em năm nay sức khỏe ra sao?", /^Hỏi miễn phí/);
+  await expect(page.getByRole("link", { name: "Đăng nhập để lưu người thân" })).toHaveAttribute("href", "/vi/dang-nhap?next=/vi/hoi");
+  await expect(page.getByRole("link", { name: "Thêm thông tin" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hỏi theo lá số của tôi" })).toBeVisible();
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { postQaStream, type QaEvent } from "@/lib/qaStream";
+import { postQaStream, type QaChoice, type QaEvent } from "@/lib/qaStream";
 
 export type QaPhase =
   | "idle"
@@ -12,7 +12,9 @@ export type QaPhase =
   | "busy"
   | "error"
   | "dropped"
-  | "failed";
+  | "failed"
+  /** Not answered: the visitor chooses whose chart first (relatives); see `choice`. */
+  | "choice";
 
 export type QaView = {
   phase: QaPhase;
@@ -29,12 +31,14 @@ export type QaView = {
   note: string;
   /** The topic the server answers under (from `meta`; "" until it arrives). */
   topic: string;
+  /** Set when phase is "choice": whose chart the server asks the visitor to choose. */
+  choice: QaChoice | null;
 };
 
 /** A phase after which the question is settled: asking again needs a new question. */
 export const SETTLED: ReadonlySet<QaPhase> = new Set<QaPhase>(["done", "refused", "queued"]);
 
-const IDLE: QaView = { phase: "idle", sentences: [], followUpsLeft: 0, disclaimer: "", text: "", reason: "", note: "", topic: "" };
+const IDLE: QaView = { phase: "idle", sentences: [], followUpsLeft: 0, disclaimer: "", text: "", reason: "", note: "", topic: "", choice: null };
 
 /** Called when the stream's `meta` frame arrives (before any answer text). */
 export type OnMeta = (meta: { topic: string; followUpsLeft: number | null }) => void;
@@ -79,6 +83,9 @@ export function useQaStream(initialLeft = 0) {
           case "busy":
             // the server dropped the question, so the meta count is undone as for a refusal
             return { ...v, phase: "busy", text: e.text, reason: e.reason, followUpsLeft: leftBefore ?? v.followUpsLeft };
+          case "choice":
+            // not answered, nothing stored or counted: the meta count is undone, the choice is shown
+            return { ...v, phase: "choice", text: e.choice.text, choice: e.choice, followUpsLeft: leftBefore ?? v.followUpsLeft };
           default:
             return { ...v, phase: "error" };
         }
@@ -87,7 +94,7 @@ export function useQaStream(initialLeft = 0) {
     let phase: QaPhase = "streaming";
     let reason = "";
     const track = (e: QaEvent) => {
-      if (e.type === "done" || e.type === "refused" || e.type === "queued" || e.type === "busy") phase = e.type;
+      if (e.type === "done" || e.type === "refused" || e.type === "queued" || e.type === "busy" || e.type === "choice") phase = e.type;
       if (e.type === "busy") reason = e.reason; // "limit" tells the caller its free count is stale
       else if (e.type === "error") phase = "error";
       apply(e);

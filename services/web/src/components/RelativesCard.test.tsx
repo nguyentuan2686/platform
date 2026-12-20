@@ -33,6 +33,14 @@ describe("RelativesCard", () => {
     expect(screen.queryAllByRole("article")).toHaveLength(0);
   });
 
+  it("opens Thêm người thân on the relation the ask page names, and carries the way back", () => {
+    const { container } = render(<RelativesCard relatives={[]} add={{ relation: "con_trai", next: "/vi/hoi" }} />);
+    expect(container.querySelector("details.relative-add")?.hasAttribute("open")).toBe(true);
+    expect((screen.getByLabelText("Quan hệ") as HTMLSelectElement).value).toBe("con_trai");
+    expect((screen.getByLabelText("Nam") as HTMLInputElement).checked).toBe(true);
+    expect((container.querySelector('input[name="next"]') as HTMLInputElement).value).toBe("/vi/hoi");
+  });
+
   it("shows an unlocked relative with its chart link, edit and delete, and still offers a second one", () => {
     render(<RelativesCard relatives={[rel({})]} />);
     const c = within(card("Bé Bin"));

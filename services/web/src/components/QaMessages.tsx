@@ -1,6 +1,7 @@
 import { Seal } from "@/components/Seal";
 import { AI_LABEL } from "@/lib/qaText";
-import type { QaMessage, QaStatus } from "@/lib/qa";
+import type { QaMessage, QaRelative, QaStatus } from "@/lib/qa";
+import { readOnLine } from "@/lib/relatives";
 import { topicLabel } from "@/lib/topics";
 
 /** The visitor's question, in the prototype's "ask" style. */
@@ -28,6 +29,12 @@ export function AnswerText({ text, seal = false }: { text: string; seal?: boolea
   );
 }
 
+/** "Luận theo lá số của Bin (Con trai)": over an answer read on a saved relative's chart; nothing for the asker's own. */
+export function ReadOn({ relative }: { relative: QaRelative | null | undefined }) {
+  if (!relative) return null;
+  return <p className="qa-read-on">{readOnLine(relative)}</p>;
+}
+
 /** The topic a thread moved to: the last follow-up answered under another topic than the reading's (null if none). */
 export function shiftedTopic(readingTopic: string, messages: QaMessage[]): string | null {
   const moved = messages.filter((m) => m.seq > 0 && m.topic && m.topic !== readingTopic && topicLabel(m.topic));
@@ -44,6 +51,7 @@ export function QaMessages({
   notice,
   disclaimer,
   topic,
+  relative,
 }: {
   messages: QaMessage[];
   status: QaStatus;
@@ -51,10 +59,13 @@ export function QaMessages({
   disclaimer: string;
   /** The reading's topic (its first question's). */
   topic?: string;
+  /** The saved relative whose chart the reading was read on (null or absent: the asker's own). */
+  relative?: QaRelative | null;
 }) {
   const lastAnswered = messages.reduce((n, m, i) => (m.answer ? i : n), -1);
   return (
     <div className="qa-messages">
+      <ReadOn relative={relative} />
       {messages.map((m, i) => (
         <section key={m.seq} className="qa-turn">
           {m.seq > 0 && m.topic && m.topic !== topic && <TopicTag topic={m.topic} />}

@@ -2,9 +2,101 @@
 
 import Link from "next/link";
 import { InkStream } from "@/components/InkStream";
-import { AnswerText, AskLine } from "@/components/QaMessages";
+import { AnswerText, AskLine, ReadOn } from "@/components/QaMessages";
 import type { QaView } from "@/components/useQaStream";
-import { AI_LABEL, DROP_TEXT, QUEUED_NOTE, RETRY_TEXT, reasonMessage } from "@/lib/qaText";
+import type { Relation } from "@/lib/identity";
+import type { QaChoice } from "@/lib/qaStream";
+import { AI_LABEL, DROP_TEXT, FAMILY_BUY, QUEUED_NOTE, RETRY_TEXT, reasonMessage } from "@/lib/qaText";
+import { MAX_RELATIVES, relativeName } from "@/lib/relatives";
+
+/** A saved relative as the Q&A names it (no birth data reaches the browser for the ask page). */
+export type RelativeOption = { id: string; label: string; relation: Relation };
+
+/** The buttons of a `choice` (whose chart): always this way back to the asker's own chart. */
+export const AS_SELF = "Hỏi theo lá số của tôi";
+export const ADD_INFO = "Thêm thông tin";
+/** A guest has no relatives: a login comes first (never "Thêm thông tin"). */
+export const LOGIN_FOR_RELATIVE = "Đăng nhập để lưu người thân";
+export const LOGIN_FOR_FAMILY = "Đăng nhập để mua gói Gia đình";
+/** Where "Thêm thông tin" goes: the account page opens "Thêm người thân" on that relation, then comes back. */
+export function addRelativeHref(relation: Relation | null): string {
+  return `/vi/tai-khoan?${relation ? `them=${relation}&` : ""}next=/vi/hoi`;
+}
+
+/** What the page does when the visitor answers a `choice`; `remember` keeps the question for after a detour. */
+export type ChoiceActions = {
+  isGuest: boolean;
+  /** An active family pass (entitlements feature `family`): a relative is asked PAID right away. */
+  family: boolean;
+  relatives: RelativeOption[];
+  onAsSelf: () => void;
+  onRelative: (r: { id: string; label: string; relation: Relation | null }) => void;
+  remember: () => void;
+};
+
+/**
+ * The server asked whose chart to read (nothing stored or charged): its words, then the ways on.
+ * `need_relative`: add that relative (an account) or log in (a guest); `choose_relative`: one button
+ * per saved relative; `need_family_pass`: buy the pass, or (the pass is there, the question was free)
+ * ask that relative with the pass. Every kind offers the asker's own chart.
+ */
+function ChoicePanel({ choice, actions }: { choice: QaChoice; actions: ChoiceActions }) {
+  const { isGuest, family, relatives, onAsSelf, onRelative, remember } = actions;
+  const known = (o: { id: string; label: string }) => {
+    const r = relatives.find((x) => x.id === o.id);
+    return { id: o.id, label: r?.label ?? o.label, relation: r?.relation ?? choice.relation };
+  };
+  const nameOf = (o: { label: string; relation: Relation | null }) => (o.relation ? relativeName({ label: o.label, relation: o.relation }) : o.label);
+  const self = (
+    <button type="button" className="btn btn-ghost" onClick={onAsSelf}>
+      {AS_SELF}
+    </button>
+  );
+  const one = choice.options[0] ? known(choice.options[0]) : null;
+  const withPass = choice.kind === "need_family_pass" && family && !isGuest && one;
+  return (
+    <section className="qa-choice" aria-label="Hỏi cho ai">
+      <p>{withPass ? `Con đã có gói Gia đình: ta luận theo lá số riêng của ${nameOf(one)}, hoặc theo lá số của chính con.` : choice.text}</p>
+      <div className="qa-choice-actions">
+        {choice.kind === "need_relative" &&
+          (isGuest ? (
+            <Link href="/vi/dang-nhap?next=/vi/hoi" className="btn" onClick={remember}>
+              {LOGIN_FOR_RELATIVE}
+            </Link>
+          ) : relatives.length < MAX_RELATIVES ? (
+            <Link href={addRelativeHref(choice.relation)} className="btn" onClick={remember}>
+              {ADD_INFO}
+            </Link>
+          ) : (
+            <p className="fine">
+              Con đã lưu đủ {MAX_RELATIVES} người thân. <Link href="/vi/tai-khoan">Xem người thân đã lưu</Link>
+            </p>
+          ))}
+        {choice.kind === "choose_relative" &&
+          choice.options.map(known).map((o) => (
+            <button key={o.id} type="button" className="btn" onClick={() => onRelative(o)}>
+              {nameOf(o)}
+            </button>
+          ))}
+        {choice.kind === "need_family_pass" &&
+          (withPass ? (
+            <button type="button" className="btn" onClick={() => onRelative(one)}>
+              Hỏi cho {one.label} bằng gói Gia đình
+            </button>
+          ) : isGuest ? (
+            <Link href="/vi/dang-nhap?next=/vi/mua" className="btn" onClick={remember}>
+              {LOGIN_FOR_FAMILY}
+            </Link>
+          ) : (
+            <Link href={FAMILY_BUY.href} className="btn" onClick={remember}>
+              {FAMILY_BUY.cta}
+            </Link>
+          ))}
+        {self}
+      </div>
+    </section>
+  );
+}
 
 /**
  * What a screen reader hears for each phase of an asked question ("" while idle; "failed" is a
@@ -18,6 +110,7 @@ export const ANNOUNCE = {
   queued: "Câu hỏi đã được nhận, bài luận sẽ có sau. Lời nhắn ở ngay sau câu hỏi.",
   busy: "Lão Thiên Cơ chưa luận được lúc này. Lời nhắn ở ngay sau câu hỏi.",
   dropped: "Mất kết nối khi đang luận. Lời nhắn ở ngay sau câu hỏi.",
+  choice: "Lão Thiên Cơ hỏi con muốn xem theo lá số của ai. Lời nhắn ở ngay sau câu hỏi.",
 } as const;
 
 export function qaAnnouncement(view: QaView): string {
@@ -28,6 +121,7 @@ export function qaAnnouncement(view: QaView): string {
     case "queued":
     case "busy":
     case "dropped":
+    case "choice":
       return ANNOUNCE[view.phase];
     case "error":
       return ANNOUNCE.busy;
@@ -51,11 +145,25 @@ export function QaLive({ view }: { view: QaView }) {
 
 /**
  * What the visitor sees of one asked question: their words, the answer as it inks in, and the
- * outcome (done, refused, queued, busy, error, dropped, or a refusal before streaming) in Lão
- * Thiên Cơ's voice. `readingId` links back to the stored reading. Status changes are announced by
+ * outcome (done, refused, queued, busy, error, dropped, choice, or a refusal before streaming) in
+ * Lão Thiên Cơ's voice. `readingId` links back to the stored reading. `relative`: the saved
+ * relative whose chart is read ("Luận theo lá số của …"); `choice`: what the buttons of a `choice`
+ * frame do (without it a choice shows only the server's words). Status changes are announced by
  * the caller's persistent `QaLive`, not here.
  */
-export function QaResult({ view, question, readingId }: { view: QaView; question: string; readingId: string }) {
+export function QaResult({
+  view,
+  question,
+  readingId,
+  relative,
+  choice,
+}: {
+  view: QaView;
+  question: string;
+  readingId: string;
+  relative?: { label: string; relation: Relation } | null;
+  choice?: ChoiceActions;
+}) {
   const { phase } = view;
   if (phase === "idle") return null;
   const reading = `/vi/hoi/${readingId}`;
@@ -79,6 +187,7 @@ export function QaResult({ view, question, readingId }: { view: QaView; question
   return (
     <div className="qa-result">
       <AskLine text={question} />
+      {phase !== "choice" && <ReadOn relative={relative} />}
       {(phase === "streaming" || phase === "done") && view.sentences.length > 0 && (
         <InkStream sentences={view.sentences} done={phase === "done"} />
       )}
@@ -125,6 +234,7 @@ export function QaResult({ view, question, readingId }: { view: QaView; question
       )}
       {phase === "busy" && <p className="qa-busy">{view.text || (view.reason === "limit" ? reasonMessage("").text : RETRY_TEXT)}</p>}
       {phase === "error" && <p className="qa-busy">{reasonMessage("").text}</p>}
+      {phase === "choice" && view.choice && (choice ? <ChoicePanel choice={view.choice} actions={choice} /> : <p className="qa-busy">{view.choice.text}</p>)}
       {phase === "dropped" && (
         <p className="qa-busy">
           {DROP_TEXT}{" "}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, getRelative, getShare, listRelatives, type Relative, type ShareLink } from "@/lib/identity";
-import { RELATION_LABEL } from "@/lib/relatives";
+import { relativeName } from "@/lib/relatives";
 import { shareUrl, summaryLine } from "@/lib/shareText";
 import { getViewer } from "@/lib/session";
 import { getBasicReading, getChart } from "@/lib/upstream";
@@ -52,7 +52,6 @@ async function relativesOrNull(token: string): Promise<Relative[] | null> {
   }
 }
 
-const relativeName = (r: Relative) => `${r.label} (${RELATION_LABEL[r.relation]})`;
 const chartHref = (id: string | null) => (id ? `/vi/la-so?nguoi=${id}` : "/vi/la-so");
 
 /** "Lá số của: Tôi / <tên> (<quan hệ>)": links (only the relative's id in the URL), the one on screen marked. */
@@ -103,6 +102,7 @@ export default async function ChartPage({ searchParams }: { searchParams?: Searc
   const birth: Birth = { ...subject.birth, calendar: subject.calendar };
   const pass = viewer.kind === "account" ? viewer.entitlements.pass : null;
   const hasPass = pass !== null && Date.parse(pass.ends_at) > Date.now();
+  const family = viewer.kind === "account" && viewer.entitlements.features.includes("family");
   const [chart, reading] = await Promise.all([getChart(birth), readingOrNull(birth)]);
   // The public link shares the owner's own chart only.
   const share = relative ? null : await activeShare(viewer.token);
@@ -112,9 +112,12 @@ export default async function ChartPage({ searchParams }: { searchParams?: Searc
       <div className="page-head">
         <h1 className="h-display">{relative ? `Lá số của ${relativeName(relative)}` : "Lá số tử vi"}</h1>
         <p className="page-actions">
-          <Link href="/vi/hom-nay" className="tag">
-            Xem vận hôm nay
-          </Link>
+          {/* Vận hôm nay is the owner's own day: never offered on a relative's chart. */}
+          {!relative && (
+            <Link href="/vi/hom-nay" className="tag">
+              Xem vận hôm nay
+            </Link>
+          )}
           <Link href={relative ? `/vi/hoi?nguoi=${relative.id}` : "/vi/hoi"} className="btn btn-sm">
             Hỏi thầy về lá số này
           </Link>
@@ -129,11 +132,18 @@ export default async function ChartPage({ searchParams }: { searchParams?: Searc
             <SharePanel share={share} summary={summaryLine(reading)} url={share ? shareUrl(share.share_id) : ""} />
           )}
           {reading && <PalaceGlossary sections={reading.sections} />}
-          {!hasPass && (
-            <p className="inline-cta">
-              <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>
-            </p>
-          )}
+          {/* A relative is asked with the Gia đình pass only (a year pass does not pay for them). */}
+          {relative
+            ? !family && (
+                <p className="inline-cta">
+                  <Link href="/vi/mua">Hỏi thầy theo lá số riêng của {relative.label} với gói Gia đình.</Link>
+                </p>
+              )
+            : !hasPass && (
+                <p className="inline-cta">
+                  <Link href="/vi/mua">Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.</Link>
+                </p>
+              )}
         </div>
         <div className="split-right">
           <div className="split-scroll">

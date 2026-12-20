@@ -483,6 +483,33 @@ export function consume(token) {
   return true;
 }
 
+/** The saved relatives of the account behind `token` ([] for a guest), as reading-tuvi reads them (GET /me/relatives). */
+export function relativesOf(token) {
+  const who = token ? sessions.get(token) : undefined;
+  return who?.kind === "account" ? (relatives.get(who.account_id) ?? []) : [];
+}
+
+/** Whether the account behind `token` has the `family` feature (a running family pass with questions). */
+export function hasFamily(token) {
+  const who = token ? sessions.get(token) : undefined;
+  const acc = who?.kind === "account" ? findAccount(who.account_id) : undefined;
+  return features(acc?.pass).includes("family");
+}
+
+/**
+ * reading-tuvi consuming one question about relative `relativeId`: only a family pass pays (identity-svc
+ * consume with relative_id, else 409 family_pass_required); the first one locks the relative's birth.
+ */
+export function consumeFamily(token, relativeId) {
+  if (!hasFamily(token)) return false;
+  const who = sessions.get(token);
+  const acc = findAccount(who.account_id);
+  if (acc.pass.questions_left !== null) acc.pass.questions_left -= 1;
+  const r = relativesOf(token).find((x) => x.id === relativeId);
+  if (r) r.locked = true;
+  return true;
+}
+
 // --- Admin console (GET /admin/*: internal + admin token) and page-view counting (POST /internal/page-views). ---
 // Test control: GET /__page-views → every batch web flushed since the last reset.
 
