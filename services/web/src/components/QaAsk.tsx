@@ -11,14 +11,16 @@ import { SETTLED, useQaStream, type QaView } from "@/components/useQaStream";
 import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import type { Topic } from "@/lib/identity";
 import { newUuid } from "@/lib/ids";
+import { CREDIT_BUTTON } from "@/lib/pass";
 import type { QaKind } from "@/lib/qa";
+import { charCount, clampQuestion, CUT_NOTE, isSubmitKey, QUESTION_MAX, questionError } from "@/lib/qaInput";
 import { TOPICS, topicLabel } from "@/lib/topics";
 
-const MIN = 5;
-const MAX = 500;
 const CONSENT_TEXT = "Con đồng ý gửi lá số ẩn danh và câu hỏi tới nhà cung cấp AI ở nước ngoài để luận giải.";
-/** Under the buttons: a free chat is a conversation too. */
-export const FREE_THREAD_NOTE = "Câu miễn phí cũng được hỏi tiếp 2 câu, mỗi câu hỏi tiếp tính 1 câu miễn phí trong ngày.";
+/** Under the buttons: a free chat is a conversation too, and its follow-ups count as free questions. */
+export const FREE_THREAD_NOTE = "Sau câu miễn phí con hỏi tiếp được 2 câu nữa, mỗi câu hỏi tiếp cũng tính là 1 câu miễn phí của hôm nay.";
+/** Under the box on a computer (hidden on touch screens): the keyboard way to send. */
+export const KEY_HINT = "Mẹo: bấm Ctrl + Enter (⌘ + Enter trên Mac) để gửi câu hỏi.";
 
 /** The line under an answer whose question named another topic than the chip it was asked under. */
 /** Why the answer is read under another topic than the chip the visitor picked. */
@@ -40,7 +42,8 @@ const isTopic = (t: string): t is Topic => TOPICS.some((x) => x.code === t);
  * is locked only while an answer streams; once it is settled, another topic or question simply
  * starts a new conversation under it, and the earlier ones stay above (with their follow-ups).
  * When the server answers under another topic than the chip (the question named it), that chip is
- * highlighted and the answer says so.
+ * highlighted and the answer says so. An admin (unlimited) is never offered the free ask, and an
+ * account that can pay is not shown a dead "còn 0 câu" free button.
  */
 export function QaAsk({
   canPay,
@@ -51,10 +54,16 @@ export function QaAsk({
   initialTopic,
   initialQuestion,
   unlimited = false,
+  payLabel = CREDIT_BUTTON,
+  payWarning = null,
 }: {
   canPay: boolean;
   /** An admin account: the paid ask shows the unlimited balance instead of spending a credit. */
   unlimited?: boolean;
+  /** The paid button: "Dùng thẻ tháng" while a pass pays, else "Dùng 1 lượt để hỏi" (lib/pass payWith). */
+  payLabel?: string;
+  /** Said before a credit is used because the pass ran out of questions. */
+  payWarning?: string | null;
   freeLeft: number;
   needsConsent: boolean;
   isGuest: boolean;
@@ -64,6 +73,7 @@ export function QaAsk({
 }) {
   const [topic, setTopic] = useState<Topic | "">(initialTopic ?? "");
   const [question, setQuestion] = useState(initialQuestion ?? "");
+  const [cut, setCut] = useState(false);
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -81,7 +91,8 @@ export function QaAsk({
     const q = question.trim();
     const next: Errors = {};
     if (!topic) next.topic = "Con chọn một chủ đề.";
-    if (q.length < MIN) next.question = `Câu hỏi cần ít nhất ${MIN} ký tự.`;
+    const qError = questionError(q);
+    if (qError) next.question = qError;
     if (needsConsent && !consent) next.consent = "Con cần đồng ý trước khi hỏi.";
     setErrors(next);
     if (Object.keys(next).length > 0 || !topic) return;
@@ -127,7 +138,13 @@ export function QaAsk({
     // moved. A refusal or redirect never uses a free chat or a credit; a free_quota failure means the
     // shown count is stale. An answer compiled from the knowledge base is not counted either, but the
     // page cannot tell it from a model answer before the re-read, so every "done" re-reads.
-    if (res.phase === "done" || res.phase === "queued" || (res.phase === "failed" && res.reason === "free_quota")) {
+    // A busy "limit" (a daily limit was reached) means the shown free count is stale too.
+    if (
+      res.phase === "done" ||
+      res.phase === "queued" ||
+      (res.phase === "failed" && res.reason === "free_quota") ||
+      (res.phase === "busy" && res.reason === "limit")
+    ) {
       router.refresh();
     }
     // The id is spent when the server will not replay a usable answer for it.
@@ -146,11 +163,23 @@ export function QaAsk({
   /** "Hỏi câu khác": an empty question box, ready to type; the conversations so far stay. */
   function another() {
     setQuestion("");
+    setCut(false);
     setErrors({});
     questionRef.current?.focus();
   }
 
+  /** Typing or pasting: a paste over the limit is cut, and the box says so. */
+  function type(value: string) {
+    const c = clampQuestion(value);
+    setQuestion(c.value);
+    setCut(c.cut);
+  }
+
   const freeDisabled = freeLeft <= 0;
+  // An admin never uses free asks; an account that can pay gets no dead "còn 0 câu" button (FB10, FA8).
+  const showFree = !unlimited && !(freeDisabled && canPay && !isGuest);
+  /** The button Ctrl+Enter presses: the first one shown and enabled. */
+  const primary: QaKind | null = canPay ? "PAID" : showFree && !freeDisabled ? "FREE" : null;
   return (
     <div className="qa-ask qa-split">
       <div className="qa-left">
@@ -177,20 +206,31 @@ export function QaAsk({
               ref={questionRef}
               className="in"
               rows={4}
-              maxLength={MAX}
               value={question}
               aria-invalid={errors.question ? true : undefined}
               aria-describedby={`${uid}-count${errors.question ? ` ${uid}-eq` : ""}`}
-              onChange={(e) => setQuestion(e.target.value)}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (primary && isSubmitKey(e)) {
+                  e.preventDefault();
+                  void submit(primary);
+                }
+              }}
             />
             <span id={`${uid}-count`} className="counter">
-              {question.length}/{MAX}
+              {charCount(question)}/{QUESTION_MAX}
             </span>
+            {cut && (
+              <p className="fine qa-cut" role="status">
+                {CUT_NOTE}
+              </p>
+            )}
             {errors.question && (
               <p id={`${uid}-eq`} className="field-error" role="alert">
                 {errors.question}
               </p>
             )}
+            {primary && <p className="fine kbd-hint">{KEY_HINT}</p>}
           </div>
           {needsConsent && (
             <div className="field consent">
@@ -220,20 +260,27 @@ export function QaAsk({
           <div className="qa-buttons">
             {canPay && (
               <button type="button" className="btn" onClick={() => void submit("PAID")}>
-                {unlimited ? `Hỏi (${ADMIN_BALANCE})` : "Dùng 1 lượt để hỏi"}
+                {unlimited ? `Hỏi (${ADMIN_BALANCE})` : payLabel}
               </button>
             )}
-            <button
-              type="button"
-              className={canPay ? "btn btn-ghost" : "btn"}
-              disabled={freeDisabled}
-              onClick={() => void submit("FREE")}
-            >
-              Hỏi miễn phí (còn {freeLeft} câu hôm nay)
-            </button>
+            {showFree && (
+              <button
+                type="button"
+                className={canPay ? "btn btn-ghost" : "btn"}
+                disabled={freeDisabled}
+                onClick={() => void submit("FREE")}
+              >
+                Hỏi miễn phí (còn {freeLeft} câu hôm nay)
+              </button>
+            )}
           </div>
+          {canPay && !unlimited && payWarning && (
+            <p className="fine qa-pay-warning" role="note">
+              {payWarning}
+            </p>
+          )}
           {canPay && <p className="fine">Kèm 2 câu hỏi nối tiếp trong cùng chủ đề.</p>}
-          {!freeDisabled && <p className="fine">{FREE_THREAD_NOTE}</p>}
+          {showFree && !freeDisabled && <p className="fine">{FREE_THREAD_NOTE}</p>}
         </fieldset>
       </form>
       {isGuest && !freeDisabled && (
@@ -278,6 +325,10 @@ export function QaAsk({
                 kind={t.kind}
                 freeLeft={freeLeft}
                 isGuest={isGuest}
+                canPay={canPay}
+                payLabel={unlimited ? `Hỏi (${ADMIN_BALANCE})` : payLabel}
+                topic={isTopic(v.topic) ? v.topic : t.chip}
+                onAskNew={another}
                 closed={!live}
                 onAnswered={t.kind === "FREE" ? () => router.refresh() : undefined}
               />

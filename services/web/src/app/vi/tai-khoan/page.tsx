@@ -9,6 +9,7 @@ import { LoginMethodsSection } from "@/components/LoginMethodsSection";
 import { cfg } from "@/lib/config";
 import "@/styles/auth.css";
 import { hourLabel } from "@/lib/labels";
+import { activePass, PASS_NAME, passEnds } from "@/lib/pass";
 import { getViewer } from "@/lib/session";
 import { getChart } from "@/lib/upstream";
 import { changeCalendar, logoutAction } from "./actions";
@@ -78,6 +79,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const sp = await searchParams;
   const c = cfg();
   const { credits, admin } = viewer.entitlements;
+  const pass = admin ? null : activePass(viewer.entitlements);
 
   return (
     <main className="account">
@@ -109,6 +111,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         </div>
         <span className="r">{admin ? ADMIN_BALANCE : `${credits} lượt`}</span>
       </div>
+      {pass && (
+        <div className="list-item account-pass">
+          <div>
+            <div className="t">{PASS_NAME[pass.kind]}</div>
+            <div className="s">Hiệu lực {passEnds(pass)} · dùng trước lượt lẻ</div>
+          </div>
+          <span className="r">{pass.questions_left === null ? "Không giới hạn" : `Còn ${pass.questions_left} câu`}</span>
+        </div>
+      )}
       <nav className="account-links" aria-label="Thanh toán">
         <Link href="/vi/mua" className="tag">
           Nạp lượt

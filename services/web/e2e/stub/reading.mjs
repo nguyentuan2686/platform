@@ -92,8 +92,26 @@ const bearer = (req) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ev = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
+/** The contract's question_preview: the question cut to 60 characters on a word, with "…". */
+function preview(q) {
+  const s = String(q).replace(/\s+/g, " ").trim();
+  if (s.length <= 60) return s;
+  const cut = s.slice(0, 60);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 20 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 function summary(r) {
-  return { reading_id: r.id, kind: r.kind, topic: r.topic, status: r.status, created_at: r.created_at, follow_ups_left: r.follow_ups_left };
+  return {
+    reading_id: r.id,
+    kind: r.kind,
+    topic: r.topic,
+    status: r.status,
+    created_at: r.created_at,
+    follow_ups_left: r.follow_ups_left,
+    question_preview: preview(r.messages[0].question),
+    refused: r.status === "REFUSED",
+  };
 }
 
 /** Writes SSE frames, pausing between sentences; stops quietly when the client went away. */
@@ -222,9 +240,11 @@ async function followUp(res, id, body, send, who) {
   }
   r.follow_ups_left -= 1;
   if (r.kind === "FREE") freeUsed.set(who.id, (freeUsed.get(who.id) ?? 0) + 1);
-  r.messages.push({ seq, question: body.question, answer: FOLLOW_UP.join(""), created_at: new Date().toISOString() });
+  // like the service: a follow-up that clearly names another area is answered under that topic, on its own item
+  const topic = /tình duyên|người yêu/i.test(body.question) ? "TinhDuyen" : r.topic;
+  r.messages.push({ seq, question: body.question, answer: FOLLOW_UP.join(""), created_at: new Date().toISOString(), topic });
   const frames = [
-    ev("meta", { reading_id: r.id, kind: r.kind, topic: r.topic, follow_ups_left: r.follow_ups_left }),
+    ev("meta", { reading_id: r.id, kind: r.kind, topic, follow_ups_left: r.follow_ups_left }),
     ...FOLLOW_UP.map((t) => ev("delta", { text: t })),
     ev("done", { reading_id: r.id, seq, disclaimer: DISCLAIMER }),
   ];

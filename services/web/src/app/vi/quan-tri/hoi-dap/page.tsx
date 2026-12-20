@@ -271,7 +271,7 @@ export default async function AdminQaPage({ searchParams }: { searchParams: Sear
                   <Link href={`${PAGE}/${it.reading_id}`} className="qa-item-link">
                     <span className="t">
                       <b>{topicLabel(it.topic) || it.topic}</b> · {KIND_LABEL[it.kind]} · {SOURCE_LABEL[it.source]}
-                      {it.provider && it.source === "llm" ? ` (${it.provider})` : ""} · {it.turns} lượt
+                      {it.provider && it.source === "llm" ? ` (${it.provider})` : ""} · {it.turns} câu
                       {it.rating && <span className={`qa-rating qa-rating-${it.rating}`}> · {RATING_LABEL[it.rating]}</span>}
                     </span>
                     <span className="s">{formatDateTimeVn(it.created_at)}</span>

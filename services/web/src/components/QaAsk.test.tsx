@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
-import { QaAsk } from "./QaAsk";
+import { FREE_THREAD_NOTE, KEY_HINT, QaAsk } from "./QaAsk";
 
 const AI = "Nội dung do AI biên soạn từ kho tư liệu.";
 const DROP = "Mất kết nối. Bài luận vẫn được lưu, con xem lại trong Lịch sử nhé.";
@@ -485,7 +485,8 @@ describe("QaAsk", () => {
       streamOf([ev("meta", { reading_id: "x", kind: "FREE", topic: "SuNghiep", follow_ups_left: 2 }), sentence("Con ơi. "), DONE]),
     );
     view({ freeLeft: 3 });
-    expect(screen.getByText("Câu miễn phí cũng được hỏi tiếp 2 câu, mỗi câu hỏi tiếp tính 1 câu miễn phí trong ngày.")).toBeTruthy();
+    expect(screen.getByText(FREE_THREAD_NOTE)).toBeTruthy();
+    expect(FREE_THREAD_NOTE).toBe("Sau câu miễn phí con hỏi tiếp được 2 câu nữa, mỗi câu hỏi tiếp cũng tính là 1 câu miễn phí của hôm nay.");
     fill();
     fireEvent.click(freeBtn());
     await waitFor(() => expect(screen.getByLabelText("Câu hỏi nối tiếp")).toBeTruthy());
@@ -556,5 +557,108 @@ describe("QaAsk: what the server must re-read", () => {
     fireEvent.click(freeBtn());
     await screen.findByRole("alert");
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("QaAsk: persona test 2026-12-13", () => {
+  const NEEDS_WORDS = "Câu hỏi cần có chữ, con viết rõ hơn nhé.";
+
+  it("FC1: a question the server cannot read (400 invalid) is explained, not 'cần một lát'", async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ reason: "invalid", field: "question" }), { status: 400 }));
+    view();
+    fill({ question: "Câu hỏi này qua được form" });
+    fireEvent.click(freeBtn());
+    expect((await screen.findByRole("alert")).textContent).toBe(NEEDS_WORDS);
+  });
+
+  it("FC1: markup or emoji alone is refused in the form, nothing is sent", () => {
+    view();
+    fill({ question: "<b>x</b>" });
+    fireEvent.click(freeBtn());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(NEEDS_WORDS);
+  });
+
+  it("FC5: a paste over 500 characters is cut and says so; the counter counts characters", () => {
+    view();
+    const box = screen.getByLabelText("Câu hỏi của con") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "🙂 con hỏi" } });
+    expect(screen.getByText("9/500")).toBeTruthy();
+    expect(screen.queryByText("Câu hỏi đã được cắt còn 500 ký tự.")).toBeNull();
+    fireEvent.change(box, { target: { value: "a".repeat(640) } });
+    expect(box.value).toHaveLength(500);
+    expect(screen.getByText("Câu hỏi đã được cắt còn 500 ký tự.")).toBeTruthy();
+    expect(screen.getByText("500/500")).toBeTruthy();
+  });
+
+  it("FC7: Ctrl+Enter asks with the first button; a plain Enter does not", async () => {
+    view();
+    fill();
+    const box = screen.getByLabelText("Câu hỏi của con");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText(KEY_HINT)).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toMatchObject({ kind: "FREE" });
+  });
+
+  it("FA1: the paid button names the pass that pays, and warns before a credit replaces a used-up pass", () => {
+    view({ isGuest: false, canPay: true, payLabel: "Dùng thẻ tháng" });
+    expect(screen.getByRole("button", { name: "Dùng thẻ tháng" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Dùng 1 lượt để hỏi" })).toBeNull();
+    cleanup();
+    view({ isGuest: false, canPay: true, payWarning: "Thẻ tháng đã hết câu hỏi của kỳ này, câu tiếp theo sẽ dùng 1 lượt." });
+    expect(screen.getByRole("button", { name: "Dùng 1 lượt để hỏi" })).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toBe("Thẻ tháng đã hết câu hỏi của kỳ này, câu tiếp theo sẽ dùng 1 lượt.");
+  });
+
+  it("FB10: an admin is never offered the free ask", () => {
+    view({ isGuest: false, canPay: true, unlimited: true, freeLeft: 3 });
+    expect(screen.queryByRole("button", { name: /Hỏi miễn phí/ })).toBeNull();
+    expect(screen.queryByText(FREE_THREAD_NOTE)).toBeNull();
+  });
+
+  it("FA8: an account that can pay sees no dead 'còn 0 câu' free button; a guest still sees it disabled", () => {
+    view({ isGuest: false, canPay: true, freeLeft: 0 });
+    expect(screen.queryByRole("button", { name: /Hỏi miễn phí/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Dùng 1 lượt để hỏi" })).toBeTruthy();
+    cleanup();
+    view({ isGuest: true, canPay: false, freeLeft: 0 });
+    expect((freeBtn() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("FC2: a free ask refused for a daily limit re-reads the counter", async () => {
+    fetchMock.mockImplementation(async () => streamOf([META, ev("busy", { text: "Hôm nay đủ rồi.", reason: "limit" })]));
+    view();
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText("Hôm nay đủ rồi.")).toBeTruthy());
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("FA7: the topic cards say one is required before any click", () => {
+    view();
+    expect(screen.getByRole("group", { name: "Chọn một chủ đề" })).toBeTruthy();
+  });
+
+  it("FB8: a free thread out of free questions offers the paid ask first when the account can pay", async () => {
+    fetchMock.mockImplementation(async () =>
+      streamOf([ev("meta", { reading_id: "x", kind: "FREE", topic: "SuNghiep", follow_ups_left: 2 }), sentence("Con ơi. "), DONE]),
+    );
+    const { rerender } = view({ isGuest: false, canPay: true, freeLeft: 1 });
+    fill();
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByLabelText("Câu hỏi nối tiếp")).toBeTruthy());
+    // the page re-read the count after the answer: none left today
+    rerender(<QaAsk canPay freeLeft={0} needsConsent isGuest={false} />);
+    expect(screen.queryByText(/câu hỏi nối tiếp trong chủ đề này/)).toBeNull();
+    const thread = document.querySelector(".qa-thread") as HTMLElement;
+    const pay = Array.from(thread.querySelectorAll("button")).find((b) => b.textContent === "Dùng 1 lượt để hỏi");
+    expect(pay).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Câu hỏi của con"), { target: { value: "câu cũ" } });
+    fireEvent.click(pay as HTMLButtonElement);
+    expect((screen.getByLabelText("Câu hỏi của con") as HTMLTextAreaElement).value).toBe("");
+    expect(document.activeElement).toBe(screen.getByLabelText("Câu hỏi của con"));
   });
 });

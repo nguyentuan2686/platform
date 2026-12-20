@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, stub } from "./helpers";
+import { castChart, login, stub } from "./helpers";
 
 const PAID = "Đã nhận tiền. Lượt của con đã được cộng.";
 
@@ -88,4 +88,29 @@ test("375 px: no horizontal scroll on /vi/mua and the checkout page", async ({ p
   await buy(page, /^5 lượt/, "119.000đ");
   await expect(page.getByRole("img", { name: "Mã VietQR" })).toBeVisible();
   await noHorizontalScroll(page);
+});
+
+test("a month pass shows its questions left and end date, pays before credits, and counts down", async ({ page }) => {
+  await login(page, "/vi/mua");
+  await expect(page.locator("label.pack", { hasText: "Thẻ tháng" })).toContainText("2 câu hỏi trong 30 ngày");
+  await buy(page, /^Thẻ tháng/, "49.000đ");
+  await page.getByRole("button", { name: "Giả lập chuyển khoản (môi trường thử)" }).click();
+  await expect(page.getByText(PAID)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator(".balance-chip")).toHaveText("Thẻ tháng · còn 2 câu", { timeout: 10_000 });
+
+  await page.goto("/vi/tai-khoan");
+  const pass = page.locator(".account-pass");
+  await expect(pass).toContainText("Thẻ tháng");
+  await expect(pass).toContainText("Còn 2 câu");
+  await expect(pass).toContainText(/Hiệu lực đến \d{2}\/\d{2}/);
+
+  // The ask page needs a chart; the pass pays, and the button says so.
+  await castChart(page);
+  await page.goto("/vi/hoi");
+  await page.getByRole("radio", { name: /Sự nghiệp/ }).check();
+  await page.getByLabel("Câu hỏi của con").fill("Năm nay công việc của tôi sẽ ra sao?");
+  await page.getByRole("checkbox", { name: /Con đồng ý gửi lá số ẩn danh/ }).check();
+  await page.getByRole("button", { name: "Dùng thẻ tháng" }).click();
+  await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".balance-chip")).toHaveText("Thẻ tháng · còn 1 câu", { timeout: 10_000 });
 });

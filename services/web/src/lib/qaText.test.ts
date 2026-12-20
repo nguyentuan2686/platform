@@ -12,6 +12,7 @@ describe("reasonMessage", () => {
     ["reading_conflict", "Con gửi lại câu hỏi nhé.", undefined, undefined],
     ["reading_refunded", "Con gửi lại câu hỏi nhé.", undefined, undefined],
     ["unauthenticated", "Phiên đã hết, con đăng nhập lại nhé.", "/vi/dang-nhap?next=/vi/hoi", "Đăng nhập"],
+    ["invalid", "Câu hỏi cần có chữ, con viết rõ hơn nhé.", undefined, undefined],
     ["unavailable", "Lão Thiên Cơ cần một lát.", undefined, undefined],
     ["whatever", "Lão Thiên Cơ cần một lát.", undefined, undefined],
   ])("%s", (reason, text, href, cta) => {

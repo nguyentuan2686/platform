@@ -1,4 +1,5 @@
 import type { QaStatus } from "@/lib/qa";
+import { NEEDS_WORDS } from "@/lib/qaInput";
 
 /** Printed under every Q&A answer, with the server's own disclaimer. */
 export const AI_LABEL = "Nội dung do AI biên soạn từ kho tư liệu.";
@@ -7,6 +8,8 @@ export const DROP_TEXT = "Mất kết nối. Bài luận vẫn được lưu, co
 export const QUEUED_NOTE = "Ta sẽ báo trong Lịch sử khi bài luận xong.";
 /** A question the server could not answer this time (busy, reason "retry"): nothing was counted. */
 export const RETRY_TEXT = "Lão chưa luận được câu này, con hỏi lại hoặc hỏi cách khác nhé.";
+/** Once the last follow-up of a thread is answered (the box and the reading page). */
+export const THREAD_END = "Chủ đề này đã hết câu hỏi nối tiếp. Con có thể hỏi câu mới.";
 
 export type ReasonMessage = { text: string; href?: string; cta?: string };
 
@@ -32,6 +35,9 @@ export function reasonMessage(reason: string): ReasonMessage {
     case "reading_conflict":
     case "reading_refunded":
       return { text: "Con gửi lại câu hỏi nhé." };
+    case "invalid":
+      // the server's 400 {reason: "invalid", field: "question"} (emoji or markup only); the form checks it first
+      return { text: NEEDS_WORDS };
     case "unauthenticated":
       return { text: "Phiên đã hết, con đăng nhập lại nhé.", ...LOGIN };
     default:
