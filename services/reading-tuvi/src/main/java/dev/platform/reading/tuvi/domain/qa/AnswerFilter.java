@@ -40,6 +40,8 @@ public final class AnswerFilter {
           "MẠCH HỎI",
           "LÀM CHỦ:",
           "NGƯỜI ĐƯỢC HỎI",
+          "THÁI TUẾ NĂM",
+          "HẠN THEO TUỔI",
           "<<<",
           ">>>",
           Sentinel.NGOAI_PHAM_VI,

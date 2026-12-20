@@ -216,6 +216,12 @@ final class QaFakes {
     /** A chart hash per birth datum (a relative's chart); {@link #hash} otherwise. */
     final Map<String, String> hashes = new HashMap<>();
 
+    /** A chart per birth datum (a relative's chart); {@link #chart} otherwise. */
+    final Map<String, Chart> charts = new HashMap<>();
+
+    /** The yearly layer of a date; null: a Tý layer on Quan Lộc with no flow stars. */
+    java.util.function.Function<LocalDate, FlowLayer> yearly;
+
     boolean down;
     int dailyCalls;
     final List<LocalDate> dailyDates = new ArrayList<>();
@@ -225,14 +231,18 @@ final class QaFakes {
       if (down) {
         throw new UpstreamUnavailableException("chart");
       }
-      return new ChartResult(chart, hashes.getOrDefault(birth.birth(), hash), "school-x");
+      return new ChartResult(
+          charts.getOrDefault(birth.birth(), chart),
+          hashes.getOrDefault(birth.birth(), hash),
+          "school-x");
     }
 
     @Override
     public DailyResult daily(Birth birth, LocalDate date) {
       dailyCalls++;
       dailyDates.add(date);
-      FlowLayer layer = new FlowLayer("QuanLoc", "Zi", "Jia", List.of());
+      FlowLayer layer =
+          yearly == null ? new FlowLayer("QuanLoc", "Zi", "Jia", List.of()) : yearly.apply(date);
       return new DailyResult(new DailyFacts(layer, layer, layer), "1/1", "Giáp Tý");
     }
   }

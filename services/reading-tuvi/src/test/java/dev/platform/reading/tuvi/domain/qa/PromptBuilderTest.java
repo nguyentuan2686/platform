@@ -190,7 +190,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(15);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(16);
   }
 
   @Test
@@ -262,7 +262,7 @@ class PromptBuilderTest {
   void a_follow_up_builds_on_the_thread_and_never_repeats_it() {
     String follow = system(build("còn năm sau thì sao", List.of(), PromptKind.FOLLOW_UP));
     assertThat(follow)
-        .contains("12. Câu hỏi nối tiếp:")
+        .contains("13. Câu hỏi nối tiếp:")
         .contains("Câu đầu tiên trả lời câu hỏi mới")
         .contains("khác gì so với điều ta đã nói")
         .contains("chỉ nêu dữ kiện mới")
@@ -430,7 +430,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(15);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(16);
   }
 
   @Test
@@ -454,7 +454,74 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(15);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(16);
+  }
+
+  /** Age omens Task 5: the THÁI TUẾ and HẠN THEO TUỔI lines sit after THỜI VẬN, each raw. */
+  @Test
+  void year_lines_sit_after_thoi_van_and_before_the_passages() {
+    QaContext ctx =
+        QaContextBuilder.build(
+                chart, Optional.of(ChartFixture.layer("QuanLoc")), QaTopic.VanNam, "x")
+            .withYearLines(
+                List.of(
+                    "THÁI TUẾ NĂM 2027: lưu Thái Tuế ở cung Tài Bạch.",
+                    "HẠN THEO TUỔI (DÂN GIAN) NĂM 2027: tuổi Tuất gặp năm Mùi:\nhình Thái Tuế."));
+    String user =
+        lastUser(
+            PromptBuilder.build(
+                QaTopic.VanNam,
+                "vi",
+                List.of("a"),
+                ctx,
+                "năm nay sao",
+                List.of(),
+                PromptKind.PAID));
+    int thaiTue = user.indexOf("\nTHÁI TUẾ NĂM 2027: lưu Thái Tuế ở cung Tài Bạch.\n");
+    int folk = user.indexOf("\nHẠN THEO TUỔI (DÂN GIAN) NĂM 2027: tuổi Tuất gặp năm Mùi: hình");
+    assertThat(thaiTue).isGreaterThan(user.indexOf("- Năm nay: lưu niên ở cung Quan Lộc;"));
+    assertThat(folk).isGreaterThan(thaiTue).isLessThan(user.indexOf("TƯ LIỆU:"));
+    assertThat(ctx.withLifeLine("x").yearLines()).hasSize(2);
+  }
+
+  @Test
+  void year_lines_need_no_thoi_van_block() {
+    QaContext ctx =
+        QaContextBuilder.build(chart, Optional.empty(), QaTopic.TinhDuyen, "x")
+            .withYearLines(List.of("THÁI TUẾ NĂM 2026: lưu Thái Tuế ở cung Tật Ách."));
+    String user =
+        lastUser(
+            PromptBuilder.build(
+                QaTopic.TinhDuyen, "vi", List.of("a"), ctx, "x", List.of(), PromptKind.PAID));
+    assertThat(user).doesNotContain("THỜI VẬN");
+    assertThat(user.indexOf("\nTHÁI TUẾ NĂM 2026:"))
+        .isBetween(user.indexOf("LÁ SỐ:"), user.indexOf("TƯ LIỆU:"));
+    assertThat(lastUser(build("x", List.of(), PromptKind.PAID)))
+        .doesNotContain("THÁI TUẾ NĂM", "HẠN THEO TUỔI");
+  }
+
+  @Test
+  void rule_twelve_bounds_the_folk_omens_and_the_follow_up_rule_is_thirteen() {
+    String s = system(build("x", List.of(), PromptKind.PAID));
+    assertThat(s)
+        .contains(
+            "\"THÁI TUẾ NĂM\"",
+            "\"HẠN THEO TUỔI (DÂN GIAN) NĂM\"",
+            "\n12. ",
+            "theo cách xem tuổi dân gian",
+            "không gán cho lá số hay sách tử vi",
+            "không hù dọa",
+            "cúng sao",
+            "ta chỉ luận theo lá số",
+            "\"năm này\"");
+    // rule 1 lists the two lines among the blocks it may use
+    assertThat(s.indexOf("\"HẠN THEO TUỔI (DÂN GIAN) NĂM\"")).isLessThan(s.indexOf("\n2. "));
+    assertThat(s).doesNotContain("\n13. ");
+    String follow = system(build("x", List.of(new Turn("a", "b")), PromptKind.FOLLOW_UP));
+    assertThat(follow).contains("\n13. Câu hỏi nối tiếp").doesNotContain("12. Câu hỏi nối tiếp");
+    // a relative's question: the folk passages say "con", the answer speaks of the person asked
+    assertThat(system(forRelative(new AskedPerson("me", "Lan", "female", 60))))
+        .contains("theo cách xem tuổi dân gian viết cho \"con\"");
   }
 
   // ---------------------------------------------------------------- relatives (Task 7)

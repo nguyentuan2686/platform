@@ -82,6 +82,12 @@ class AnswerFilterTest {
   void the_asked_years_header_is_a_leak() {
     assertThat(AnswerFilter.contentRule("NĂM ĐƯỢC HỎI: 2026")).contains("leak");
     assertThat(AnswerFilter.contentRule("NGƯỜI ĐƯỢC HỎI: con trai")).contains("leak");
+    assertThat(AnswerFilter.contentRule("HẠN THEO TUỔI (DÂN GIAN) NĂM 2027: tuổi Tuất"))
+        .contains("leak");
+    assertThat(AnswerFilter.contentRule("THÁI TUẾ NĂM 2027: lưu Thái Tuế ở cung Tài Bạch"))
+        .contains("leak");
+    // the words themselves, in ordinary case, are not a leak
+    assertThat(AnswerFilter.contentRule("Lưu Thái Tuế năm 2027 ở cung Tài Bạch.")).isEmpty();
   }
 
   @Test

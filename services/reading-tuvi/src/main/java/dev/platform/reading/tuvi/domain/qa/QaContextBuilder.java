@@ -132,7 +132,7 @@ public final class QaContextBuilder {
   }
 
   /** {@code Năm 2026 (năm nay)}, {@code Năm 2027 (năm sau)}, {@code Năm 2028}; year 0 = this. */
-  static String label(int year, int currentYear) {
+  public static String label(int year, int currentYear) {
     if (year == 0) {
       return "Năm nay";
     }

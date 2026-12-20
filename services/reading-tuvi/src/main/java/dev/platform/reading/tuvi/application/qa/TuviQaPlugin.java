@@ -25,14 +25,20 @@ import dev.platform.reading.tuvi.application.ChartResult;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.UpstreamValidationException;
+import dev.platform.reading.tuvi.application.folk.FolkTexts;
 import dev.platform.reading.tuvi.application.qa.IdentityPort.Relative;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
+import dev.platform.reading.tuvi.domain.folk.FolkAgeOmens;
+import dev.platform.reading.tuvi.domain.number.Gender;
 import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.qa.AnsweredTopic;
 import dev.platform.reading.tuvi.domain.qa.AskedPerson;
 import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
+import dev.platform.reading.tuvi.domain.qa.FolkGrounding;
+import dev.platform.reading.tuvi.domain.qa.FolkIntent;
+import dev.platform.reading.tuvi.domain.qa.FolkLines;
 import dev.platform.reading.tuvi.domain.qa.LifeStageGrounding;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
 import dev.platform.reading.tuvi.domain.qa.OtherPersonChart;
@@ -46,6 +52,7 @@ import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import dev.platform.reading.tuvi.domain.qa.RelativeMention;
 import dev.platform.reading.tuvi.domain.qa.StarGrounding;
+import dev.platform.reading.tuvi.domain.qa.ThaiTueLines;
 import dev.platform.reading.tuvi.domain.qa.ThreadRepeat;
 import dev.platform.reading.tuvi.domain.qa.ThreadSubject;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
@@ -57,6 +64,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -81,6 +89,10 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   private final QaFrames frames;
   private final Clock clock;
   private final QaMetricsPort metrics;
+  private final FolkTexts folk;
+
+  /** At most this many folk passages ({@code tuvi:folk=*}) per prompt. */
+  private static final int MAX_FOLK_SNIPPETS = 3;
 
   public TuviQaPlugin(
       IdentityPort identity,
@@ -88,13 +100,15 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       KnowledgePort knowledge,
       QaFrames frames,
       Clock clock,
-      QaMetricsPort metrics) {
+      QaMetricsPort metrics,
+      FolkTexts folk) {
     this.identity = identity;
     this.charts = charts;
     this.knowledge = knowledge;
     this.frames = frames;
     this.clock = clock;
     this.metrics = metrics;
+    this.folk = folk;
   }
 
   /**
@@ -213,7 +227,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
             QaTopic.valueOf(topicKey),
             birth,
             TimingIntent.detect(sanitized, clock.instant().atZone(VN).toLocalDate()),
-            false);
+            false,
+            FolkIntent.detect(sanitized).direct());
     return new Context<>(
         chart.chartHash(), timing.currentYear(), new ChartContext(chart, timing, birth));
   }
@@ -315,7 +330,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
             QaTopic.valueOf(topicKey),
             r.birth(),
             TimingIntent.detect(sanitized, clock.instant().atZone(VN).toLocalDate()),
-            false);
+            false,
+            FolkIntent.detect(sanitized).direct());
     int lunarAge = timing.currentYear() - chart.chart().lunarBirthYear() + 1;
     AskedPerson person = new AskedPerson(r.relation(), r.label(), r.birth().gender(), lunarAge);
     return new Context<>(
@@ -353,7 +369,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         // "về sau", "lâu dài" that names no year: a follow-up (prod 2026-12-13) or a first question
         // (manual test 2026-12-13) reads the whole-life line and the đại hạn
         own.longRange() && !own.asksYears(),
-        context.facts().person());
+        context.facts().person(),
+        context.facts().birth());
   }
 
   @Override
@@ -367,6 +384,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       // every "<star> Hóa <x>" stated must be one the prompt gives (eval 2026-12-08)
       if (StarGrounding.ungrounded(pass.cleaned(), promptText).isPresent()) {
         return new FilterResult.Reject("grounding");
+      }
+      // Tam Tai, sao hạn, Kim Lâu... only as the prompt's folk lines give them, said as folk
+      // (age omens Task 5)
+      if (FolkGrounding.ungrounded(pass.cleaned(), promptText).isPresent()) {
+        return new FilterResult.Reject("folk");
       }
       String user = prompt.messages().getLast().content();
       // "trung niên", "về già" only with a whole-life line or material that says them (prod
@@ -398,7 +420,15 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     FilterResult again =
         AnswerFilter.check(
             kept, limits, PromptBuilder.askedYears(prompt), PromptBuilder.askedVerdicts(prompt));
-    return again instanceof FilterResult.Pass ? again : new FilterResult.Reject("repeat");
+    if (!(again instanceof FilterResult.Pass pass)) {
+      return new FilterResult.Reject("repeat");
+    }
+    // dropping a repeated sentence may drop the "dân gian" a kept folk name leaned on
+    String promptText =
+        String.join("\n", prompt.messages().stream().map(Prompt.Msg::content).toList());
+    return FolkGrounding.ungrounded(pass.cleaned(), promptText).isPresent()
+        ? new FilterResult.Reject("folk")
+        : again;
   }
 
   @Override
@@ -458,7 +488,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       PromptKind kind,
       ThreadSubject subject,
       boolean longRange,
-      AskedPerson person) {
+      AskedPerson person,
+      Birth birth) {
     QaContext ctx =
         QaContextBuilder.build(
             chart.chart(),
@@ -484,6 +515,17 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     if (ctx.askedYears().isEmpty() && (!timing.inherited() || longRange)) {
       ctx = ctx.withLifeLine(lifeLine(chart, topic));
     }
+    // each year's Thái Tuế ring and (folk part on) folk omens, read on the subject's own chart:
+    // a relative's from their birth year and gender, without Kim Lâu or Hoang Ốc
+    List<YearOmens> omens = yearOmens(chart, timing, birth);
+    FolkIntent folkIntent = FolkIntent.detect(sanitized);
+    boolean kimLau = person == null && (folkIntent.wedding() || folkIntent.house());
+    List<String> yearLines = new ArrayList<>();
+    for (YearOmens y : omens) {
+      y.ring().ifPresent(yearLines::add);
+      y.folk().ifPresent(o -> yearLines.add(FolkLines.line(o, y.year(), kimLau)));
+    }
+    ctx = ctx.withYearLines(yearLines);
     boolean caution = QuestionGuard.financeCaution(subject.selection());
     boolean keepMenh = SELF.equals(QuestionIntent.detect(sanitized).primary());
     List<String> snippets = new ArrayList<>();
@@ -523,6 +565,16 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         keys.add(src.key().value());
       }
     }
+    // then at most three folk passages of those years; the ring's passages come right after the
+    // year sources only when the year is the question (Vận năm, a folk omen), else after the
+    // topic's own passages: first in a Tình duyên answer they led the model off the topic
+    boolean yearFocus = topic == QaTopic.VanNam || folkIntent.direct();
+    List<Passage> ring = subject.more() > 0 ? List.<Passage>of() : ringPassages(chart, ctx, omens);
+    List<Passage> early = new ArrayList<>(yearFocus ? ring : List.of());
+    if (subject.more() == 0) {
+      early.addAll(folkPassages(ctx, omens));
+    }
+    chars = addPassages(early, snippets, keys, chars);
     // only the topic's palaces ground the answer (PassageRelevance); a "kể thêm" turn skips the
     // passages the thread already had: the n-th one reads the n-th next hit of each chain
     boolean personal = keepMenh || ctx.facts().size() == 1;
@@ -552,6 +604,9 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         break;
       }
     }
+    if (!yearFocus) {
+      addPassages(ring, snippets, keys, chars);
+    }
     Prompt prompt =
         PromptBuilder.build(
             topic, LANG, snippets, ctx, sanitized, history, kind, caution, subject, person);
@@ -561,6 +616,181 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
             ? null
             : extractive(topic, ctx, kind, keepMenh, caution ? frames.financeCaution() : "");
     return new PromptData(prompt, keys, fallback);
+  }
+
+  /**
+   * A year's {@code THÁI TUẾ NĂM} line (empty from an older chart-svc) and its folk omens (empty
+   * while the folk part is off).
+   */
+  private record YearOmens(
+      int year, FlowLayer layer, Optional<String> ring, Optional<FolkAgeOmens> folk) {}
+
+  /** A resolved passage: its knowledge key and the labelled snippet. */
+  private record Passage(String key, String text) {}
+
+  /** Each calendar year of {@code timing}, in order (year 0, "this year" unknown, has none). */
+  private List<YearOmens> yearOmens(ChartResult chart, Timing timing, Birth birth) {
+    List<YearOmens> out = new ArrayList<>();
+    if (timing.layers().isEmpty()) {
+      return out;
+    }
+    boolean folkOn = folk.enabled();
+    timing
+        .layers()
+        .forEach(
+            (year, layer) -> {
+              if (year > 0) {
+                out.add(
+                    new YearOmens(
+                        year,
+                        layer,
+                        ThaiTueLines.line(chart.chart(), layer, year),
+                        folkOn ? folkOmens(chart, birth, year, layer) : Optional.empty()));
+              }
+            });
+    return out;
+  }
+
+  /**
+   * The folk omens of the subject for the lunar year the layer stands for ({@link
+   * FolkAgeOmens#viewLunarYear}: before Tết "this year" is still the previous one).
+   */
+  private static Optional<FolkAgeOmens> folkOmens(
+      ChartResult chart, Birth birth, int year, FlowLayer layer) {
+    int view;
+    try {
+      view = FolkAgeOmens.viewLunarYear(year, layer.branch());
+    } catch (IllegalArgumentException e) {
+      // a layer whose branch is neither the year's nor the one before breaks the chart-svc
+      // contract: no folk line rather than one for a guessed year
+      LOG.warn("qa folk line skipped year={} reason=layer_branch", year);
+      return Optional.empty();
+    }
+    Gender gender = "female".equals(birth.gender()) ? Gender.FEMALE : Gender.MALE;
+    return FolkAgeOmens.of(chart.chart().lunarBirthYear(), gender, view);
+  }
+
+  /**
+   * The ring's passages, each labelled with its year: {@code tuvi:luu=ThaiTue} always, Tang Môn,
+   * Bạch Hổ and Điếu Khách only on a palace the answer reads or the lưu niên palace.
+   */
+  private List<Passage> ringPassages(ChartResult chart, QaContext ctx, List<YearOmens> omens) {
+    List<Passage> out = new ArrayList<>();
+    Set<String> read = new HashSet<>();
+    ctx.facts().forEach(f -> read.add(f.palaceNameVi()));
+    for (YearOmens y : omens) {
+      String label = QaContextBuilder.label(y.year(), ctx.currentYear());
+      String flow = chart.chart().palace(y.layer().palaceKey()).nameVi();
+      for (ThaiTueLines.Placed p : ThaiTueLines.placed(y.layer())) {
+        String palace = chart.chart().palace(p.palaceKey()).nameVi();
+        if (!p.star().equals("ThaiTue") && !read.contains(palace) && !palace.equals(flow)) {
+          continue;
+        }
+        KnowledgeKey key = KnowledgeKey.luu(p.star());
+        knowledge
+            .find(key, LANG)
+            .ifPresent(
+                t ->
+                    out.add(
+                        new Passage(
+                            key.value(),
+                            label
+                                + ", lưu "
+                                + p.starVi()
+                                + " ở cung "
+                                + palace
+                                + ": "
+                                + t.replace("{", "").replace("}", ""))));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * At most {@value #MAX_FOLK_SNIPPETS} folk passages in the order Thái Tuế, Tam Tai, sao, hạn
+   * (each kind over the years in order), each labelled with its year; none while the part is off.
+   */
+  private List<Passage> folkPassages(QaContext ctx, List<YearOmens> omens) {
+    List<Passage> folkPassages = new ArrayList<>();
+    for (int kind = 0; kind < 4; kind++) {
+      for (YearOmens y : omens) {
+        if (y.folk().isEmpty()) {
+          continue;
+        }
+        FolkAgeOmens o = y.folk().get();
+        String label = QaContextBuilder.label(y.year(), ctx.currentYear());
+        Optional<Passage> p =
+            switch (kind) {
+              case 0 ->
+                  o.thaiTue().stream()
+                      .findFirst()
+                      .flatMap(
+                          r -> folkPassage(KnowledgeKey.folk(r), label, r.vi(), folk.thaiTue(r)));
+              case 1 ->
+                  o.tamTai()
+                      .flatMap(
+                          t ->
+                              folkPassage(
+                                  KnowledgeKey.folk(t.position()),
+                                  label,
+                                  "Tam Tai " + t.position().vi(),
+                                  folk.tamTai(t.position())));
+              case 2 ->
+                  o.sao()
+                      .flatMap(
+                          s ->
+                              folkPassage(
+                                  KnowledgeKey.folk(s),
+                                  label,
+                                  "sao chiếu mệnh " + s.vi(),
+                                  folk.sao(s)));
+              default ->
+                  o.han()
+                      .flatMap(
+                          h ->
+                              folkPassage(
+                                  KnowledgeKey.folk(h), label, "hạn " + h.vi(), folk.han(h)));
+            };
+        p.filter(x -> folkPassages.stream().noneMatch(f -> f.key().equals(x.key())))
+            .filter(x -> folkPassages.size() < MAX_FOLK_SNIPPETS)
+            .ifPresent(folkPassages::add);
+      }
+    }
+    return folkPassages;
+  }
+
+  /**
+   * Adds {@code passages} not already used, in order, while they fit {@value #MAX_SNIPPETS}
+   * snippets and {@value #MAX_SNIPPET_CHARS} characters; the new character count.
+   */
+  private static int addPassages(
+      List<Passage> passages, List<String> snippets, List<String> keys, int chars) {
+    int used = chars;
+    for (Passage p : passages) {
+      if (keys.contains(p.key())) {
+        continue;
+      }
+      if (snippets.size() >= MAX_SNIPPETS || used + p.text().length() > MAX_SNIPPET_CHARS) {
+        break;
+      }
+      used += p.text().length();
+      snippets.add(p.text());
+      keys.add(p.key());
+    }
+    return used;
+  }
+
+  private static Optional<Passage> folkPassage(
+      KnowledgeKey key, String label, String name, Optional<String> text) {
+    return text.map(
+        t ->
+            new Passage(
+                key.value(),
+                label
+                    + ", theo cách xem tuổi dân gian, "
+                    + name
+                    + ": "
+                    + t.replace("{", "").replace("}", "")));
   }
 
   /** A palace introduction key, {@code tuvi:palace=<P>} ({@link KnowledgeKey#palace}). */
@@ -815,11 +1045,21 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
    * {@code inherited}: the years come from an earlier question of the thread, not this one.
    */
   private Timing timing(QaTopic topic, Birth birth, TimingIntent intent, boolean inherited) {
+    return timing(topic, birth, intent, inherited, false);
+  }
+
+  /**
+   * {@code folkDirect}: the question names a folk age omen ({@link FolkIntent}) but no year: it
+   * reads today's layer for the year lines only ({@link QaContextBuilder} leaves it out of the
+   * facts unless the topic is Vận năm).
+   */
+  private Timing timing(
+      QaTopic topic, Birth birth, TimingIntent intent, boolean inherited, boolean folkDirect) {
     LocalDate today = clock.instant().atZone(VN).toLocalDate();
     List<Integer> years =
         intent.asksYears()
             ? intent.targetYears()
-            : topic == QaTopic.VanNam ? List.of(today.getYear()) : List.of();
+            : topic == QaTopic.VanNam || folkDirect ? List.of(today.getYear()) : List.of();
     Map<Integer, FlowLayer> layers = new LinkedHashMap<>();
     for (int y : years) {
       LocalDate date = y == today.getYear() ? today : LocalDate.of(y, 7, 1);
@@ -884,6 +1124,12 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         }
         return timing(topic, facts.birth(), earlier, true);
       }
+    }
+    // a thread that asked about a folk omen without a year ("tuổi Tuất năm nào vào tam tai") keeps
+    // this year's lines, so "vậy con nên làm gì" can still speak of them
+    if (own.layers().isEmpty()
+        && history.stream().anyMatch(t -> FolkIntent.detect(t.question()).direct())) {
+      return timing(topic, facts.birth(), own.intent(), false, true);
     }
     return own;
   }
