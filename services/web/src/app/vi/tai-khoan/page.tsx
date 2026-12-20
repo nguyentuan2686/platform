@@ -4,7 +4,8 @@ import { DeleteChart } from "@/components/DeleteChart";
 import { ProfileCard, type ChartSummary } from "@/components/ProfileCard";
 import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, loginMethods, type LoginMethods, type Profile } from "@/lib/identity";
+import { getProfile, listRelatives, loginMethods, type LoginMethods, type Profile, type Relative } from "@/lib/identity";
+import { RelativesCard } from "@/components/RelativesCard";
 import { LoginMethodsSection } from "@/components/LoginMethodsSection";
 import { cfg } from "@/lib/config";
 import "@/styles/auth.css";
@@ -34,6 +35,16 @@ async function methodsOf(token: string): Promise<LoginMethods | null> {
     return await loginMethods(token);
   } catch (e) {
     degradeOrThrow(e, "account-login-methods");
+    return null;
+  }
+}
+
+/** The saved relatives; identity trouble hides the list only (logged by http.ts). */
+async function relativesOf(token: string): Promise<Relative[] | null> {
+  try {
+    return await listRelatives(token);
+  } catch (e) {
+    degradeOrThrow(e, "account-relatives");
     return null;
   }
 }
@@ -76,6 +87,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const profile = await getProfile(viewer.token);
   const chart = profile ? await summary(profile) : null;
   const methods = await methodsOf(viewer.token);
+  const relatives = await relativesOf(viewer.token);
   const sp = await searchParams;
   const c = cfg();
   const { credits, admin } = viewer.entitlements;
@@ -104,6 +116,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           </Link>
         </p>
       )}
+      <RelativesCard relatives={relatives} notice={one(sp.loi) === "nguoi-than-khoa" ? "locked" : undefined} />
       <div className="list-item">
         <div>
           <div className="t">Số lượt còn lại</div>

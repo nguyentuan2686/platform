@@ -1,6 +1,7 @@
 // identity-svc stub: guests, password accounts, /me, entitlements, the chart profile and its public share link, relatives, in memory.
 // When STUB_INTERNAL_TOKEN is set, every service call must carry it in X-Internal-Token (else 401).
 // Test control: GET /__last-reset-token → {token} (the link a real reset mail would carry).
+// Test control: POST /__lock-relatives → every saved relative becomes locked (as after the first question about them).
 import { randomBytes, randomUUID } from "node:crypto";
 import { bump, series, vnToday, wave, windowOf } from "./adminData.mjs";
 
@@ -246,6 +247,12 @@ export function handle(req, res, body, send) {
   }
   if (route === "GET /__page-views") {
     send(res, 200, pageViewBatches);
+    return true;
+  }
+  if (route === "POST /__lock-relatives") {
+    // as the first question about a relative does (identity sets birth_locked_at on the first consume)
+    for (const list of relatives.values()) for (const r of list) r.locked = true;
+    send(res, 204);
     return true;
   }
   const want = process.env.STUB_INTERNAL_TOKEN;

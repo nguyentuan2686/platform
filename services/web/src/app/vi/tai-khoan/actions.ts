@@ -1,10 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { parseBirthForm } from "@/lib/birthForm";
 import * as identity from "@/lib/identity";
 import { deleteReadings } from "@/lib/qa";
+import { impliedGender, isRelation, LABEL_MAX, MAX_RELATIVES, RELATION_LABEL } from "@/lib/relatives";
 import { clearSessionCookie, getViewer } from "@/lib/session";
-import { UpstreamError, UpstreamProblem, UpstreamValidation } from "@/lib/upstream";
+import { getChart, UpstreamError, UpstreamProblem, UpstreamValidation } from "@/lib/upstream";
 import { authFormError, MSG, str, type AuthFormResult } from "@/lib/authErrors";
 import { clientIp } from "@/lib/clientIp";
 import { logRefusalOrThrow } from "@/lib/degrade";
@@ -183,4 +186,135 @@ export async function displayNameAction(_prev: SecurityState, fd: FormData): Pro
     return { ...authFormError(e, "account-display-name"), value: name };
   }
   return { done: name ? "Đã lưu họ tên." : "Đã xóa họ tên.", value: name };
+}
+
+// ---- Người thân (at most 2 saved relatives; birth and relation fixed after the first question about them) ----
+
+/** What the relative form posted, given back so React's form reset never loses it. Never logged. */
+export type RelativeValues = { relation: string; label: string; cal: string; date: string; leap: string; time: string; gender: string };
+export type RelativeField = "relation" | "label" | "date" | "time" | "gender" | "consent";
+export type RelativeState = {
+  errors?: Partial<Record<RelativeField, string>>;
+  alert?: string;
+  done?: string;
+  values?: Partial<RelativeValues>;
+} | null;
+
+const REL_MSG = {
+  relation: "Con chọn quan hệ với người này nhé.",
+  label: `Tên gọi cần từ 1 đến ${LABEL_MAX} ký tự.`,
+  date: "Ngày giờ sinh này chưa lập được lá số. Con xem lại nhé.",
+  full: `Mỗi tài khoản lưu được tối đa ${MAX_RELATIVES} người thân.`,
+  birthLocked: "Ngày giờ sinh của người này đã khóa sau câu hỏi đầu tiên, không đổi được nữa.",
+  relationLocked: "Quan hệ của người này đã khóa sau câu hỏi đầu tiên, không đổi được nữa.",
+  mismatch: "Quan hệ và giới tính chưa khớp nhau. Con xem lại nhé.",
+  gone: "Không tìm thấy người thân này nữa. Con tải lại trang nhé.",
+} as const;
+
+function relativeValues(fd: FormData): RelativeValues {
+  return {
+    relation: str(fd, "relation"),
+    label: str(fd, "label"),
+    cal: str(fd, "cal"),
+    date: str(fd, "date"),
+    leap: str(fd, "leap"),
+    time: str(fd, "time"),
+    gender: str(fd, "gender"),
+  };
+}
+
+/** A label as identity takes it (trimmed, inner spaces folded), or null when it breaks the 1–40 rule. */
+function cleanLabel(raw: string): string | null {
+  const label = raw.trim().replace(/\s+/g, " ");
+  return label.length >= 1 && label.length <= LABEL_MAX ? label : null;
+}
+
+/** identity's (or chart-svc's) expected refusal of a relative, as the form shows it; null for anything else (the caller logs it). */
+function relativeRefusal(e: unknown): NonNullable<RelativeState> | null {
+  if (e instanceof UpstreamValidation) {
+    const fields = Object.keys(e.fields);
+    const errors: NonNullable<RelativeState>["errors"] = {};
+    if (fields.includes("relation")) errors.relation = REL_MSG.mismatch;
+    if (fields.includes("label")) errors.label = REL_MSG.label;
+    if (fields.some((f) => f !== "relation" && f !== "label")) errors.date = REL_MSG.date;
+    return Object.keys(errors).length > 0 ? { errors } : null;
+  }
+  if (e instanceof UpstreamProblem && e.status === 401) redirect(LOGIN_FOR_ACCOUNT);
+  if (e instanceof UpstreamProblem && e.status === 404) return { alert: REL_MSG.gone };
+  if (e instanceof UpstreamProblem && e.status === 409) {
+    if (e.reason === "relatives_full") return { alert: REL_MSG.full };
+    if (e.reason === "profile_locked") return { errors: { date: REL_MSG.birthLocked } };
+    if (e.reason === "relative_locked") return { errors: { relation: REL_MSG.relationLocked } };
+  }
+  return null;
+}
+
+/** "Thêm người thân" (no id) or "Sửa thông tin" of an unlocked relative (id): the whole form. */
+export async function saveRelativeAction(_prev: RelativeState, fd: FormData): Promise<RelativeState> {
+  const token = await accountToken();
+  const values = relativeValues(fd);
+  const id = str(fd, "id");
+  const errors: NonNullable<RelativeState>["errors"] = {};
+  const relation = isRelation(values.relation) ? values.relation : null;
+  if (!relation) errors.relation = REL_MSG.relation;
+  const label = cleanLabel(values.label);
+  if (!label) errors.label = REL_MSG.label;
+  const parsed = parseBirthForm(fd);
+  if (!parsed.ok) Object.assign(errors, parsed.errors);
+  const implied = relation ? impliedGender(relation) : null;
+  if (relation && implied && parsed.ok && parsed.birth.gender !== implied) {
+    errors.relation = `${RELATION_LABEL[relation]} là ${implied === "male" ? "Nam" : "Nữ"}. Con xem lại giới tính nhé.`;
+  }
+  if (!relation || !label || !parsed.ok || Object.keys(errors).length > 0) return { errors, values };
+
+  const { birth, zone, gender } = parsed.birth;
+  const calendar = str(fd, "calendar") === "CN" ? "CN" : "VN";
+  const req: identity.RelativeRequest = { relation, label, birth: { birth, zone, gender }, calendar };
+  try {
+    // chart-svc first, so a birth it cannot cast (e.g. a daylight-saving gap) shows under the date
+    await getChart({ birth, zone, gender, calendar });
+    if (id) await identity.updateRelative(token, id, req);
+    else await identity.createRelative(token, req);
+  } catch (e) {
+    const shown = relativeRefusal(e);
+    if (shown) return { ...shown, values };
+    logRefusalOrThrow(e, "account-relative"); // down: logged by http.ts; an unexpected refusal: logged here
+    return { alert: MSG.unavailable, values };
+  }
+  revalidatePath(ACCOUNT_PAGE);
+  return { done: `Đã lưu ${label}.`, values: { ...values, label } };
+}
+
+/** "Đổi tên gọi": the only change a locked relative allows (birth, relation and calendar resent as saved). */
+export async function renameRelativeAction(_prev: RelativeState, fd: FormData): Promise<RelativeState> {
+  const token = await accountToken();
+  const typed = str(fd, "label");
+  const label = cleanLabel(typed);
+  if (!label) return { errors: { label: REL_MSG.label }, values: { label: typed } };
+  try {
+    const r = await identity.getRelative(token, str(fd, "id"));
+    if (!r) return { alert: REL_MSG.gone, values: { label: typed } };
+    await identity.updateRelative(token, r.id, { relation: r.relation, label, birth: r.birth, calendar: r.calendar });
+  } catch (e) {
+    const shown = relativeRefusal(e);
+    if (shown) return { ...shown, values: { label: typed } };
+    logRefusalOrThrow(e, "account-relative");
+    return { alert: MSG.unavailable, values: { label: typed } };
+  }
+  revalidatePath(ACCOUNT_PAGE);
+  return { done: "Đã đổi tên gọi.", values: { label } };
+}
+
+/** "Xóa" of an unlocked relative, from its confirmation dialog only (`confirm=1`). */
+export async function deleteRelativeAction(fd: FormData): Promise<void> {
+  const token = await accountToken();
+  if (fd.get("confirm") !== "1") redirect(ACCOUNT_PAGE);
+  try {
+    await identity.deleteRelative(token, str(fd, "id"));
+  } catch (e) {
+    if (e instanceof UpstreamProblem && e.status === 409 && e.reason === "relative_locked") redirect(`${ACCOUNT_PAGE}?loi=nguoi-than-khoa`);
+    // 404: already gone (another tab); the page shows the list as it is
+    if (!(e instanceof UpstreamProblem && e.status === 404)) throw e;
+  }
+  redirect(ACCOUNT_PAGE);
 }
