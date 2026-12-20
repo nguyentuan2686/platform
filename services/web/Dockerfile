@@ -21,6 +21,10 @@ COPY services/web/ services/web/
 RUN npm run build --workspace services/web
 
 FROM node:22-alpine
+# The base image lags behind Alpine security fixes (Trivy 2026-12-20: busybox CVE-2026-124747): apply them. Bump
+# OS_PATCH_DATE to pull in newer fixes when Trivy reports one (the layer is cached).
+ARG OS_PATCH_DATE=2026-12-20
+RUN echo "os patches as of ${OS_PATCH_DATE}" && apk upgrade --no-cache
 # NEXT_MANUAL_SIG_HANDLE: Next installs no SIGTERM handler; src/instrumentation.ts -> lib/shutdown.ts closes the server,
 # flushes the counted page views to identity-svc (<= 3 s), then exits.
 WORKDIR /app
