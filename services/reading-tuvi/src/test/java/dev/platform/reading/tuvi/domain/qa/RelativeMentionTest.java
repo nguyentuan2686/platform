@@ -25,7 +25,17 @@ class RelativeMentionTest {
         "ba tôi năm nay có hạn không|bo",
         "má em dạo này ra sao|me",
         "anh trai tôi làm ăn thế nào|anh",
-        "chi gai em co thanh cong khong|chi"
+        "chi gai em co thanh cong khong|chi",
+        "anh tôi làm ăn thế nào|anh",
+        "chị tôi có chồng chưa|chi",
+        "em gái tôi bao giờ đi làm|em_gai",
+        "vo toi nam nay the nao|vo",
+        "bà xã tôi có khỏe không|vo",
+        "ông xã em dạo này ra sao|chong",
+        "cha tôi năm nay có hạn không|bo",
+        "u em dạo này ra sao|me",
+        "ck em có khỏe không|chong",
+        "mẹ em và bố em ai khỏe hơn|me"
       })
   void findsTheRelative(String question, String code) {
     assertThat(RelativeMention.find(question)).isEqualTo(Optional.of(code));
@@ -40,9 +50,28 @@ class RelativeMentionTest {
         "con muốn hỏi về sự nghiệp",
         "có con trai không",
         "khi nào em cưới vợ",
-        "anh chị em trong nhà có hòa thuận không"
+        "anh chị em trong nhà có hòa thuận không",
+        // the asker's own marriage and family
+        "bao giờ anh có vợ con",
+        "khi nào em có chồng con",
+        "chồng em sau này thế nào",
+        "chồng em tương lai thế nào",
+        "mẹ con mình có hợp không",
+        "bố con mình có hợp không",
+        "bao giờ em lấy chồng em",
+        // a third person's relative
+        "vợ anh ấy làm ăn ra sao",
+        "mẹ chị ấy có khỏe không",
+        "con trai anh ta học thế nào",
+        "bố em ấy có khỏe không",
+        // two relations in one phrase: the caller asks which one
+        "bố mẹ tôi năm nay có khỏe không",
+        "anh chị tôi có hòa thuận không",
+        "vợ con tôi năm nay thế nào",
+        "ba má em có khỏe không",
+        "ông bà tôi có khỏe không"
       })
-  void ignoresTheAskersOwnQuestion(String question) {
+  void ignoresWhatIsNotOneRelative(String question) {
     assertThat(RelativeMention.find(question)).isEmpty();
   }
 
