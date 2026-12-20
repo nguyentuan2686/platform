@@ -33,6 +33,7 @@ class AdminEntitlementTest {
   InMemoryPorts.Credentials credentials = new InMemoryPorts.Credentials();
   InMemoryPorts.AdminUses adminUses = new InMemoryPorts.AdminUses();
   InMemoryPorts.Profiles profiles = new InMemoryPorts.Profiles();
+  InMemoryPorts.Relatives relativeRows = new InMemoryPorts.Relatives();
   AstroProfileRepositoryPort astroProfiles = mock(AstroProfileRepositoryPort.class);
   MagicLinkUseCaseTest.MutableClock clock = new MagicLinkUseCaseTest.MutableClock(START);
   EntitlementUseCase useCase;
@@ -54,6 +55,7 @@ class AdminEntitlementTest {
         credentials,
         policy,
         adminUses,
+        EntitlementUseCaseTest.relativeUseCase(relativeRows, profiles, clock),
         clock,
         TransactionOperations.withoutTransaction());
   }
@@ -221,5 +223,21 @@ class AdminEntitlementTest {
         .isInstanceOfSatisfying(
             CreditConflictException.class, e -> assertThat(e.reason()).isEqualTo("no_profile"));
     assertThat(adminUses.rows).isEmpty();
+  }
+
+  @Test
+  void an_admin_asks_about_a_relative_without_a_pass_and_locks_only_the_relative() {
+    UUID id = account(Site.TUVI, ADMIN_NAME, null);
+    UUID mother =
+        EntitlementUseCaseTest.relativeUseCase(relativeRows, profiles, clock)
+            .create(id, EntitlementUseCaseTest.mother())
+            .id();
+
+    ConsumeResult result = useCase.consume(id, UUID.randomUUID(), "SucKhoe", Site.TUVI, mother);
+
+    assertThat(result.source()).isEqualTo(CreditSource.ADMIN);
+    assertThat(credits(id)).isEqualTo(5);
+    assertThat(relativeRows.lockedAt).containsOnlyKeys(mother);
+    assertThat(ledger.birthLocked).doesNotContainKey(id);
   }
 }

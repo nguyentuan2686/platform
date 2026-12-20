@@ -3,6 +3,9 @@ package dev.platform.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +26,7 @@ import dev.platform.identity.adapter.in.web.MeController;
 import dev.platform.identity.adapter.in.web.PageViewController;
 import dev.platform.identity.adapter.in.web.PasswordAuthController;
 import dev.platform.identity.adapter.in.web.ProfileController;
+import dev.platform.identity.adapter.in.web.RelativeController;
 import dev.platform.identity.adapter.in.web.ShareController;
 import dev.platform.identity.application.AccountRecoveryUseCase;
 import dev.platform.identity.application.AccountRepositoryPort;
@@ -51,8 +55,12 @@ import dev.platform.identity.application.OidcLoginUseCase;
 import dev.platform.identity.application.OidcUnavailableException;
 import dev.platform.identity.application.PageViewUseCase;
 import dev.platform.identity.application.PasswordAuthUseCase;
+import dev.platform.identity.application.ProfileNotFoundException;
 import dev.platform.identity.application.ProfileUseCase;
 import dev.platform.identity.application.ProfileView;
+import dev.platform.identity.application.RelativeUseCase;
+import dev.platform.identity.application.RelativeView;
+import dev.platform.identity.application.RelativesFullException;
 import dev.platform.identity.application.SessionUseCase;
 import dev.platform.identity.application.ShareLink;
 import dev.platform.identity.application.ShareUseCase;
@@ -68,7 +76,10 @@ import dev.platform.identity.domain.Email;
 import dev.platform.identity.domain.LoginProvider;
 import dev.platform.identity.domain.PassKind;
 import dev.platform.identity.domain.ProfileLockedException;
+import dev.platform.identity.domain.ProfileValidationException;
 import dev.platform.identity.domain.RecoveryCode;
+import dev.platform.identity.domain.Relation;
+import dev.platform.identity.domain.RelativeLockedException;
 import dev.platform.identity.domain.SessionToken;
 import dev.platform.identity.domain.ShareId;
 import dev.platform.identity.domain.Site;
@@ -115,7 +126,8 @@ import tools.jackson.databind.json.JsonMapper;
   FacebookAuthController.class,
   IdentityLinkController.class,
   AdminStatsController.class,
-  PageViewController.class
+  PageViewController.class,
+  RelativeController.class
 })
 @Import({PlatformWebAutoConfiguration.class, IdentityExceptionHandler.class})
 class ContractTest {
@@ -143,6 +155,7 @@ class ContractTest {
   @MockitoBean AccountRecoveryUseCase recovery;
   @MockitoBean AdminStatsUseCase adminStats;
   @MockitoBean PageViewUseCase pageViews;
+  @MockitoBean RelativeUseCase relatives;
 
   private static IssuedSession issued(Subject subject) {
     return new IssuedSession(SessionToken.generate(new SecureRandom()), subject, EXPIRES);
@@ -184,6 +197,11 @@ class ContractTest {
             "GET /me/astro-profile",
             "PUT /me/astro-profile",
             "DELETE /me/astro-profile",
+            "GET /me/relatives",
+            "POST /me/relatives",
+            "GET /me/relatives/{id}",
+            "PUT /me/relatives/{id}",
+            "DELETE /me/relatives/{id}",
             "PUT /me/profile/share",
             "GET /me/profile/share",
             "DELETE /me/profile/share",
@@ -444,6 +462,104 @@ class ContractTest {
     assertThat(invalid.toString()).doesNotContain("1994");
   }
 
+  private static final String RELATIVE_BODY =
+      "{\"relation\":\"con_trai\",\"label\":\"Minh\",\"birth\":{\"birth\":\"2015-06-01T08:00\","
+          + "\"gender\":\"male\"},\"calendar\":\"VN\"}";
+
+  private static RelativeView relativeView(boolean locked) {
+    return new RelativeView(
+        UUID.randomUUID(),
+        Relation.CON_TRAI,
+        "Minh",
+        new BirthData("2015-06-01T08:00", null, "male"),
+        Calendar.VN,
+        locked);
+  }
+
+  private static MockHttpServletRequestBuilder bearer(MockHttpServletRequestBuilder request) {
+    return request.header("Authorization", "Bearer a");
+  }
+
+  private static MockHttpServletRequestBuilder withBody(MockHttpServletRequestBuilder request) {
+    return bearer(request).contentType(MediaType.APPLICATION_JSON).content(RELATIVE_BODY);
+  }
+
+  @Test
+  void relative_responses_match_the_spec() throws Exception {
+    UUID account = UUID.randomUUID();
+    UUID id = UUID.randomUUID();
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(account));
+    when(relatives.list(account)).thenReturn(List.of(relativeView(true)));
+    when(relatives.create(eq(account), any())).thenReturn(relativeView(false));
+    when(relatives.get(account, id)).thenReturn(relativeView(false));
+    when(relatives.update(eq(account), eq(id), any())).thenReturn(relativeView(true));
+
+    JsonNode list = body(mvc.perform(bearer(get("/me/relatives"))), 200);
+    JsonNode created = body(mvc.perform(withBody(post("/me/relatives"))), 201);
+    JsonNode got = body(mvc.perform(bearer(get("/me/relatives/" + id))), 200);
+    JsonNode updated = body(mvc.perform(withBody(put("/me/relatives/" + id))), 200);
+    int deleted =
+        mvc.perform(bearer(delete("/me/relatives/" + id))).andReturn().getResponse().getStatus();
+
+    assertThat(list).hasSize(1);
+    for (JsonNode relative : new JsonNode[] {list.get(0), created, got, updated}) {
+      assertThat(ContractSupport.componentSchema("Relative").validate(relative)).isEmpty();
+    }
+    assertThat(created.get("relation").asString()).isEqualTo("con_trai");
+    assertThat(got.get("birth").get("zone").asString()).isEqualTo("Asia/Ho_Chi_Minh");
+    assertThat(deleted).isEqualTo(204);
+    assertThat(
+            ContractSupport.componentSchema("RelativeRequest")
+                .validate(JsonMapper.shared().readTree(RELATIVE_BODY)))
+        .isEmpty();
+  }
+
+  @Test
+  void relative_problems_match_the_spec_and_never_echo_birth_data() throws Exception {
+    UUID account = UUID.randomUUID();
+    UUID id = UUID.randomUUID();
+    when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(account));
+    when(sessions.resolve("g", Site.TUVI)).thenReturn(new Subject.Guest(UUID.randomUUID()));
+    when(relatives.create(eq(account), any())).thenThrow(new RelativesFullException());
+    when(relatives.get(account, id)).thenThrow(new ProfileNotFoundException());
+    doThrow(new RelativeLockedException()).when(relatives).delete(account, id);
+    when(relatives.update(eq(account), eq(id), any()))
+        .thenThrow(new ProfileValidationException("relation", "relation_gender_mismatch"));
+
+    JsonNode full = body(mvc.perform(withBody(post("/me/relatives"))), 409);
+    JsonNode missing = body(mvc.perform(bearer(get("/me/relatives/" + id))), 404);
+    JsonNode locked = body(mvc.perform(bearer(delete("/me/relatives/" + id))), 409);
+    JsonNode mismatch = body(mvc.perform(withBody(put("/me/relatives/" + id))), 400);
+    JsonNode unknownRelation =
+        body(
+            mvc.perform(
+                bearer(post("/me/relatives"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(RELATIVE_BODY.replace("con_trai", "hang_xom"))),
+            400);
+    JsonNode guest =
+        body(mvc.perform(get("/me/relatives").header("Authorization", "Bearer g")), 404);
+    JsonNode astro = body(mvc.perform(bearer(get("/me/relatives")).header("X-Site", "astro")), 404);
+    JsonNode noAuth = body(mvc.perform(get("/me/relatives")), 401);
+
+    for (JsonNode problem :
+        new JsonNode[] {full, missing, locked, mismatch, unknownRelation, guest, astro, noAuth}) {
+      assertThat(ContractSupport.componentSchema("Problem").validate(problem)).isEmpty();
+      assertThat(problem.toString()).doesNotContain("2015");
+    }
+    assertThat(full.get("reason").asString()).isEqualTo("relatives_full");
+    assertThat(full.get("type").asString()).isEqualTo("urn:problem:conflict");
+    assertThat(locked.get("reason").asString()).isEqualTo("relative_locked");
+    assertThat(missing.get("reason").asString()).isEqualTo("not_found");
+    assertThat(guest.get("reason").asString()).isEqualTo("not_found");
+    assertThat(astro.get("reason").asString()).isEqualTo("not_found");
+    assertThat(mismatch.get("errors").get(0).get("field").asString()).isEqualTo("relation");
+    assertThat(mismatch.get("errors").get(0).get("message").asString())
+        .isEqualTo("relation_gender_mismatch");
+    assertThat(unknownRelation.get("errors").get(0).get("field").asString()).isEqualTo("relation");
+    verify(relatives, never()).list(any());
+  }
+
   @Test
   void delete_profile_is_204() throws Exception {
     when(sessions.resolve("a", Site.TUVI)).thenReturn(new Subject.Account(UUID.randomUUID()));
@@ -575,7 +691,7 @@ class ContractTest {
 
   @Test
   void internal_credit_operations_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), eq(READING), eq("TaiLoc"), any()))
+    when(entitlements.consume(any(), eq(READING), eq("TaiLoc"), any(), any()))
         .thenReturn(
             new ConsumeResult(CreditSource.CREDIT, 3), new ConsumeResult(CreditSource.ADMIN, 3));
 
@@ -606,11 +722,14 @@ class ContractTest {
 
   @Test
   void internal_credit_problems_match_the_spec() throws Exception {
-    when(entitlements.consume(any(), any(), any(), any()))
+    when(entitlements.consume(any(), any(), any(), any(), any()))
         .thenThrow(new CreditConflictException("no_credits"));
+    org.mockito.Mockito.doThrow(new CreditConflictException("family_pass_required"))
+        .when(entitlements)
+        .consume(any(), any(), eq("SucKhoe"), any(), any());
     org.mockito.Mockito.doThrow(new InvalidCreditTopicException())
         .when(entitlements)
-        .consume(any(), any(), eq("Nope"), any());
+        .consume(any(), any(), eq("Nope"), any(), any());
     org.mockito.Mockito.doThrow(new ConsumptionNotFoundException())
         .when(entitlements)
         .refund(any(), any());
@@ -630,13 +749,24 @@ class ContractTest {
             mvc.perform(json("/internal/credits/consume", CONSUME_BODY.replace("TaiLoc", "Nope"))),
             400);
     JsonNode zero = body(mvc.perform(json("/internal/credits/reversals", reversalBody(0))), 400);
+    String relativeBody =
+        CONSUME_BODY
+            .replace("TaiLoc", "SucKhoe")
+            .replace("}", ",\"relative_id\":\"" + UUID.randomUUID() + "\"}");
+    JsonNode family = body(mvc.perform(json("/internal/credits/consume", relativeBody)), 409);
+    assertThat(
+            ContractSupport.componentSchema("ConsumeRequest")
+                .validate(JsonMapper.shared().readTree(relativeBody)))
+        .isEmpty();
 
-    for (JsonNode problem : new JsonNode[] {conflict, missing, spent, invalid, zero}) {
+    for (JsonNode problem : new JsonNode[] {conflict, missing, spent, invalid, zero, family}) {
       assertThat(ContractSupport.componentSchema("Problem").validate(problem)).isEmpty();
     }
     assertThat(conflict.get("reason").asString()).isEqualTo("no_credits");
     assertThat(conflict.get("type").asString()).isEqualTo("urn:problem:conflict");
     assertThat(spent.get("reason").asString()).isEqualTo("insufficient_credits");
+    assertThat(family.get("reason").asString()).isEqualTo("family_pass_required");
+    assertThat(family.get("type").asString()).isEqualTo("urn:problem:conflict");
   }
 
   @Test

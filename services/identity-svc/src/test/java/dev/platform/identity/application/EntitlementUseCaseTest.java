@@ -5,15 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import dev.platform.identity.adapter.out.crypto.AesGcmBirthCipherAdapter;
 import dev.platform.identity.domain.AdminPolicy;
+import dev.platform.identity.domain.BirthData;
 import dev.platform.identity.domain.Calendar;
 import dev.platform.identity.domain.CreditSource;
 import dev.platform.identity.domain.PassKind;
+import dev.platform.identity.domain.Relation;
 import dev.platform.identity.domain.Site;
 import dev.platform.identity.domain.Subject;
 import dev.platform.identity.domain.Topic;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,13 +36,35 @@ class EntitlementUseCaseTest {
   InMemoryPorts.Profiles profiles = new InMemoryPorts.Profiles();
   AstroProfileRepositoryPort astroProfiles = mock(AstroProfileRepositoryPort.class);
   MagicLinkUseCaseTest.MutableClock clock = new MagicLinkUseCaseTest.MutableClock(START);
+  InMemoryPorts.Relatives relativeRows = new InMemoryPorts.Relatives();
+  RelativeUseCase relatives;
   EntitlementUseCase useCase;
   PaymentGrantUseCase payments;
   UUID account;
 
+  /** A relatives use case over the fakes, sharing the account lock of the chart profiles. */
+  static RelativeUseCase relativeUseCase(
+      InMemoryPorts.Relatives rows, InMemoryPorts.Profiles accountLock, Clock clock) {
+    String key =
+        Base64.getEncoder()
+            .encodeToString("local-test-profile-enc-key-00000".getBytes(StandardCharsets.UTF_8));
+    return new RelativeUseCase(
+        rows,
+        accountLock,
+        new AesGcmBirthCipherAdapter(key, new SecureRandom()),
+        clock,
+        TransactionOperations.withoutTransaction());
+  }
+
+  static RelativeCommand mother() {
+    return new RelativeCommand(
+        Relation.ME, "Mẹ", new BirthData("1965-02-10T23:30", null, "female"), Calendar.VN);
+  }
+
   @BeforeEach
   void setUp() {
     TransactionOperations tx = TransactionOperations.withoutTransaction();
+    relatives = relativeUseCase(relativeRows, profiles, clock);
     useCase =
         new EntitlementUseCase(
             ledger,
@@ -45,6 +74,7 @@ class EntitlementUseCaseTest {
             new InMemoryPorts.Credentials(),
             AdminPolicy.none(),
             new InMemoryPorts.AdminUses(),
+            relatives,
             clock,
             tx);
     payments = new PaymentGrantUseCase(ledger, ledger, clock, tx);
@@ -247,6 +277,17 @@ class EntitlementUseCaseTest {
   }
 
   @Test
+  void family_month_with_questions_left_adds_the_family_feature() {
+    buy("FAMILY_MONTH");
+    withProfile(account);
+
+    var view = useCase.view(new Subject.Account(account));
+
+    assertThat(view.pass().kind()).isEqualTo(PassKind.FAMILY_MONTH);
+    assertThat(view.features()).containsExactly("daily_detail", "family");
+  }
+
+  @Test
   void view_without_a_pass_has_no_features_and_a_guest_is_forbidden() {
     var view = useCase.view(new Subject.Account(account));
 
@@ -330,5 +371,109 @@ class EntitlementUseCaseTest {
     assertThat(ledger.passes.get(1).endsAt()).isEqualTo(yearEnd.plus(Duration.ofDays(30)));
     buy("PASS_MONTH");
     assertThat(ledger.passes.get(2).startsAt()).isEqualTo(ledger.passes.get(1).endsAt());
+  }
+
+  @Test
+  void relativeWithCreditsOnly_familyRequired() {
+    buy("CREDIT_5");
+    withProfile(account);
+    UUID mother = relatives.create(account, mother()).id();
+    int entries = ledger.entries.size();
+
+    assertReason(
+        org.assertj.core.api.Assertions.catchThrowable(
+            () -> useCase.consume(account, UUID.randomUUID(), Topic.SucKhoe.name(), null, mother)),
+        "family_pass_required");
+
+    assertThat(ledger.entries).hasSize(entries);
+    assertThat(credits()).isEqualTo(5);
+    assertThat(relativeRows.lockedAt).isEmpty();
+    assertThat(ledger.birthLocked).isEmpty();
+  }
+
+  @Test
+  void relativeWithAPlainYearPass_familyRequired() {
+    buy("PASS_YEAR");
+    withProfile(account);
+    UUID mother = relatives.create(account, mother()).id();
+    int entries = ledger.entries.size();
+
+    assertReason(
+        org.assertj.core.api.Assertions.catchThrowable(
+            () -> useCase.consume(account, UUID.randomUUID(), Topic.SucKhoe.name(), null, mother)),
+        "family_pass_required");
+
+    assertThat(ledger.entries).hasSize(entries);
+    assertThat(relativeRows.lockedAt).isEmpty();
+  }
+
+  @Test
+  void relativeWithFamilyMonth_consumes() {
+    buy("CREDIT_1");
+    buy("FAMILY_MONTH");
+    // no chart profile of the account itself: a question about a relative does not need one
+    UUID mother = relatives.create(account, mother()).id();
+
+    ConsumeResult result =
+        useCase.consume(account, UUID.randomUUID(), Topic.SucKhoe.name(), Site.TUVI, mother);
+
+    assertThat(result).isEqualTo(new ConsumeResult(CreditSource.PASS, 1));
+    assertThat(useCase.view(new Subject.Account(account)).pass().questionsLeft()).isEqualTo(5);
+    assertThat(relativeRows.lockedAt).containsOnlyKeys(mother);
+    assertThat(relatives.get(account, mother).locked()).isTrue();
+    assertThat(ledger.birthLocked).doesNotContainKey(account);
+  }
+
+  @Test
+  void relativeOfOtherAccount_404() {
+    buy("FAMILY_MONTH");
+    UUID other = ledger.newAccount();
+    UUID theirs = relatives.create(other, mother()).id();
+    int entries = ledger.entries.size();
+
+    assertThatThrownBy(
+            () -> useCase.consume(account, UUID.randomUUID(), Topic.TaiLoc.name(), null, theirs))
+        .isInstanceOf(ProfileNotFoundException.class);
+    assertThatThrownBy(
+            () ->
+                useCase.consume(
+                    account, UUID.randomUUID(), Topic.TaiLoc.name(), null, UUID.randomUUID()))
+        .isInstanceOf(ProfileNotFoundException.class);
+    assertThat(ledger.entries).hasSize(entries);
+    assertThat(relativeRows.lockedAt).isEmpty();
+  }
+
+  @Test
+  void selfWithFamilyYear_consumesPass() {
+    buy("CREDIT_1");
+    buy("FAMILY_YEAR");
+    withProfile(account);
+
+    ConsumeResult result = useCase.consume(account, UUID.randomUUID(), Topic.TaiLoc.name());
+
+    assertThat(result).isEqualTo(new ConsumeResult(CreditSource.PASS, 1));
+    assertThat(ledger.birthLocked).containsKey(account);
+  }
+
+  @Test
+  void idempotentRetry() {
+    buy("FAMILY_MONTH");
+    UUID mother = relatives.create(account, mother()).id();
+    UUID reading = UUID.randomUUID();
+
+    ConsumeResult first = useCase.consume(account, reading, Topic.TaiLoc.name(), Site.TUVI, mother);
+    ConsumeResult again = useCase.consume(account, reading, Topic.TaiLoc.name(), Site.TUVI, mother);
+
+    assertThat(again).isEqualTo(first);
+    assertThat(useCase.view(new Subject.Account(account)).pass().questionsLeft()).isEqualTo(5);
+  }
+
+  @Test
+  void a_relative_id_on_an_astro_account_is_not_found() {
+    UUID astro = ledger.newAccount(Site.ASTRO);
+
+    assertThatThrownBy(
+            () -> useCase.consume(astro, UUID.randomUUID(), "TinhCach", null, UUID.randomUUID()))
+        .isInstanceOf(ProfileNotFoundException.class);
   }
 }
