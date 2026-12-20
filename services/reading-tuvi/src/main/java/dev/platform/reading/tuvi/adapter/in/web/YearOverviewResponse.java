@@ -1,15 +1,21 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.platform.reading.tuvi.application.year.YearOverviewService;
 import java.util.List;
 
-/** JSON of {@code GET /tuvi/year/{year}} (schema {@code YearOverview}). */
+/**
+ * JSON of {@code GET /tuvi/year/{year}} (schema {@code YearOverview}). {@code folk} is always
+ * written, {@code null} while the folk part is off.
+ */
 record YearOverviewResponse(
     int year,
     @JsonProperty("can_chi") String canChi,
     @JsonProperty("flow_palace") String flowPalace,
-    List<Area> areas) {
+    List<Area> areas,
+    @JsonProperty("thai_tue") List<LuuStar> thaiTue,
+    @JsonInclude(JsonInclude.Include.ALWAYS) Folk folk) {
 
   record Area(
       String topic,
@@ -17,6 +23,17 @@ record YearOverviewResponse(
       @JsonProperty("level_vi") String levelVi,
       String summary,
       List<String> reasons) {}
+
+  /** {@code text} is {@code null} when the knowledge base serves no reading of the star. */
+  record LuuStar(
+      String star,
+      @JsonProperty("name_vi") String nameVi,
+      String palace,
+      @JsonInclude(JsonInclude.Include.ALWAYS) String text) {}
+
+  record Folk(String intro, List<FolkItem> items) {}
+
+  record FolkItem(String kind, String label, String text) {}
 
   static YearOverviewResponse from(YearOverviewService.Overview o) {
     return new YearOverviewResponse(
@@ -32,6 +49,18 @@ record YearOverviewResponse(
                         a.level().wordVi(),
                         a.summary(),
                         a.reasons()))
-            .toList());
+            .toList(),
+        o.thaiTue().stream()
+            .map(s -> new LuuStar(s.star(), s.nameVi(), s.palace(), s.text().orElse(null)))
+            .toList(),
+        o.folk()
+            .map(
+                f ->
+                    new Folk(
+                        f.intro(),
+                        f.items().stream()
+                            .map(i -> new FolkItem(i.kind().wire(), i.label(), i.text()))
+                            .toList()))
+            .orElse(null));
   }
 }

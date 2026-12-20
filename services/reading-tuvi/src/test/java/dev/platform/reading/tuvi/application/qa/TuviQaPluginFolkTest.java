@@ -524,6 +524,23 @@ class TuviQaPluginFolkTest {
     assertThat(r).isEqualTo(new FilterResult.Reject("folk"));
   }
 
+  /** Task 5 re-review: "không có gì đáng ngại" is a claim, not a disclaimer. */
+  @Test
+  void a_claim_with_a_loose_negation_without_the_line_is_rejected() {
+    closeGate();
+    ask(QaTopic.VanNam, "năm nay tôi có gặp tam tai không");
+
+    FilterResult r =
+        plugin()
+            .filter(
+                QaFakes.GOOD + " Năm nay con gặp Tam Tai, không có gì đáng ngại.",
+                lastPrompt(),
+                AnswerLimits.PAID,
+                "vi");
+
+    assertThat(r).isEqualTo(new FilterResult.Reject("folk"));
+  }
+
   /** I2: with the gate open, a topic question's TƯ LIỆU starts with the topic's own passage. */
   @Test
   void folk_passages_follow_the_topic_passages_on_a_non_folk_question() {

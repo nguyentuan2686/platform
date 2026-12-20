@@ -62,11 +62,17 @@ public final class FolkGrounding {
 
   /**
    * A sentence that says the answer does NOT read the omen ("ta chỉ luận theo lá số, không xét tam
-   * tai"): naming the omen there makes no claim about it, so it needs no line.
+   * tai"): naming the omen there makes no claim about it, so it needs no line. Only phrases that
+   * refuse the reading itself: a bare "không có", "không xem" or "có" also open claims ("gặp Tam
+   * Tai, không có gì đáng ngại"), so they are not markers.
    */
   private static final Pattern DISCLAIMER =
       Pattern.compile(
-          "chỉ (?:luận|xem|dựa|đọc)[^.!?\\n]{0,20}lá số|không (?:xét|luận|nói|bàn|nêu|đề cập|xem|dựa|có|bao gồm)|lá số không|chưa (?:xét|luận|nói)");
+          "chỉ (?:luận|xem|dựa|đọc)[^.!?\\n]{0,20}lá số"
+              + "|không (?:xét|luận|bàn|đề cập)\\b"
+              + "|lá số (?:không|chẳng) (?:nói|xét|luận|bàn|nêu|đề cập)"
+              + "|không (?:thuộc|nằm trong|có trong) (?:phạm vi )?(?:của )?lá số"
+              + "|chưa (?:xét|luận)\\b");
 
   private static final Pattern DAN_GIAN = SafetyLexicon.word("dân gian");
 

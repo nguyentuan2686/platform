@@ -20,7 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * Age omens Task 5, the folk gate end to end: the repo's {@code knowledge/tuvi/folk.vi.jsonl} is
  * imported into Postgres as shipped ({@code draft}), so the store serves no folk record, the part
  * stays off, and a direct Tam Tai question gets the book's THÁI TUẾ NĂM line but no HẠN THEO TUỔI
- * line. The year API half ({@code folk: null}) belongs to the year overview task.
+ * line, and {@code GET /tuvi/year/{year}} gives the ring with {@code folk: null}.
  */
 class FolkGateIT extends QaItSupport {
 
@@ -55,5 +55,24 @@ class FolkGateIT extends QaItSupport {
     String user = messages.getLast().content();
     assertThat(user).contains("\nTHÁI TUẾ NĂM ").contains("lưu Thái Tuế ở cung");
     assertThat(user).doesNotContain("HẠN THEO TUỔI", "theo cách xem tuổi dân gian,");
+  }
+
+  @Test
+  void the_year_overview_carries_the_ring_and_a_null_folk_part() throws Exception {
+    assertThat(folk.enabled()).isFalse();
+    // this Vietnam year: the daily fixture's yearly layer is Ngọ (2026), so the ring is there
+    int year = java.time.Year.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).getValue();
+
+    HttpResponse<String> res = send("GET", "/tuvi/year/" + year, null, ACCOUNT_BEARER);
+
+    assertThat(res.statusCode()).as(res.body()).isEqualTo(200);
+    tools.jackson.databind.JsonNode json = JSON.readTree(res.body());
+    assertThat(json.has("folk")).isTrue();
+    assertThat(json.get("folk").isNull()).isTrue();
+    assertThat(json.get("thai_tue")).hasSize(4);
+    assertThat(json.get("thai_tue").get(0).get("star").asString()).isEqualTo("ThaiTue");
+    // the book's ring is not behind the folk gate: its approved reading is served
+    assertThat(json.get("thai_tue").get(0).get("text").isString()).isTrue();
+    assertThat(res.body()).doesNotContain("Tam Tai", "dân gian");
   }
 }

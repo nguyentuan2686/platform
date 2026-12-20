@@ -93,6 +93,33 @@ class FolkGroundingTest {
         .isEmpty();
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Về Tam Tai, ta chỉ luận theo lá số của con, không xét theo tuổi.",
+        "Về Kim Lâu, lá số không nói về hạn này cho người thân, ta chỉ luận lá số.",
+        "Chuyện Tam Tai ta không bàn ở đây.",
+        "Sao La Hầu không thuộc lá số tử vi của con.",
+        "Kim Lâu thì lá số không nêu, ta chưa xét tới."
+      })
+  void a_disclaimer_naming_an_omen_needs_no_line(String answer) {
+    assertThat(FolkGrounding.ungrounded(answer, WITHOUT_LINE)).as(answer).isEmpty();
+  }
+
+  /** A loose "không"/"có" is no disclaimer: these still claim the omen with no line behind it. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Năm nay con gặp Tam Tai, không có gì đáng ngại.",
+        "Năm nay con gặp Tam Tai, không xem nhẹ được đâu.",
+        "Năm nay con có Tam Tai, không nói trước được lành dữ.",
+        "Sao La Hầu chiếu mệnh, không dựa vào ai được.",
+        "Con không gặp Kim Lâu, có thể cưới."
+      })
+  void a_claim_with_a_loose_negation_is_ungrounded(String answer) {
+    assertThat(FolkGrounding.ungrounded(answer, WITHOUT_LINE)).as(answer).isPresent();
+  }
+
   @Test
   void a_quoted_header_in_the_rules_is_not_a_line() {
     // the system rule names the header inside quotes, never at the start of a line

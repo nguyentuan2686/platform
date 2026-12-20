@@ -396,6 +396,7 @@ paths:
         For the caller's saved chart (read from identity-svc, never sent): each area's computed
         year level, the same verdict Q&A states on its "KẾT LUẬN NĂM" line, worded by the
         knowledge base, with at most two reasons. Only the current Vietnam year and the next one.
+        Also the year's lưu Thái Tuế ring and, while the folk part is on, the folk age omens.
       security:
         - internalToken: []
           sessionBearer: []
@@ -1183,6 +1184,71 @@ components:
           maxItems: 6
           items:
             $ref: '#/components/schemas/YearArea'
+        thai_tue:
+          type: array
+          description: >-
+            The book's lưu Thái Tuế ring of the year (Toàn Thư): ThaiTue, TangMon, BachHo,
+            DieuKhach in this order, each on the natal palace it falls in. Empty from an older
+            chart-svc. Not behind the folk gate.
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/YearLuuStar'
+        folk:
+          description: >-
+            The folk age omens (hạn theo tuổi dân gian) of the viewed lunar year (before Tết this
+            year is still the previous one), read from the chart's lunar birth year and gender.
+            Null while the folk part is off (the `tuvi:folk=Intro` record not approved). No age and
+            no birth year; no Kim Lâu or Hoang Ốc.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/YearFolk'
+    YearLuuStar:
+      type: object
+      required: [star, name_vi, palace, text]
+      additionalProperties: false
+      properties:
+        star:
+          type: string
+          enum: [ThaiTue, TangMon, BachHo, DieuKhach]
+        name_vi:
+          type: string
+          description: e.g. "lưu Thái Tuế".
+        palace:
+          type: string
+          description: The natal palace, in Vietnamese.
+        text:
+          type: [string, 'null']
+          description: The approved `tuvi:luu=<star>` reading; null when there is none.
+    YearFolk:
+      type: object
+      required: [intro, items]
+      additionalProperties: false
+      properties:
+        intro:
+          type: string
+          description: Says these are folk customs, not the tử vi chart.
+        items:
+          type: array
+          description: >-
+            thai_tue (when the birth branch meets the year's in a relation), tam_tai (when met),
+            sao, han (from tuổi mụ 10 and 11), in this order; an omen without approved wording is
+            left out.
+          maxItems: 4
+          items:
+            type: object
+            required: [kind, label, text]
+            additionalProperties: false
+            properties:
+              kind:
+                type: string
+                enum: [thai_tue, tam_tai, sao, han]
+              label:
+                type: string
+                description: >-
+                  e.g. "Phạm Thái Tuế: hình, phá", "Tam Tai năm đầu", "Sao chiếu mệnh: Kế Đô",
+                  "Hạn: Địa Võng".
+              text:
+                type: string
     YearArea:
       type: object
       required: [topic, level, level_vi, summary, reasons]
