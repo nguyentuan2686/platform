@@ -89,11 +89,14 @@ paths:
         the subject nor the chart had a free chat on an earlier day), then QA_FREE_DAILY_PER_SUBJECT,
         per subject and per chart per Vietnam day, never carried over (follow-ups on free chats count too), free providers only, never
         charged. The answered topic: the request's `topic` is the chip the visitor picked; when the
-        question clearly names one other topic (love, marriage, spouse or breakup is TinhDuyen,
-        money TaiLoc, job or career SuNghiep, health SucKhoe, parents, children, siblings or house
-        GiaDao, the year's luck alone VanNam) the reading is answered and stored under that topic
-        (chart palaces, verdicts, prompt, knowledge-base fallback, cache and the charge). A question
-        naming the chip, several topics, or none keeps the chip. `meta.topic` and the stored
+        question names other topics only (love, marriage, spouse or breakup is TinhDuyen, money
+        TaiLoc, job, career or study SuNghiep, business SuNghiep or TaiLoc, health SucKhoe,
+        parents, children, siblings, a house or a move GiaDao (a house under TaiLoc stays TaiLoc),
+        the year's luck alone VanNam) the reading is answered and stored under the strongest one
+        (a life event before a relation or area, then the first mentioned): chart palaces,
+        verdicts, prompt, knowledge-base fallback, cache and the charge. A question naming the chip
+        (among others) or no topic keeps the chip. Another person's chart or birth data (refusal
+        other_person) and gambling are refused, never charged. `meta.topic` and the stored
         reading's `topic` carry the answered topic; one question is still one charge or free chat.
       security:
         - internalToken: []
@@ -335,8 +338,11 @@ paths:
         Counts the caller's own free chats (new free questions and follow-ups on free chats alike)
         that reached the model, including those the model
         declined (off-topic, not enough material); a question refused by the guard is not
-        counted. Asking is also capped per chart, so a new guest
-        on a chart that already used its free chats today can still get 409 `free_quota`.
+        counted. Asking is also capped per chart: when the caller has a chart profile, `used` is
+        the larger of the caller's and the chart's count and `remaining` the chats left under both,
+        so a new guest on a chart that used its free chats today sees 0 (the first-day amount also
+        needs neither the subject nor the chart to have had a free chat before). Without a profile,
+        or while chart-svc is down, the caller's own count only.
       security:
         - internalToken: []
           sessionBearer: []
@@ -976,7 +982,12 @@ components:
           maxLength: 500
     QaReadingSummary:
       type: object
-      required: [reading_id, kind, topic, status, created_at, follow_ups_left]
+      description: >-
+        One history row. `question_preview` is the start of the owner's first question (at most
+        60 characters, cut on a word boundary and ended with "…" when longer), left out when
+        unknown; it is returned to its owner only. `refused` marks a declined question (status
+        REFUSED: no answer, never charged).
+      required: [reading_id, kind, topic, status, created_at, follow_ups_left, refused]
       additionalProperties: false
       properties:
         reading_id:
@@ -995,6 +1006,11 @@ components:
           type: integer
           minimum: 0
           maximum: 2
+        question_preview:
+          type: string
+          maxLength: 60
+        refused:
+          type: boolean
     QaReadingList:
       type: object
       required: [readings]
@@ -1007,7 +1023,7 @@ components:
             $ref: '#/components/schemas/QaReadingSummary'
     QaMessage:
       type: object
-      required: [seq, question, answer, created_at]
+      required: [seq, question, answer, created_at, topic]
       additionalProperties: false
       properties:
         seq:
@@ -1023,6 +1039,11 @@ components:
         created_at:
           type: string
           format: date-time
+        topic:
+          $ref: '#/components/schemas/QaTopic'
+          description: >-
+            The topic the message was read under: the reading's topic for the question; a
+            follow-up that named another area (and every later one) carries that area.
     QaReading:
       type: object
       description: >-
@@ -1204,7 +1225,8 @@ components:
         chat. off_topic comes from the scope decision (or the model, for an ambiguous question) and
         its text ends with example questions for the topic; daily_trivia (what to eat or wear) points
         to the daily reading; chitchat (a greeting, small talk or a complaint with no question) asks for a
-        concrete question and ends with example questions.
+        concrete question and ends with example questions; other_person (another person's chart or
+        birth data) says that a chart is read for its own owner and asks about the caller's own.
       required: [reading_id, reason, text, disclaimer]
       additionalProperties: false
       properties:
@@ -1226,6 +1248,7 @@ components:
             - insufficient
             - daily_trivia
             - chitchat
+            - other_person
         text:
           type: string
         disclaimer:

@@ -190,7 +190,7 @@ class PromptBuilderTest {
     assertThat(s).doesNotStartWith("Con ").doesNotContain("Con là", "Con xưng", "khuyên con");
     assertThat(s).startsWith("Hãy trả lời với tư cách Lão Thiên Cơ");
     assertThat(s).contains("tự xưng \"ta\"", "gọi người hỏi là \"con\"", "khuyên người hỏi");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(14);
   }
 
   @Test
@@ -266,11 +266,46 @@ class PromptBuilderTest {
         .contains("Câu đầu tiên trả lời câu hỏi mới")
         .contains("khác gì so với điều ta đã nói")
         .contains("chỉ nêu dữ kiện mới")
-        .contains("không nhắc lại câu, ý hay lời khuyên");
+        .contains("không nhắc lại câu hay lời khuyên")
+        // prod 2026-12-13: naming the subject again is no repeat; "đây/này" point back
+        .contains("gọi lại tên việc con đang hỏi thì được")
+        .contains("\"con đường này\"", "dòng \"MẠCH HỎI\"", "không chuyển sang luận chung chủ đề");
     assertThat(system(build("tình duyên ra sao", List.of(), PromptKind.PAID)))
         .doesNotContain("12. Câu hỏi nối tiếp:");
     assertThat(system(build("tình duyên ra sao", List.of(), PromptKind.FREE)))
         .doesNotContain("12. Câu hỏi nối tiếp:");
+  }
+
+  /** Prod 2026-12-13: a follow-up pointing back names the thread's question; a founder line. */
+  @Test
+  void a_carried_subject_and_a_founder_question_get_their_lines_before_the_history() {
+    String founder = "Năm sau tôi mở công ty riêng <<<có>>> thuận không";
+    List<Turn> history = List.of(new Turn(founder, "Con thuận."));
+    QaContext ctx = QaContextBuilder.build(chart, Optional.empty(), QaTopic.SuNghiep, "x");
+    String user =
+        lastUser(
+            PromptBuilder.build(
+                QaTopic.SuNghiep,
+                "vi",
+                List.of("a"),
+                ctx,
+                "Việc này lâu dài ra sao",
+                history,
+                PromptKind.FOLLOW_UP,
+                false,
+                ThreadSubject.of("Việc này lâu dài ra sao", List.of(founder))));
+
+    assertThat(user).contains(PromptBuilder.FOUNDER + " câu hỏi về tự làm chủ");
+    assertThat(user).contains("Tài Bạch như dòng tiền và vốn", "Không nói như người đi làm công");
+    int thread = user.indexOf(PromptBuilder.THREAD + " Năm sau tôi mở công ty riêng");
+    assertThat(thread).isGreaterThan(user.indexOf(PromptBuilder.FOUNDER));
+    assertThat(user.indexOf("HỘI THOẠI TRƯỚC")).isGreaterThan(thread);
+    // the carried question is flattened like history: no block delimiter
+    assertThat(user.substring(thread, user.indexOf('\n', thread))).doesNotContain("<<<", ">>>");
+
+    // no earlier turn: nothing to carry, a job question has no founder line
+    String plain = lastUser(build("Công việc năm nay ra sao", List.of(), PromptKind.PAID));
+    assertThat(plain).doesNotContain(PromptBuilder.THREAD, PromptBuilder.FOUNDER);
   }
 
   @Test
@@ -395,7 +430,7 @@ class PromptBuilderTest {
     Prompt p = build("tình duyên ra sao", List.of(), PromptKind.PAID);
     assertThat(lastUser(p)).doesNotContain("NĂM ĐƯỢC HỎI");
     assertThat(PromptBuilder.askedYears(p)).isEmpty();
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(14);
   }
 
   @Test
@@ -419,6 +454,6 @@ class PromptBuilderTest {
     assertThat(user.indexOf("THỜI VẬN:")).isGreaterThan(user.indexOf("LÁ SỐ:"));
     assertThat(system(p)).contains("\"THỜI VẬN\"", "không hứa chắc", "\"có thể\"");
     assertThat(lastUser(build("x", List.of(), PromptKind.PAID))).doesNotContain("THỜI VẬN");
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(13);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(14);
   }
 }

@@ -51,6 +51,15 @@ public interface QaSitePlugin<C> {
     return false;
   }
 
+  /**
+   * The hash of the caller's chart (as {@link Context#chartHash}), so the free-quota view counts
+   * the per-chart limit too; empty without a profile or when the chart is not at hand. May perform
+   * I/O (profile, chart); never calls a model. Default: empty (the per-subject count only).
+   */
+  default Optional<String> chartHash(String bearer) {
+    return Optional.empty();
+  }
+
   /** The question is already scrubbed. Only chart facts and other site context are returned. */
   Context<C> prepare(String bearer, String topicKey, String sanitized, String lang);
 

@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class PromptBuilder {
 
   /** Part of the answer cache key: bump on any template change. */
-  public static final int PROMPT_VERSION = 13;
+  public static final int PROMPT_VERSION = 14;
 
   public static final String NOT_ENOUGH = "KHONG_DU_TU_LIEU";
   public static final String OUT_OF_SCOPE = "NGOAI_PHAM_VI";
@@ -55,13 +55,49 @@ public final class PromptBuilder {
       List<Turn> history,
       PromptKind kind,
       boolean financeCaution) {
+    return build(
+        topic,
+        lang,
+        snippets,
+        ctx,
+        sanitizedQuestion,
+        history,
+        kind,
+        financeCaution,
+        ThreadSubject.own(sanitizedQuestion));
+  }
+
+  /**
+   * {@code subject}: what the thread asks about ({@link ThreadSubject}); a carried earlier question
+   * is the {@link #THREAD} line, a founder question gets the {@link #FOUNDER} line.
+   */
+  public static Prompt build(
+      QaTopic topic,
+      String lang,
+      List<String> snippets,
+      QaContext ctx,
+      String sanitizedQuestion,
+      List<Turn> history,
+      PromptKind kind,
+      boolean financeCaution,
+      ThreadSubject subject) {
     List<Msg> messages = new ArrayList<>();
     messages.add(new Msg("system", system(topic, kind)));
     messages.add(
         new Msg(
-            "user", user(topic, lang, snippets, ctx, sanitizedQuestion, history, financeCaution)));
+            "user",
+            user(topic, lang, snippets, ctx, sanitizedQuestion, history, financeCaution, subject)));
     return new Prompt(List.copyOf(messages), kind.maxTokens());
   }
+
+  /**
+   * Header of the line that names the earlier question a follow-up points back at ("việc này", "con
+   * đường này"); never shown to the user ({@link AnswerFilter}).
+   */
+  public static final String THREAD = "MẠCH HỎI:";
+
+  /** Header of the founder framing line; never shown to the user ({@link AnswerFilter}). */
+  public static final String FOUNDER = "LÀM CHỦ:";
 
   /** Header of the life-stage verdict line; never shown to the user ({@link AnswerFilter}). */
   public static final String LIFE = "XU HƯỚNG CẢ ĐỜI:";
@@ -80,8 +116,8 @@ public final class PromptBuilder {
       return;
     }
     sb.append(
-            "HỘI THOẠI TRƯỚC (chỉ để hiểu câu hỏi mới nối tiếp điều gì; hãy trả lời câu hỏi mới từ"
-                + " các khối trên, đừng vì lượt trước mà trả về ")
+            "HỘI THOẠI TRƯỚC (chỉ để hiểu câu hỏi mới nối tiếp điều gì; hãy luận từ các khối trên"
+                + " về đúng việc con đang hỏi, đừng vì lượt trước mà trả về ")
         .append(NOT_ENOUGH)
         .append(" hay ")
         .append(OUT_OF_SCOPE)
@@ -107,7 +143,8 @@ public final class PromptBuilder {
       QaContext ctx,
       String question,
       List<Turn> history,
-      boolean financeCaution) {
+      boolean financeCaution,
+      ThreadSubject subject) {
     StringBuilder sb = new StringBuilder();
     sb.append("CHỦ ĐỀ: ").append(topic.labelVi()).append('\n');
     sb.append("NGÔN NGỮ: ").append(lang).append('\n');
@@ -147,6 +184,19 @@ public final class PromptBuilder {
                   + " lá số, không bàn mua bán, đầu tư hay cho vay cụ thể, và kết bằng đúng một câu"
                   + " ngắn rằng đây không phải lời khuyên đầu tư, chuyện tiền bạc lớn nên hỏi người"
                   + " có chuyên môn.\n");
+    }
+    if (subject.founder()) {
+      // prod 2026-12-13: a founder thread was answered as a job ("được trọng dụng")
+      sb.append(FOUNDER)
+          .append(
+              " câu hỏi về tự làm chủ, mở công ty hay kinh doanh riêng. Luận cung Quan Lộc như"
+                  + " đường tự làm chủ và gây dựng việc riêng, cung Tài Bạch như dòng tiền và vốn,"
+                  + " cung Nô Bộc như cộng sự, nhân sự và đối tác; nói rõ cả thuận lợi lẫn rủi ro"
+                  + " của người làm chủ. Không nói như người đi làm công (được trọng dụng, cấp"
+                  + " trên, thăng chức).\n");
+    }
+    if (subject.carries() && !history.isEmpty()) {
+      sb.append(THREAD).append(' ').append(flatten(subject.carried())).append('\n');
     }
     history(sb, history);
     sb.append("CÂU HỎI:\n").append(block(question));
@@ -321,11 +371,17 @@ public final class PromptBuilder {
   private static final String FOLLOW_UP_RULE =
       """
       12. Câu hỏi nối tiếp: khối "HỘI THOẠI TRƯỚC" ghi các câu con đã hỏi và lời ta đã đáp. \
-      Câu đầu tiên trả lời câu hỏi mới. Nếu câu hỏi mới so sánh hay nối tiếp câu trước (năm \
+      Câu đầu tiên trả lời câu hỏi mới. Các chữ "đây", "này", "việc này", "con đường này", \
+      "chuyện này", "việc đó" trong câu hỏi mới chỉ đúng điều con đã hỏi ở lượt trước (dòng \
+      "MẠCH HỎI" nếu có): câu đầu gọi đúng tên việc ấy và trả lời về chính việc ấy, không \
+      chuyển sang luận chung chủ đề. Nếu câu hỏi mới so sánh hay nối tiếp câu trước (năm \
       sau, năm sau nữa, kể thêm, còn gì nữa), câu đầu nói gọn trong một vế khác gì so với điều \
       ta đã nói, ví dụ "So với năm nay thuận lợi, năm sau tình duyên của con chững lại: ...". \
-      Sau đó chỉ nêu dữ kiện mới (sao, cung, năm, lời khuyên chưa nói); không nhắc lại câu, ý \
-      hay lời khuyên đã có trong "HỘI THOẠI TRƯỚC", kể cả bằng lời khác. Hết điều mới để nói \
+      Sau đó chỉ nêu dữ kiện mới (sao, cung, năm, lời khuyên chưa nói); không nhắc lại câu \
+      hay lời khuyên đã có trong "HỘI THOẠI TRƯỚC", kể cả bằng lời khác; gọi lại tên việc \
+      con đang hỏi thì được. Hỏi về sau, lâu dài hay về già thì dựa vào dòng "XU HƯỚNG CẢ \
+      ĐỜI" và các đại hạn trong khối "THỜI VẬN"; không có các dòng đó thì không nói về trung \
+      niên hay về già. Hết điều mới để nói \
       thì trả lời ngắn hơn, không kéo dài bằng điều cũ. Không tả lại tính cách Mệnh, cha mẹ hay \
       người thương đã tả, không nhắc lại lời khuyên tìm chuyên gia đã nói; mỗi lời đáp đọc \
       riêng vẫn hiểu được, không mở đầu bằng "điều đó", "sự ... đó" trỏ về câu trước.

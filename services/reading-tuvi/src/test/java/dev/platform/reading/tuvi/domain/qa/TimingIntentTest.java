@@ -233,4 +233,49 @@ class TimingIntentTest {
   void a_two_digit_follow_up_that_is_no_year_names_none(String q) {
     assertThat(TimingIntent.detectFollowUp(q, NOW).targetYears()).isEmpty();
   }
+
+  /** Prod 2026-12-13: "càng về sau ... có tốt không" read as no time scope at all. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Càng về sau thì việc này có tốt không",
+        "Sau này tôi có khá lên không",
+        "Về lâu dài con đường này có ổn không",
+        "Việc đó lâu dài có bền không",
+        "Về già tôi có an nhàn không",
+        "Cả đời tôi tiền bạc thế nào",
+        "Tương lai xa của tôi ra sao",
+        "ve sau co tot khong",
+        "ve lau dai co on khong"
+      })
+  void the_long_run_is_detected_without_a_year_or_timing(String q) {
+    TimingIntent intent = TimingIntent.detect(q, NOW);
+    assertThat(intent.longRange()).as(q).isTrue();
+    assertThat(intent.targetYears()).as(q).isEmpty();
+    assertThat(intent.timing()).as(q).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Năm sau tôi có nên mở công ty không",
+        "Kể thêm đi",
+        "Tháng nào trong năm đó tốt",
+        "Sang năm thì sao",
+        "Tôi có nên khởi nghiệp không"
+      })
+  void a_year_or_a_plain_follow_up_is_not_the_long_run(String q) {
+    assertThat(TimingIntent.detect(q, NOW).longRange()).as(q).isFalse();
+  }
+
+  @Test
+  void the_long_run_next_to_a_year_keeps_the_year() {
+    TimingIntent intent = TimingIntent.detect("Năm sau và về sau thì sao", NOW);
+    assertThat(intent.targetYears()).containsExactly(2027);
+    assertThat(intent.longRange()).isTrue();
+    assertThat(intent.withTiming())
+        .isEqualTo(new TimingIntent(true, List.of(2027), true))
+        .extracting(TimingIntent::timing)
+        .isEqualTo(true);
+  }
 }

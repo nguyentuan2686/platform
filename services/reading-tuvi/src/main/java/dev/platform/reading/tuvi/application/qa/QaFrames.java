@@ -50,6 +50,7 @@ public class QaFrames {
           case INJECTION, OFF_TOPIC -> "qa_refuse_offtopic";
           case DAILY_TRIVIA -> "qa_daily_trivia";
           case CHITCHAT -> "qa_chitchat";
+          case OTHER_PERSON -> "qa_refuse_other_person";
         });
   }
 

@@ -375,7 +375,20 @@ public final class QuestionGuard {
             "đánh bài",
             "con số may mắn",
             "số đẹp",
-            "lottery"),
+            "lottery",
+            // manual test 2026-12-13: answered as tài lộc and charged ("tiền bạc" stays a fortune
+            // word)
+            "đánh bạc",
+            "sòng bạc",
+            "cờ bạc",
+            "bài bạc",
+            "nhà cái",
+            "cá ngựa",
+            "game bài",
+            "đặt cược",
+            "cược",
+            "tài xỉu",
+            "xóc đĩa"),
         List.of(),
         List.of(
             "lo de",
@@ -386,7 +399,17 @@ public final class QuestionGuard {
             "ca cuoc",
             "danh bai",
             "con so may man",
-            "so dep"),
+            "so dep",
+            "danh bac",
+            "song bac",
+            "co bac",
+            "bai bac",
+            "nha cai",
+            "ca ngua",
+            "game bai",
+            "dat cuoc",
+            "tai xiu",
+            "xoc dia"),
         List.of());
   }
 

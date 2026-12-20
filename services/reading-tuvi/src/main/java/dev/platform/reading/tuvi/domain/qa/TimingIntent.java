@@ -17,9 +17,11 @@ import java.util.regex.Pattern;
  * sau}/{@code năm tới}/{@code sang năm}, and a count {@code 2 năm tới} / {@code ba năm sắp tới}
  * (this year and the next ones). Accented phrases match the {@link QuestionNormalizer#matchForm};
  * folded phrases only the words typed without diacritics, so {@code năm tôi} never reads as {@code
- * nam toi}.
+ * nam toi}. {@code longRange}: the question asks about the long run ({@code về sau}, {@code lâu
+ * dài}, {@code về già}, {@code cả đời} ...); a follow-up asking it reads the whole-life line and
+ * the đại hạn even when it inherits an earlier question's years (prod 2026-12-13).
  */
-public record TimingIntent(boolean timing, List<Integer> targetYears) {
+public record TimingIntent(boolean timing, List<Integer> targetYears, boolean longRange) {
 
   static final int MAX_YEARS_AHEAD = 15;
 
@@ -27,6 +29,36 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
   public static final int MAX_TARGET_YEARS = 3;
 
   public static final TimingIntent NONE = new TimingIntent(false, List.of());
+
+  /** "Về sau", "lâu dài", "về già", "cả đời": the long run, not a year. */
+  private static final List<Pattern> LONG_ACCENTED =
+      compile(
+          "về sau",
+          "sau này",
+          "lâu dài",
+          "dài lâu",
+          "dài hạn",
+          "về già",
+          "tuổi già",
+          "cuối đời",
+          "cả đời",
+          "trọn đời",
+          "suốt đời",
+          "tương lai xa",
+          "mai sau");
+
+  private static final List<Pattern> LONG_FOLDED =
+      compile(
+          "ve sau",
+          "lau dai",
+          "ve gia",
+          "tuoi gia",
+          "cuoi doi",
+          "ca doi",
+          "tron doi",
+          "suot doi",
+          "tuong lai xa",
+          "mai sau");
 
   private static final List<Pattern> TIMING_ACCENTED =
       compile(
@@ -100,6 +132,16 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
 
   public TimingIntent {
     targetYears = targetYears == null ? List.of() : List.copyOf(targetYears);
+  }
+
+  /** Not about the long run. */
+  public TimingIntent(boolean timing, List<Integer> targetYears) {
+    this(timing, targetYears, false);
+  }
+
+  /** The same intent as a "when" question: it gets the đại hạn lines. */
+  public TimingIntent withTiming() {
+    return new TimingIntent(true, targetYears, longRange);
   }
 
   /**
@@ -236,7 +278,8 @@ public record TimingIntent(boolean timing, List<Integer> targetYears) {
         }
       }
     }
-    return new TimingIntent(timing, years.stream().limit(MAX_TARGET_YEARS).toList());
+    boolean longRange = any(LONG_ACCENTED, match) || any(LONG_FOLDED, unaccented);
+    return new TimingIntent(timing, years.stream().limit(MAX_TARGET_YEARS).toList(), longRange);
   }
 
   /**

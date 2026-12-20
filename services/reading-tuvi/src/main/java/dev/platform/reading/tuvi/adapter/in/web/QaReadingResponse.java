@@ -27,8 +27,13 @@ public record QaReadingResponse(
     @JsonProperty("answer_source") String answerSource) {
 
   @JsonInclude(JsonInclude.Include.ALWAYS)
+  /** {@code topic}: the topic the message was read under (a follow-up may move to another). */
   public record Message(
-      int seq, String question, String answer, @JsonProperty("created_at") Instant createdAt) {
+      int seq,
+      String question,
+      String answer,
+      @JsonProperty("created_at") Instant createdAt,
+      String topic) {
 
     @Override
     public String toString() {
@@ -48,7 +53,14 @@ public record QaReadingResponse(
         d.notice(),
         d.disclaimer(),
         d.messages().stream()
-            .map(m -> new Message(m.seq(), m.question(), m.answer(), m.createdAt()))
+            .map(
+                m ->
+                    new Message(
+                        m.seq(),
+                        m.question(),
+                        m.answer(),
+                        m.createdAt(),
+                        (m.topic() == null ? d.topic() : m.topic()).name()))
             .toList(),
         d.answerSource() == null ? null : d.answerSource().wire());
   }
