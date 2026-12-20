@@ -27,8 +27,16 @@ public interface QaRepositoryPort {
   /** A message to insert; {@code promptEnc} may be null. */
   record NewMessage(int seq, UUID clientMessageId, byte[] questionEnc, byte[] promptEnc) {}
 
-  /** A reading with its number of follow-up messages. */
-  record Listed(QaReading reading, int followUps) {}
+  /**
+   * A reading with its number of follow-up messages and its encrypted first question (seq 0), for
+   * the history preview; {@code firstQuestionEnc} is null when not loaded.
+   */
+  record Listed(QaReading reading, int followUps, byte[] firstQuestionEnc) {
+
+    public Listed(QaReading reading, int followUps) {
+      this(reading, followUps, null);
+    }
+  }
 
   /** Inserts the reading and its first message; false when the reading id already exists. */
   boolean insert(QaReading reading, NewMessage first);

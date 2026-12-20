@@ -37,6 +37,16 @@ public final class TimingLines {
    * the next year (from {@code currentYear}) whose branch is the palace's branch.
    */
   public static List<String> lines(Chart chart, List<String> palaceKeys, int currentYear) {
+    return lines(chart, palaceKeys, currentYear, false);
+  }
+
+  /**
+   * As above; {@code longRange} (về lâu dài, về già) adds the next two đại hạn after the current
+   * one ("Đại hạn tiếp theo", "Đại hạn sau nữa"), with their stars and years, none starting past
+   * {@value #LAST_DECADE_FROM} (manual test 2026-12-13: only the current one was given).
+   */
+  public static List<String> lines(
+      Chart chart, List<String> palaceKeys, int currentYear, boolean longRange) {
     int birthYear = chart.lunarBirthYear();
     int age = currentYear - birthYear + 1;
     List<String> out = new ArrayList<>();
@@ -53,6 +63,19 @@ public final class TimingLines {
                         + stars(p)
                         + "; năm "
                         + range(birthYear, p.decade())));
+    if (longRange) {
+      List<String> labels = List.of("Đại hạn tiếp theo: cung ", "Đại hạn sau nữa: cung ");
+      List<Palace> next =
+          chart.palaces().stream()
+              .filter(p -> p.decade().from() > age && p.decade().from() <= LAST_DECADE_FROM)
+              .sorted(java.util.Comparator.comparingInt(p -> p.decade().from()))
+              .limit(labels.size())
+              .toList();
+      for (int i = 0; i < next.size(); i++) {
+        Palace p = next.get(i);
+        out.add(labels.get(i) + p.nameVi() + stars(p) + "; năm " + range(birthYear, p.decade()));
+      }
+    }
     for (String key : palaceKeys) {
       if (key.equals("Menh")) {
         continue;

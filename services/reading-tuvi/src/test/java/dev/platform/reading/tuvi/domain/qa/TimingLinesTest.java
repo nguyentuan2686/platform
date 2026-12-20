@@ -73,4 +73,28 @@ class TimingLinesTest {
     assertThat(TimingLines.flowYear("Si", 2026)).contains(2037);
     assertThat(TimingLines.flowYear("Nope", 2026)).isEmpty();
   }
+
+  /** Manual test 2026-12-13 (FB11): "về lâu dài" showed only the current đại hạn. */
+  @Test
+  void a_long_range_question_also_gets_the_next_two_decades() {
+    List<String> lines = TimingLines.lines(chart, List.of("Menh", "QuanLoc"), 2026, true);
+
+    assertThat(lines)
+        .contains(
+            "Đại hạn tiếp theo: cung Điền Trạch vô chính diệu; năm 2029–2038",
+            "Đại hạn sau nữa: cung Quan Lộc vô chính diệu; năm 2039–2048");
+    assertThat(lines.indexOf("Đại hạn tiếp theo: cung Điền Trạch vô chính diệu; năm 2029–2038"))
+        .isEqualTo(1);
+    // without the long run: only the current one
+    assertThat(TimingLines.lines(chart, List.of("Menh", "QuanLoc"), 2026, false))
+        .noneMatch(l -> l.startsWith("Đại hạn tiếp theo") || l.startsWith("Đại hạn sau nữa"));
+  }
+
+  @Test
+  void the_next_decades_stop_before_an_implausible_age() {
+    // 2076 is nominal age 83 (Tật Ách 76-85): the next one starts at 86, the one after at 96
+    List<String> lines = TimingLines.lines(chart, List.of("Menh"), 2076, true);
+    assertThat(lines).anyMatch(l -> l.startsWith("Đại hạn tiếp theo: cung Tài Bạch"));
+    assertThat(lines).noneMatch(l -> l.startsWith("Đại hạn sau nữa"));
+  }
 }

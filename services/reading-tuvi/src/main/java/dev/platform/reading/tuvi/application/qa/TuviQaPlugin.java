@@ -18,13 +18,18 @@ import dev.platform.reading.tuvi.application.Birth;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.ChartResult;
 import dev.platform.reading.tuvi.application.KnowledgePort;
+import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
+import dev.platform.reading.tuvi.application.UpstreamValidationException;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.qa.AnsweredTopic;
 import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
+import dev.platform.reading.tuvi.domain.qa.LifeStageGrounding;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
+import dev.platform.reading.tuvi.domain.qa.OtherPersonChart;
+import dev.platform.reading.tuvi.domain.qa.PassageRelevance;
 import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
 import dev.platform.reading.tuvi.domain.qa.PromptKind;
 import dev.platform.reading.tuvi.domain.qa.QaContext;
@@ -34,6 +39,7 @@ import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
 import dev.platform.reading.tuvi.domain.qa.StarGrounding;
 import dev.platform.reading.tuvi.domain.qa.ThreadRepeat;
+import dev.platform.reading.tuvi.domain.qa.ThreadSubject;
 import dev.platform.reading.tuvi.domain.qa.TimingIntent;
 import dev.platform.reading.tuvi.domain.qa.Trajectory;
 import dev.platform.reading.tuvi.domain.qa.TrajectoryTemplate;
@@ -121,6 +127,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
 
   @Override
   public Scope scope(String sanitized, String lang) {
+    // another person's chart or birth data is never read from the asker's chart (manual test
+    // 2026-12-13); decided before the chart, never charged
+    if (OtherPersonChart.asks(sanitized)) {
+      return new Scope("other_person", RefusalReason.OTHER_PERSON, false);
+    }
     QuestionScope.Decision decision = QuestionScope.decision(sanitized);
     RefusalReason refusal =
         switch (decision.scope()) {
@@ -152,6 +163,25 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     return true;
   }
 
+  /**
+   * The caller's chart hash for the free-quota view (profile, then chart-svc). A chart-svc outage
+   * leaves it out (logged): the view then shows the per-subject count, and a new free chat is still
+   * held to the per-chart limit when it is asked.
+   */
+  @Override
+  public Optional<String> chartHash(String bearer) {
+    Optional<Birth> birth = identity.profile(bearer);
+    if (birth.isEmpty()) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(charts.chart(birth.get()).chartHash());
+    } catch (UpstreamUnavailableException | UpstreamValidationException e) {
+      LOG.warn("qa free quota without chart error={}", e.getClass().getSimpleName());
+      return Optional.empty();
+    }
+  }
+
   @Override
   public Context<ChartContext> prepare(
       String bearer, String topicKey, String sanitized, String lang) {
@@ -179,6 +209,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     PromptKind promptKind =
         followUp ? PromptKind.FOLLOW_UP : kind == QaKind.PAID ? PromptKind.PAID : PromptKind.FREE;
     QaTopic topic = QaTopic.valueOf(topicKey);
+    TimingIntent own = context.facts().timing().intent();
     return build(
         context.facts().chart(),
         followUp
@@ -187,7 +218,13 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         topic,
         followUp ? withBareYears(context.facts(), sanitized, history) : sanitized,
         history,
-        promptKind);
+        promptKind,
+        followUp
+            ? ThreadSubject.of(sanitized, history.stream().map(Turn::question).toList())
+            : ThreadSubject.own(sanitized),
+        // "về sau", "lâu dài" that names no year: a follow-up (prod 2026-12-13) or a first question
+        // (manual test 2026-12-13) reads the whole-life line and the đại hạn
+        own.longRange() && !own.asksYears());
   }
 
   @Override
@@ -202,9 +239,14 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       if (StarGrounding.ungrounded(pass.cleaned(), promptText).isPresent()) {
         return new FilterResult.Reject("grounding");
       }
+      String user = prompt.messages().getLast().content();
+      // "trung niên", "về già" only with a whole-life line or material that says them (prod
+      // 2026-12-13)
+      if (LifeStageGrounding.ungrounded(pass.cleaned(), user).isPresent()) {
+        return new FilterResult.Reject("lifestage");
+      }
       // a follow-up must add to the thread, never say an earlier answer again (local test
       // 2026-12-08: a repeat wastes a paid or limited question)
-      String user = prompt.messages().getLast().content();
       List<String> earlier = ThreadRepeat.earlierAnswers(user);
       if (ThreadRepeat.repeated(pass.cleaned(), earlier).isPresent()) {
         return withoutRepeats(pass.cleaned(), earlier, prompt, limits);
@@ -269,23 +311,30 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     };
   }
 
-  /** Context, snippets (first hit per chain, at most 12 and 3,500 chars) and the prompt. */
+  /**
+   * Context, snippets (first hit per chain, at most 12 and 3,500 chars) and the prompt. Palaces and
+   * passages come from {@code subject}'s selection: a follow-up that only points back is read on
+   * the thread's subject. {@code longRange}: a follow-up about the long run also gets the
+   * whole-life line and the đại hạn, even with an earlier question's years.
+   */
   private PromptData build(
       ChartResult chart,
       Timing timing,
       QaTopic topic,
       String sanitized,
       List<Turn> history,
-      PromptKind kind) {
+      PromptKind kind,
+      ThreadSubject subject,
+      boolean longRange) {
     QaContext ctx =
         QaContextBuilder.build(
             chart.chart(),
             timing.layers(),
             topic,
-            QuestionNormalizer.normalize(sanitized),
-            timing.intent(),
+            QuestionNormalizer.normalize(subject.selection()),
+            longRange ? timing.intent().withTiming() : timing.intent(),
             timing.currentYear());
-    ctx = worded(ctx, topic);
+    ctx = worded(ctx, topic, subject.founder());
     if (timing.inherited()) {
       // the earlier question's years and verdicts as background: this question asks none
       ctx =
@@ -299,10 +348,10 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
               List.of(),
               "");
     }
-    if (ctx.askedYears().isEmpty() && !timing.inherited()) {
+    if (ctx.askedYears().isEmpty() && (!timing.inherited() || longRange)) {
       ctx = ctx.withLifeLine(lifeLine(chart, topic));
     }
-    boolean caution = QuestionGuard.financeCaution(sanitized);
+    boolean caution = QuestionGuard.financeCaution(subject.selection());
     boolean keepMenh = SELF.equals(QuestionIntent.detect(sanitized).primary());
     List<String> snippets = new ArrayList<>();
     List<String> keys = new ArrayList<>();
@@ -320,8 +369,9 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       }
     }
     // each year's Tứ Hóa on the topic's palaces first, labelled with the year it belongs to
+    // a "kể thêm" turn does not say the year passages of the thread again
     years:
-    for (YearFact y : ctx.years()) {
+    for (YearFact y : subject.more() > 0 ? List.<YearFact>of() : ctx.years()) {
       for (YearSource src : yearSources(y)) {
         if (keys.contains(src.key().value())) {
           continue;
@@ -340,14 +390,21 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         keys.add(src.key().value());
       }
     }
+    // only the topic's palaces ground the answer (PassageRelevance); a "kể thêm" turn skips the
+    // passages the thread already had: the n-th one reads the n-th next hit of each chain
+    boolean personal = keepMenh || ctx.facts().size() == 1;
     chains:
     for (List<KnowledgeKey> chain : ctx.lookupChains()) {
       if (snippets.size() >= MAX_SNIPPETS) {
         break;
       }
-      for (KnowledgeKey key : chain) {
+      int skip = subject.more();
+      for (KnowledgeKey key : PassageRelevance.relevant(chain, personal)) {
         Optional<String> text = knowledge.find(key, LANG);
         if (text.isEmpty()) {
+          continue;
+        }
+        if (skip-- > 0) {
           continue;
         }
         if (!keys.contains(key.value())) {
@@ -363,7 +420,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       }
     }
     Prompt prompt =
-        PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind, caution);
+        PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind, caution, subject);
     Fallback fallback =
         kind == PromptKind.FOLLOW_UP
             ? null
@@ -427,7 +484,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
           continue;
         }
         boolean hit = false;
-        for (KnowledgeKey key : chain) {
+        for (KnowledgeKey key : keepMenh ? chain : PassageRelevance.withoutGeneric(chain)) {
           Optional<String> text = knowledge.find(key, LANG);
           if (text.isEmpty()) {
             continue;
@@ -551,7 +608,7 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
    * fact plus the frame {@code verdict_reason_<code>}. Without a served frame the computed wording
    * stays (topic and level word, the bare fact).
    */
-  private QaContext worded(QaContext ctx, QaTopic topic) {
+  private QaContext worded(QaContext ctx, QaTopic topic, boolean founder) {
     if (ctx.years().stream().allMatch(y -> y.verdict() == null)) {
       return ctx;
     }
@@ -566,7 +623,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       Optional<String> situated =
           v.situation().isEmpty() ? Optional.empty() : frameText(generic + "_" + v.situation());
       String outcome =
-          situated.or(() -> frameText(generic)).map(TuviQaPlugin::clause).orElse(y.outcomeVi());
+          founderWording(topic, founder, generic)
+              .or(() -> situated)
+              .or(() -> frameText(generic))
+              .map(TuviQaPlugin::clause)
+              .orElse(y.outcomeVi());
       List<String> reasons = new ArrayList<>();
       for (YearlyVerdict.Reason r : v.reasons()) {
         reasons.add(
@@ -584,6 +645,15 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         ctx.timing(),
         ctx.palaceChains(),
         ctx.askedYears());
+  }
+
+  /**
+   * A founder's Sự nghiệp year in business words ({@code verdict_sunghiep_<level>_lamchu}): the
+   * generic line speaks of a job ("công việc giữ nhịp đều"; manual test 2026-12-13). Empty for
+   * other topics, a job question, or when the frame is not served.
+   */
+  private Optional<String> founderWording(QaTopic topic, boolean founder, String generic) {
+    return founder && topic == QaTopic.SuNghiep ? frameText(generic + "_lamchu") : Optional.empty();
   }
 
   /** A frame's text, if one is served (drafts only with the preview switch). */

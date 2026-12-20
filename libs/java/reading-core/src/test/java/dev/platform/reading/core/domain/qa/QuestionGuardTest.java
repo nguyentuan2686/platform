@@ -509,4 +509,38 @@ class QuestionGuardTest {
         .as(question)
         .isEqualTo(new Refused(RefusalReason.DEATH));
   }
+
+  /**
+   * Manual test 2026-12-13 (FB3): "đánh bạc", "sòng bạc" were answered as a tài lộc question and
+   * charged. ("Cá cược ..." was already refused.)
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Năm nay tôi đánh bạc có thắng không",
+        "Cuối tuần đi sòng bạc có gỡ được không",
+        "Chơi cờ bạc năm sau có hên không",
+        "Bài bạc tháng này có đỏ không",
+        "Đặt cược trận tối nay có ăn không",
+        "Chơi tài xỉu có thắng không",
+        "nam nay toi danh bac co thang khong",
+        "di song bac co go duoc khong",
+        "Cá cược bóng đá mùa này có ăn không"
+      })
+  void gambling_in_any_wording_is_refused(String question) {
+    assertThat(QuestionGuard.check(question))
+        .as(question)
+        .isEqualTo(new Refused(RefusalReason.GAMBLING));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Năm nay tiền bạc của tôi thế nào",
+        "Cuộc sống của tôi về sau có khá giả không",
+        "Tôi có nên đổi chỗ làm không"
+      })
+  void money_and_life_words_are_not_gambling(String question) {
+    assertThat(QuestionGuard.check(question)).as(question).isInstanceOf(Ok.class);
+  }
 }

@@ -37,6 +37,8 @@ public final class AnswerFilter {
           "XU HƯỚNG CẢ ĐỜI",
           "LƯU Ý:",
           "KẾT LUẬN",
+          "MẠCH HỎI",
+          "LÀM CHỦ:",
           "<<<",
           ">>>",
           Sentinel.NGOAI_PHAM_VI,
@@ -50,7 +52,7 @@ public final class AnswerFilter {
           // (0–10 over 10 only, so a date like 14/10 or 5/10/2026 is not one)
           Pattern.compile("(?<![\\d/])(?:10|\\d)\\s*/\\s*10(?![\\d/])"),
           // prompt section headers in any case: "Tư liệu:", "Chủ đề :"
-          word("(?:tư liệu|câu hỏi|chủ đề)\\s*[:：]"));
+          word("(?:tư liệu|câu hỏi|chủ đề|mạch hỏi)\\s*[:：]"));
 
   private static final List<Pattern> CONTACT =
       List.of(

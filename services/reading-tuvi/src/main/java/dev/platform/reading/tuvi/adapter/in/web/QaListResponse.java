@@ -1,12 +1,16 @@
 package dev.platform.reading.tuvi.adapter.in.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.platform.reading.tuvi.application.qa.ReadingSummary;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Body of {@code GET /tuvi/qa/readings}: newest 50. */
+/**
+ * Body of {@code GET /tuvi/qa/readings}: newest 50. {@code question_preview} (left out when
+ * unknown) is the start of the owner's own question; {@code refused} marks a declined question.
+ */
 public record QaListResponse(List<Item> readings) {
 
   public record Item(
@@ -15,7 +19,16 @@ public record QaListResponse(List<Item> readings) {
       String topic,
       String status,
       @JsonProperty("created_at") Instant createdAt,
-      @JsonProperty("follow_ups_left") int followUpsLeft) {}
+      @JsonProperty("follow_ups_left") int followUpsLeft,
+      @JsonProperty("question_preview") @JsonInclude(JsonInclude.Include.NON_EMPTY)
+          String questionPreview,
+      boolean refused) {
+
+    @Override
+    public String toString() {
+      return "Item[readingId=" + readingId + "]";
+    }
+  }
 
   static QaListResponse from(List<ReadingSummary> list) {
     return new QaListResponse(
@@ -28,7 +41,14 @@ public record QaListResponse(List<Item> readings) {
                         s.topic().name(),
                         s.status().name(),
                         s.createdAt(),
-                        s.followUpsLeft()))
+                        s.followUpsLeft(),
+                        s.questionPreview(),
+                        s.refused()))
             .toList());
+  }
+
+  @Override
+  public String toString() {
+    return "QaListResponse[size=" + readings.size() + "]";
   }
 }

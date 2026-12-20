@@ -143,6 +143,7 @@ class KnowledgeQualityTest {
             "qa_refuse_death",
             "qa_refuse_selfharm",
             "qa_refuse_ritual",
+            "qa_refuse_other_person",
             "qa_refuse_offtopic",
             "qa_insufficient",
             "qa_queued",
@@ -214,7 +215,7 @@ class KnowledgeQualityTest {
     // checks for it); a tình duyên one speaks to both the paired and the single (status unknown)
     java.util.regex.Pattern outcome =
         java.util.regex.Pattern.compile(
-            "verdict_([a-z]+)_(rat_thuan|thuan|binh|trac_tro|nhieu_trac_tro)(?:_(daohoa|ky|loc))?");
+            "verdict_([a-z]+)_(rat_thuan|thuan|binh|trac_tro|nhieu_trac_tro)(?:_(daohoa|ky|loc|lamchu))?");
     for (JsonNode r : verdict) {
       String id = r.get("key").stringValue().substring("tuvi:frame=".length());
       if (id.startsWith("verdict_reason_")) {

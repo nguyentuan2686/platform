@@ -554,9 +554,12 @@ public class JdbcQaRepository implements QaRepositoryPort {
         "select "
             + READING_COLUMNS
             + ", (select count(*) from qa_message m where m.reading_id = r.id and m.seq > 0)"
-            + " as follow_ups from qa_reading r where subject_id = ?"
+            + " as follow_ups, (select m.question_enc from qa_message m where m.reading_id = r.id"
+            + " and m.seq = 0) as first_question_enc from qa_reading r where subject_id = ?"
             + " order by created_at desc limit ?",
-        (rs, n) -> new Listed(READING.mapRow(rs, n), rs.getInt("follow_ups")),
+        (rs, n) ->
+            new Listed(
+                READING.mapRow(rs, n), rs.getInt("follow_ups"), rs.getBytes("first_question_enc")),
         subjectId,
         limit);
   }

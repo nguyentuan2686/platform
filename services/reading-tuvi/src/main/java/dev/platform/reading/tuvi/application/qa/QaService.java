@@ -144,7 +144,9 @@ public class QaService {
                     QaTopic.valueOf(row.topicKey()),
                     row.status(),
                     row.createdAt(),
-                    row.followUpsLeft()))
+                    row.followUpsLeft(),
+                    row.questionPreview(),
+                    row.refused()))
         .toList();
   }
 
@@ -152,7 +154,14 @@ public class QaService {
     var row = pipeline.get(bearer, readingId);
     var messages =
         row.messages().stream()
-            .map(m -> new ReadingDetail.Message(m.seq(), m.question(), m.answer(), m.createdAt()))
+            .map(
+                m ->
+                    new ReadingDetail.Message(
+                        m.seq(),
+                        m.question(),
+                        m.answer(),
+                        m.createdAt(),
+                        m.topicKey() == null ? null : QaTopic.valueOf(m.topicKey())))
             .toList();
     return new ReadingDetail(
         row.readingId(),
