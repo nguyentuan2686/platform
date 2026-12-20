@@ -2,11 +2,14 @@ package dev.platform.reading.tuvi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.SafetyLexicon;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -439,25 +442,28 @@ class KnowledgeQualityTest {
   /**
    * Folk age omens (spec age-omens): original copy cited as {@code original:folk}, each line names
    * the folk way of reading ages ("dân gian"), never the tử vi book, and carries no fear-selling,
-   * no number (no age, no year) and no book citation; plus every content rule.
+   * no number (no age, no year) and no book citation; plus every content rule. Each line calls the
+   * reader "con" and is year-neutral (never "năm nay"): a multi-year question puts one line under
+   * each year.
    */
   @Test
   void folk_texts_say_dan_gian_and_pass_the_content_rules() throws IOException {
     List<JsonNode> records = read(KNOWLEDGE.resolve("folk.vi.jsonl"));
     assertThat(records).hasSize(36);
+    Pattern address = Pattern.compile("(?<!\\p{L})con(?!\\p{L})");
     for (JsonNode r : records) {
       String key = r.get("key").stringValue();
       String content = r.get("content").stringValue();
       String canonical =
-          dev.platform.reading.core.domain.qa.SafetyLexicon.canonicalTones(
-              java.text.Normalizer.normalize(content, java.text.Normalizer.Form.NFC)
-                  .toLowerCase(java.util.Locale.ROOT));
-      assertThat(canonical).as(key).contains("dân gian");
+          SafetyLexicon.canonicalTones(
+              Normalizer.normalize(content, Normalizer.Form.NFC).toLowerCase(Locale.ROOT));
+      assertThat(canonical).as(key).contains("dân gian").doesNotContain("năm nay");
+      assertThat(address.matcher(canonical).find()).as("con in %s", key).isTrue();
       assertThat(content).as(key).doesNotContainPattern("\\d");
-      for (Pattern p : dev.platform.reading.core.domain.qa.SafetyLexicon.FEAR) {
+      for (Pattern p : SafetyLexicon.FEAR) {
         assertThat(p.matcher(canonical).find()).as("fear %s in %s", p, key).isFalse();
       }
-      for (Pattern p : dev.platform.reading.core.domain.qa.SafetyLexicon.CITATION) {
+      for (Pattern p : SafetyLexicon.CITATION) {
         assertThat(p.matcher(canonical).find()).as("citation %s in %s", p, key).isFalse();
       }
     }

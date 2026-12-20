@@ -43,6 +43,27 @@ class FolkTextsTest {
   }
 
   @Test
+  void an_approved_omen_is_not_served_while_the_intro_gate_is_closed() {
+    // a partial flip in the DB (admin console) must not leak a line past the gate
+    Map<String, String> approved = new HashMap<>();
+    approved.put("tuvi:folk=TamTai:pos=Giua", "TT giữa");
+    approved.put("tuvi:folk=ThaiTue:rel=Xung", "xung");
+    approved.put("tuvi:folk=Sao:name=KeDo", "Kế Đô");
+    approved.put("tuvi:folk=Han:name=NguMo", "Ngũ Mộ");
+    approved.put("tuvi:folk=KimLau:kind=LucSuc", "Lục Súc");
+    approved.put("tuvi:folk=HoangOc:cung=TamDiaSat", "Tam Địa Sát");
+    FolkTexts texts = new FolkTexts(knowledge(approved));
+
+    assertThat(texts.enabled()).isFalse();
+    assertThat(texts.tamTai(TamTai.Position.GIUA)).isEmpty();
+    assertThat(texts.thaiTue(ThaiTueRelation.XUNG)).isEmpty();
+    assertThat(texts.sao(CuuDieu.KE_DO)).isEmpty();
+    assertThat(texts.han(BatHan.NGU_MO)).isEmpty();
+    assertThat(texts.kimLau(KimLau.LUC_SUC)).isEmpty();
+    assertThat(texts.hoangOc(HoangOc.TAM_DIA_SAT)).isEmpty();
+  }
+
+  @Test
   void with_an_approved_intro_it_is_on_and_reads_each_omen_by_its_key() {
     Map<String, String> approved = new HashMap<>();
     approved.put("tuvi:folk=Intro", "Mở");

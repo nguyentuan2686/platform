@@ -37,27 +37,35 @@ public class FolkTexts {
   }
 
   public Optional<String> tamTai(TamTai.Position position) {
-    return find(KnowledgeKey.folk(position));
+    return omen(KnowledgeKey.folk(position));
   }
 
   public Optional<String> thaiTue(ThaiTueRelation relation) {
-    return find(KnowledgeKey.folk(relation));
+    return omen(KnowledgeKey.folk(relation));
   }
 
   public Optional<String> sao(CuuDieu star) {
-    return find(KnowledgeKey.folk(star));
+    return omen(KnowledgeKey.folk(star));
   }
 
   public Optional<String> han(BatHan han) {
-    return find(KnowledgeKey.folk(han));
+    return omen(KnowledgeKey.folk(han));
   }
 
   public Optional<String> kimLau(KimLau kimLau) {
-    return find(KnowledgeKey.folk(kimLau));
+    return omen(KnowledgeKey.folk(kimLau));
   }
 
   public Optional<String> hoangOc(HoangOc cung) {
-    return find(KnowledgeKey.folk(cung));
+    return omen(KnowledgeKey.folk(cung));
+  }
+
+  /**
+   * An omen line, only while the gate is open: a record approved on its own (a partial flip in the
+   * store) is never served past a draft Intro.
+   */
+  private Optional<String> omen(KnowledgeKey key) {
+    return enabled() ? find(key) : Optional.empty();
   }
 
   private Optional<String> find(KnowledgeKey key) {
