@@ -36,7 +36,8 @@ public class InternalCreditController {
             request.accountId(),
             request.readingId(),
             request.topic(),
-            site == null ? null : SiteResolver.of(site));
+            site == null ? null : SiteResolver.of(site),
+            request.relativeId());
     return new ConsumeResponse(result.source(), result.creditsLeft());
   }
 

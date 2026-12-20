@@ -7,6 +7,6 @@ public sealed interface ConsumeDecision {
 
   record Use(CreditSource source, UUID passId) implements ConsumeDecision {}
 
-  /** {@code reason} is {@code no_credits} or {@code daily_cap}. */
+  /** {@code reason} is {@code no_credits}, {@code family_pass_required} or {@code daily_cap}. */
   record Denied(String reason) implements ConsumeDecision {}
 }
