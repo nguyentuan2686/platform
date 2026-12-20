@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Sage } from "@/components/Sage";
 import { FollowUpBox } from "@/components/FollowUpBox";
-import { QaLive, QaResult, type ChoiceActions, type RelativeOption } from "@/components/QaResult";
+import { AS_SELF, QaLive, QaResult, type ChoiceActions, type RelativeOption } from "@/components/QaResult";
 import { TopicGrid } from "@/components/TopicGrid";
 import { SETTLED, useQaStream, type QaView } from "@/components/useQaStream";
 import { ADMIN_BALANCE } from "@/lib/adminBalance";
@@ -72,7 +72,17 @@ type Whose = { relativeId: string } | { asSelf: true } | { auto: true };
 type ReadOnRelative = { label: string; relation: Relation };
 
 /** One asked question on the page; `view` is kept once a newer question takes the live stream. */
-type Thread = { id: string; question: string; kind: QaKind; chip: Topic; relative: ReadOnRelative | null; view?: QaView };
+/** `origin`: the kind the visitor first chose for this question; `explicit`: asked with a relative's id. */
+type Thread = {
+  id: string;
+  question: string;
+  kind: QaKind;
+  chip: Topic;
+  relative: ReadOnRelative | null;
+  origin: QaKind;
+  explicit: boolean;
+  view?: QaView;
+};
 
 const isTopic = (t: string): t is Topic => TOPICS.some((x) => x.code === t);
 const whoseKey = (w: Whose) => ("relativeId" in w ? w.relativeId : "asSelf" in w ? "self" : "auto");
@@ -180,23 +190,39 @@ export function QaAsk({
     if (needsConsent && !consent) next.consent = "Con cần đồng ý trước khi hỏi.";
     setErrors(next);
     if (Object.keys(next).length > 0 || !topic) return;
-    await ask(kind, topic, q, picked ? { relativeId: picked.id } : { auto: true }, picked);
+    await ask(kind, topic, q, picked ? { relativeId: picked.id } : { auto: true }, picked, { origin: kind, explicit: picked !== null });
   }
 
   /** A `choice` answered: the same question again, on the chosen chart. */
   function chosen(t: Thread): ChoiceActions {
+    const paid = unlimited ? `Hỏi (${ADMIN_BALANCE})` : payLabel;
+    // a paid first ask (e.g. "Dùng gói Gia đình") on an account that cannot pay for its own chart falls back to free
+    const self: QaKind = t.origin === "PAID" && canPay ? "PAID" : "FREE";
     return {
       isGuest,
       family,
       relatives,
-      onAsSelf: () => void ask(t.kind, t.chip, t.question, { asSelf: true }, null),
+      // an explicit relative ask that still needs the pass: the page's `family` is stale, never re-send it
+      explicit: t.explicit,
+      // the asker's own chart is asked as the visitor first asked (FREE stays FREE); a paid one names what pays
+      selfLabel: self === "PAID" ? `${AS_SELF} (${paid})` : AS_SELF,
+      onAsSelf: () => void ask(self, t.chip, t.question, { asSelf: true }, null, { origin: self, explicit: false }),
       // a relative is only ever asked PAID: a free question is the asker's own (free_self_only)
-      onRelative: (r) => void ask("PAID", t.chip, t.question, { relativeId: r.id }, r.relation ? { label: r.label, relation: r.relation } : null),
+      onRelative: (r) =>
+        void ask("PAID", t.chip, t.question, { relativeId: r.id }, r.relation ? { label: r.label, relation: r.relation } : null, {
+          origin: t.origin,
+          explicit: true,
+        }),
       remember: () => rememberQuestion({ topic: t.chip, question: t.question }),
     };
   }
 
-  async function ask(kind: QaKind, topic: Topic, q: string, whose: Whose, relative: ReadOnRelative | null) {
+  /**
+   * `how.origin`: the kind of the button the visitor pressed first for this question (kept through a
+   * choice, so "Hỏi theo lá số của tôi" never turns a free question into a paid one); `how.explicit`:
+   * this attempt names a relative by id.
+   */
+  async function ask(kind: QaKind, topic: Topic, q: string, whose: Whose, relative: ReadOnRelative | null, how: { origin: QaKind; explicit: boolean }) {
     // One id per distinct question: a retry replays the stored outcome, never a second charge.
     const key = `${kind}|${topic}|${q}|${whoseKey(whose)}`;
     const same = reading.current?.key === key;
@@ -207,7 +233,7 @@ export function QaAsk({
     }
     const id = same && reading.current ? reading.current.id : newUuid();
     reading.current = { key, id };
-    const asked: Thread = { id, question: q, kind, chip: topic, relative };
+    const asked: Thread = { id, question: q, kind, chip: topic, relative, origin: how.origin, explicit: how.explicit };
     setThreads((ts) => {
       const last = ts.at(-1);
       if (last?.id === id) return [...ts.slice(0, -1), asked]; // a retry of the same question

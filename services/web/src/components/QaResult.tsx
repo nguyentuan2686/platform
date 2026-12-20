@@ -29,6 +29,10 @@ export type ChoiceActions = {
   /** An active family pass (entitlements feature `family`): a relative is asked PAID right away. */
   family: boolean;
   relatives: RelativeOption[];
+  /** This attempt already named a relative by id: a `need_family_pass` now means the pass is gone (buy link, no re-send). */
+  explicit: boolean;
+  /** The asker's-own-chart button: "Hỏi theo lá số của tôi", naming what pays when it is a paid ask. */
+  selfLabel: string;
   onAsSelf: () => void;
   onRelative: (r: { id: string; label: string; relation: Relation | null }) => void;
   remember: () => void;
@@ -41,7 +45,7 @@ export type ChoiceActions = {
  * ask that relative with the pass. Every kind offers the asker's own chart.
  */
 function ChoicePanel({ choice, actions }: { choice: QaChoice; actions: ChoiceActions }) {
-  const { isGuest, family, relatives, onAsSelf, onRelative, remember } = actions;
+  const { isGuest, family, relatives, explicit, selfLabel, onAsSelf, onRelative, remember } = actions;
   const known = (o: { id: string; label: string }) => {
     const r = relatives.find((x) => x.id === o.id);
     return { id: o.id, label: r?.label ?? o.label, relation: r?.relation ?? choice.relation };
@@ -49,13 +53,14 @@ function ChoicePanel({ choice, actions }: { choice: QaChoice; actions: ChoiceAct
   const nameOf = (o: { label: string; relation: Relation | null }) => (o.relation ? relativeName({ label: o.label, relation: o.relation }) : o.label);
   const self = (
     <button type="button" className="btn btn-ghost" onClick={onAsSelf}>
-      {AS_SELF}
+      {selfLabel}
     </button>
   );
   const one = choice.options[0] ? known(choice.options[0]) : null;
-  const withPass = choice.kind === "need_family_pass" && family && !isGuest && one;
+  // the pass is there and the question was asked free (auto): offer it; after an explicit relative ask the page's `family` is stale
+  const withPass = choice.kind === "need_family_pass" && family && !explicit && !isGuest && one;
   return (
-    <section className="qa-choice" aria-label="Hỏi cho ai">
+    <section className="qa-choice" aria-label="Chọn lá số để luận">
       <p>{withPass ? `Con đã có gói Gia đình: ta luận theo lá số riêng của ${nameOf(one)}, hoặc theo lá số của chính con.` : choice.text}</p>
       <div className="qa-choice-actions">
         {choice.kind === "need_relative" &&

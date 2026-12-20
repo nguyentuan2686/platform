@@ -22,6 +22,13 @@ describe("legal pages", () => {
     for (const s of ["ngày giờ sinh", "AES", "90 ngày", "ẩn danh", "nước ngoài", "xóa"]) expect(t).toContain(s);
   });
 
+  it("privacy covers saved relatives: what is kept, for this account only, how to delete, and the lock", () => {
+    const t = textOf(<Privacy />);
+    for (const s of ["Người thân bạn lưu", "chỉ dùng để lập lá số và luận giải cho chính tài khoản của bạn", "nút “Xóa”", "xóa cùng tài khoản", "tên gọi bạn đặt"]) {
+      expect(t).toContain(s);
+    }
+  });
+
   it("privacy says the operator may read Q&A without the birth data, and ratings go with the chat", () => {
     const t = textOf(<Privacy />);
     for (const s of ["người vận hành", "không kèm ngày giờ sinh", "chất lượng", "đánh giá", "bị xóa cùng"]) {
@@ -50,7 +57,7 @@ describe("legal pages", () => {
 describe("data deletion (Meta requires it for Facebook Login)", () => {
   it("explains deleting the chart, history, links and the account, and removing the Facebook app", () => {
     const t = textOf(<DataDeletion />);
-    for (const s of ["Xóa lá số", "lịch sử", "Gỡ liên kết", "Xóa cả tài khoản", "Ứng dụng và trang web", "30 ngày"]) {
+    for (const s of ["Xóa lá số", "lịch sử", "Gỡ liên kết", "Xóa cả tài khoản", "Ứng dụng và trang web", "30 ngày", "Người thân", "người thân đã lưu (kể cả người đã khóa)"]) {
       expect(t).toContain(s);
     }
   });

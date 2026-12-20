@@ -158,7 +158,7 @@ test("ask about a relative: detected in the question, added from the ask page, t
   await expect(who).toHaveValue("");
   await askOn(page, "Con trai em năm nay học hành thế nào?", /^Hỏi miễn phí/);
   await expect(page.getByText("Muốn ta luận theo lá số riêng của Bin, con cần có gói Gia đình.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Mua gói Gia đình" })).toHaveAttribute("href", "/vi/mua");
+  await expect(page.getByRole("link", { name: "Mua gói Gia đình" })).toHaveAttribute("href", "/vi/mua#gia-dinh");
   await page.getByRole("button", { name: "Hỏi theo lá số của tôi" }).click();
   await expect(page.getByText(AI)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/^Luận theo lá số của/)).toHaveCount(0); // the asker's own chart
@@ -183,6 +183,11 @@ test("ask about a relative: detected in the question, added from the ask page, t
   await page.getByLabel("Hỏi cho").selectOption({ label: "Bin (Con trai)" });
   await expect(page.getByText("Hỏi theo lá số riêng của Bin cần gói Gia đình")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Hỏi miễn phí/ })).toHaveCount(0);
+  // "Mua gói Gia đình" lands on the family packs, the first one chosen (never 5 lượt or the year pass).
+  await page.locator(".qa-family").getByRole("link", { name: "Mua gói Gia đình" }).click();
+  await page.waitForURL((u) => u.pathname === "/vi/mua" && u.hash === "#gia-dinh");
+  await expect(page.getByRole("radio", { name: /^Gia đình tháng/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Thanh toán 89.000đ" })).toBeVisible();
 
   // 4. With Gia đình năm, from Bin's chart: asked PAID on his chart, said over the answer, in the history.
   await buyFamily(page);

@@ -32,3 +32,25 @@ describe("PackPicker", () => {
     expect(screen.getByRole("link", { name: "Chính sách hoàn tiền" }).getAttribute("href")).toBe("/vi/hoan-tien");
   });
 });
+
+describe("PackPicker: /vi/mua#gia-dinh", () => {
+  const WITH_FAMILY: Pack[] = [
+    ...PACKS,
+    { code: "FAMILY_MONTH", title: "Gia đình tháng", hint: "30 ngày", price: "89.000đ" },
+    { code: "FAMILY_YEAR", title: "Gia đình năm", hint: "365 ngày", price: "699.000đ" },
+  ];
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("anchors the first family card and preselects it when the link carries #gia-dinh", () => {
+    window.history.replaceState(null, "", "/vi/mua#gia-dinh");
+    const { container } = render(<PackPicker packs={WITH_FAMILY} />);
+    expect(container.querySelector("#gia-dinh")?.textContent).toContain("Gia đình tháng");
+    expect((screen.getByRole("radio", { name: /^Gia đình tháng/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Thanh toán 89.000đ" })).toBeTruthy();
+  });
+
+  it("keeps 5 lượt without the hash", () => {
+    render(<PackPicker packs={WITH_FAMILY} />);
+    expect((screen.getByRole("radio", { name: /^5 lượt/ }) as HTMLInputElement).checked).toBe(true);
+  });
+});

@@ -325,6 +325,7 @@
     <thead><tr><th>Người dùng làm</th><th>Ở đâu</th><th>Lời gọi</th></tr></thead>
     <tbody>
       <tr><td>Xóa lá số (và mọi câu đã hỏi)</td><td><code>/vi/tai-khoan</code>, nút "Xóa lá số" (phải xác nhận)</td><td>reading-tuvi <code>DELETE /tuvi/qa/readings</code>, rồi identity <code>DELETE /me/profile</code> (link chia sẻ mất theo), rồi về <code>/vi</code></td></tr>
+      <tr><td>Xóa một người thân</td><td><code>/vi/tai-khoan</code>, nút "Xóa" ở thẻ người thân (phải xác nhận); không có khi người đó đã khóa sau câu hỏi đầu tiên</td><td>identity <code>DELETE /me/relatives/{id}</code> (409 <code>relative_locked</code> khi đã khóa). "Xóa lá số" không xóa người thân; người đã khóa chỉ mất khi xóa cả tài khoản (<code>relative_profile</code> xóa theo <code>account</code>, ON DELETE CASCADE)</td></tr>
       <tr><td>Xóa lịch sử hỏi</td><td><code>/vi/lich-su</code></td><td>reading-tuvi <code>DELETE /tuvi/qa/readings</code> (id của câu PAID giữ lại dạng "bia mộ" trong <code>qa_deleted_reading</code> để không dùng lại id)</td></tr>
       <tr><td>Tắt chia sẻ</td><td>trang lá số</td><td>identity <code>DELETE /me/profile/share</code></td></tr>
       <tr><td>Gỡ liên kết Google/Facebook</td><td><code>/vi/tai-khoan</code></td><td>identity <code>DELETE /me/identities/{provider}</code></td></tr>

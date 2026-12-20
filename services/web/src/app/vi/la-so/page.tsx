@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { degradeOrThrow } from "@/lib/degrade";
 import { getProfile, getRelative, getShare, listRelatives, type Relative, type ShareLink } from "@/lib/identity";
+import { FAMILY_BUY } from "@/lib/qaText";
 import { relativeName } from "@/lib/relatives";
 import { shareUrl, summaryLine } from "@/lib/shareText";
 import { getViewer } from "@/lib/session";
@@ -136,7 +137,7 @@ export default async function ChartPage({ searchParams }: { searchParams?: Searc
           {relative
             ? !family && (
                 <p className="inline-cta">
-                  <Link href="/vi/mua">Hỏi thầy theo lá số riêng của {relative.label} với gói Gia đình.</Link>
+                  <Link href={FAMILY_BUY.href}>Hỏi thầy theo lá số riêng của {relative.label} với gói Gia đình.</Link>
                 </p>
               )
             : !hasPass && (

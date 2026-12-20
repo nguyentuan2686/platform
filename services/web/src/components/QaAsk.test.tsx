@@ -724,7 +724,7 @@ describe("QaAsk: asking about a saved relative", () => {
     expect(screen.queryByRole("button", { name: "Dùng gói Gia đình" })).toBeNull();
     fill();
     const buy = screen.getByRole("link", { name: "Mua gói Gia đình" });
-    expect(buy.getAttribute("href")).toBe("/vi/mua");
+    expect(buy.getAttribute("href")).toBe("/vi/mua#gia-dinh");
     fireEvent.click(buy);
     expect(JSON.parse(sessionStorage.getItem("tv_qa_pending") ?? "null")).toEqual({ topic: "SuNghiep", question: QUESTION });
   });
@@ -795,8 +795,58 @@ describe("QaAsk: asking about a saved relative", () => {
     fill({ question: "Con trai tôi học thế nào?" });
     fireEvent.click(screen.getByRole("button", { name: "Dùng 1 lượt để hỏi" }));
     await waitFor(() => expect(screen.getByText(NEED.text)).toBeTruthy());
-    expect(screen.getByRole("link", { name: "Mua gói Gia đình" }).getAttribute("href")).toBe("/vi/mua");
-    expect(screen.getByRole("button", { name: "Hỏi theo lá số của tôi" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Mua gói Gia đình" }).getAttribute("href")).toBe("/vi/mua#gia-dinh");
+    // asked with a credit: the way back to the own chart says what pays
+    expect(screen.getByRole("button", { name: "Hỏi theo lá số của tôi (Dùng 1 lượt để hỏi)" })).toBeTruthy();
+  });
+
+  it("I1: a FREE question stays FREE on 'Hỏi theo lá số của tôi' after a relative was picked and still needs the pass", async () => {
+    const NEED = { kind: "need_family_pass", relation: "me", options: [{ id: MA.id, label: "Má Hai" }], text: "Cần gói Gia đình cho Má Hai." };
+    fetchMock
+      .mockImplementationOnce(async () =>
+        choiceOf({ kind: "choose_relative", relation: null, options: [{ id: BIN.id, label: "Bin" }, { id: MA.id, label: "Má Hai" }], text: "Con hỏi về ai?" }),
+      )
+      .mockImplementationOnce(async () => choiceOf(NEED))
+      .mockImplementationOnce(async () => streamOf(ANSWER));
+    // `family` from page load is stale (the pass ran out since): the server still says need_family_pass
+    acc({ family: true, canPay: true });
+    fill({ question: "Bố mẹ tôi năm nay ra sao?" });
+    fireEvent.click(freeBtn());
+    await waitFor(() => expect(screen.getByText("Con hỏi về ai?")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Má Hai (Mẹ)" }));
+    await waitFor(() => expect(screen.getByText(NEED.text)).toBeTruthy());
+    expect(sent(1)).toMatchObject({ kind: "PAID", relative_id: MA.id });
+    // m2: after an explicit relative ask, no "with the pass" button that re-sends and loops: the buy link
+    expect(screen.queryByRole("button", { name: /bằng gói Gia đình/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Mua gói Gia đình" }).getAttribute("href")).toBe("/vi/mua#gia-dinh");
+    fireEvent.click(screen.getByRole("button", { name: "Hỏi theo lá số của tôi" }));
+    await waitFor(() => expect(screen.getByText(AI)).toBeTruthy());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(sent(2)).toMatchObject({ kind: "FREE", as_self: true, question: "Bố mẹ tôi năm nay ra sao?" });
+    expect(sent(2)).not.toHaveProperty("relative_id");
+  });
+
+  it("a picked relative asked with the pass that has run out: buy link, and the own chart named by what pays (free when nothing pays)", async () => {
+    const NEED = { kind: "need_family_pass", relation: "con_trai", options: [{ id: BIN.id, label: "Bin" }], text: "Cần gói Gia đình cho Bin." };
+    fetchMock.mockImplementation(async () => choiceOf(NEED));
+    acc({ family: true, canPay: true, initialRelative: BIN.id });
+    fill();
+    fireEvent.click(familyBtn());
+    await waitFor(() => expect(screen.getByText(NEED.text)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /bằng gói Gia đình/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Mua gói Gia đình" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hỏi theo lá số của tôi (Dùng 1 lượt để hỏi)" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ kind: "PAID", as_self: true });
+    cleanup();
+    fetchMock.mockReset().mockImplementation(async () => choiceOf(NEED));
+    acc({ family: true, canPay: false, initialRelative: BIN.id });
+    fill();
+    fireEvent.click(familyBtn());
+    await waitFor(() => expect(screen.getByText(NEED.text)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Hỏi theo lá số của tôi" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ kind: "FREE", as_self: true });
   });
 
   it("an auto question the server read on a relative's chart says so (from the stored reading)", async () => {

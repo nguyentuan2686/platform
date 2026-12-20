@@ -186,7 +186,7 @@ describe("/vi/la-so?nguoi=<id> (a relative's chart)", () => {
     const YEAR_AD = "Hỏi sâu hơn mỗi ngày với thẻ năm, hỏi không giới hạn.";
     const FAMILY_AD = "Hỏi thầy theo lá số riêng của Má Hai với gói Gia đình.";
     const first = render(await at(ID));
-    expect(first.getByRole("link", { name: FAMILY_AD }).getAttribute("href")).toBe("/vi/mua");
+    expect(first.getByRole("link", { name: FAMILY_AD }).getAttribute("href")).toBe("/vi/mua#gia-dinh");
     expect(first.queryByRole("link", { name: YEAR_AD })).toBeNull();
     first.unmount();
     // a year pass does not pay for a relative: the family ad stays

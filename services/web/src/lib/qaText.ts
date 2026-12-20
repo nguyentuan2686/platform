@@ -16,7 +16,7 @@ export type ReasonMessage = { text: string; href?: string; cta?: string };
 const BUY = { href: "/vi/mua", cta: "Nạp lượt" };
 const LOGIN = { href: "/vi/dang-nhap?next=/vi/hoi", cta: "Đăng nhập" };
 /** Where the family pass is bought (the Gia đình cards on /vi/mua). */
-export const FAMILY_BUY = { href: "/vi/mua", cta: "Mua gói Gia đình" };
+export const FAMILY_BUY = { href: "/vi/mua#gia-dinh", cta: "Mua gói Gia đình" };
 const GENERIC = "Lão Thiên Cơ cần một lát.";
 
 /** Lão Thiên Cơ's words for a refused ask (reason codes of the BFF routes and of reading-tuvi). */
