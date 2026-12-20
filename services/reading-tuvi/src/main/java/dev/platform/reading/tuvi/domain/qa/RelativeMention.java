@@ -30,11 +30,14 @@ public final class RelativeMention {
   private record Relation(String code, Pattern accented, Pattern folded) {}
 
   /** Not a relative of the asker's: the asker's own marriage plans, or a third person's. */
-  private static final String AFTER =
-      "(?! (?:ấy|ta|kia|đó)(?!\\p{L}))(?! (?:tương lai|sau này)(?!\\p{L}))";
+  private static final String AFTER = "(?! (?:ấy|ta|kia|đó)(?!\\p{L}))";
 
-  private static final String AFTER_FOLDED =
-      "(?! (?:ay|ta|kia)(?!\\p{L}))(?! (?:tuong lai|sau nay)(?!\\p{L}))";
+  private static final String AFTER_FOLDED = "(?! (?:ay|ta|kia)(?!\\p{L}))";
+
+  /** Only a spouse: "chồng em sau này" is the asker's own future, "bố em sau này" is not. */
+  private static final String FUTURE = "(?! (?:tương lai|sau này)(?!\\p{L}))";
+
+  private static final String FUTURE_FOLDED = "(?! (?:tuong lai|sau nay)(?!\\p{L}))";
 
   private static final String OWNER =
       " (?:của )?(?:tôi|em|mình|anh|chị|cháu|con(?! (?:mình|trai|gái)(?!\\p{L})))" + AFTER;
@@ -43,10 +46,11 @@ public final class RelativeMention {
       " (?:cua )?(?:toi|em|minh|anh|chi|chau|con(?! (?:minh|trai|gai)(?!\\p{L})))" + AFTER_FOLDED;
 
   /** A spouse is not "vợ con"/"chồng con", and "lấy chồng" is the asker's own. */
-  private static final String OWNER_NO_CON = " (?:của )?(?:tôi|em|mình|anh|chị|cháu)" + AFTER;
+  private static final String OWNER_NO_CON =
+      " (?:của )?(?:tôi|em|mình|anh|chị|cháu)" + AFTER + FUTURE;
 
   private static final String OWNER_NO_CON_FOLDED =
-      " (?:cua )?(?:toi|em|minh|anh|chi|chau)" + AFTER_FOLDED;
+      " (?:cua )?(?:toi|em|minh|anh|chi|chau)" + AFTER_FOLDED + FUTURE_FOLDED;
 
   private static final String NOT_MARRYING = "(?<!(?:lấy|có|cưới|tìm|kiếm|được) )";
   private static final String NOT_MARRYING_FOLDED = "(?<!(?:lay|co|cuoi|tim|kiem|duoc) )";

@@ -35,6 +35,9 @@ class RelativeMentionTest {
         "cha tôi năm nay có hạn không|bo",
         "u em dạo này ra sao|me",
         "ck em có khỏe không|chong",
+        "con gái tôi sau này thế nào|con_gai",
+        "bố em sau này có khỏe không|bo",
+        "con trai em tương lai có giỏi không|con_trai",
         "mẹ em và bố em ai khỏe hơn|me"
       })
   void findsTheRelative(String question, String code) {
