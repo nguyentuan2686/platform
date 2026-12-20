@@ -3,7 +3,9 @@ package dev.platform.reading.tuvi.application.qa;
 import dev.platform.reading.core.domain.qa.RefusalReason;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
+import dev.platform.reading.tuvi.domain.qa.AskedPerson;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -94,6 +96,46 @@ public class QaFrames {
   public String extractive() {
     return frame("qa_extractive");
   }
+
+  /** The question names a relative the caller has not saved ({@code {relation}} placeholder). */
+  public String needRelative() {
+    return frame("qa_need_relative");
+  }
+
+  /** Several saved relatives fit the question ({@code {relation}} placeholder). */
+  public String chooseRelative() {
+    return frame("qa_choose_relative");
+  }
+
+  /** Reading a relative's chart needs the family pass ({@code {label}} placeholder). */
+  public String needFamilyPass() {
+    return frame("qa_need_family_pass");
+  }
+
+  /**
+   * A choice frame with its placeholders filled: {@code {relation}} is the relation in Vietnamese
+   * ("người thân" when none was named), {@code {label}} the one relative offered, else the
+   * relation. Any other placeholder is left out.
+   */
+  static String fill(
+      String text,
+      String relation,
+      List<dev.platform.reading.core.application.qa.QaOutcome.NeedsChoice.Option> options) {
+    if (text == null) {
+      return "";
+    }
+    String relationVi = AskedPerson.relationVi(relation);
+    String label =
+        options.size() == 1 && options.getFirst().label() != null
+            ? options.getFirst().label()
+            : relationVi;
+    return PLACEHOLDER
+        .matcher(text.replace("{relation}", relationVi).replace("{label}", label))
+        .replaceAll("");
+  }
+
+  private static final java.util.regex.Pattern PLACEHOLDER =
+      java.util.regex.Pattern.compile("\\{[A-Za-z_]+\\}");
 
   private String frame(String id) {
     return knowledge

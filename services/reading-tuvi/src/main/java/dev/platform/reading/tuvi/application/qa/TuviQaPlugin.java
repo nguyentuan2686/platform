@@ -4,6 +4,11 @@ import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.QaConflictException;
 import dev.platform.reading.core.application.qa.QaKind;
 import dev.platform.reading.core.application.qa.QaMetricsPort;
+import dev.platform.reading.core.application.qa.QaNotFoundException;
+import dev.platform.reading.core.application.qa.QaOutcome.NeedsChoice;
+import dev.platform.reading.core.application.qa.SubjectChoice;
+import dev.platform.reading.core.application.qa.SubjectChoiceException;
+import dev.platform.reading.core.application.qa.SubjectRefusedException;
 import dev.platform.reading.core.application.site.QaSitePlugin;
 import dev.platform.reading.core.domain.qa.AnswerLimits;
 import dev.platform.reading.core.domain.qa.FilterResult;
@@ -20,11 +25,13 @@ import dev.platform.reading.tuvi.application.ChartResult;
 import dev.platform.reading.tuvi.application.KnowledgePort;
 import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.UpstreamValidationException;
+import dev.platform.reading.tuvi.application.qa.IdentityPort.Relative;
 import dev.platform.reading.tuvi.domain.FlowLayer;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.number.NapAm;
 import dev.platform.reading.tuvi.domain.qa.AnswerFilter;
 import dev.platform.reading.tuvi.domain.qa.AnsweredTopic;
+import dev.platform.reading.tuvi.domain.qa.AskedPerson;
 import dev.platform.reading.tuvi.domain.qa.ExtractiveAnswer;
 import dev.platform.reading.tuvi.domain.qa.LifeStageGrounding;
 import dev.platform.reading.tuvi.domain.qa.LifeStageVerdict;
@@ -37,6 +44,7 @@ import dev.platform.reading.tuvi.domain.qa.QaContextBuilder;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.QuestionIntent;
 import dev.platform.reading.tuvi.domain.qa.QuestionScope;
+import dev.platform.reading.tuvi.domain.qa.RelativeMention;
 import dev.platform.reading.tuvi.domain.qa.StarGrounding;
 import dev.platform.reading.tuvi.domain.qa.ThreadRepeat;
 import dev.platform.reading.tuvi.domain.qa.ThreadSubject;
@@ -54,6 +62,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,7 +97,16 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     this.metrics = metrics;
   }
 
-  public record ChartContext(ChartResult chart, Timing timing, Birth birth) {
+  /**
+   * {@code person}: the relative the chart belongs to (the prompt names them), null for the
+   * caller's own chart.
+   */
+  public record ChartContext(ChartResult chart, Timing timing, Birth birth, AskedPerson person) {
+
+    ChartContext(ChartResult chart, Timing timing, Birth birth) {
+      this(chart, timing, birth, null);
+    }
+
     @Override
     public String toString() {
       return "ChartContext[redacted]";
@@ -128,8 +147,10 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   @Override
   public Scope scope(String sanitized, String lang) {
     // another person's chart or birth data is never read from the asker's chart (manual test
-    // 2026-12-13); decided before the chart, never charged
-    if (OtherPersonChart.asks(sanitized)) {
+    // 2026-12-13); decided before the chart, never charged. A family member the question names as
+    // the asker's own ("lá số của mẹ tôi") is decided in prepare, once the saved relatives and
+    // the choice are known (relatives: read their saved chart, else refused as here)
+    if (OtherPersonChart.asks(sanitized) && !namesRelative(sanitized)) {
       return new Scope("other_person", RefusalReason.OTHER_PERSON, false);
     }
     QuestionScope.Decision decision = QuestionScope.decision(sanitized);
@@ -197,6 +218,113 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         chart.chartHash(), timing.currentYear(), new ChartContext(chart, timing, birth));
   }
 
+  /**
+   * Chooses the chart (spec "Chọn lá số"), in order: a relative by id (its own pass check, none on
+   * a follow-up: it was paid with the first question); with {@code auto} and not {@code asSelf}, a
+   * relative or family group the question names (one saved and a family pass: theirs; no pass:
+   * {@code need_family_pass}; several: {@code choose_relative}; none: {@code need_relative}, or
+   * refused {@code other_person} when the question gives that person's birth data); otherwise the
+   * caller's own chart, where a family member's chart or birth data is still refused. Nothing is
+   * charged here.
+   */
+  @Override
+  public Context<ChartContext> prepare(
+      String bearer, String topicKey, String sanitized, String lang, SubjectChoice choice) {
+    if (choice.relativeId() != null) {
+      Relative r =
+          identity.relative(bearer, choice.relativeId()).orElseThrow(QaNotFoundException::new);
+      refuseAnotherPerson(r, sanitized);
+      if (!choice.followUp() && !identity.hasFamily(bearer)) {
+        throw new SubjectChoiceException(
+            NeedsChoice.NEED_FAMILY_PASS, r.relation(), List.of(option(r)));
+      }
+      return forRelative(r, topicKey, sanitized);
+    }
+    if (choice.auto() && !choice.asSelf()) {
+      Optional<String> relation = RelativeMention.find(sanitized);
+      Optional<Set<String>> group =
+          relation.isPresent() ? Optional.empty() : RelativeMention.group(sanitized);
+      if (relation.isPresent() || group.isPresent()) {
+        Set<String> wanted = relation.map(Set::of).orElseGet(group::orElseThrow);
+        List<Relative> saved =
+            identity.relatives(bearer).stream().filter(r -> wanted.contains(r.relation())).toList();
+        String named = relation.orElse(null);
+        if (saved.isEmpty()) {
+          if (OtherPersonChart.asks(sanitized)) {
+            throw new SubjectRefusedException(RefusalReason.OTHER_PERSON);
+          }
+          throw new SubjectChoiceException(NeedsChoice.NEED_RELATIVE, named, List.of());
+        }
+        if (saved.size() > 1 || group.isPresent()) {
+          throw new SubjectChoiceException(
+              NeedsChoice.CHOOSE_RELATIVE,
+              named,
+              saved.stream().map(TuviQaPlugin::option).toList());
+        }
+        Relative r = saved.getFirst();
+        refuseAnotherPerson(r, sanitized);
+        if (!identity.hasFamily(bearer)) {
+          throw new SubjectChoiceException(
+              NeedsChoice.NEED_FAMILY_PASS, r.relation(), List.of(option(r)));
+        }
+        return forRelative(r, topicKey, sanitized);
+      }
+    }
+    if (namesRelative(sanitized) && OtherPersonChart.asks(sanitized)) {
+      // the caller's own chart, but the question asks for a family member's chart or gives their
+      // birth data: refused as the scope would (manual test 2026-12-13)
+      throw new SubjectRefusedException(RefusalReason.OTHER_PERSON);
+    }
+    return prepare(bearer, topicKey, sanitized, lang);
+  }
+
+  /** A refusal for a picked relative is stored under them; another account's id is not found. */
+  @Override
+  public Subject subject(String bearer, UUID relativeId) {
+    Relative r = identity.relative(bearer, relativeId).orElseThrow(QaNotFoundException::new);
+    return new Subject(r.id(), r.relation(), r.label());
+  }
+
+  /**
+   * On {@code r}'s chart, a question that asks for another person's chart or gives their birth data
+   * ("mẹ tôi sinh năm 1960" with the son picked, "bạn gái nó sinh năm 1996") is refused, never read
+   * on {@code r}'s chart (review I1, FB4 class); {@code r}'s own ("lá số của con trai tôi", "con
+   * trai tôi sinh năm 2015") is not.
+   */
+  private static void refuseAnotherPerson(Relative r, String sanitized) {
+    if (OtherPersonChart.asks(RelativeMention.withoutRelation(sanitized, r.relation()))) {
+      throw new SubjectRefusedException(RefusalReason.OTHER_PERSON);
+    }
+  }
+
+  /** A relative or family group named as the asker's own ("mẹ tôi", "bố mẹ tôi"). */
+  private static boolean namesRelative(String sanitized) {
+    return RelativeMention.find(sanitized).isPresent()
+        || RelativeMention.group(sanitized).isPresent();
+  }
+
+  private static NeedsChoice.Option option(Relative r) {
+    return new NeedsChoice.Option(r.id(), r.label());
+  }
+
+  /** {@code r}'s chart, flow and the person line of the prompt (relation, label, gender, age). */
+  private Context<ChartContext> forRelative(Relative r, String topicKey, String sanitized) {
+    ChartResult chart = charts.chart(r.birth());
+    Timing timing =
+        timing(
+            QaTopic.valueOf(topicKey),
+            r.birth(),
+            TimingIntent.detect(sanitized, clock.instant().atZone(VN).toLocalDate()),
+            false);
+    int lunarAge = timing.currentYear() - chart.chart().lunarBirthYear() + 1;
+    AskedPerson person = new AskedPerson(r.relation(), r.label(), r.birth().gender(), lunarAge);
+    return new Context<>(
+        chart.chartHash(),
+        timing.currentYear(),
+        new ChartContext(chart, timing, r.birth(), person),
+        new Subject(r.id(), r.relation(), r.label()));
+  }
+
   @Override
   public PromptData prompt(
       Context<ChartContext> context,
@@ -224,7 +352,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
             : ThreadSubject.own(sanitized),
         // "về sau", "lâu dài" that names no year: a follow-up (prod 2026-12-13) or a first question
         // (manual test 2026-12-13) reads the whole-life line and the đại hạn
-        own.longRange() && !own.asksYears());
+        own.longRange() && !own.asksYears(),
+        context.facts().person());
   }
 
   @Override
@@ -308,6 +437,9 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       case DISCLAIMER -> frames.disclaimer();
       case FACTS -> frames.noMaterial();
       case EXTRACTIVE -> frames.extractive();
+      case NEED_RELATIVE -> frames.needRelative();
+      case CHOOSE_RELATIVE -> frames.chooseRelative();
+      case NEED_FAMILY_PASS -> frames.needFamilyPass();
     };
   }
 
@@ -325,7 +457,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       List<Turn> history,
       PromptKind kind,
       ThreadSubject subject,
-      boolean longRange) {
+      boolean longRange,
+      AskedPerson person) {
     QaContext ctx =
         QaContextBuilder.build(
             chart.chart(),
@@ -420,9 +553,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
       }
     }
     Prompt prompt =
-        PromptBuilder.build(topic, LANG, snippets, ctx, sanitized, history, kind, caution, subject);
+        PromptBuilder.build(
+            topic, LANG, snippets, ctx, sanitized, history, kind, caution, subject, person);
+    // a relative's question has no knowledge-base answer: it speaks of the chart as the caller's
     Fallback fallback =
-        kind == PromptKind.FOLLOW_UP
+        kind == PromptKind.FOLLOW_UP || person != null
             ? null
             : extractive(topic, ctx, kind, keepMenh, caution ? frames.financeCaution() : "");
     return new PromptData(prompt, keys, fallback);

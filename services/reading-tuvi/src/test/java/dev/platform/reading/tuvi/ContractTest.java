@@ -284,7 +284,9 @@ class ContractTest {
                     Instant.parse("2026-11-25T02:00:00Z"),
                     0,
                     "Năm sau nhà tôi có nên sửa lại bếp không",
-                    true)));
+                    true,
+                    new dev.platform.reading.tuvi.application.qa.AskedRelative(
+                        UUID.randomUUID(), "Minh", "con_trai"))));
 
     JsonNode json = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings")));
 
@@ -298,6 +300,10 @@ class ContractTest {
     assertThat(second.get("question_preview").asString())
         .isEqualTo("Năm sau nhà tôi có nên sửa lại bếp không");
     assertThat(second.get("refused").asBoolean()).isTrue();
+    // relatives (Task 7): the person asked about, null for the caller's own
+    assertThat(first.get("relative").isNull()).isTrue();
+    assertThat(second.get("relative").get("label").asString()).isEqualTo("Minh");
+    assertThat(second.get("relative").get("relation").asString()).isEqualTo("con_trai");
   }
 
   @Test
@@ -316,12 +322,14 @@ class ContractTest {
                 "Ta đang ngẫm.",
                 "Lời nhắc.",
                 List.of(new ReadingDetail.Message(0, "Tài lộc ra sao", null, at)),
+                null,
                 null));
 
     JsonNode json = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings/" + QA_ID)));
 
     assertThat(ContractSupport.componentSchema("QaReading").validate(json)).isEmpty();
     assertThat(json.get("messages").get(0).get("answer").isNull()).isTrue();
+    assertThat(json.get("relative").isNull()).isTrue();
 
     when(qa.get("s", QA_ID))
         .thenReturn(
@@ -339,12 +347,16 @@ class ContractTest {
                     new ReadingDetail.Message(0, "Tài lộc ra sao", "Con à.", at),
                     new ReadingDetail.Message(
                         1, "Thế sức khỏe năm sau thì sao", "Con à.", at, QaTopic.SucKhoe)),
-                AnswerSource.LLM));
+                AnswerSource.LLM,
+                new dev.platform.reading.tuvi.application.qa.AskedRelative(
+                    UUID.randomUUID(), "Lan", "me")));
     JsonNode answered = JsonMapper.shared().readTree(okBody(qaGet("/tuvi/qa/readings/" + QA_ID)));
     assertThat(ContractSupport.componentSchema("QaReading").validate(answered)).isEmpty();
     // a message without its own topic carries the reading's; a moved follow-up its own
     assertThat(answered.get("messages").get(0).get("topic").asString()).isEqualTo("TaiLoc");
     assertThat(answered.get("messages").get(1).get("topic").asString()).isEqualTo("SucKhoe");
+    assertThat(answered.get("relative").get("label").asString()).isEqualTo("Lan");
+    assertThat(answered.get("relative").get("relation").asString()).isEqualTo("me");
   }
 
   @Test
@@ -410,6 +422,19 @@ class ContractTest {
                     + "\",\"kind\":\"PAID\",\"topic\":\"TaiLoc\",\"question\":\"Tài lộc?\","
                     + "\"lang\":\"vi\"}");
     assertThat(ContractSupport.componentSchema("QaAskRequest").validate(ask)).isEmpty();
+    JsonNode relative =
+        JsonMapper.shared()
+            .readTree(
+                "{\"reading_id\":\""
+                    + QA_ID
+                    + "\",\"kind\":\"PAID\",\"topic\":\"TaiLoc\",\"question\":\"Tài lộc?\","
+                    + "\"lang\":\"vi\",\"relative_id\":\""
+                    + QA_ID
+                    + "\",\"relative_mode\":\"auto\",\"as_self\":false}");
+    assertThat(ContractSupport.componentSchema("QaAskRequest").validate(relative)).isEmpty();
+    JsonNode badMode =
+        JsonMapper.shared().readTree(relative.toString().replace("\"auto\"", "\"always\""));
+    assertThat(ContractSupport.componentSchema("QaAskRequest").validate(badMode)).isNotEmpty();
   }
 
   private static String okBody(ResultActions result) throws Exception {

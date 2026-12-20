@@ -122,6 +122,44 @@ class QaControllerTest {
     verifyNoInteractions(qa);
   }
 
+  static String withChoice(String extra) {
+    String base = body(ID.toString(), "PAID", "vi");
+    return base.substring(0, base.length() - 1) + "," + extra + "}";
+  }
+
+  @Test
+  void relative_fields_are_checked_on_their_own_field() throws Exception {
+    mvc.perform(ask(withChoice("\"relative_mode\":\"always\"")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("relative_mode"));
+    mvc.perform(ask(withChoice("\"relative_id\":\"nope\"")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("relative_id"));
+    verifyNoInteractions(qa);
+  }
+
+  @Test
+  void relative_fields_reach_the_command() throws Exception {
+    var captor = org.mockito.ArgumentCaptor.forClass(AskCommand.class);
+    when(qa.prepare(captor.capture()))
+        .thenReturn(
+            new Prepared.Immediate(
+                ID, QaKind.PAID, QaTopic.TinhDuyen, 0, new QaOutcome.Busy("x", "limit")));
+    UUID son = UUID.randomUUID();
+
+    mvc.perform(ask(withChoice("\"relative_mode\":\"auto\",\"as_self\":true")))
+        .andExpect(status().isOk());
+    mvc.perform(ask(withChoice("\"relative_id\":\"" + son + "\""))).andExpect(status().isOk());
+    mvc.perform(ask(body(ID.toString(), "PAID", "vi"))).andExpect(status().isOk());
+
+    var choices = captor.getAllValues().stream().map(AskCommand::choice).toList();
+    assertThat(choices)
+        .containsExactly(
+            new dev.platform.reading.core.application.qa.SubjectChoice(null, true, true),
+            new dev.platform.reading.core.application.qa.SubjectChoice(son, false, false),
+            dev.platform.reading.core.application.qa.SubjectChoice.SELF_AUTO_OFF);
+  }
+
   @Test
   void no_bearer_is_401() throws Exception {
     mvc.perform(

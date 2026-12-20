@@ -53,6 +53,7 @@ class QaSseContractTest {
           "refused", "QaEventRefused",
           "queued", "QaEventQueued",
           "busy", "QaEventBusy",
+          "choice", "QaEventChoice",
           "error", "QaEventError");
 
   @TestConfiguration
@@ -68,6 +69,9 @@ class QaSseContractTest {
 
   /** The data of the last {@code done} event streamed. */
   String lastDone;
+
+  /** The data of the last {@code choice} event streamed. */
+  String lastChoice;
 
   List<String> stream(Prepared prepared) throws Exception {
     when(qa.prepare(any())).thenReturn(prepared);
@@ -106,6 +110,9 @@ class QaSseContractTest {
           .isEmpty();
       if (name.equals("done")) {
         lastDone = data;
+      }
+      if (name.equals("choice")) {
+        lastChoice = data;
       }
       names.add(name);
     }
@@ -161,6 +168,27 @@ class QaSseContractTest {
         .containsExactly("meta", "busy");
     assertThat(stream(immediate(new QaOutcome.Busy("Hỏi lại.", "retry"))))
         .containsExactly("meta", "busy");
+  }
+
+  /** Relatives (Task 7): the caller chooses whose chart before anything is stored. */
+  @Test
+  void choice_streams() throws Exception {
+    UUID son = UUID.randomUUID();
+    assertThat(
+            stream(
+                immediate(
+                    new QaOutcome.NeedsChoice(
+                        "choose_relative",
+                        "con_trai",
+                        List.of(
+                            new QaOutcome.NeedsChoice.Option(son, "Minh"),
+                            new QaOutcome.NeedsChoice.Option(UUID.randomUUID(), "An")),
+                        "Con chọn nhé."))))
+        .containsExactly("meta", "choice");
+    assertThat(
+            stream(immediate(new QaOutcome.NeedsChoice("need_relative", null, null, "Thêm nhé."))))
+        .containsExactly("meta", "choice");
+    assertThat(lastChoice).contains("\"relation\":null", "\"options\":[]");
   }
 
   @Test

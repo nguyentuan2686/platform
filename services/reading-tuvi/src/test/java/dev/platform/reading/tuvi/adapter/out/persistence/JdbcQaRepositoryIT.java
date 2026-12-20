@@ -311,6 +311,67 @@ class JdbcQaRepositoryIT {
   }
 
   @Test
+  void the_relative_is_stored_with_the_reading_and_read_back() {
+    UUID relative = UUID.randomUUID();
+    UUID id = UUID.randomUUID();
+    repo.insert(
+        QaReading.create(
+                id,
+                subject,
+                QaKind.PAID,
+                QaTopic.TaiLoc.name(),
+                "vi",
+                "son",
+                QaStatus.PENDING,
+                null,
+                NOW)
+            .withRelative(relative, "Minh", "con_trai"),
+        new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
+    UUID own = insert(QaStatus.PENDING);
+
+    QaReading found = repo.find(id).orElseThrow();
+    assertThat(found.relativeId()).isEqualTo(relative);
+    assertThat(found.relativeLabel()).isEqualTo("Minh");
+    assertThat(found.relation()).isEqualTo("con_trai");
+    assertThat(repo.findForUpdate(own).orElseThrow().relativeId()).isNull();
+    assertThat(repo.listBySubject(subject.id(), 10))
+        .extracting(l -> l.reading().relativeLabel())
+        .containsExactlyInAnyOrder("Minh", null);
+  }
+
+  /** A relative's reading never uses (or, deleted, keeps using) the caller's free chats. */
+  @Test
+  void freeCountIgnoresRelativeReadings() {
+    Instant since = NOW.minusSeconds(60);
+    UUID id = UUID.randomUUID();
+    String chart = "relative-" + id;
+    repo.insert(
+        QaReading.create(
+                id,
+                subject,
+                QaKind.FREE,
+                QaTopic.TaiLoc.name(),
+                "vi",
+                chart,
+                QaStatus.PENDING,
+                null,
+                NOW)
+            .withRelative(UUID.randomUUID(), "Minh", "con_trai"),
+        new NewMessage(0, id, new byte[] {1}, new byte[] {2}));
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isZero();
+    repo.markModelCalled(id);
+    repo.markAnswered(id, NOW, AnswerSource.LLM);
+    repo.insertMessage(id, new NewMessage(1, UUID.randomUUID(), new byte[] {1}, null), NOW);
+
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isZero();
+    assertThat(repo.countFreeByChart(chart, since)).isZero();
+
+    repo.deleteSettledBySubject(subject.id());
+    assertThat(repo.countFreeBySubject(subject.id(), since)).isZero();
+    assertThat(repo.countFreeByChart(chart, since)).isZero();
+  }
+
+  @Test
   void a_failed_facts_refund_goes_pending_like_an_extractive_one() {
     UUID facts = insert(QaStatus.PENDING);
     repo.markCharged(facts, "CREDIT");

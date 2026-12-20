@@ -24,7 +24,8 @@ public record QaReadingResponse(
     String notice,
     String disclaimer,
     List<Message> messages,
-    @JsonProperty("answer_source") String answerSource) {
+    @JsonProperty("answer_source") String answerSource,
+    RelativeView relative) {
 
   @JsonInclude(JsonInclude.Include.ALWAYS)
   /** {@code topic}: the topic the message was read under (a follow-up may move to another). */
@@ -62,7 +63,8 @@ public record QaReadingResponse(
                         m.createdAt(),
                         (m.topic() == null ? d.topic() : m.topic()).name()))
             .toList(),
-        d.answerSource() == null ? null : d.answerSource().wire());
+        d.answerSource() == null ? null : d.answerSource().wire(),
+        RelativeView.of(d.relative()));
   }
 
   @Override

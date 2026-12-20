@@ -2,6 +2,8 @@ package dev.platform.reading.core.application.site;
 
 import dev.platform.reading.core.application.qa.AnswerSource;
 import dev.platform.reading.core.application.qa.QaKind;
+import dev.platform.reading.core.application.qa.SubjectChoice;
+import dev.platform.reading.core.application.qa.SubjectChoiceException;
 import dev.platform.reading.core.domain.qa.AnswerLimits;
 import dev.platform.reading.core.domain.qa.FilterResult;
 import dev.platform.reading.core.domain.qa.GuardResult;
@@ -11,6 +13,7 @@ import dev.platform.reading.core.domain.qa.Turn;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** A reading site's chart, question policy, prompt, and user-facing copy. */
 public interface QaSitePlugin<C> {
@@ -64,6 +67,29 @@ public interface QaSitePlugin<C> {
   Context<C> prepare(String bearer, String topicKey, String sanitized, String lang);
 
   /**
+   * As {@link #prepare(String, String, String, String)}, on the chart {@code choice} names: the
+   * returned {@link Context#subject} says whose it is. Throws {@link SubjectChoiceException} when
+   * the caller must choose first (then nothing is stored or charged), {@link
+   * dev.platform.reading.core.application.qa.SubjectRefusedException} when the question is refused
+   * once its subject is known. May perform I/O. Default: the caller's own chart, whatever the
+   * choice (a site without relatives).
+   */
+  default Context<C> prepare(
+      String bearer, String topicKey, String sanitized, String lang, SubjectChoice choice) {
+    return prepare(bearer, topicKey, sanitized, lang);
+  }
+
+  /**
+   * The relative {@code relativeId} the caller picked, as stored with a question refused before its
+   * chart was read (so the refusal is listed under that relative). May perform I/O; throws {@link
+   * dev.platform.reading.core.application.qa.QaNotFoundException} for an id that is not the
+   * caller's. Default: the caller's own chart (a site without relatives).
+   */
+  default Subject subject(String bearer, UUID relativeId) {
+    return Subject.SELF;
+  }
+
+  /**
    * Builds the prompt and any prefiltered local answer without talking to the model. The pipeline
    * persists the encrypted prompt with the pending reading so the retry job can recover it.
    */
@@ -90,10 +116,40 @@ public interface QaSitePlugin<C> {
 
   record Scope(String metric, RefusalReason refusal, boolean modelCanRuleOut) {}
 
-  record Context<C>(String chartHash, int cacheYear, C facts) {
+  /** {@code subject}: whose chart {@code facts} are ({@link Subject#SELF} when null). */
+  record Context<C>(String chartHash, int cacheYear, C facts, Subject subject) {
+
+    public Context {
+      subject = subject == null ? Subject.SELF : subject;
+    }
+
+    /** The caller's own chart. */
+    public Context(String chartHash, int cacheYear, C facts) {
+      this(chartHash, cacheYear, facts, Subject.SELF);
+    }
+
     @Override
     public String toString() {
-      return "Context[cacheYear=" + cacheYear + "]";
+      return "Context[cacheYear=" + cacheYear + ", subject=" + subject + "]";
+    }
+  }
+
+  /**
+   * Whose chart a reading is on: a relative ({@code relativeId}, its {@code relation} wire code and
+   * {@code label} as at the time of the question) or the caller ({@link #SELF}, every field null).
+   * {@code toString} is redacted (the label is a name).
+   */
+  record Subject(UUID relativeId, String relation, String label) {
+
+    public static final Subject SELF = new Subject(null, null, null);
+
+    public boolean self() {
+      return relativeId == null;
+    }
+
+    @Override
+    public String toString() {
+      return self() ? "Subject[self]" : "Subject[relativeId=" + relativeId + "]";
     }
   }
 
@@ -135,6 +191,12 @@ public interface QaSitePlugin<C> {
     REFUNDED,
     DISCLAIMER,
     FACTS,
-    EXTRACTIVE
+    EXTRACTIVE,
+    /** The question names a relative the caller has not added ({@code need_relative}). */
+    NEED_RELATIVE,
+    /** Several relatives have the relation the question names ({@code choose_relative}). */
+    CHOOSE_RELATIVE,
+    /** Reading a relative's chart needs a family pass ({@code need_family_pass}). */
+    NEED_FAMILY_PASS
   }
 }

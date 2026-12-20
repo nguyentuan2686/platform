@@ -9,6 +9,8 @@ import dev.platform.reading.tuvi.application.UpstreamUnavailableException;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -23,8 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * identity-svc over HTTP (connect 2 s, read 5 s). Sends {@code X-Internal-Token} on every call and
- * forwards the caller's session bearer to {@code /me} and {@code /me/profile}. Logs carry status
- * codes and exception types only: never bodies (birth data), bearers or the token.
+ * forwards the caller's session bearer to {@code /me}, {@code /me/profile}, {@code /me/relatives}
+ * and {@code /me/entitlements}. Logs carry status codes and exception types only: never bodies
+ * (birth data), bearers or the token.
  */
 public class IdentitySvcClient implements IdentityPort {
 
@@ -98,13 +101,88 @@ public class IdentitySvcClient implements IdentityPort {
   }
 
   @Override
+  public List<Relative> relatives(String bearer) {
+    Response res = get("/me/relatives", bearer);
+    if (res.status() == 404) {
+      // a guest session (relatives belong to a tử vi account)
+      return List.of();
+    }
+    if (res.status() == 401) {
+      throw new UnauthenticatedException();
+    }
+    JsonNode json = ok(res, "/me/relatives");
+    return parse(
+        () -> {
+          List<Relative> out = new ArrayList<>();
+          for (JsonNode r : json) {
+            out.add(relative(r));
+          }
+          return List.copyOf(out);
+        });
+  }
+
+  @Override
+  public Optional<Relative> relative(String bearer, UUID id) {
+    Response res = get("/me/relatives/" + id, bearer);
+    if (res.status() == 404) {
+      // unknown, or another account's: never told apart
+      return Optional.empty();
+    }
+    if (res.status() == 401) {
+      throw new UnauthenticatedException();
+    }
+    JsonNode json = ok(res, "/me/relatives/{id}");
+    return parse(() -> Optional.of(relative(json)));
+  }
+
+  @Override
+  public boolean hasFamily(String bearer) {
+    Response res = get("/me/entitlements", bearer);
+    if (res.status() == 403) {
+      // a guest session has no entitlements
+      return false;
+    }
+    if (res.status() == 401) {
+      throw new UnauthenticatedException();
+    }
+    JsonNode json = ok(res, "/me/entitlements");
+    return parse(
+        () -> {
+          for (JsonNode f : json.path("features")) {
+            if ("family".equals(f.asString())) {
+              return true;
+            }
+          }
+          return false;
+        });
+  }
+
+  private static Relative relative(JsonNode r) {
+    JsonNode b = r.path("birth");
+    return new Relative(
+        UUID.fromString(r.path("id").asString()),
+        text(r, "relation"),
+        text(r, "label"),
+        new Birth(text(b, "birth"), text(b, "zone"), text(b, "gender"), text(r, "calendar")));
+  }
+
+  @Override
   public ConsumeOutcome consume(UUID accountId, UUID readingId, String topicKey) {
-    String body =
+    return consume(accountId, readingId, topicKey, null);
+  }
+
+  /** {@code relativeId}: sent as {@code relative_id} (identity-svc spends a family pass only). */
+  @Override
+  public ConsumeOutcome consume(UUID accountId, UUID readingId, String topicKey, UUID relativeId) {
+    var node =
         JSON.createObjectNode()
             .put("account_id", accountId.toString())
             .put("reading_id", readingId.toString())
-            .put("topic", topicKey)
-            .toString();
+            .put("topic", topicKey);
+    if (relativeId != null) {
+      node.put("relative_id", relativeId.toString());
+    }
+    String body = node.toString();
     Response res = post("/internal/credits/consume", body);
     if (res.status() == 409) {
       String reason = parse(() -> JSON.readTree(res.body()).path("reason").asString(""));

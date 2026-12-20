@@ -510,6 +510,9 @@ public final class AstroQaPlugin implements QaSitePlugin<AstroQaPlugin.Facts> {
               .orElse("Lời luận chiêm tinh dùng để tham khảo và tự suy ngẫm.");
       case FACTS -> "Ta đã dùng các dữ kiện tính được trên bản đồ sao của bạn.";
       case EXTRACTIVE -> "Ta đã dùng lời luận có sẵn trong kho đã duyệt.";
+      // astrology reads the caller's own chart only: its prepare never asks for a choice
+      case NEED_RELATIVE, CHOOSE_RELATIVE, NEED_FAMILY_PASS ->
+          throw new IllegalStateException("astrology offers no relatives");
     };
   }
 

@@ -2,6 +2,8 @@ package dev.platform.reading.core.application.qa;
 
 import dev.platform.reading.core.domain.qa.RefusalReason;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** What the user is told, ending a stream. Texts are server-side frames or the filtered answer. */
@@ -37,6 +39,40 @@ public sealed interface QaOutcome {
 
   /** {@code retryUntil} is null when the reading waits for a refund. */
   record Queued(UUID readingId, Instant retryUntil, String text) implements QaOutcome {}
+
+  /**
+   * Not answered: the caller must choose whose chart to read first ({@code kind}: {@code
+   * need_relative}, {@code choose_relative} or {@code need_family_pass}). {@code relation}: the
+   * relation the question named (wire code), or null; {@code options}: the relatives to choose from
+   * ({@code choose_relative}); {@code text}: the site's frame. Nothing was stored, charged or
+   * counted. {@code toString} is redacted (labels are names).
+   */
+  record NeedsChoice(String kind, String relation, List<Option> options, String text)
+      implements QaOutcome {
+
+    public static final String NEED_RELATIVE = "need_relative";
+    public static final String CHOOSE_RELATIVE = "choose_relative";
+    public static final String NEED_FAMILY_PASS = "need_family_pass";
+    public static final Set<String> KINDS =
+        Set.of(NEED_RELATIVE, CHOOSE_RELATIVE, NEED_FAMILY_PASS);
+
+    public NeedsChoice {
+      options = options == null ? List.of() : List.copyOf(options);
+    }
+
+    /** A relative the caller may pick. {@code toString} is redacted. */
+    public record Option(UUID id, String label) {
+      @Override
+      public String toString() {
+        return "Option[id=" + id + "]";
+      }
+    }
+
+    @Override
+    public String toString() {
+      return "NeedsChoice[kind=" + kind + ", relation=" + relation + ", options=" + options + "]";
+    }
+  }
 
   /**
    * Not answered. {@code LIMIT}: a daily limit or the global cap (come back later); {@code RETRY}:
