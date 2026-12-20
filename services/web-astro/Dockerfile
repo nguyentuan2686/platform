@@ -15,6 +15,10 @@ COPY services/web-astro/ services/web-astro/
 RUN npm run build --workspace services/web-astro
 
 FROM node:22-alpine
+# The base image lags behind Alpine security fixes (Trivy 2026-12-20: busybox CVE-2026-124747): apply them. Bump
+# OS_PATCH_DATE to pull in newer fixes when Trivy reports one (the layer is cached).
+ARG OS_PATCH_DATE=2026-12-20
+RUN echo "os patches as of ${OS_PATCH_DATE}" && apk upgrade --no-cache
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3002 HOSTNAME=0.0.0.0
 # The standalone output keeps the workspace layout (outputFileTracingRoot = repo root): server.js is under services/web-astro.
