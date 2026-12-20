@@ -421,6 +421,50 @@ class KnowledgeQualityTest {
   }
 
   @Test
+  void a_folk_record_must_cite_original_folk() {
+    JsonNode bad =
+        JsonMapper.shared()
+            .readTree(
+                "{\"key\":\"tuvi:folk=Intro\",\"school\":\"iztro-default\",\"lang\":\"vi\","
+                    + "\"topic\":\"van-han\",\"content\":\"Theo cách xem tuổi dân gian, ta mong"
+                    + " con bình an.\",\"source_ref\":\"ziwei-quanshu:juan2:一 命宫\","
+                    + "\"status\":\"draft\"}");
+    assertThat(QualityRules.check(bad)).containsExactly("rule=source_ref key=tuvi:folk=Intro");
+    JsonNode good =
+        JsonMapper.shared()
+            .readTree(bad.toString().replace("ziwei-quanshu:juan2:一 命宫", "original:folk"));
+    assertThat(QualityRules.check(good)).isEmpty();
+  }
+
+  /**
+   * Folk age omens (spec age-omens): original copy cited as {@code original:folk}, each line names
+   * the folk way of reading ages ("dân gian"), never the tử vi book, and carries no fear-selling,
+   * no number (no age, no year) and no book citation; plus every content rule.
+   */
+  @Test
+  void folk_texts_say_dan_gian_and_pass_the_content_rules() throws IOException {
+    List<JsonNode> records = read(KNOWLEDGE.resolve("folk.vi.jsonl"));
+    assertThat(records).hasSize(36);
+    for (JsonNode r : records) {
+      String key = r.get("key").stringValue();
+      String content = r.get("content").stringValue();
+      String canonical =
+          dev.platform.reading.core.domain.qa.SafetyLexicon.canonicalTones(
+              java.text.Normalizer.normalize(content, java.text.Normalizer.Form.NFC)
+                  .toLowerCase(java.util.Locale.ROOT));
+      assertThat(canonical).as(key).contains("dân gian");
+      assertThat(content).as(key).doesNotContainPattern("\\d");
+      for (Pattern p : dev.platform.reading.core.domain.qa.SafetyLexicon.FEAR) {
+        assertThat(p.matcher(canonical).find()).as("fear %s in %s", p, key).isFalse();
+      }
+      for (Pattern p : dev.platform.reading.core.domain.qa.SafetyLexicon.CITATION) {
+        assertThat(p.matcher(canonical).find()).as("citation %s in %s", p, key).isFalse();
+      }
+    }
+    assertThat(QualityRules.checkAll(records)).isEmpty();
+  }
+
+  @Test
   void p2_files_rarely_open_with_neu() throws IOException {
     if (!Files.isDirectory(KNOWLEDGE.resolve("doctrine"))) {
       return;

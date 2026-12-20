@@ -1,5 +1,11 @@
 package dev.platform.reading.tuvi.domain;
 
+import dev.platform.reading.tuvi.domain.folk.BatHan;
+import dev.platform.reading.tuvi.domain.folk.CuuDieu;
+import dev.platform.reading.tuvi.domain.folk.HoangOc;
+import dev.platform.reading.tuvi.domain.folk.KimLau;
+import dev.platform.reading.tuvi.domain.folk.TamTai;
+import dev.platform.reading.tuvi.domain.folk.ThaiTueRelation;
 import dev.platform.reading.tuvi.domain.number.Band;
 import dev.platform.reading.tuvi.domain.number.Element;
 import dev.platform.reading.tuvi.domain.number.FolkPairs;
@@ -74,6 +80,35 @@ public final class KeyCatalog {
   /** {@code tuvi:luu=<S>} of {@link #LUU_THAI_TUE}. */
   public static List<KnowledgeKey> luuThaiTue() {
     return LUU_THAI_TUE.stream().map(KnowledgeKey::luu).toList();
+  }
+
+  /**
+   * Folk age omens (dân gian): the {@code Intro} gate first, then one key per Tam Tai position,
+   * Thái Tuế relation, Cửu Diệu star, bát hạn, Kim Lâu and Hoang Ốc cung = 1 + 3 + 5 + 9 + 8 + 4 +
+   * 6 = 36.
+   */
+  public static List<KnowledgeKey> folk() {
+    List<KnowledgeKey> out = new ArrayList<>();
+    out.add(KnowledgeKey.folkIntro());
+    for (TamTai.Position p : TamTai.Position.values()) {
+      out.add(KnowledgeKey.folk(p));
+    }
+    for (ThaiTueRelation r : ThaiTueRelation.values()) {
+      out.add(KnowledgeKey.folk(r));
+    }
+    for (CuuDieu s : CuuDieu.values()) {
+      out.add(KnowledgeKey.folk(s));
+    }
+    for (BatHan h : BatHan.values()) {
+      out.add(KnowledgeKey.folk(h));
+    }
+    for (KimLau k : KimLau.values()) {
+      out.add(KnowledgeKey.folk(k));
+    }
+    for (HoangOc c : HoangOc.values()) {
+      out.add(KnowledgeKey.folk(c));
+    }
+    return List.copyOf(out);
   }
 
   private KeyCatalog() {}

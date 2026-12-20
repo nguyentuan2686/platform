@@ -1,5 +1,11 @@
 package dev.platform.reading.tuvi.domain;
 
+import dev.platform.reading.tuvi.domain.folk.BatHan;
+import dev.platform.reading.tuvi.domain.folk.CuuDieu;
+import dev.platform.reading.tuvi.domain.folk.HoangOc;
+import dev.platform.reading.tuvi.domain.folk.KimLau;
+import dev.platform.reading.tuvi.domain.folk.TamTai;
+import dev.platform.reading.tuvi.domain.folk.ThaiTueRelation;
 import java.util.regex.Pattern;
 
 /**
@@ -57,6 +63,44 @@ public record KnowledgeKey(String value) {
   /** Lưu (flow-year) star reading, e.g. {@code tuvi:luu=ThaiTue}. */
   public static KnowledgeKey luu(String star) {
     return new KnowledgeKey("tuvi:luu=" + star);
+  }
+
+  /**
+   * The folk age omens opening line, {@code tuvi:folk=Intro}; it is also the gate: the folk part is
+   * on only while this record is approved.
+   */
+  public static KnowledgeKey folkIntro() {
+    return new KnowledgeKey("tuvi:folk=Intro");
+  }
+
+  /** Folk Tam Tai year, e.g. {@code tuvi:folk=TamTai:pos=Dau}. */
+  public static KnowledgeKey folk(TamTai.Position position) {
+    return new KnowledgeKey("tuvi:folk=TamTai:pos=" + position.key());
+  }
+
+  /** Folk Thái Tuế relation by age, e.g. {@code tuvi:folk=ThaiTue:rel=Xung}. */
+  public static KnowledgeKey folk(ThaiTueRelation relation) {
+    return new KnowledgeKey("tuvi:folk=ThaiTue:rel=" + relation.key());
+  }
+
+  /** Folk sao chiếu mệnh (Cửu Diệu), e.g. {@code tuvi:folk=Sao:name=KeDo}. */
+  public static KnowledgeKey folk(CuuDieu star) {
+    return new KnowledgeKey("tuvi:folk=Sao:name=" + star.key());
+  }
+
+  /** Folk bát hạn, e.g. {@code tuvi:folk=Han:name=NguMo}. */
+  public static KnowledgeKey folk(BatHan han) {
+    return new KnowledgeKey("tuvi:folk=Han:name=" + han.key());
+  }
+
+  /** Folk Kim Lâu, e.g. {@code tuvi:folk=KimLau:kind=Than}. */
+  public static KnowledgeKey folk(KimLau kimLau) {
+    return new KnowledgeKey("tuvi:folk=KimLau:kind=" + kimLau.key());
+  }
+
+  /** Folk Hoang Ốc cung, e.g. {@code tuvi:folk=HoangOc:cung=NhatCat}. */
+  public static KnowledgeKey folk(HoangOc cung) {
+    return new KnowledgeKey("tuvi:folk=HoangOc:cung=" + cung.key());
   }
 
   public static KnowledgeKey palace(String palace) {

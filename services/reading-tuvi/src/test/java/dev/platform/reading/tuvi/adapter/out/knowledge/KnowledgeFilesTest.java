@@ -6,6 +6,12 @@ import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import dev.platform.reading.tuvi.domain.KnowledgeKey;
+import dev.platform.reading.tuvi.domain.folk.BatHan;
+import dev.platform.reading.tuvi.domain.folk.CuuDieu;
+import dev.platform.reading.tuvi.domain.folk.HoangOc;
+import dev.platform.reading.tuvi.domain.folk.KimLau;
+import dev.platform.reading.tuvi.domain.folk.TamTai;
+import dev.platform.reading.tuvi.domain.folk.ThaiTueRelation;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -147,5 +153,52 @@ class KnowledgeFilesTest {
       keys.add(n.get("key").stringValue());
     }
     assertThat(keys).hasSize(12);
+  }
+
+  /**
+   * Folk age omens (dân gian): one record per omen of the {@code domain.folk} enums plus the {@code
+   * Intro} gate, 36 in all. The whole file carries one status (draft until the owner approves it,
+   * then approved in one PR), so the gate never opens over a half-reviewed file.
+   */
+  @Test
+  void folk_file_covers_every_omen_and_has_one_status() throws Exception {
+    Set<String> expected = new HashSet<>();
+    expected.add("tuvi:folk=Intro");
+    for (TamTai.Position p : TamTai.Position.values()) {
+      expected.add("tuvi:folk=TamTai:pos=" + p.key());
+    }
+    for (ThaiTueRelation r : ThaiTueRelation.values()) {
+      expected.add("tuvi:folk=ThaiTue:rel=" + r.key());
+    }
+    for (CuuDieu s : CuuDieu.values()) {
+      expected.add("tuvi:folk=Sao:name=" + s.key());
+    }
+    for (BatHan h : BatHan.values()) {
+      expected.add("tuvi:folk=Han:name=" + h.key());
+    }
+    for (KimLau k : KimLau.values()) {
+      expected.add("tuvi:folk=KimLau:kind=" + k.key());
+    }
+    for (HoangOc c : HoangOc.values()) {
+      expected.add("tuvi:folk=HoangOc:cung=" + c.key());
+    }
+    assertThat(expected).hasSize(36);
+
+    List<String> keys = new ArrayList<>();
+    Set<String> statuses = new HashSet<>();
+    for (String line : Files.readAllLines(KNOWLEDGE.resolve("folk.vi.jsonl"))) {
+      if (line.isBlank()) {
+        continue;
+      }
+      JsonNode n = JsonMapper.shared().readTree(line);
+      String key = n.get("key").stringValue();
+      keys.add(key);
+      statuses.add(n.get("status").stringValue());
+      assertThat(n.get("source_ref").stringValue()).as(key).isEqualTo("original:folk");
+      assertThat(n.get("topic").stringValue()).as(key).isEqualTo("van-han");
+    }
+    assertThat(keys).hasSize(36).containsExactlyInAnyOrderElementsOf(expected);
+    assertThat(statuses).hasSize(1);
+    assertThat(statuses.iterator().next()).isIn("draft", "approved");
   }
 }

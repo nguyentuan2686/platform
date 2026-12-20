@@ -78,6 +78,8 @@ class KnowledgeCoverageTest {
     Set<String> luu = new HashSet<>();
     KeyCatalog.luuThaiTue().forEach(k -> luu.add(k.value()));
     allowed.addAll(luu);
+    // folk age omens ship as draft until the owner approves the file (KnowledgeFilesTest)
+    KeyCatalog.folk().forEach(k -> allowed.add(k.value()));
 
     List<String> report = new ArrayList<>();
     for (String palace : KeyCatalog.P2_PALACES) {
