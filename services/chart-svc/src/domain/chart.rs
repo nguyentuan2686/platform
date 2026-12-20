@@ -494,7 +494,7 @@ pub struct Chart {
 
 /// One flow layer: the palace (by branch) the layer's Mệnh falls on, the layer's stem,
 /// the stem's Tứ Hóa in the order Lộc, Quyền, Khoa, Kỵ, and (yearly layer only) the lưu
-/// love stars of the flow year.
+/// stars of the flow year (love stars and the Thái Tuế ring).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FlowLayer {
     pub palace_branch: Branch,

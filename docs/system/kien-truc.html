@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Tài liệu hệ thống: từng service và thư viện. Lịch sử sửa ghi ở index.html#lich-su. -->
-<html lang="vi" data-updated="2026-12-10">
+<html lang="vi" data-updated="2026-12-20">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -191,6 +191,7 @@
     <p>Rust, không DB, là hàm thuần: cùng input trả JSON giống hệt từng byte. Dùng crate <code>x-iztro</code> cho an sao, lịch âm theo thuật toán Hồ Ngọc Đức (UTC+7 cho lịch Việt, UTC+8 cho lịch Trung Hoa), luật phái Việt chép từ <code>lasotuvi</code> (MIT). Giờ 23:xx tính sang ngày hôm sau là giờ Tý. Hỗ trợ năm 1900–2100, có golden test đối chiếu.</p>
     <p>Lịch được chọn theo giao diện: giao diện tiếng Việt mặc định lịch Việt. Người dùng đổi được trong trang tài khoản, cho tới khi hồ sơ bị khóa.</p>
     <p><code>POST /tuvi/daily</code> trả ba lớp lưu (năm, tháng, ngày). Lớp năm có thêm <code>stars</code>: lưu Hồng Loan, lưu Thiên Hỷ, lưu Đào Hoa của năm đó và cung bản mệnh mà mỗi sao rơi vào. Cách an theo chi của năm: Hồng Loan theo bài "an Hồng Loan Thiên Hỷ" của Tử Vi Đẩu Số Toàn Thư (Mão khởi Tý, đếm ngược), Thiên Hỷ ở cung đối diện, Đào Hoa theo tam hợp của chi năm (giống Đào Hoa bản mệnh). reading-tuvi dùng chúng cho kết luận từng năm của Hỏi thầy.</p>
+    <p>Từ 2026-12-20 <code>stars</code> có 7 sao: thêm vòng Thái Tuế lưu (lưu Thái Tuế, Tang Môn, Bạch Hổ, Điếu Khách) theo câu "安丧门白虎吊客官府四飞星诀" (Toàn Thư, quyển 2, mục an thân mệnh): Thái Tuế ở cung có chi trùng chi năm xem, Tang Môn ở chi +2, Bạch Hổ ở chi +8 (đối cung Tang Môn), Điếu Khách ở chi +10 (tức −2). Ví dụ năm 2027 Mùi: Mùi, Dậu, Mão, Tỵ. Khóa <code>TangMon</code>, <code>BachHo</code>, <code>DieuKhach</code> trùng khóa vòng Tuế Tiền bản mệnh; <code>ThaiTue</code> là khóa mới (vòng bản mệnh gọi là <code>TueKien</code>). Test đối chiếu với vòng Tuế Tiền của engine.</p>
     <p>Log của chart-svc không bao giờ chứa ngày sinh (tối đa năm âm lịch); test <code>engine_failure_log.rs</code> kiểm.</p>
   </details>
 
