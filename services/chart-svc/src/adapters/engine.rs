@@ -744,6 +744,46 @@ mod tests {
         }
     }
 
+    /// The lưu Thái Tuế ring (book rule +0/+2/+8/+10) is the natal Tuế Tiền ring of a chart
+    /// born in that year: Tuế Kiện on the birth-year branch, and Tang Môn, Bạch Hổ, Điếu Khách
+    /// on the palaces the engine gives those gods. An independent check of `luu_stars`.
+    #[test]
+    fn luu_thai_tue_ring_matches_the_natal_sui_qian_ring() {
+        let mut births = vec![birth_1994()];
+        for year in 2020..2032 {
+            let day = Date::from_calendar_date(year, Month::July, 1).unwrap();
+            births.push(NormalizedBirth::from_parts(
+                day,
+                Branch::Chen,
+                CalendarKind::Vn,
+            ));
+        }
+        for b in births {
+            for g in [Gender::Male, Gender::Female] {
+                let c = IztroAdapter.chart(&b, g).unwrap();
+                let year_branch = c.year.branch;
+                let on = |god: RingStarKey| {
+                    c.palaces
+                        .iter()
+                        .find(|p| p.suiqian == god)
+                        .map(|p| p.branch)
+                        .expect("every Tuế Tiền god sits on one palace")
+                };
+                let y = b.lunar.year;
+                assert_eq!(on(RingStarKey::TueKien), year_branch, "Tuế Kiện {y} {g:?}");
+                let ours = luu_stars(year_branch);
+                assert_eq!(ours.thai_tue, on(RingStarKey::TueKien), "Thái Tuế {y}");
+                assert_eq!(ours.tang_mon, on(RingStarKey::TangMon), "Tang Môn {y}");
+                assert_eq!(ours.bach_ho, on(RingStarKey::BachHo), "Bạch Hổ {y}");
+                assert_eq!(
+                    ours.dieu_khach,
+                    on(RingStarKey::DieuKhach),
+                    "Điếu Khách {y}"
+                );
+            }
+        }
+    }
+
     /// The flow's yearly layer carries its lưu stars; monthly and daily never do.
     #[test]
     fn only_the_yearly_layer_has_luu_stars() {

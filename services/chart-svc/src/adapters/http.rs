@@ -537,7 +537,8 @@ struct LayerDto {
     branch: &'static str,
     stem: &'static str,
     mutagens: Vec<MutagenDto>,
-    /// Yearly layer only: lưu Hồng Loan, Thiên Hỷ, Đào Hoa, each on its natal palace.
+    /// Yearly layer only: lưu Hồng Loan, Thiên Hỷ, Đào Hoa, Thái Tuế, Tang Môn, Bạch Hổ,
+    /// Điếu Khách, each on its natal palace.
     #[serde(skip_serializing_if = "Option::is_none")]
     stars: Option<Vec<FlowStarDto>>,
 }
@@ -751,9 +752,20 @@ mod tests {
         layer.luu = Some(crate::domain::flow_stars::luu_stars(p.branch));
         let json = serde_json::to_value(LayerDto::new(&layer, &chart).unwrap()).unwrap();
         let stars = json["stars"].as_array().unwrap();
-        assert_eq!(stars.len(), 3);
+        assert_eq!(stars.len(), 7);
         let keys: Vec<&str> = stars.iter().map(|s| s["star"].as_str().unwrap()).collect();
-        assert_eq!(keys, ["HongLoan", "ThienHy", "DaoHoa"]);
+        assert_eq!(
+            keys,
+            [
+                "HongLoan",
+                "ThienHy",
+                "DaoHoa",
+                "ThaiTue",
+                "TangMon",
+                "BachHo",
+                "DieuKhach"
+            ]
+        );
         for s in stars {
             let key = s["palaceKey"].as_str().unwrap();
             assert!(chart.palaces.iter().any(|x| x.key.key() == key), "{key}");
