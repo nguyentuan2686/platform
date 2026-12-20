@@ -32,11 +32,14 @@ RUN echo "${OTEL_AGENT_SHA256}  /otel/opentelemetry-javaagent.jar" | sha256sum -
 FROM eclipse-temurin:21-jre
 # The base image lags behind Ubuntu security updates (Trivy image scan, e.g. glibc CVE-2026-136270): apply the
 # published fixes. The layer is cached, so bump OS_PATCH_DATE to pull in newer fixes when Trivy reports one.
-ARG OS_PATCH_DATE=2026-12-11
+# /usr/bin/pebble (the base image's Go service manager, never run here: the entrypoint is java) is removed: its Go
+# stdlib carries CVEs (Trivy 2026-12-20, e.g. CVE-2026-97044).
+ARG OS_PATCH_DATE=2026-12-20
 RUN echo "os patches as of ${OS_PATCH_DATE}" \
  && apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -f /usr/bin/pebble
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=agent /otel/opentelemetry-javaagent.jar /otel/opentelemetry-javaagent.jar
