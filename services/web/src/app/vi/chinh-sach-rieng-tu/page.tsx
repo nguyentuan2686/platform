@@ -14,11 +14,16 @@ export default function PrivacyPage() {
   return (
     <main className="legal">
       <h1>Chính sách riêng tư</h1>
-      <p className="updated">Cập nhật ngày 11/12/2026</p>
+      <p className="updated">Cập nhật ngày 20/12/2026</p>
 
       <h2>Dữ liệu chúng tôi thu thập</h2>
       <ul>
         <li>Ngày giờ sinh, giới tính và nơi sinh bạn nhập để lập lá số (chỉ khi bạn đồng ý lưu).</li>
+        <li>
+          Người thân bạn lưu ở trang Tài khoản (tối đa 2 người): quan hệ, tên gọi bạn đặt, ngày giờ sinh và giới tính.
+          Thông tin này chỉ dùng để lập lá số và luận giải cho chính tài khoản của bạn, chỉ tài khoản đó xem được, không
+          hiện ở trang công khai hay đường dẫn chia sẻ. Bạn chỉ nên lưu người thân khi người đó đồng ý.
+        </li>
         <li>Địa chỉ email khi bạn đăng nhập bằng Google hoặc Facebook, hoặc khi bạn tự thêm email để lấy lại mật khẩu (email chỉ dùng để đặt lại mật khẩu, không dùng để đăng nhập). Email chỉ được hiển thị ở dạng che bớt.</li>
         <li>
           Tên đăng nhập và mật khẩu khi bạn đăng ký bằng tên đăng nhập. Mật khẩu và mã khôi phục chỉ được lưu ở dạng
@@ -51,7 +56,8 @@ export default function PrivacyPage() {
 
       <h2>Mã hóa và lưu trữ</h2>
       <p>
-        Ngày giờ sinh, câu hỏi và câu trả lời được mã hóa bằng AES (AES-GCM) trước khi lưu vào cơ sở dữ liệu. Ngày
+        Ngày giờ sinh (của bạn và của người thân bạn lưu), câu hỏi và câu trả lời được mã hóa bằng AES (AES-GCM) trước
+        khi lưu vào cơ sở dữ liệu. Ngày
         giờ sinh không bao giờ xuất hiện trong đường dẫn (URL), nhật ký hệ thống hay trang công khai.
       </p>
       <p>
@@ -67,7 +73,8 @@ export default function PrivacyPage() {
       <h2>Chuyển dữ liệu ra nước ngoài để luận giải bằng AI</h2>
       <p>
         Khi bạn hỏi Lão Thiên Cơ, lá số ẩn danh (không kèm tên, email hay mã tài khoản) và nội dung câu
-        hỏi được gửi tới nhà cung cấp AI đặt máy chủ ở nước ngoài để soạn câu trả lời. Việc này chỉ diễn ra sau khi
+        hỏi được gửi tới nhà cung cấp AI đặt máy chủ ở nước ngoài để soạn câu trả lời. Khi bạn hỏi cho một người thân,
+        lá số gửi đi là lá số ẩn danh của người đó, kèm quan hệ và tên gọi bạn đặt. Việc này chỉ diễn ra sau khi
         bạn đánh dấu đồng ý ở câu hỏi đầu tiên.
       </p>
 
@@ -75,6 +82,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Xem lại lá số và lịch sử câu hỏi bất cứ lúc nào.</li>
         <li>Xóa lá số đã lưu và xóa toàn bộ lịch sử câu hỏi ngay trên trang Tài khoản.</li>
+        <li>Xóa người thân đã lưu bằng nút “Xóa” ở thẻ của người đó trên trang Tài khoản (khi người đó chưa bị khóa).</li>
         <li>Thu hồi đường dẫn chia sẻ lá số; đường dẫn cũ sẽ không mở được nữa.</li>
         <li>
           Gỡ liên kết Facebook hoặc Google, hoặc xóa toàn bộ tài khoản: xem{" "}
@@ -84,7 +92,11 @@ export default function PrivacyPage() {
       </ul>
       <p>
         Sau khi bạn đặt câu hỏi trả phí đầu tiên, ngày giờ sinh của lá số được khóa để tránh dùng một lượt cho nhiều
-        người; bạn vẫn có quyền xóa lá số.
+        người; bạn vẫn có quyền xóa lá số. Tương tự, sau câu hỏi đầu tiên về một người thân, ngày giờ sinh và quan hệ
+        của người đó được khóa và không xóa riêng được trên trang nữa; “Xóa lá số” cũng không xóa người thân. Người
+        thân đã khóa được xóa cùng tài khoản khi bạn yêu cầu xóa cả tài khoản (xem{" "}
+        <Link href="/vi/xoa-du-lieu#xoa-tai-khoan">cách xóa cả tài khoản</Link>). Câu hỏi về người thân nằm trong lịch sử câu hỏi và
+        bị xóa khi bạn xóa lịch sử.
       </p>
     </main>
   );

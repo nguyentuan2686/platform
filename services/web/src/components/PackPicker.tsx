@@ -7,6 +7,9 @@ import type { ProductCode } from "@/lib/payment";
 
 export type Pack = { code: ProductCode; title: string; hint: string; price: string };
 
+/** `/vi/mua#gia-dinh`: the first family pack card (the "Mua gói Gia đình" links land on it and preselect it). */
+const FAMILY_ANCHOR = "gia-dinh";
+
 /** Radio cards (CREDIT_5 preselected), the 18+ confirmation and "Thanh toán {price}". */
 export function PackPicker({ packs }: { packs: Pack[] }) {
   const [state, action, pending] = useActionState<BuyState, FormData>(buyAction, null);
@@ -17,6 +20,13 @@ export function PackPicker({ packs }: { packs: Pack[] }) {
   const adultError = state?.field === "adult" ? state.error : undefined;
   const formError = state && state.field !== "adult" ? state.error : undefined;
   const fieldset = useRef<HTMLFieldSetElement>(null);
+  const firstFamily = packs.find((p) => p.code.startsWith("FAMILY_"))?.code;
+
+  // /vi/mua#gia-dinh (from "Mua gói Gia đình"): the family pack is the one chosen, not 5 lượt or a plain pass.
+  // Read after mount: the hash never reaches the server, and reading it during render would break hydration.
+  useEffect(() => {
+    if (firstFamily && window.location.hash === `#${FAMILY_ANCHOR}`) setChosen(firstFamily);
+  }, [firstFamily]);
 
   // React resets a form after its action runs: the radios would fall back to their initial
   // checked state while the button still shows the chosen price. Re-check the chosen card.
@@ -37,7 +47,12 @@ export function PackPicker({ packs }: { packs: Pack[] }) {
       <fieldset className="packs" ref={fieldset}>
         <legend className="sr-only">Chọn gói</legend>
         {packs.map((p) => (
-          <label key={p.code} className="pack" data-on={p.code === chosen ? "true" : undefined}>
+          <label
+            key={p.code}
+            id={p.code === firstFamily ? FAMILY_ANCHOR : undefined}
+            className="pack"
+            data-on={p.code === chosen ? "true" : undefined}
+          >
             <input
               type="radio"
               name="pack"

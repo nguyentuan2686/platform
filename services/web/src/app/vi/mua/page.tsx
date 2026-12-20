@@ -21,7 +21,7 @@ export default async function BuyPage() {
   return (
     <main className="buy-page">
       <h1 className="h-display">Nạp lượt</h1>
-      <p className="lead">Lượt lẻ không hết hạn. Thẻ tháng, thẻ năm mở thêm câu hỏi trong thời hạn của thẻ.</p>
+      <p className="lead">Lượt lẻ không hết hạn. Thẻ tháng, thẻ năm mở thêm câu hỏi trong thời hạn của thẻ. Gói Gia đình hỏi được cho cả người thân đã lưu, theo lá số riêng của từng người.</p>
       <PackPicker packs={packs} />
     </main>
   );

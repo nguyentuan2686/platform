@@ -3,10 +3,11 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { Guide } from "@/components/Guide";
 import { QaAsk } from "@/components/QaAsk";
+import type { RelativeOption } from "@/components/QaResult";
 import { Sage } from "@/components/Sage";
 import { SubjectCard } from "@/components/SubjectCard";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, type Profile } from "@/lib/identity";
+import { getProfile, listRelatives, type Profile } from "@/lib/identity";
 import { hourLabel } from "@/lib/labels";
 import { canPayFor, payWith } from "@/lib/pass";
 import { freeQuota } from "@/lib/qa";
@@ -42,6 +43,16 @@ async function hourOf(profile: Profile): Promise<string | null> {
   }
 }
 
+/** The picker's relatives (no birth data); identity trouble hides the picker only (logged). */
+async function relativesOf(token: string): Promise<RelativeOption[]> {
+  try {
+    return (await listRelatives(token)).map((r) => ({ id: r.id, label: r.label, relation: r.relation }));
+  } catch (e) {
+    degradeOrThrow(e, "ask-relatives");
+    return [];
+  }
+}
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function AskPage({ searchParams }: { searchParams: SearchParams }) {
@@ -59,7 +70,10 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
   } catch (e) {
     degradeOrThrow(e, "ask-profile");
   }
-  if (profile === null) return <NeedChart />;
+  // An account's saved relatives (id, Tên gọi, relation only reach the browser); a relative is asked on
+  // their own chart, so an account with relatives but no chart of its own still gets the form.
+  const relatives = viewer.kind === "account" ? await relativesOf(viewer.token) : [];
+  if (profile === null && relatives.length === 0) return <NeedChart />;
 
   let freeLeft = 0;
   try {
@@ -93,6 +107,9 @@ export default async function AskPage({ searchParams }: { searchParams: SearchPa
         isGuest={viewer.kind === "guest"}
         initialTopic={presetTopic}
         initialQuestion={presetQuestion}
+        relatives={relatives}
+        initialRelative={one(q.nguoi) || undefined}
+        family={viewer.kind === "account" && viewer.entitlements.features.includes("family")}
         context={hour && profile ? <SubjectCard birth={profile.birth} hour={hour} editable={false} compact /> : null}
       />
       <Guide page="ask" />

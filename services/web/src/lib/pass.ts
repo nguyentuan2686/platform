@@ -3,9 +3,19 @@ import type { Entitlements, PassKind } from "@/lib/identity";
 
 type Pass = NonNullable<Entitlements["pass"]>;
 
-export const PASS_NAME: Record<PassKind, string> = { MONTH: "Thẻ tháng", YEAR: "Thẻ năm" };
+export const PASS_NAME: Record<PassKind, string> = {
+  MONTH: "Thẻ tháng",
+  YEAR: "Thẻ năm",
+  FAMILY_MONTH: "Gia đình tháng",
+  FAMILY_YEAR: "Gia đình năm",
+};
 /** The ask button while a pass pays for the question. */
-export const PASS_BUTTON: Record<PassKind, string> = { MONTH: "Dùng thẻ tháng", YEAR: "Dùng thẻ năm" };
+export const PASS_BUTTON: Record<PassKind, string> = {
+  MONTH: "Dùng thẻ tháng",
+  YEAR: "Dùng thẻ năm",
+  FAMILY_MONTH: "Dùng gói Gia đình tháng",
+  FAMILY_YEAR: "Dùng gói Gia đình năm",
+};
 export const CREDIT_BUTTON = "Dùng 1 lượt để hỏi";
 
 const dayMonth = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });

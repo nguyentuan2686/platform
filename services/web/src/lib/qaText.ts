@@ -15,6 +15,8 @@ export type ReasonMessage = { text: string; href?: string; cta?: string };
 
 const BUY = { href: "/vi/mua", cta: "Nạp lượt" };
 const LOGIN = { href: "/vi/dang-nhap?next=/vi/hoi", cta: "Đăng nhập" };
+/** Where the family pass is bought (the Gia đình cards on /vi/mua). */
+export const FAMILY_BUY = { href: "/vi/mua#gia-dinh", cta: "Mua gói Gia đình" };
 const GENERIC = "Lão Thiên Cơ cần một lát.";
 
 /** Lão Thiên Cơ's words for a refused ask (reason codes of the BFF routes and of reading-tuvi). */
@@ -38,6 +40,13 @@ export function reasonMessage(reason: string): ReasonMessage {
     case "invalid":
       // the server's 400 {reason: "invalid", field: "question"} (emoji or markup only); the form checks it first
       return { text: NEEDS_WORDS };
+    case "family_pass_required":
+      return { text: "Hỏi theo lá số riêng của người thân cần gói Gia đình.", ...FAMILY_BUY };
+    case "free_self_only":
+      return { text: "Câu miễn phí chỉ hỏi theo lá số của chính con. Hỏi cho người thân cần gói Gia đình.", ...FAMILY_BUY };
+    case "not_found":
+      // the picked relative was deleted (another tab) since the page loaded
+      return { text: "Không tìm thấy người thân này nữa. Con tải lại trang nhé." };
     case "unauthenticated":
       return { text: "Phiên đã hết, con đăng nhập lại nhé.", ...LOGIN };
     default:

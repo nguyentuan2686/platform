@@ -15,7 +15,9 @@ const invalid = (field: string) => reply(400, { reason: "invalid", field });
 /**
  * "Hỏi thầy": proxies one question to reading-tuvi and streams its SSE answer back unchanged. The
  * service URL, internal token and session bearer stay on the server; the question travels only in
- * the body and is never logged. A client that disconnects aborts the upstream call.
+ * the body and is never logged. A client that disconnects aborts the upstream call. Whose chart is
+ * read travels as reading-tuvi takes it: `relative_id` (one of the caller's relatives, PAID only),
+ * `relative_mode: "auto"` (detect a relative the question names) and `as_self` (the caller's own).
  */
 export async function POST(req: Request): Promise<Response> {
   const refusal = csrfRefusal(req);
@@ -27,6 +29,10 @@ export async function POST(req: Request): Promise<Response> {
   const topic = TOPICS.find((t) => t.code === b.topic)?.code;
   if (!topic) return invalid("topic");
   if (!isQuestion(b.question)) return invalid("question");
+  // Whose chart (relatives): an id of one of the caller's relatives, auto-detection, or the caller's own.
+  if (b.relative_id !== undefined && !isUuid(b.relative_id)) return invalid("relative_id");
+  if (b.relative_mode !== undefined && b.relative_mode !== "auto") return invalid("relative_mode");
+  if (b.as_self !== undefined && typeof b.as_self !== "boolean") return invalid("as_self");
 
   // The first question needs the AI-provider consent; accepting it is remembered for a year.
   const jar = await cookies();
@@ -46,7 +52,16 @@ export async function POST(req: Request): Promise<Response> {
     const token = await ensureSession();
     const upstream = await askStream(
       token,
-      { reading_id: b.reading_id, kind: b.kind as QaKind, topic, question: b.question, lang: "vi" },
+      {
+        reading_id: b.reading_id,
+        kind: b.kind as QaKind,
+        topic,
+        question: b.question,
+        lang: "vi",
+        ...(typeof b.relative_id === "string" ? { relative_id: b.relative_id } : {}),
+        ...(b.relative_mode === "auto" ? { relative_mode: "auto" as const } : {}),
+        ...(typeof b.as_self === "boolean" ? { as_self: b.as_self } : {}),
+      },
       req.signal,
     );
     return sseResponse(upstream);

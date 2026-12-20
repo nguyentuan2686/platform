@@ -4,7 +4,9 @@ import { DeleteChart } from "@/components/DeleteChart";
 import { ProfileCard, type ChartSummary } from "@/components/ProfileCard";
 import { ADMIN_BALANCE } from "@/lib/adminBalance";
 import { degradeOrThrow } from "@/lib/degrade";
-import { getProfile, loginMethods, type LoginMethods, type Profile } from "@/lib/identity";
+import { getProfile, listRelatives, loginMethods, type LoginMethods, type Profile, type Relation, type Relative } from "@/lib/identity";
+import { isRelation } from "@/lib/relatives";
+import { RelativesCard } from "@/components/RelativesCard";
 import { LoginMethodsSection } from "@/components/LoginMethodsSection";
 import { cfg } from "@/lib/config";
 import "@/styles/auth.css";
@@ -38,6 +40,16 @@ async function methodsOf(token: string): Promise<LoginMethods | null> {
   }
 }
 
+/** The saved relatives; identity trouble hides the list only (logged by http.ts). */
+async function relativesOf(token: string): Promise<Relative[] | null> {
+  try {
+    return await listRelatives(token);
+  } catch (e) {
+    degradeOrThrow(e, "account-relatives");
+    return null;
+  }
+}
+
 type Search = Promise<Record<string, string | string[] | undefined>>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
@@ -53,6 +65,16 @@ function noticeOf(sp: Awaited<Search>): string | undefined {
   if (loi === "cach-cuoi") return loi;
   if (one(sp["mat-khau"]) === "moi") return "mat-khau-moi";
   return undefined;
+}
+
+/**
+ * "Thêm thông tin" of a Q&A choice: /vi/tai-khoan?them=<relation>&next=/vi/hoi opens "Thêm người thân" on
+ * that relation (any or none when it is not one) and returns to the ask page once saved. Only /vi/hoi.
+ */
+function addFromAsk(sp: Awaited<Search>): { relation: Relation | null; next: "/vi/hoi" } | undefined {
+  if (one(sp.next) !== "/vi/hoi") return undefined;
+  const them = one(sp.them);
+  return { relation: isRelation(them) ? them : null, next: "/vi/hoi" };
 }
 
 function LoginInvite() {
@@ -76,6 +98,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const profile = await getProfile(viewer.token);
   const chart = profile ? await summary(profile) : null;
   const methods = await methodsOf(viewer.token);
+  const relatives = await relativesOf(viewer.token);
   const sp = await searchParams;
   const c = cfg();
   const { credits, admin } = viewer.entitlements;
@@ -104,6 +127,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           </Link>
         </p>
       )}
+      <RelativesCard relatives={relatives} notice={one(sp.loi) === "nguoi-than-khoa" ? "locked" : undefined} add={addFromAsk(sp)} />
       <div className="list-item">
         <div>
           <div className="t">Số lượt còn lại</div>

@@ -15,6 +15,8 @@ const PRODUCTS = [
   { code: "CREDIT_5", amount: "119000.00", currency: "VND" },
   { code: "PASS_MONTH", amount: "49000.00", currency: "VND" },
   { code: "PASS_YEAR", amount: "399000.00", currency: "VND" },
+  { code: "FAMILY_MONTH", amount: "89000.00", currency: "VND" },
+  { code: "FAMILY_YEAR", amount: "699000.00", currency: "VND" },
 ];
 // A tiny inline image stands in for the VietQR service (no network in e2e).
 const QR =

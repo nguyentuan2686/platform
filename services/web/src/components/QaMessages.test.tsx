@@ -52,4 +52,13 @@ describe("QaMessages", () => {
     expect(screen.queryByRole("img", { name: "Ấn son" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Thầy đang bận.");
   });
+
+  it("says whose chart a relative's reading was read on, and nothing for the asker's own", () => {
+    const { container, rerender } = render(
+      <QaMessages messages={msgs} status="ANSWERED" notice={null} disclaimer="d" relative={{ label: "Bin", relation: "con_trai" }} />,
+    );
+    expect(screen.getByText("Luận theo lá số của Bin (Con trai)")).toBeTruthy();
+    rerender(<QaMessages messages={msgs} status="ANSWERED" notice={null} disclaimer="d" relative={null} />);
+    expect(container.querySelector(".qa-read-on")).toBeNull();
+  });
 });

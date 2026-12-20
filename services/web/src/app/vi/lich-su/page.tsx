@@ -6,6 +6,7 @@ import { formatDateVn } from "@/lib/format";
 import { freeQuota, listReadings, type QaReadingSummary } from "@/lib/qa";
 import { qaStatusLabel } from "@/lib/qaText";
 import { canContinue, isRefused } from "@/lib/history";
+import { readOnLine } from "@/lib/relatives";
 import { getViewer } from "@/lib/session";
 import { TOPICS } from "@/lib/topics";
 
@@ -33,6 +34,7 @@ function Row({ r, freeLeft }: { r: QaReadingSummary; freeLeft: number }) {
         <span className="history-text">
           <span className="t">{topic?.label}</span>
           {r.question_preview && <span className="q">{r.question_preview}</span>}
+          {r.relative && <span className="w">{readOnLine(r.relative)}</span>}
           <span className="s">
             {formatDateVn(r.created_at)} · {r.kind === "PAID" ? "Lượt" : "Miễn phí"}
             {canContinue(r, freeLeft) && ` · Còn ${r.follow_ups_left} câu nối tiếp`}
