@@ -28,6 +28,14 @@ class KeyCatalogTest {
   }
 
   @Test
+  void luu_thai_tue_ring_keys_in_ring_order() {
+    assertThat(KeyCatalog.luuThaiTue())
+        .extracting(KnowledgeKey::value)
+        .containsExactly(
+            "tuvi:luu=ThaiTue", "tuvi:luu=TangMon", "tuvi:luu=BachHo", "tuvi:luu=DieuKhach");
+  }
+
+  @Test
   void p1_contains_the_expected_samples() {
     assertThat(values(KeyCatalog.p1()))
         .contains(

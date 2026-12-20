@@ -54,6 +54,11 @@ public record KnowledgeKey(String value) {
     return new KnowledgeKey("tuvi:napam=" + key);
   }
 
+  /** Lưu (flow-year) star reading, e.g. {@code tuvi:luu=ThaiTue}. */
+  public static KnowledgeKey luu(String star) {
+    return new KnowledgeKey("tuvi:luu=" + star);
+  }
+
   public static KnowledgeKey palace(String palace) {
     return new KnowledgeKey("tuvi:palace=" + palace);
   }

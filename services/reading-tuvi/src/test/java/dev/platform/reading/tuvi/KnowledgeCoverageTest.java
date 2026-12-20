@@ -75,6 +75,9 @@ class KnowledgeCoverageTest {
     KeyCatalog.number().forEach(k -> number.add(k.value()));
     allowed.addAll(number);
     KeyCatalog.napam().forEach(k -> allowed.add(k.value()));
+    Set<String> luu = new HashSet<>();
+    KeyCatalog.luuThaiTue().forEach(k -> luu.add(k.value()));
+    allowed.addAll(luu);
 
     List<String> report = new ArrayList<>();
     for (String palace : KeyCatalog.P2_PALACES) {
@@ -100,6 +103,8 @@ class KnowledgeCoverageTest {
     Set<String> missingNumber = new HashSet<>(number);
     missingNumber.removeAll(approved);
     assertThat(missingNumber).as("number-check keys without an approved record").isEmpty();
+    luu.removeAll(approved);
+    assertThat(luu).as("lưu Thái Tuế keys without an approved record").isEmpty();
   }
 
   private static int count(Set<String> wanted, Set<String> present) {

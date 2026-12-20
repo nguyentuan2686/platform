@@ -64,6 +64,18 @@ public final class KeyCatalog {
     return VERDICT_STARS.stream().map(KnowledgeKey::star).toList();
   }
 
+  /**
+   * The book's lưu Thái Tuế ring, in ring order (安身命例 安丧门白虎吊客官府四飞星诀): one {@code tuvi:luu=<S>}
+   * record each.
+   */
+  public static final List<String> LUU_THAI_TUE =
+      List.of("ThaiTue", "TangMon", "BachHo", "DieuKhach");
+
+  /** {@code tuvi:luu=<S>} of {@link #LUU_THAI_TUE}. */
+  public static List<KnowledgeKey> luuThaiTue() {
+    return LUU_THAI_TUE.stream().map(KnowledgeKey::luu).toList();
+  }
+
   private KeyCatalog() {}
 
   /** 14 stars + 12 palaces + 12 no-major + 24 marks + 48 tu hoa + 168 star-in-palace = 278. */
