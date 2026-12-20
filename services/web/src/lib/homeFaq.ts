@@ -1,4 +1,7 @@
+import { PASS_TERMS } from "@/lib/products";
 import type { Faq } from "@/lib/seo";
+
+const FM = PASS_TERMS.FAMILY_MONTH;
 
 /**
  * The home page FAQ, rendered visibly and as FAQPage JSON-LD (the two must match). It answers what
@@ -29,6 +32,10 @@ export const HOME_FAQ: readonly Faq[] = [
   {
     q: "Ngoài lá số, trang còn xem được gì?",
     a: "Tử vi năm 2027 cho 12 con giáp, vận trong ngày (Hôm nay), xem số điện thoại, số tài khoản và biển số xe có hợp mệnh không, và mục Hỏi thầy để hỏi riêng về lá số của bạn.",
+  },
+  {
+    q: "Có xem tử vi cho bố mẹ, vợ chồng, con cái được không?",
+    a: `Được. Tài khoản lưu thêm tối đa 2 người thân; xem lá số và luận giải của họ miễn phí. Hỏi thầy theo lá số riêng của người thân cần gói Gia đình: Gia đình tháng ${FM.questions} câu trong ${FM.days} ngày, Gia đình năm hỏi không giới hạn trong ${PASS_TERMS.FAMILY_YEAR.days} ngày.`,
   },
   {
     q: "Thông tin ngày giờ sinh có được giữ kín không?",

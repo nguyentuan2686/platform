@@ -27,8 +27,10 @@ export default function RefundPage() {
         chuyển khoản lại về tài khoản đã thanh toán.
       </p>
 
-      <h2>Thẻ tháng và thẻ năm</h2>
-      <p>Yêu cầu hoàn tiền Thẻ tháng hoặc Thẻ năm được xem xét và xử lý thủ công theo từng trường hợp.</p>
+      <h2>Thẻ tháng, thẻ năm và gói Gia đình</h2>
+      <p>
+        Yêu cầu hoàn tiền Thẻ tháng, Thẻ năm hoặc gói Gia đình được xem xét và xử lý thủ công theo từng trường hợp.
+      </p>
 
       <h2>Cách yêu cầu</h2>
       <p>

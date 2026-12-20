@@ -19,6 +19,12 @@ describe("HOME_FAQ", () => {
     }
   });
 
+  it("names the family passes and their terms", () => {
+    expect(text).toContain("gói gia đình");
+    expect(text).toContain("2 người thân");
+    expect(text).toContain("6 câu trong 30 ngày");
+  });
+
   it("promises nothing the reading cannot keep", () => {
     expect(text).not.toMatch(/chắc chắn|đảm bảo|100%|chính xác tuyệt đối/);
   });

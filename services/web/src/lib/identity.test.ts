@@ -134,4 +134,49 @@ describe("identity client", () => {
     expect(last()).toMatchObject({ url: `${BASE}/shares/AbCdEfGhIjKlMnOpQrSt_-`, method: "GET" });
     expect(last().headers.has("authorization")).toBe(false);
   });
+
+  const REL_ID = "11111111-1111-4111-8111-111111111111";
+  const relReq: id.RelativeRequest = {
+    relation: "me",
+    label: "Mẹ",
+    birth: { birth: "1965-03-02T06:00", zone: "Asia/Ho_Chi_Minh", gender: "female" },
+    calendar: "VN",
+  };
+
+  it("lists, reads, saves and deletes relatives with the bearer", async () => {
+    const rel = { id: REL_ID, ...relReq, locked: false };
+    next = () => json(200, [rel]);
+    expect(await id.listRelatives("b1")).toEqual([rel]);
+    expect(last()).toMatchObject({ url: `${BASE}/me/relatives`, method: "GET" });
+    expect(last().headers.get("authorization")).toBe("Bearer b1");
+
+    next = () => json(200, rel);
+    expect(await id.getRelative("b1", REL_ID)).toEqual(rel);
+    expect(last()).toMatchObject({ url: `${BASE}/me/relatives/${REL_ID}`, method: "GET" });
+
+    next = () => json(201, rel);
+    expect(await id.createRelative("b1", relReq)).toEqual(rel);
+    expect(last()).toMatchObject({ url: `${BASE}/me/relatives`, method: "POST", body: relReq });
+    next = () => json(200, rel);
+    await id.updateRelative("b1", REL_ID, relReq);
+    expect(last()).toMatchObject({ url: `${BASE}/me/relatives/${REL_ID}`, method: "PUT", body: relReq });
+    next = () => new Response(null, { status: 204 });
+    await id.deleteRelative("b1", REL_ID);
+    expect(last()).toMatchObject({ url: `${BASE}/me/relatives/${REL_ID}`, method: "DELETE" });
+  });
+
+  it("maps a missing relative to null; a malformed id never reaches identity", async () => {
+    next = () => json(404, { status: 404, reason: "not_found" });
+    expect(await id.getRelative("b", REL_ID)).toBeNull();
+    const before = calls.length;
+    expect(await id.getRelative("b", "../profile")).toBeNull();
+    await expect(id.updateRelative("b", "../profile", relReq)).rejects.toMatchObject({ status: 404, reason: "not_found" });
+    await expect(id.deleteRelative("b", "x/y")).rejects.toMatchObject({ status: 404, reason: "not_found" });
+    expect(calls).toHaveLength(before);
+  });
+
+  it("propagates the relatives refusals", async () => {
+    next = () => json(409, { status: 409, reason: "relatives_full" });
+    await expect(id.createRelative("b", relReq)).rejects.toMatchObject({ status: 409, reason: "relatives_full" });
+  });
 });

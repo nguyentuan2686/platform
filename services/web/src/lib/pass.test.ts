@@ -30,6 +30,21 @@ describe("pass", () => {
     expect(passEnds(month(2, "2027-01-11T17:30:00Z"))).toBe("đến 12/01");
   });
 
+  it("a family pass reads and pays like any running pass", () => {
+    const familyYear = { kind: "FAMILY_YEAR" as const, ends_at: "2027-12-13T05:00:00Z", questions_left: null };
+    const familyMonth = { kind: "FAMILY_MONTH" as const, ends_at: "2027-01-12T05:00:00Z", questions_left: 6 };
+    expect(activePass({ pass: familyYear }, NOW)).toEqual(familyYear);
+    expect(passPays({ pass: familyYear }, NOW)).toBe(true);
+    expect(canPayFor({ credits: 0, pass: familyYear }, NOW)).toBe(true);
+    expect(passLabel(familyYear)).toBe("Gia đình năm");
+    expect(passLabel(familyMonth)).toBe("Gia đình tháng · còn 6 câu");
+    expect(payWith({ pass: familyYear, credits: 0 }, NOW).label).toBe("Dùng gói Gia đình năm");
+    expect(payWith({ pass: familyMonth, credits: 0 }, NOW).label).toBe("Dùng gói Gia đình tháng");
+    expect(payWith({ pass: { ...familyMonth, questions_left: 0 }, credits: 2 }, NOW).warning).toBe(
+      "Gia đình tháng đã hết câu hỏi của kỳ này, câu tiếp theo sẽ dùng 1 lượt.",
+    );
+  });
+
   it("the ask button names what pays, and warns before a credit replaces a used-up pass", () => {
     expect(payWith({ pass: month(1), credits: 3 }, NOW)).toEqual({ label: "Dùng thẻ tháng", warning: null });
     expect(payWith({ pass: { kind: "YEAR", ends_at: "2027-12-13T05:00:00Z", questions_left: null }, credits: 0 }, NOW).label).toBe("Dùng thẻ năm");

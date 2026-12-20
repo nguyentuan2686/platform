@@ -1,4 +1,4 @@
-// identity-svc stub: guests, password accounts, /me, entitlements, the chart profile and its public share link, in memory.
+// identity-svc stub: guests, password accounts, /me, entitlements, the chart profile and its public share link, relatives, in memory.
 // When STUB_INTERNAL_TOKEN is set, every service call must carry it in X-Internal-Token (else 401).
 // Test control: GET /__last-reset-token → {token} (the link a real reset mail would carry).
 import { randomBytes, randomUUID } from "node:crypto";
@@ -12,6 +12,8 @@ const ACCOUNT_TTL_MS = 30 * 24 * 3600 * 1000;
 const sessions = new Map();
 /** subject id (guest_id or account_id) -> profile */
 const profiles = new Map();
+/** account_id -> saved relatives (at most 2, oldest first; birth stored as sent, the stub does not encrypt) */
+const relatives = new Map();
 /** subject id -> { share_id, created_at } (the active public link) */
 const shares = new Map();
 /** "user:<username>" -> { account_id, credits, pass, ledger } */
@@ -21,6 +23,7 @@ export function reset() {
   sessions.clear();
   profiles.clear();
   shares.clear();
+  relatives.clear();
   accounts.clear();
   credentials.clear();
   displayNames.clear();
@@ -31,7 +34,18 @@ export function reset() {
 
 const findAccount = (accountId) => [...accounts.values()].find((a) => a.account_id === accountId);
 
-const PASS_DAYS = { PASS_MONTH: ["MONTH", 30, 2], PASS_YEAR: ["YEAR", 365, null] };
+const PASS_DAYS = {
+  PASS_MONTH: ["MONTH", 30, 2],
+  PASS_YEAR: ["YEAR", 365, null],
+  FAMILY_MONTH: ["FAMILY_MONTH", 30, 6],
+  FAMILY_YEAR: ["FAMILY_YEAR", 365, null],
+};
+
+/** A running family pass with questions left unlocks `family` (identity-svc Entitlements). */
+function features(pass) {
+  const running = pass && Date.parse(pass.ends_at) > Date.now() && (pass.questions_left === null || pass.questions_left > 0);
+  return running && pass.kind.startsWith("FAMILY_") ? ["family"] : [];
+}
 
 /** payment-svc's PaymentSucceeded, applied in process (the payment stub calls it): credits or a pass. */
 export function grant(accountId, productCode) {
@@ -88,6 +102,49 @@ function moveGuest(guestId, accountId) {
   const s = shares.get(guestId);
   if (s && !shares.has(accountId)) shares.set(accountId, s);
   shares.delete(guestId);
+}
+
+const MALE = ["con_trai", "chong", "bo", "anh", "em_trai"];
+const FEMALE = ["con_gai", "vo", "me", "chi", "em_gai"];
+const EITHER = ["chau", "khac"];
+
+
+/** GET/POST /me/relatives, GET/PUT/DELETE /me/relatives/{id}: account-only, at most 2, locked after a question. */
+function relativesRoute(route, who, body, res, send) {
+  const fail = (status, extra) => send(res, status, problem(status, extra), "application/problem+json");
+  if (who.kind !== "account") return fail(404, { reason: "not_found" });
+  const list = relatives.get(who.account_id) ?? [];
+  relatives.set(who.account_id, list);
+  const [method, path] = route.split(" ");
+  const id = path.slice("/me/relatives/".length);
+  if (path === "/me/relatives") {
+    if (method === "GET") return send(res, 200, list);
+    if (method !== "POST") return fail(405);
+  }
+  const old = path === "/me/relatives" ? undefined : list.find((r) => r.id === id);
+  if (path !== "/me/relatives" && !old) return fail(404, { reason: "not_found" });
+  if (method === "GET") return send(res, 200, old);
+  if (method === "DELETE") {
+    if (old.locked) return fail(409, { reason: "relative_locked" });
+    list.splice(list.indexOf(old), 1);
+    return send(res, 204);
+  }
+  const relation = body?.relation;
+  if (!validProfile(body) || ![...MALE, ...FEMALE, ...EITHER].includes(relation)) {
+    return fail(400, { errors: [{ field: "birth", message: "invalid" }] });
+  }
+  const gender = body.birth.gender;
+  if ((MALE.includes(relation) && gender !== "male") || (FEMALE.includes(relation) && gender !== "female")) {
+    return fail(400, { errors: [{ field: "relation", message: "relation_gender_mismatch" }] });
+  }
+  const birth = { zone: "Asia/Ho_Chi_Minh", ...body.birth };
+  if (old?.locked && JSON.stringify(old.birth) !== JSON.stringify(birth)) return fail(409, { reason: "profile_locked" });
+  if (old?.locked && old.relation !== relation) return fail(409, { reason: "relative_locked" });
+  if (!old && list.length >= 2) return fail(409, { reason: "relatives_full" });
+  const r = { id: old?.id ?? randomUUID(), relation, label: body.label, birth, calendar: body.calendar, locked: old?.locked ?? false };
+  if (old) list[list.indexOf(old)] = r;
+  else list.push(r);
+  send(res, old ? 200 : 201, r);
 }
 
 /** username -> { password, account_id } (same signup bonus as identity-svc). */
@@ -270,6 +327,10 @@ export function handle(req, res, body, send) {
     return true;
   }
   const sid = subjectId(who);
+  if (route.includes(" /me/relatives")) {
+    relativesRoute(route, who, body, res, send);
+    return true;
+  }
   switch (route) {
     case "DELETE /sessions/current":
       sessions.delete(token);
@@ -355,7 +416,7 @@ export function handle(req, res, body, send) {
       const acc = [...accounts.values()].find((a) => a.account_id === who.account_id);
       // like ADMIN_USERNAMES of identity-svc: a login name starting "admin." is an admin account
       const admin = typeof who.username === "string" && who.username.startsWith("admin.");
-      send(res, 200, { credits: acc?.credits ?? 0, pass: acc?.pass ?? null, features: [], ...(admin ? { admin: true } : {}) });
+      send(res, 200, { credits: acc?.credits ?? 0, pass: acc?.pass ?? null, features: features(acc?.pass), ...(admin ? { admin: true } : {}) });
       return true;
     }
     case "GET /me/login-methods": {

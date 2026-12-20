@@ -4,7 +4,7 @@ import { sepayAuthHeaders } from "./sepaySim";
 import { site } from "./site";
 
 // Types mirror contracts/openapi/payment-svc.yaml (product codes are payment-svc's catalogue, shared by the sites). Money is a decimal string ("119000.00").
-export type ProductCode = "CREDIT_1" | "CREDIT_5" | "PASS_MONTH" | "PASS_YEAR";
+export type ProductCode = "CREDIT_1" | "CREDIT_5" | "PASS_MONTH" | "PASS_YEAR" | "FAMILY_MONTH" | "FAMILY_YEAR";
 export type Product = { code: ProductCode; amount: string; currency: "VND" | "USD" };
 export type OrderStatus = "PENDING" | "EXPIRED" | "PAID" | "REFUND_REQUESTED" | "REFUNDED";
 export type Order = {

@@ -3,6 +3,7 @@ import {
   isProductCode,
   isRefundable,
   ledgerReasonLabel,
+  PASS_TERMS,
   PRODUCT_ORDER,
   productCopy,
   statusLabel,
@@ -21,11 +22,23 @@ describe("products", () => {
       title: "Thẻ năm",
       hint: "Hỏi không giới hạn trong 365 ngày · bài vận năm (sắp có)",
     });
-    expect(PRODUCT_ORDER).toEqual(["CREDIT_1", "CREDIT_5", "PASS_MONTH", "PASS_YEAR"]);
+    expect(productCopy("FAMILY_MONTH")).toEqual({ title: "Gia đình tháng", hint: "30 ngày · 6 lượt hỏi cho cả nhà (3 lá số)" });
+    expect(productCopy("FAMILY_YEAR")).toEqual({ title: "Gia đình năm", hint: "365 ngày · hỏi không giới hạn cho cả nhà" });
+    expect(PRODUCT_ORDER).toEqual(["CREDIT_1", "CREDIT_5", "PASS_MONTH", "PASS_YEAR", "FAMILY_MONTH", "FAMILY_YEAR"]);
+  });
+
+  it("copies identity-svc's ProductGrant for every pass", () => {
+    expect(PASS_TERMS).toEqual({
+      PASS_MONTH: { days: 30, questions: 2 },
+      PASS_YEAR: { days: 365, questions: null },
+      FAMILY_MONTH: { days: 30, questions: 6 },
+      FAMILY_YEAR: { days: 365, questions: null },
+    });
   });
 
   it("recognises product codes only", () => {
     expect(isProductCode("CREDIT_5")).toBe(true);
+    expect(isProductCode("FAMILY_YEAR")).toBe(true);
     expect(isProductCode("CREDIT_12")).toBe(false);
     expect(isProductCode(null)).toBe(false);
   });
@@ -61,6 +74,7 @@ describe("products", () => {
     expect(isRefundable({ status: "PAID", product_code: "CREDIT_5" })).toBe(true);
     expect(isRefundable({ status: "PAID", product_code: "PASS_MONTH" })).toBe(false);
     expect(isRefundable({ status: "PAID", product_code: "PASS_YEAR" })).toBe(false);
+    expect(isRefundable({ status: "PAID", product_code: "FAMILY_MONTH" })).toBe(false);
     for (const s of ["PENDING", "EXPIRED", "REFUND_REQUESTED", "REFUNDED"] as const) {
       expect(isRefundable({ status: s, product_code: "CREDIT_5" })).toBe(false);
     }
