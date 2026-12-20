@@ -23,7 +23,7 @@ function RelativeItem({ r }: { r: Relative }) {
         </dd>
       </dl>
       <p className="profile-actions">
-        <Link href={`/vi/la-so?nguoi=${r.id}`} className="tag">
+        <Link href={`/vi/la-so?nguoi=${r.id}`} className="tag" aria-label={`Xem lá số của ${r.label}`}>
           Xem lá số
         </Link>
       </p>

@@ -7,13 +7,28 @@ import { draftMatches, loadSubject, subjectSummary, type BirthLike } from "@/lib
 /**
  * "Người xem": who this chart is for. Everything but the name comes from the saved profile; the
  * name is read from this browser only (lib/subject) and shown when the stored draft is this person.
+ * A saved relative passes `name` (their Tên gọi), which wins over the browser draft.
  */
-export function SubjectCard({ birth, hour, editable, compact = false }: { birth: BirthLike; hour: string; editable: boolean; compact?: boolean }) {
-  const [name, setName] = useState("");
+export function SubjectCard({
+  birth,
+  hour,
+  editable,
+  compact = false,
+  name: fixedName,
+}: {
+  birth: BirthLike;
+  hour: string;
+  editable: boolean;
+  compact?: boolean;
+  name?: string;
+}) {
+  const [draftName, setName] = useState("");
   useEffect(() => {
+    if (fixedName !== undefined) return;
     const d = loadSubject();
     if (d && draftMatches(d, birth)) setName(d.name);
-  }, [birth]);
+  }, [birth, fixedName]);
+  const name = fixedName ?? draftName;
   const s = subjectSummary({ name, birth, hour });
   return (
     <section className={`subject${compact ? " subject-compact" : ""}`} aria-label="Người xem">

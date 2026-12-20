@@ -262,7 +262,7 @@ export function DeleteRelative({ relative }: { relative: Relative }) {
   const uid = useId();
   return (
     <>
-      <button type="button" className="link-button" onClick={() => dialog.current?.showModal()}>
+      <button type="button" className="link-button" aria-label={`Xóa ${relative.label}`} onClick={() => dialog.current?.showModal()}>
         Xóa
       </button>
       <dialog ref={dialog} className="confirm-dialog" aria-labelledby={`${uid}-title`}>

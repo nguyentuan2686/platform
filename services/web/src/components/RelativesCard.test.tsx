@@ -38,9 +38,9 @@ describe("RelativesCard", () => {
     const c = within(card("Bé Bin"));
     expect(c.getByText("Con trai", { selector: "dd" })).toBeTruthy();
     expect(c.getByText("09/03/2015 lúc 07:05 (dương lịch)")).toBeTruthy();
-    expect(c.getByRole("link", { name: "Xem lá số" }).getAttribute("href")).toBe("/vi/la-so?nguoi=6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f");
+    expect(c.getByRole("link", { name: "Xem lá số của Bé Bin" }).getAttribute("href")).toBe("/vi/la-so?nguoi=6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f");
     expect(c.getByText("Sửa thông tin")).toBeTruthy();
-    expect(c.getByRole("button", { name: "Xóa" })).toBeTruthy();
+    expect(c.getByRole("button", { name: "Xóa Bé Bin" })).toBeTruthy();
     expect(c.queryByText(/Đã khóa/)).toBeNull();
     expect(screen.getByText("Thêm người thân")).toBeTruthy();
   });
@@ -52,10 +52,12 @@ describe("RelativesCard", () => {
     expect(c.getByText(/^Đã khóa sau câu hỏi đầu tiên/)).toBeTruthy();
     expect(c.getByText("Đổi tên gọi")).toBeTruthy();
     expect(c.queryByText("Sửa thông tin")).toBeNull();
-    expect(c.queryByRole("button", { name: "Xóa" })).toBeNull();
+    expect(c.queryByRole("button", { name: /^Xóa/ })).toBeNull();
     expect(c.queryByLabelText("Quan hệ")).toBeNull();
     expect(c.getByLabelText("Tên gọi")).toBeTruthy();
-    expect(c.getByRole("link", { name: "Xem lá số" })).toBeTruthy();
+    expect(c.getByRole("link", { name: "Xem lá số của Mẹ" })).toBeTruthy();
+    // two cards: every action names its person (one "Xem lá số" per card)
+    expect(screen.getAllByRole("link", { name: /^Xem lá số của / }).map((a) => a.getAttribute("aria-label"))).toEqual(["Xem lá số của Bé Bin", "Xem lá số của Mẹ"]);
   });
 
   it("says when the list could not load, and when a locked relative could not be deleted", () => {
