@@ -13,6 +13,7 @@ import dev.platform.reading.core.application.qa.QaStore;
 import dev.platform.reading.core.application.qa.QaTextCipherPort;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
+import dev.platform.reading.tuvi.application.folk.FolkTexts;
 import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import java.time.Clock;
 import java.util.List;
@@ -93,7 +94,40 @@ public class QaService {
       QaSettings settings,
       QaMetricsPort metrics,
       QaCapturePort capture) {
-    var site = new TuviQaPlugin(identity, charts, knowledge, frames, clock, metrics);
+    this(
+        identity,
+        charts,
+        knowledge,
+        gateway,
+        repo,
+        store,
+        cache,
+        cipher,
+        frames,
+        clock,
+        settings,
+        metrics,
+        capture,
+        new FolkTexts(knowledge));
+  }
+
+  /** {@code folk}: wording and gate of the folk age omens (age omens Task 5). */
+  public QaService(
+      IdentityPort identity,
+      ChartPort charts,
+      KnowledgePort knowledge,
+      LlmGateway gateway,
+      QaRepositoryPort repo,
+      QaStore store,
+      QaAnswerCachePort cache,
+      QaTextCipherPort cipher,
+      QaFrames frames,
+      Clock clock,
+      QaSettings settings,
+      QaMetricsPort metrics,
+      QaCapturePort capture,
+      FolkTexts folk) {
+    var site = new TuviQaPlugin(identity, charts, knowledge, frames, clock, metrics, folk);
     this.pipeline =
         new QaPipeline<>(
             identity, site, gateway, repo, store, cache, cipher, clock, settings, metrics, capture);

@@ -35,3 +35,37 @@ reading-tuvi computes some conclusions in code instead of reading them from a re
   a heavy hạn closes with `tuvi:frame=lifestage_<topic>_vuot_han`, original copy.
 - Main stars by life stage (`MainStarStages`, spec §13): each row cites the approved
   `tuvi:star=<S>:palace=<P>[:brightness=<B>]` record whose wording states the timing.
+
+## Folk age omens (dân gian)
+
+`folk.vi.jsonl`: 36 records, original copy of this project (`source_ref` `original:folk`,
+`topic` `van-han`), never quoted from a book or website. They word the folk age omens that
+reading-tuvi computes in `domain/folk` (`FolkAgeOmens`, spec
+`docs/superpowers/specs/2026-12-20-age-omens-design.md`); they are not tử vi doctrine, and each line
+says "theo cách xem tuổi dân gian".
+
+Keys (built by `KeyCatalog.folk()` from the `domain/folk` enums):
+`tuvi:folk=Intro`, `tuvi:folk=TamTai:pos=Dau|Giua|Cuoi`, `tuvi:folk=ThaiTue:rel=Truc|Xung|Hinh|Hai|Pha`,
+`tuvi:folk=Sao:name=<CuuDieu>` (9), `tuvi:folk=Han:name=<BatHan>` (8),
+`tuvi:folk=KimLau:kind=Than|The|Tu|LucSuc`, `tuvi:folk=HoangOc:cung=<HoangOc>` (6).
+
+Gate: the folk part (the `HẠN THEO TUỔI (DÂN GIAN)` prompt line, `folk` of `GET /tuvi/year/{year}`,
+the web block) is on only while `tuvi:folk=Intro` is `approved` (`FolkTexts.enabled()`). The file
+ships as `draft`. The owner approves it by reading every line and switching the whole file to
+`approved` in one small PR; `KnowledgeFilesTest` requires one status for the whole file, so the gate
+never opens over a half-reviewed file. To switch it off again, set the whole file back to `draft`. The
+book's lưu Thái Tuế ring (`doctrine/luu-thaitue.vi.jsonl`) is not behind this gate.
+
+Sources and variants (for the owner to check):
+- Cửu Diệu: checked against the 2027 table of xemlicham.com/sao-han/2027 for people born 1992–2000;
+  all 9 positions match for men and women. The name "Vân Hớn" (some write "Vân Hán"). Nothing under
+  tuổi mụ 10, because the table starts at 10.
+- Bát hạn: checked against the age table of hoatieu.vn ("Bảng tính sao hạn"). Men and women born
+  1971, year 2026, tuổi mụ 56, get Ngũ Mộ; matches ngaydep.com. Nothing under tuổi mụ 11, because the
+  table starts at 11. Some books put tuổi 10 at Huỳnh Tuyền (men); not used.
+- Hoang Ốc: counted as in the common articles (wiki.batdongsan.com.vn, hoatieu.vn). Examples in those
+  sources: 45 falls on Tam Địa Sát, 33 on Lục Hoang Ốc. Nothing under tuổi mụ 10.
+- Kim Lâu: by custom a wedding looks at the bride's age and building a house at the head of the
+  household's. The system only has the asker's chart, so it computes it for the asker, and the prompt
+  line says "theo tuổi của con".
+- Tự hình: not counted separately (Thìn, Ngọ, Dậu, Hợi meeting themselves is already the năm tuổi).

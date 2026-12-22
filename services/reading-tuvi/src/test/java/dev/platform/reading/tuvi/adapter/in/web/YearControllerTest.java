@@ -16,6 +16,7 @@ import dev.platform.reading.tuvi.domain.qa.QaTopic;
 import dev.platform.reading.tuvi.domain.qa.YearlyVerdict;
 import dev.platform.starter.web.PlatformWebAutoConfiguration;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -55,26 +56,124 @@ class YearControllerTest {
             QaTopic.TinhDuyen, QaTopic.SuNghiep, QaTopic.TaiLoc, QaTopic.SucKhoe, QaTopic.GiaDao)) {
       areas.add(new YearOverviewService.Area(t, YearlyVerdict.Level.THUAN, "Thuận.", List.of()));
     }
-    return new YearOverviewService.Overview(2027, "Đinh Mùi", "Thiên Di", areas);
+    return new YearOverviewService.Overview(
+        2027, "Đinh Mùi", Optional.of(2026), "Thiên Di", areas, RING, Optional.empty());
+  }
+
+  static final List<YearOverviewService.LuuStar> RING =
+      List.of(
+          new YearOverviewService.LuuStar(
+              "ThaiTue", "lưu Thái Tuế", "Tài Bạch", Optional.of("Lưu Thái Tuế đến cung này.")),
+          new YearOverviewService.LuuStar("TangMon", "lưu Tang Môn", "Thiên Di", Optional.empty()),
+          new YearOverviewService.LuuStar(
+              "BachHo", "lưu Bạch Hổ", "Phúc Đức", Optional.of("Bạch Hổ.")),
+          new YearOverviewService.LuuStar(
+              "DieuKhach", "lưu Điếu Khách", "Quan Lộc", Optional.of("Điếu Khách.")));
+
+  private static YearOverviewService.Overview withFolk() {
+    YearOverviewService.Overview o = overview();
+    return new YearOverviewService.Overview(
+        o.year(),
+        o.canChi(),
+        Optional.of(2027),
+        o.flowPalace(),
+        o.areas(),
+        o.thaiTue(),
+        Optional.of(
+            new YearOverviewService.Folk(
+                "Theo cách xem tuổi dân gian.",
+                List.of(
+                    new YearOverviewService.FolkItem(
+                        YearOverviewService.FolkKind.THAI_TUE, "Phạm Thái Tuế: hình, phá", "A. B."),
+                    new YearOverviewService.FolkItem(
+                        YearOverviewService.FolkKind.TAM_TAI, "Tam Tai năm đầu", "C."),
+                    new YearOverviewService.FolkItem(
+                        YearOverviewService.FolkKind.SAO, "Sao chiếu mệnh: Kế Đô", "D."),
+                    new YearOverviewService.FolkItem(
+                        YearOverviewService.FolkKind.HAN, "Hạn: Địa Võng", "E.")))));
+  }
+
+  private JsonNode okJson(String y) throws Exception {
+    String body =
+        mvc.perform(year(y))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    return JsonMapper.shared().readTree(body);
   }
 
   @Test
   void the_overview_matches_the_spec_schema() throws Exception {
     when(service.overview("sess-1", 2027)).thenReturn(overview());
 
-    String body =
-        mvc.perform(year("2027"))
-            .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-    JsonNode json = JsonMapper.shared().readTree(body);
+    JsonNode json = okJson("2027");
 
     assertThat(ContractSupport.componentSchema("YearOverview").validate(json)).isEmpty();
     assertThat(json.get("can_chi").asString()).isEqualTo("Đinh Mùi");
+    // asked before Tết: the parts are read for the lunar year before
+    assertThat(json.get("lunar_year").asInt()).isEqualTo(2026);
+    assertThat(json.get("lunar_can_chi").asString()).isEqualTo("Bính Ngọ");
     assertThat(json.get("areas").get(0).get("level").asString()).isEqualTo("binh");
     assertThat(json.get("areas").get(0).get("level_vi").asString()).isEqualTo("bình");
     assertThat(json.get("areas").get(1).get("topic").asString()).isEqualTo("TinhDuyen");
+  }
+
+  @Test
+  void the_ring_is_written_and_folk_is_null_while_the_gate_is_closed() throws Exception {
+    when(service.overview("sess-1", 2027)).thenReturn(overview());
+
+    JsonNode json = okJson("2027");
+
+    assertThat(json.has("folk")).isTrue();
+    assertThat(json.get("folk").isNull()).isTrue();
+    JsonNode ring = json.get("thai_tue");
+    assertThat(ring).hasSize(4);
+    assertThat(ring.get(0).get("star").asString()).isEqualTo("ThaiTue");
+    assertThat(ring.get(0).get("name_vi").asString()).isEqualTo("lưu Thái Tuế");
+    assertThat(ring.get(0).get("palace").asString()).isEqualTo("Tài Bạch");
+    assertThat(ring.get(0).get("text").asString()).isEqualTo("Lưu Thái Tuế đến cung này.");
+    // no reading: an explicit null
+    assertThat(ring.get(1).has("text")).isTrue();
+    assertThat(ring.get(1).get("text").isNull()).isTrue();
+  }
+
+  @Test
+  void the_folk_part_matches_the_spec_schema_when_on() throws Exception {
+    when(service.overview("sess-1", 2028)).thenReturn(withFolk());
+
+    JsonNode json = okJson("2028");
+
+    assertThat(ContractSupport.componentSchema("YearOverview").validate(json)).isEmpty();
+    JsonNode folk = json.get("folk");
+    assertThat(folk.get("intro").asString()).isEqualTo("Theo cách xem tuổi dân gian.");
+    assertThat(folk.get("items")).hasSize(4);
+    assertThat(folk.get("items").get(0).get("kind").asString()).isEqualTo("thai_tue");
+    assertThat(folk.get("items").get(1).get("kind").asString()).isEqualTo("tam_tai");
+    assertThat(folk.get("items").get(1).get("label").asString()).isEqualTo("Tam Tai năm đầu");
+    assertThat(folk.get("items").get(3).get("text").asString()).isEqualTo("E.");
+  }
+
+  @Test
+  void an_overview_from_an_older_chart_svc_has_an_empty_ring() throws Exception {
+    YearOverviewService.Overview o = overview();
+    when(service.overview("sess-1", 2027))
+        .thenReturn(
+            new YearOverviewService.Overview(
+                o.year(),
+                o.canChi(),
+                Optional.empty(),
+                o.flowPalace(),
+                o.areas(),
+                List.of(),
+                Optional.empty()));
+
+    JsonNode json = okJson("2027");
+
+    assertThat(ContractSupport.componentSchema("YearOverview").validate(json)).isEmpty();
+    assertThat(json.get("thai_tue")).isEmpty();
+    assertThat(json.has("lunar_year")).isFalse();
+    assertThat(json.has("lunar_can_chi")).isFalse();
   }
 
   @Test

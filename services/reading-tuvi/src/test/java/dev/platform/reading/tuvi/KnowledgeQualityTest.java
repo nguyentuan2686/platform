@@ -2,11 +2,14 @@ package dev.platform.reading.tuvi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.platform.reading.core.domain.qa.SafetyLexicon;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -418,6 +421,53 @@ class KnowledgeQualityTest {
                     + "\"content\":\"Ta mong con bình an.\","
                     + "\"source_ref\":\"ziwei-quanshu:juan2:一 命宫\",\"status\":\"approved\"}");
     assertThat(QualityRules.check(bad)).containsExactly("rule=source_ref key=so:closing");
+  }
+
+  @Test
+  void a_folk_record_must_cite_original_folk() {
+    JsonNode bad =
+        JsonMapper.shared()
+            .readTree(
+                "{\"key\":\"tuvi:folk=Intro\",\"school\":\"iztro-default\",\"lang\":\"vi\","
+                    + "\"topic\":\"van-han\",\"content\":\"Theo cách xem tuổi dân gian, ta mong"
+                    + " con bình an.\",\"source_ref\":\"ziwei-quanshu:juan2:一 命宫\","
+                    + "\"status\":\"draft\"}");
+    assertThat(QualityRules.check(bad)).containsExactly("rule=source_ref key=tuvi:folk=Intro");
+    JsonNode good =
+        JsonMapper.shared()
+            .readTree(bad.toString().replace("ziwei-quanshu:juan2:一 命宫", "original:folk"));
+    assertThat(QualityRules.check(good)).isEmpty();
+  }
+
+  /**
+   * Folk age omens (spec age-omens): original copy cited as {@code original:folk}, each line names
+   * the folk way of reading ages ("dân gian"), never the tử vi book, and carries no fear-selling,
+   * no number (no age, no year) and no book citation; plus every content rule. Each line calls the
+   * reader "con" and is year-neutral (never "năm nay"): a multi-year question puts one line under
+   * each year.
+   */
+  @Test
+  void folk_texts_say_dan_gian_and_pass_the_content_rules() throws IOException {
+    List<JsonNode> records = read(KNOWLEDGE.resolve("folk.vi.jsonl"));
+    assertThat(records).hasSize(36);
+    Pattern address = Pattern.compile("(?<!\\p{L})con(?!\\p{L})");
+    for (JsonNode r : records) {
+      String key = r.get("key").stringValue();
+      String content = r.get("content").stringValue();
+      String canonical =
+          SafetyLexicon.canonicalTones(
+              Normalizer.normalize(content, Normalizer.Form.NFC).toLowerCase(Locale.ROOT));
+      assertThat(canonical).as(key).contains("dân gian").doesNotContain("năm nay");
+      assertThat(address.matcher(canonical).find()).as("con in %s", key).isTrue();
+      assertThat(content).as(key).doesNotContainPattern("\\d");
+      for (Pattern p : SafetyLexicon.FEAR) {
+        assertThat(p.matcher(canonical).find()).as("fear %s in %s", p, key).isFalse();
+      }
+      for (Pattern p : SafetyLexicon.CITATION) {
+        assertThat(p.matcher(canonical).find()).as("citation %s in %s", p, key).isFalse();
+      }
+    }
+    assertThat(QualityRules.checkAll(records)).isEmpty();
   }
 
   @Test

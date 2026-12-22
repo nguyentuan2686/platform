@@ -20,7 +20,7 @@ class PromptBuilderCharacterizationTest {
 
   @Test
   void prompts_keep_their_exact_system_text_and_turns() throws IOException {
-    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(15);
+    assertThat(PromptBuilder.PROMPT_VERSION).isEqualTo(16);
     assertThat(Sentinel.KHONG_DU_TU_LIEU).isEqualTo("KHONG_DU_TU_LIEU");
     assertThat(Sentinel.NGOAI_PHAM_VI).isEqualTo("NGOAI_PHAM_VI");
     snapshot(
@@ -66,7 +66,37 @@ class PromptBuilderCharacterizationTest {
         Map.of(),
         List.of(),
         PromptKind.PAID,
-        new AskedPerson("con_trai", "Minh", "male", 12));
+        new AskedPerson("con_trai", "Minh", "male", 12),
+        List.of());
+    // age omens Task 5: the THÁI TUẾ NĂM and HẠN THEO TUỔI (DÂN GIAN) NĂM lines of an asked year
+    dev.platform.reading.tuvi.domain.FlowLayer y2027 =
+        new dev.platform.reading.tuvi.domain.FlowLayer(
+            "TaiBach",
+            "Wei",
+            "Ding",
+            List.of(),
+            List.of(
+                new dev.platform.reading.tuvi.domain.FlowLayer.FlowStar("ThaiTue", "TaiBach"),
+                new dev.platform.reading.tuvi.domain.FlowLayer.FlowStar("TangMon", "PhuThe"),
+                new dev.platform.reading.tuvi.domain.FlowLayer.FlowStar("BachHo", "QuanLoc"),
+                new dev.platform.reading.tuvi.domain.FlowLayer.FlowStar("DieuKhach", "ThienDi")));
+    snapshot(
+        "folk-year",
+        QaTopic.VanNam,
+        "Năm 2027 tôi có phạm thái tuế, tam tai không?",
+        Map.of(2027, y2027),
+        List.of(),
+        PromptKind.PAID,
+        null,
+        List.of(
+            ThaiTueLines.line(ChartFixture.load(), y2027, 2027).orElseThrow(),
+            FolkLines.line(
+                dev.platform.reading.tuvi.domain.folk.FolkAgeOmens.of(
+                        1994, dev.platform.reading.tuvi.domain.number.Gender.MALE, 2027)
+                    .orElseThrow(),
+                2027,
+                false,
+                false)));
   }
 
   private static void snapshot(
@@ -77,7 +107,7 @@ class PromptBuilderCharacterizationTest {
       List<Turn> history,
       PromptKind kind)
       throws IOException {
-    snapshot(fixture, topic, question, years, history, kind, null);
+    snapshot(fixture, topic, question, years, history, kind, null, List.of());
   }
 
   private static void snapshot(
@@ -87,7 +117,8 @@ class PromptBuilderCharacterizationTest {
       Map<Integer, dev.platform.reading.tuvi.domain.FlowLayer> years,
       List<Turn> history,
       PromptKind kind,
-      AskedPerson person)
+      AskedPerson person,
+      List<String> yearLines)
       throws IOException {
     ThreadSubject subject =
         kind == PromptKind.FOLLOW_UP
@@ -95,12 +126,13 @@ class PromptBuilderCharacterizationTest {
             : ThreadSubject.own(question);
     var context =
         QaContextBuilder.build(
-            ChartFixture.load(),
-            years,
-            topic,
-            QuestionNormalizer.normalize(subject.selection()),
-            TimingIntent.detect(question, 2026),
-            2026);
+                ChartFixture.load(),
+                years,
+                topic,
+                QuestionNormalizer.normalize(subject.selection()),
+                TimingIntent.detect(question, 2026),
+                2026)
+            .withYearLines(yearLines);
     Prompt prompt =
         PromptBuilder.build(
             topic,

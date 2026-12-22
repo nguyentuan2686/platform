@@ -60,6 +60,9 @@ final class QualityRules {
   /** Nạp âm readings are original copy: the source book has only the nạp âm table. */
   private static final String NAPAM_SOURCE = "original:napam";
 
+  /** Folk age omens (dân gian) are original copy: they are not in the tử vi source book. */
+  private static final String FOLK_SOURCE = "original:folk";
+
   private static final Schema SCHEMA = loadSchema();
 
   private QualityRules() {}
@@ -118,7 +121,9 @@ final class QualityRules {
             ? NUMBER_SOURCE.equals(str(r, "source_ref"))
             : key.startsWith("tuvi:napam=")
                 ? NAPAM_SOURCE.equals(str(r, "source_ref"))
-                : refs(str(r, "source_ref")) != null;
+                : key.startsWith("tuvi:folk=")
+                    ? FOLK_SOURCE.equals(str(r, "source_ref"))
+                    : refs(str(r, "source_ref")) != null;
     if (!sourceOk) {
       out.add(v("source_ref", key));
     }

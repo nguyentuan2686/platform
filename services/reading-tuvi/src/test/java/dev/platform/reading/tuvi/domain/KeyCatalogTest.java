@@ -28,6 +28,31 @@ class KeyCatalogTest {
   }
 
   @Test
+  void luu_thai_tue_ring_keys_in_ring_order() {
+    assertThat(KeyCatalog.luuThaiTue())
+        .extracting(KnowledgeKey::value)
+        .containsExactly(
+            "tuvi:luu=ThaiTue", "tuvi:luu=TangMon", "tuvi:luu=BachHo", "tuvi:luu=DieuKhach");
+  }
+
+  @Test
+  void folk_keys_are_the_intro_gate_plus_one_per_omen() {
+    List<KnowledgeKey> folk = KeyCatalog.folk();
+    assertThat(folk).hasSize(36);
+    assertThat(values(folk))
+        .hasSize(36)
+        .contains(
+            "tuvi:folk=Intro",
+            "tuvi:folk=TamTai:pos=Dau",
+            "tuvi:folk=ThaiTue:rel=Pha",
+            "tuvi:folk=Sao:name=KeDo",
+            "tuvi:folk=Han:name=HuynhTuyen",
+            "tuvi:folk=KimLau:kind=LucSuc",
+            "tuvi:folk=HoangOc:cung=LucHoangOc");
+    assertThat(folk.get(0)).isEqualTo(KnowledgeKey.folkIntro());
+  }
+
+  @Test
   void p1_contains_the_expected_samples() {
     assertThat(values(KeyCatalog.p1()))
         .contains(

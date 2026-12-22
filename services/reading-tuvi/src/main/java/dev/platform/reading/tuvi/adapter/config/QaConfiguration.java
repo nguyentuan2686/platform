@@ -19,6 +19,7 @@ import dev.platform.reading.tuvi.adapter.out.identity.IdentitySvcClient;
 import dev.platform.reading.tuvi.adapter.out.metrics.OtelQaMetrics;
 import dev.platform.reading.tuvi.application.ChartPort;
 import dev.platform.reading.tuvi.application.KnowledgePort;
+import dev.platform.reading.tuvi.application.folk.FolkTexts;
 import dev.platform.reading.tuvi.application.qa.IdentityPort;
 import dev.platform.reading.tuvi.application.qa.QaFrames;
 import dev.platform.reading.tuvi.application.qa.QaService;
@@ -82,6 +83,12 @@ class QaConfiguration {
     return new QaFrames(knowledge);
   }
 
+  /** Folk age omens wording; on only while {@code tuvi:folk=Intro} is approved. */
+  @Bean
+  FolkTexts folkTexts(KnowledgePort knowledge) {
+    return new FolkTexts(knowledge);
+  }
+
   @Bean
   QaStore qaStore(QaRepositoryPort repo) {
     return new QaStore(repo);
@@ -101,6 +108,7 @@ class QaConfiguration {
       Clock clock,
       QaSettings settings,
       QaMetricsPort metrics,
+      FolkTexts folkTexts,
       @Value("${QA_EVAL_CAPTURE_DIR:}") String captureDir,
       @Value("${DEPLOY_ENV:}") String deployEnv) {
     return new QaService(
@@ -116,7 +124,8 @@ class QaConfiguration {
         clock,
         settings,
         metrics,
-        FileQaCapture.fromEnv(captureDir, deployEnv));
+        FileQaCapture.fromEnv(captureDir, deployEnv),
+        folkTexts);
   }
 
   /** OpenTelemetry Q&A counters; an {@link OpenTelemetry} bean wins (tests), else the agent. */

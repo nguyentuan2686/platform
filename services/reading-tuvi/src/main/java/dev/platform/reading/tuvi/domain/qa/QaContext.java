@@ -11,7 +11,9 @@ import java.util.List;
  * facts.get(i)} (the extractive answer groups snippets by palace); empty when not built per palace.
  * {@code askedYears}: the years the question names; the answer must speak to each of them. {@code
  * lifeLine}: the topic's computed verdict over tuổi trẻ, trung niên and về già in approved words
- * ({@link TrajectoryTemplate}), for a question that names no year; empty when there is none.
+ * ({@link TrajectoryTemplate}), for a question that names no year; empty when there is none. {@code
+ * yearLines}: per year in order, the {@link ThaiTueLines} line and (folk part on) the {@link
+ * FolkLines} line; empty when none.
  */
 public record QaContext(
     List<List<KnowledgeKey>> lookupChains,
@@ -21,12 +23,36 @@ public record QaContext(
     List<String> timing,
     List<List<List<KnowledgeKey>>> palaceChains,
     List<Integer> askedYears,
-    String lifeLine) {
+    String lifeLine,
+    List<String> yearLines) {
 
   public QaContext {
     years = List.copyOf(years);
     askedYears = List.copyOf(askedYears);
     lifeLine = lifeLine == null ? "" : lifeLine.strip();
+    yearLines = yearLines == null ? List.of() : List.copyOf(yearLines);
+  }
+
+  /** Without year lines. */
+  public QaContext(
+      List<List<KnowledgeKey>> lookupChains,
+      List<PalaceFact> facts,
+      List<YearFact> years,
+      int currentYear,
+      List<String> timing,
+      List<List<List<KnowledgeKey>>> palaceChains,
+      List<Integer> askedYears,
+      String lifeLine) {
+    this(
+        lookupChains,
+        facts,
+        years,
+        currentYear,
+        timing,
+        palaceChains,
+        askedYears,
+        lifeLine,
+        List.of());
   }
 
   /** Without a life line. */
@@ -54,6 +80,12 @@ public record QaContext(
   /** The same context with {@code line} as its life line. */
   public QaContext withLifeLine(String line) {
     return new QaContext(
-        lookupChains, facts, years, currentYear, timing, palaceChains, askedYears, line);
+        lookupChains, facts, years, currentYear, timing, palaceChains, askedYears, line, yearLines);
+  }
+
+  /** The same context with {@code lines} as its year lines. */
+  public QaContext withYearLines(List<String> lines) {
+    return new QaContext(
+        lookupChains, facts, years, currentYear, timing, palaceChains, askedYears, lifeLine, lines);
   }
 }
