@@ -31,13 +31,17 @@ jobs:
           persist-credentials: false
       # Java: restore the Maven cache the ci Java jobs fill (same setup-java key), so the buildless extractor finds the
       # dependencies locally instead of downloading them all from Maven Central, which answers 429 under load and
-      # stalled this job for 20 minutes twice (lesson 2026-12-11-codeql-java-extraction-stall).
+      # stalled this job for 20 minutes three times (lesson 2026-12-11-codeql-java-extraction-stall).
       - if: matrix.language == 'java-kotlin'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # The extractor runs mvn with a copy of ~/.m2/settings.xml, not .mvn/settings.xml. Without our repository ids Maven
+      # distrusts the cached files ("cached from a remote repository ID that is unavailable") and asks Central again.
+      - if: matrix.language == 'java-kotlin'
+        run: cp .mvn/settings.xml ~/.m2/settings.xml
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
