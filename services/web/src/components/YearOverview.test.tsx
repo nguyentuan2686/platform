@@ -43,6 +43,43 @@ describe("YearOverview", () => {
     expect(screen.getByRole("link", { name: "Hỏi thầy sâu hơn về năm 2027" }).getAttribute("href")).toBe(YEAR_ASK);
   });
 
+  const RING = [
+    { star: "ThaiTue", name_vi: "lưu Thái Tuế", palace: "Tài Bạch", text: "Tiền bạc cần giữ." },
+    { star: "TangMon", name_vi: "lưu Tang Môn", palace: "Phu Thê", text: null },
+  ];
+  const FOLK = { intro: "Đây là cách xem tuổi dân gian.", items: [{ kind: "sao", label: "Sao chiếu mệnh: Kế Đô", text: "Giữ hòa khí." }] };
+  const NOTE = "Theo cách xem tuổi dân gian, không thuộc Tử Vi Đẩu Số.";
+  const show = async (extra: object) => {
+    fetchMock.mockImplementationOnce(async () => Response.json({ ...OVERVIEW, ...extra }));
+    render(<YearOverview year={2027}>{grid}</YearOverview>);
+    await screen.findByRole("heading", { name: /^Năm 2027/ });
+  };
+
+  it("shows the Thái Tuế ring and the folk omens, named after the lunar year", async () => {
+    await show({ lunar_year: 2027, lunar_can_chi: "Đinh Mùi", thai_tue: RING, folk: FOLK });
+    expect(screen.getByRole("heading", { name: "Thái Tuế năm Đinh Mùi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Lưu Thái Tuế ở cung Tài Bạch" })).toBeTruthy();
+    expect(screen.getByText("Tiền bạc cần giữ.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Lưu Tang Môn ở cung Phu Thê" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Hạn theo tuổi năm Đinh Mùi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sao chiếu mệnh: Kế Đô" })).toBeTruthy();
+    expect(screen.getByText(NOTE)).toBeTruthy();
+    expect(screen.queryByText(/Chưa tới Tết/)).toBeNull();
+  });
+
+  it("before Tết names the lunar year the page still reads", async () => {
+    await show({ lunar_year: 2026, lunar_can_chi: "Bính Ngọ", thai_tue: RING, folk: null });
+    expect(screen.getByText(/Chưa tới Tết nên thầy vẫn xem theo năm Bính Ngọ\. Sau Tết.*Đinh Mùi/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Thái Tuế năm Bính Ngọ" })).toBeTruthy();
+  });
+
+  it("hides the folk part while it is off and the ring when there is none", async () => {
+    await show({ thai_tue: [], folk: null });
+    expect(screen.queryByText(/Thái Tuế năm/)).toBeNull();
+    expect(screen.queryByText(/Hạn theo tuổi/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
   it.each([
     ["no chart or no session", () => new Response(null, { status: 204 })],
     ["a service failure", () => Response.json({ reason: "unavailable" }, { status: 503 })],
