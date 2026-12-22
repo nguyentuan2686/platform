@@ -41,6 +41,22 @@ const YEAR_AREAS = [
 const yearOverview = (year) => ({
   year,
   can_chi: "Đinh Mùi",
+  lunar_year: year,
+  lunar_can_chi: "Đinh Mùi",
+  thai_tue: [
+    { star: "ThaiTue", name_vi: "lưu Thái Tuế", palace: "Tài Bạch", text: "Năm này chuyện tiền bạc dễ có đổi thay, con nên tính kỹ." },
+    { star: "TangMon", name_vi: "lưu Tang Môn", palace: "Phu Thê", text: "Con dành thêm thời gian cho người bạn đời." },
+    { star: "BachHo", name_vi: "lưu Bạch Hổ", palace: "Quan Lộc", text: "Việc làm cần cẩn trọng giấy tờ." },
+    { star: "DieuKhach", name_vi: "lưu Điếu Khách", palace: "Thiên Di", text: null },
+  ],
+  folk: {
+    intro: "Những điều dưới đây là cách xem tuổi dân gian, con nghe để biết mà cẩn trọng.",
+    items: [
+      { kind: "thai_tue", label: "Phạm Thái Tuế: hình, phá", text: "Con giữ lời nói chừng mực." },
+      { kind: "sao", label: "Sao chiếu mệnh: Kế Đô", text: "Con giữ hòa khí trong nhà." },
+      { kind: "han", label: "Hạn: Địa Võng", text: "Con chọn bạn mà chơi." },
+    ],
+  },
   flow_palace: "Thiên Di",
   areas: YEAR_AREAS.map(([topic, level, level_vi, summary]) => ({
     topic,

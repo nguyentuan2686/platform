@@ -31,6 +31,8 @@ export function YearOverview({ year, children }: { year: number; children: React
   }, [year]);
 
   if (!overview) return <>{children}</>;
+  const lunarName = overview.lunar_can_chi || String(overview.year);
+  const beforeTet = overview.lunar_year !== null && overview.lunar_year < overview.year;
   return (
     <section className="year-own" aria-label={`Năm ${overview.year} của con`}>
       <h2>
@@ -40,6 +42,11 @@ export function YearOverview({ year, children }: { year: number; children: React
       {overview.flow_palace && (
         <p>
           Năm {overview.year}, lưu niên của con đi vào cung {overview.flow_palace}.
+        </p>
+      )}
+      {beforeTet && (
+        <p className="fine">
+          Chưa tới Tết nên thầy vẫn xem theo năm {lunarName}. Sau Tết, trang này chuyển sang năm {overview.can_chi}.
         </p>
       )}
       <ul className="year-areas">
@@ -57,6 +64,36 @@ export function YearOverview({ year, children }: { year: number; children: React
           </li>
         ))}
       </ul>
+      {overview.thai_tue.length > 0 && (
+        <section className="year-part" aria-label={`Thái Tuế năm ${lunarName}`}>
+          <h3>Thái Tuế năm {lunarName}</h3>
+          <ul className="year-areas">
+            {overview.thai_tue.map((s) => (
+              <li key={s.star} className="year-area">
+                <h4>
+                  {upperFirst(s.name_vi)} ở cung {s.palace}
+                </h4>
+                {s.text && <p>{s.text}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {overview.folk && (
+        <section className="year-part" aria-label={`Hạn theo tuổi năm ${lunarName}`}>
+          <h3>Hạn theo tuổi năm {lunarName}</h3>
+          {overview.folk.intro && <p>{overview.folk.intro}</p>}
+          <ul className="year-areas">
+            {overview.folk.items.map((i) => (
+              <li key={i.kind} className="year-area">
+                <h4>{i.label}</h4>
+                <p>{i.text}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="fine">Theo cách xem tuổi dân gian, không thuộc Tử Vi Đẩu Số.</p>
+        </section>
+      )}
       <p className="inline-cta">
         <Link href={YEAR_ASK} className="btn" prefetch={false}>
           Hỏi thầy sâu hơn về năm {overview.year}
@@ -65,3 +102,5 @@ export function YearOverview({ year, children }: { year: number; children: React
     </section>
   );
 }
+
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

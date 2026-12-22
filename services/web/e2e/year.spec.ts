@@ -29,7 +29,12 @@ test("a viewer with a saved chart sees their own 2027 in six areas and can ask m
   await castChart(page);
   await page.goto("/vi/tu-vi-2027");
   await expect(page.getByRole("heading", { name: "Năm 2027 (Đinh Mùi) của con" })).toBeVisible();
-  await expect(page.locator(".year-area")).toHaveCount(6);
+  await expect(page.locator(".year-own > .year-areas > .year-area")).toHaveCount(6);
+  await expect(page.getByRole("heading", { name: "Thái Tuế năm Đinh Mùi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lưu Thái Tuế ở cung Tài Bạch" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hạn theo tuổi năm Đinh Mùi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sao chiếu mệnh: Kế Đô" })).toBeVisible();
+  await expect(page.getByText("Theo cách xem tuổi dân gian, không thuộc Tử Vi Đẩu Số.")).toBeVisible();
   await expect(page.getByRole("heading", { name: /Sự nghiệp: trắc trở/ })).toBeVisible();
   await expect(page.getByText("Vận năm của con ở mức bình, năm êm đềm.")).toBeVisible();
   await expect(page.locator(".zodiac-grid")).toHaveCount(0);

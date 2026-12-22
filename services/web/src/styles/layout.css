@@ -332,6 +332,9 @@ main .page-head { margin-top: 0; }
 .yearly .year-areas { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .yearly .year-area { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--metal) 40%, transparent); border-radius: 10px; }
 .yearly .year-area h3 { margin: 0 0 6px; font-size: 16px; }
+.yearly .year-part { margin-top: 20px; }
+.yearly .year-part > h3 { margin: 0 0 6px; }
+.yearly .year-area h4 { margin: 0 0 6px; font-size: 15px; }
 .yearly .year-area p { margin: 0 0 6px; }
 .yearly .year-level { font-weight: 600; }
 .yearly .zodiac-grid strong { line-height: 1.2; }
