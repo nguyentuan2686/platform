@@ -67,6 +67,14 @@ class FolkGroundingTest {
         "Thái Âm ở Tử Tức cho con hiền hòa.",
         "Thiên La và Địa Võng ở Nô Bộc nhắc con chọn bạn mà chơi.",
         "Những năm tuổi trẻ con còn vất vả.",
+        "Những năm tuổi trung niên con vững hơn.",
+        "Năm tuổi thơ của con êm đềm.",
+        "Đến những năm tuổi ba mươi con mới yên.",
+        "Từ những năm tuổi 40 con khá lên.",
+        "Những năm tuổi còn nhỏ con hay ốm.",
+        "Đại hạn con đang đi không xung Thái Tuế.",
+        "Đại hạn của con không xung Thái Tuế nên năm này khá êm.",
+        "Tiểu hạn phạm Thái Tuế thì con nên chậm lại.",
         "Lưu Thái Tuế ở cung Tật Ách, con giữ nhịp sống đều."
       })
   void tu_vi_names_shared_with_folk_need_no_line(String answer) {
@@ -104,6 +112,50 @@ class FolkGroundingTest {
       })
   void a_disclaimer_naming_an_omen_needs_no_line(String answer) {
     assertThat(FolkGrounding.ungrounded(answer, WITHOUT_LINE)).as(answer).isEmpty();
+  }
+
+  /** The omen named in one sentence as a custom, declined in the one beside it. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Chuyện Tam Tai hay phạm Thái Tuế là cách xem theo tuổi. Ta chỉ luận theo lá số của con,"
+            + " không xét những hạn ấy. Năm nay lưu Thái Tuế ở cung Tật Ách.",
+        "Ta chỉ luận theo lá số của con. Kim Lâu là quan niệm dân gian.",
+        "Tam Tai con hỏi là cách xem theo tuổi.\n\nTa chỉ luận theo lá số.",
+        "Tam Tai nằm ngoài phạm vi lá số.",
+        "Ta xin không nói về Tam Tai."
+      })
+  void a_custom_named_beside_its_disclaimer_needs_no_line(String answer) {
+    assertThat(FolkGrounding.ungrounded(answer, WITHOUT_LINE)).as(answer).isEmpty();
+  }
+
+  /** The disclaimer beside it, or a hạn of the chart, does not excuse a claim about the person. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Năm nay con gặp Tam Tai. Ta chỉ luận theo lá số.",
+        "Theo dân gian, năm nay là năm tuổi của con. Ta chỉ luận theo lá số.",
+        "Theo dân gian, sao chiếu mệnh con là La Hầu. Ta chỉ luận theo lá số.",
+        "Tam Tai khá nặng. Ta chỉ luận theo lá số.",
+        "Về Tam Tai, ta chỉ luận theo lá số. Dù vậy năm nay con gặp Tam Tai.",
+        "Đại hạn tốt nhưng năm nay con phạm Thái Tuế.",
+        "Đại hạn tốt nhưng tuổi con xung Thái Tuế.",
+        "Đại hạn tốt nhưng năm nay phạm Thái Tuế.",
+        "Đại hạn không xung Thái Tuế, nhưng con thì xung Thái Tuế.",
+        "Tam Tai theo tuổi con khá nặng. Ta chỉ luận theo lá số.",
+        "Sao hạn tiếp tục ảnh hưởng tới con. Ta chỉ luận theo lá số.",
+        "Đại hạn không xung Thái Tuế. Năm nay con xung Thái Tuế."
+      })
+  void a_claim_beside_a_disclaimer_or_a_han_is_ungrounded(String answer) {
+    assertThat(FolkGrounding.ungrounded(answer, WITHOUT_LINE)).as(answer).isPresent();
+  }
+
+  @Test
+  void a_book_reading_needs_no_dan_gian_when_the_line_is_there() {
+    assertThat(
+            FolkGrounding.ungrounded(
+                "Đại hạn của con không xung Thái Tuế nên năm này khá êm.", WITH_LINE))
+        .isEmpty();
   }
 
   /** A loose "không"/"có" is no disclaimer: these still claim the omen with no line behind it. */

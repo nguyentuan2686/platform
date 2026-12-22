@@ -95,6 +95,7 @@ class PromptBuilderCharacterizationTest {
                         1994, dev.platform.reading.tuvi.domain.number.Gender.MALE, 2027)
                     .orElseThrow(),
                 2027,
+                false,
                 false)));
   }
 

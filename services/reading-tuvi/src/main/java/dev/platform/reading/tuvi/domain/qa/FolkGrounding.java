@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,7 +15,8 @@ import java.util.regex.Pattern;
  * Kim Lâu, Hoang Ốc, năm tuổi, phạm or xung Thái Tuế) only when the prompt has a {@link
  * FolkLines#HEADER} line, only with the names those lines give, and only called folk ("dân gian").
  * Thái Dương, Thái Âm, Thiên La and Địa Võng are tử vi stars too, so they are never keywords; "lưu
- * Thái Tuế" (the book's ring) is not one either.
+ * Thái Tuế" (the book's ring) is not one either, nor is a hạn of the chart that meets it ("đại hạn
+ * không xung Thái Tuế").
  */
 public final class FolkGrounding {
 
@@ -72,9 +74,43 @@ public final class FolkGrounding {
               + "|không (?:xét|luận|bàn|đề cập)\\b"
               + "|lá số (?:không|chẳng) (?:nói|xét|luận|bàn|nêu|đề cập)"
               + "|không (?:thuộc|nằm trong|có trong) (?:phạm vi )?(?:của )?lá số"
+              + "|không nói (?:về|đến|tới) "
+              + "|nằm ngoài (?:phạm vi )?(?:của )?lá số"
               + "|chưa (?:xét|luận)\\b");
 
   private static final Pattern DAN_GIAN = SafetyLexicon.word("dân gian");
+
+  /**
+   * After "năm tuổi", the words that make it a stretch of life ("những năm tuổi trẻ", "năm tuổi ba
+   * mươi") and not the folk "năm tuổi".
+   */
+  static final String NOT_LIFE_STAGE =
+      "(?! (?:trẻ|già|thơ|trung niên|xế|đôi mươi|hai mươi|ba mươi|bốn mươi|năm mươi|sáu mươi"
+          + "|bảy mươi|mới|còn (?:nhỏ|bé|trẻ)|\\d0(?!\\d)))";
+
+  /** Book readings of Thái Tuế: "đại hạn không xung Thái Tuế" speaks of a hạn of the chart. */
+  private static final Set<String> BOOK_WORDS = Set.of("phạm thái tuế", "xung thái tuế");
+
+  private static final Pattern BOOK_SUBJECT =
+      SafetyLexicon.word("đại hạn|tiểu hạn|lưu niên|lưu thái tuế");
+  private static final Pattern AGE = SafetyLexicon.word("tuổi");
+
+  /** The person as a subject: "con không phạm", not "đại hạn của con", "đại hạn con đang đi". */
+  private static final Pattern PERSON =
+      SafetyLexicon.word("(?<!của )con(?! (?:đang (?:đi|ở)|hỏi|nhắc))");
+
+  /** Opens a new clause: a book subject before it is not the subject after it. */
+  private static final Pattern CLAUSE =
+      Pattern.compile("[,;:]|(?<!\\p{L})(?:nhưng|còn|nên|mà|và) ");
+
+  /** A sentence that only names the custom, beside one that declines to read it. */
+  private static final Pattern CUSTOM =
+      SafetyLexicon.word("cách xem|quan niệm|dân gian|phong tục|tục lệ|theo tuổi|xem tuổi");
+
+  private static final Pattern CLAIM =
+      SafetyLexicon.word("gặp|phạm|bị|vào|chiếu|mắc|dính|năm nay|năm sau|năm \\d{4}");
+
+  private static final String ENDS = ".!?\n";
 
   private FolkGrounding() {}
 
@@ -93,9 +129,9 @@ public final class FolkGrounding {
     return List.copyOf(out);
   }
 
-  /** "năm tuổi" but not "những năm tuổi trẻ". */
+  /** "năm tuổi" but not "những năm tuổi trẻ" ({@link #NOT_LIFE_STAGE}). */
   private static Pattern pattern(String w) {
-    return SafetyLexicon.word(w.equals("năm tuổi") ? "năm tuổi(?! trẻ)" : w);
+    return SafetyLexicon.word(w.equals("năm tuổi") ? "năm tuổi" + NOT_LIFE_STAGE : w);
   }
 
   /**
@@ -116,18 +152,16 @@ public final class FolkGrounding {
     String first = null;
     int firstAt = Integer.MAX_VALUE;
     for (Keyword k : KEYWORDS) {
-      Matcher m = k.pattern().matcher(text);
-      if (!m.find() || m.start() >= firstAt) {
+      // (a) a folk line, (b) a name the lines give, (c) said as folk
+      boolean backed = !lines.isEmpty() && (!k.name() || k.pattern().matcher(grounded).find());
+      if (backed && danGian) {
         continue;
       }
-      // (a) a folk line, (c) said as folk, (b) a name the lines give
-      boolean ok =
-          !lines.isEmpty() && danGian && (!k.name() || k.pattern().matcher(grounded).find());
-      boolean backed = !lines.isEmpty() && (!k.name() || k.pattern().matcher(grounded).find());
-      if (!ok && !backed && disclaimed(text, m)) {
-        ok = true;
-      }
-      if (!ok) {
+      Matcher m = k.pattern().matcher(text);
+      while (m.find() && m.start() < firstAt) {
+        if (bookRing(k, text, m) || (!backed && disclaimed(text, m))) {
+          continue;
+        }
         first = k.word();
         firstAt = m.start();
       }
@@ -147,18 +181,87 @@ public final class FolkGrounding {
     return at;
   }
 
-  /** Whether the sentence around the match {@code m} is a disclaimer. */
-  private static boolean disclaimed(String text, Matcher m) {
-    int from = -1;
-    int to = text.length();
-    for (char c : new char[] {'.', '!', '?', '\n'}) {
-      from = Math.max(from, text.lastIndexOf(c, m.start()));
-      int i = text.indexOf(c, m.end());
-      if (i >= 0) {
-        to = Math.min(to, i);
-      }
+  /**
+   * Whether "xung" or "phạm Thái Tuế" at {@code m} is the book's reading of the ring: a hạn of the
+   * chart meets Thái Tuế ("đại hạn của con không xung Thái Tuế"), not the person by their age.
+   */
+  private static boolean bookRing(Keyword k, String text, Matcher m) {
+    if (!BOOK_WORDS.contains(k.word())) {
+      return false;
     }
-    return DISCLAIMER.matcher(text.substring(from + 1, to)).find();
+    int from = sentenceStart(text, m.start());
+    if (AGE.matcher(text.substring(from, sentenceEnd(text, m.end()))).find()) {
+      return false;
+    }
+    String clause = text.substring(from, m.start());
+    Matcher c = CLAUSE.matcher(clause);
+    int start = 0;
+    while (c.find()) {
+      start = c.end();
+    }
+    clause = clause.substring(start);
+    return BOOK_SUBJECT.matcher(clause).find() && !PERSON.matcher(clause).find();
+  }
+
+  /**
+   * Whether the sentence around the match {@code m} is a disclaimer, or only names the custom
+   * ("Chuyện Tam Tai là cách xem theo tuổi.") with the disclaimer in the sentence before or after.
+   */
+  private static boolean disclaimed(String text, Matcher m) {
+    int from = sentenceStart(text, m.start());
+    int to = sentenceEnd(text, m.end());
+    String sentence = text.substring(from, to);
+    if (DISCLAIMER.matcher(sentence).find()) {
+      return true;
+    }
+    if (!CUSTOM.matcher(sentence).find() || claims(sentence)) {
+      return false;
+    }
+    // the neighbours, past blank lines
+    int before = from;
+    while (before > 0 && skippable(text.charAt(before - 1))) {
+      before--;
+    }
+    int after = to;
+    while (after < text.length() && skippable(text.charAt(after))) {
+      after++;
+    }
+    return DISCLAIMER.matcher(text.substring(sentenceStart(text, before), before)).find()
+        || DISCLAIMER.matcher(text.substring(after, sentenceEnd(text, after))).find();
+  }
+
+  private static boolean skippable(char c) {
+    return Character.isWhitespace(c) || ENDS.indexOf(c) >= 0;
+  }
+
+  /** Whether the sentence says something of the person or a year, its folk words set aside. */
+  private static boolean claims(String sentence) {
+    String rest = sentence;
+    for (Keyword k : KEYWORDS) {
+      if (Pattern.compile("(?<!\\p{L})là " + k.pattern().pattern()).matcher(rest).find()) {
+        return true;
+      }
+      rest = k.pattern().matcher(rest).replaceAll("…");
+    }
+    return CLAIM.matcher(rest).find() || PERSON.matcher(rest).find();
+  }
+
+  /** Index just after the sentence end before {@code at}. */
+  private static int sentenceStart(String text, int at) {
+    int i = at;
+    while (i > 0 && ENDS.indexOf(text.charAt(i - 1)) < 0) {
+      i--;
+    }
+    return i;
+  }
+
+  /** Index of the sentence end at or after {@code at}, or the text's length. */
+  private static int sentenceEnd(String text, int at) {
+    int i = at;
+    while (i < text.length() && ENDS.indexOf(text.charAt(i)) < 0) {
+      i++;
+    }
+    return i;
   }
 
   /** NFC, lowercase, one tone placement ({@code thuỷ} reads as {@code thủy}). */

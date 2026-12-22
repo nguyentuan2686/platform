@@ -520,10 +520,11 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     List<YearOmens> omens = yearOmens(chart, timing, birth);
     FolkIntent folkIntent = FolkIntent.detect(sanitized);
     boolean kimLau = person == null && (folkIntent.wedding() || folkIntent.house());
+    boolean hoangOc = person == null && folkIntent.house();
     List<String> yearLines = new ArrayList<>();
     for (YearOmens y : omens) {
       y.ring().ifPresent(yearLines::add);
-      y.folk().ifPresent(o -> yearLines.add(FolkLines.line(o, y.year(), kimLau)));
+      y.folk().ifPresent(o -> yearLines.add(FolkLines.line(o, y.year(), kimLau, hoangOc)));
     }
     ctx = ctx.withYearLines(yearLines);
     boolean caution = QuestionGuard.financeCaution(subject.selection());
@@ -570,7 +571,8 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
     // topic's own passages: first in a Tình duyên answer they led the model off the topic
     boolean yearFocus = topic == QaTopic.VanNam || folkIntent.direct();
     List<Passage> ring = subject.more() > 0 ? List.<Passage>of() : ringPassages(chart, ctx, omens);
-    List<Passage> folkList = subject.more() > 0 ? List.<Passage>of() : folkPassages(ctx, omens);
+    List<Passage> folkList =
+        subject.more() > 0 ? List.<Passage>of() : folkPassages(ctx, omens, kimLau, hoangOc);
     List<Passage> early = new ArrayList<>();
     if (yearFocus) {
       early.addAll(ring);
@@ -710,12 +712,18 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
   }
 
   /**
-   * At most {@value #MAX_FOLK_SNIPPETS} folk passages in the order Thái Tuế, Tam Tai, sao, hạn
-   * (each kind over the years in order), each labelled with its year; none while the part is off.
+   * At most {@value #MAX_FOLK_SNIPPETS} folk passages in the order Kim Lâu ({@code kimLau}: a
+   * wedding or house question), Hoang Ốc ({@code hoangOc}: a house question), Thái Tuế, Tam Tai,
+   * sao, hạn (each kind over the years in order), each labelled with its year; none while the part
+   * is off.
    */
-  private List<Passage> folkPassages(QaContext ctx, List<YearOmens> omens) {
+  private List<Passage> folkPassages(
+      QaContext ctx, List<YearOmens> omens, boolean kimLau, boolean hoangOc) {
     List<Passage> folkPassages = new ArrayList<>();
-    for (int kind = 0; kind < 4; kind++) {
+    for (int kind = kimLau ? -2 : 0; kind < 4; kind++) {
+      if (kind == -1 && !hoangOc) {
+        continue;
+      }
       for (YearOmens y : omens) {
         if (y.folk().isEmpty()) {
           continue;
@@ -724,6 +732,19 @@ public final class TuviQaPlugin implements QaSitePlugin<TuviQaPlugin.ChartContex
         String label = QaContextBuilder.label(y.year(), ctx.currentYear());
         Optional<Passage> p =
             switch (kind) {
+              case -2 ->
+                  o.kimLau()
+                      .flatMap(
+                          k -> folkPassage(KnowledgeKey.folk(k), label, k.vi(), folk.kimLau(k)));
+              case -1 ->
+                  o.hoangOc()
+                      .flatMap(
+                          h ->
+                              folkPassage(
+                                  KnowledgeKey.folk(h),
+                                  label,
+                                  "Hoang Ốc " + h.vi(),
+                                  folk.hoangOc(h)));
               case 0 ->
                   o.thaiTue().stream()
                       .findFirst()

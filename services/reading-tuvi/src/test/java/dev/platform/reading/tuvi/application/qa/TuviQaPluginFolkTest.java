@@ -30,6 +30,8 @@ import dev.platform.reading.tuvi.domain.KnowledgeKey;
 import dev.platform.reading.tuvi.domain.Palace;
 import dev.platform.reading.tuvi.domain.folk.BatHan;
 import dev.platform.reading.tuvi.domain.folk.CuuDieu;
+import dev.platform.reading.tuvi.domain.folk.HoangOc;
+import dev.platform.reading.tuvi.domain.folk.KimLau;
 import dev.platform.reading.tuvi.domain.folk.TamTai;
 import dev.platform.reading.tuvi.domain.folk.ThaiTueRelation;
 import dev.platform.reading.tuvi.domain.qa.PromptBuilder;
@@ -92,6 +94,12 @@ class TuviQaPluginFolkTest {
     }
     for (BatHan h : BatHan.values()) {
       knowledge.passages.put(KnowledgeKey.folk(h).value(), "DG-HẠN-" + h.key() + ".");
+    }
+    for (KimLau k : KimLau.values()) {
+      knowledge.passages.put(KnowledgeKey.folk(k).value(), "DG-KIM-LÂU-" + k.key() + ".");
+    }
+    for (HoangOc h : HoangOc.values()) {
+      knowledge.passages.put(KnowledgeKey.folk(h).value(), "DG-HOANG-ỐC-" + h.key() + ".");
     }
     qa = service();
   }
@@ -359,6 +367,31 @@ class TuviQaPluginFolkTest {
     assertThat(laSo(user)).isNotEmpty().isEqualTo(laSo(expected));
   }
 
+  /** A follow-up with no year or folk word keeps the folk line its thread started with. */
+  @Test
+  void a_follow_up_of_a_folk_question_keeps_this_years_lines() {
+    UUID id = UUID.randomUUID();
+    Prepared first =
+        qa.prepare(
+            new AskCommand(
+                "acc",
+                id,
+                QaKind.PAID,
+                QaTopic.TinhDuyen,
+                "tôi cưới có phạm kim lâu không",
+                "vi",
+                SubjectChoice.SELF_AUTO_OFF));
+    assertThat(qa.generate((Prepared.Job) first)).isInstanceOf(QaOutcome.Answered.class);
+
+    Prepared next =
+        qa.prepareFollowUp(new FollowUpCommand("acc", id, UUID.randomUUID(), "Vậy tôi nên làm gì"));
+    qa.generate((Prepared.Job) next);
+
+    assertThat(lastUser())
+        .contains("HỘI THOẠI TRƯỚC")
+        .contains("\nHẠN THEO TUỔI (DÂN GIAN) NĂM 2026: tuổi Tuất gặp năm Ngọ:");
+  }
+
   @Test
   void a_question_with_no_folk_word_and_no_year_reads_no_layer() {
     ask(QaTopic.TinhDuyen, "tình duyên của tôi thế nào");
@@ -368,11 +401,44 @@ class TuviQaPluginFolkTest {
   }
 
   @Test
-  void a_wedding_question_on_the_own_chart_adds_kim_lau_and_hoang_oc() {
+  void a_wedding_question_on_the_own_chart_adds_kim_lau_only() {
     ask(QaTopic.TinhDuyen, "năm 2027 tôi cưới có phạm kim lâu không");
 
     assertThat(line(lastUser(), "HẠN THEO TUỔI (DÂN GIAN) NĂM 2027:"))
-        .contains("; Kim Lâu theo tuổi của con: không phạm; Hoang Ốc: Nhất Cát (tốt).");
+        .contains("; Kim Lâu theo tuổi của con: không phạm.")
+        .doesNotContain("Hoang Ốc");
+  }
+
+  /** The omens the question asks about come before the others. */
+  @Test
+  void a_house_question_reads_the_kim_lau_and_hoang_oc_passages_first() {
+    ask(QaTopic.GiaDao, "năm 2028 tôi xây nhà có phạm kim lâu, hoang ốc không");
+
+    String user = lastUser();
+    assertThat(line(user, "HẠN THEO TUỔI (DÂN GIAN) NĂM 2028:"))
+        .contains("; Kim Lâu theo tuổi của con: phạm Kim Lâu Lục Súc; Hoang Ốc: Nhì Nghi (tốt).");
+    // 2028: tuổi mụ 35
+    KimLau k = KimLau.of(35).orElseThrow();
+    HoangOc h = HoangOc.of(35).orElseThrow();
+    int kimLau = user.indexOf("DG-KIM-LÂU-" + k.key());
+    int hoangOc = user.indexOf("DG-HOANG-ỐC-" + h.key());
+    assertThat(kimLau).isPositive().isLessThan(hoangOc);
+    assertThat(count(user, ", theo cách xem tuổi dân gian, ")).isEqualTo(3);
+    assertThat(hoangOc).isLessThan(user.lastIndexOf(", theo cách xem tuổi dân gian, "));
+  }
+
+  @Test
+  void a_wedding_question_reads_kim_lau_but_not_hoang_oc() {
+    ask(QaTopic.TinhDuyen, "năm 2028 tôi cưới có phạm kim lâu không");
+
+    assertThat(lastUser()).contains("DG-KIM-LÂU-").doesNotContain("DG-HOANG-ỐC-");
+  }
+
+  @Test
+  void a_question_on_neither_reads_no_kim_lau_passage() {
+    ask(QaTopic.VanNam, "Vận năm 2028 của tôi thế nào");
+
+    assertThat(lastUser()).contains("DG-").doesNotContain("DG-KIM-LÂU-", "DG-HOANG-ỐC-");
   }
 
   // ------------------------------------------------------------------ the folk grounding filter

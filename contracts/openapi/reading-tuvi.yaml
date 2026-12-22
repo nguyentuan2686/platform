@@ -1174,6 +1174,15 @@ components:
         can_chi:
           type: string
           description: The year's stem and branch, e.g. "Đinh Mùi".
+        lunar_year:
+          type: integer
+          description: >-
+            The lunar year that flow_palace, areas, thai_tue and folk are read for: `year`, or the
+            year before it when this year is asked before Tết. Left out when chart-svc gives a layer
+            of neither year.
+        lunar_can_chi:
+          type: string
+          description: Stem and branch of lunar_year, e.g. "Bính Ngọ". Left out with it.
         flow_palace:
           type: string
           description: The natal palace the year's lưu niên falls in, in Vietnamese.

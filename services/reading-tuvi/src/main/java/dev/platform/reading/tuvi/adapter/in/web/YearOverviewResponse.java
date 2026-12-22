@@ -3,15 +3,20 @@ package dev.platform.reading.tuvi.adapter.in.web;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.platform.reading.tuvi.application.year.YearOverviewService;
+import dev.platform.reading.tuvi.domain.number.NapAm;
 import java.util.List;
 
 /**
  * JSON of {@code GET /tuvi/year/{year}} (schema {@code YearOverview}). {@code folk} is always
- * written, {@code null} while the folk part is off.
+ * written, {@code null} while the folk part is off. {@code lunar_year} and {@code lunar_can_chi}
+ * say which lunar year the parts are read for (before Tết: the previous one); left out when
+ * unknown.
  */
 record YearOverviewResponse(
     int year,
     @JsonProperty("can_chi") String canChi,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("lunar_year") Integer lunarYear,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("lunar_can_chi") String lunarCanChi,
     @JsonProperty("flow_palace") String flowPalace,
     List<Area> areas,
     @JsonProperty("thai_tue") List<LuuStar> thaiTue,
@@ -39,6 +44,8 @@ record YearOverviewResponse(
     return new YearOverviewResponse(
         o.year(),
         o.canChi(),
+        o.lunarYear().orElse(null),
+        o.lunarYear().map(NapAm::canChi).orElse(null),
         o.flowPalace(),
         o.areas().stream()
             .map(

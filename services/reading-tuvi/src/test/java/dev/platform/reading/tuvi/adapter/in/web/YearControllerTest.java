@@ -57,7 +57,7 @@ class YearControllerTest {
       areas.add(new YearOverviewService.Area(t, YearlyVerdict.Level.THUAN, "Thuận.", List.of()));
     }
     return new YearOverviewService.Overview(
-        2027, "Đinh Mùi", "Thiên Di", areas, RING, Optional.empty());
+        2027, "Đinh Mùi", Optional.of(2026), "Thiên Di", areas, RING, Optional.empty());
   }
 
   static final List<YearOverviewService.LuuStar> RING =
@@ -75,6 +75,7 @@ class YearControllerTest {
     return new YearOverviewService.Overview(
         o.year(),
         o.canChi(),
+        Optional.of(2027),
         o.flowPalace(),
         o.areas(),
         o.thaiTue(),
@@ -110,6 +111,9 @@ class YearControllerTest {
 
     assertThat(ContractSupport.componentSchema("YearOverview").validate(json)).isEmpty();
     assertThat(json.get("can_chi").asString()).isEqualTo("Đinh Mùi");
+    // asked before Tết: the parts are read for the lunar year before
+    assertThat(json.get("lunar_year").asInt()).isEqualTo(2026);
+    assertThat(json.get("lunar_can_chi").asString()).isEqualTo("Bính Ngọ");
     assertThat(json.get("areas").get(0).get("level").asString()).isEqualTo("binh");
     assertThat(json.get("areas").get(0).get("level_vi").asString()).isEqualTo("bình");
     assertThat(json.get("areas").get(1).get("topic").asString()).isEqualTo("TinhDuyen");
@@ -156,12 +160,20 @@ class YearControllerTest {
     when(service.overview("sess-1", 2027))
         .thenReturn(
             new YearOverviewService.Overview(
-                o.year(), o.canChi(), o.flowPalace(), o.areas(), List.of(), Optional.empty()));
+                o.year(),
+                o.canChi(),
+                Optional.empty(),
+                o.flowPalace(),
+                o.areas(),
+                List.of(),
+                Optional.empty()));
 
     JsonNode json = okJson("2027");
 
     assertThat(ContractSupport.componentSchema("YearOverview").validate(json)).isEmpty();
     assertThat(json.get("thai_tue")).isEmpty();
+    assertThat(json.has("lunar_year")).isFalse();
+    assertThat(json.has("lunar_can_chi")).isFalse();
   }
 
   @Test

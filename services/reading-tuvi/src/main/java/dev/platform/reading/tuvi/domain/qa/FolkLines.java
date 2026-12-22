@@ -22,9 +22,10 @@ public final class FolkLines {
   /**
    * The line for {@code year} (the asked calendar year). When the year's layer is still the
    * previous lunar year (asked before Tết), the line says which lunar year it is. {@code
-   * withKimLauHoangOc}: a wedding or house question about the asker's own chart.
+   * withKimLau}: a wedding or house question about the asker's own chart; {@code withHoangOc}: a
+   * house question about it.
    */
-  public static String line(FolkAgeOmens o, int year, boolean withKimLauHoangOc) {
+  public static String line(FolkAgeOmens o, int year, boolean withKimLau, boolean withHoangOc) {
     StringBuilder sb = new StringBuilder(HEADER).append(' ').append(year).append(": ");
     sb.append("tuổi ").append(o.birthChi().vi()).append(" gặp năm ").append(o.yearChi().vi());
     if (o.viewLunarYear() != year) {
@@ -42,9 +43,11 @@ public final class FolkLines {
                             + ")"));
     o.sao().ifPresent(s -> sb.append("; sao chiếu mệnh: ").append(s.vi()));
     o.han().ifPresent(h -> sb.append("; hạn: ").append(h.vi()));
-    if (withKimLauHoangOc) {
+    if (withKimLau) {
       sb.append("; Kim Lâu theo tuổi của con: ")
           .append(o.kimLau().map(k -> "phạm " + k.vi()).orElse("không phạm"));
+    }
+    if (withHoangOc) {
       o.hoangOc()
           .ifPresent(
               h -> sb.append("; Hoang Ốc: ").append(h.vi()).append(h.bad() ? " (xấu)" : " (tốt)"));

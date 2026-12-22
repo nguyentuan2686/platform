@@ -263,6 +263,7 @@ class YearOverviewServiceTest {
     // 2027-01-20 is before Tết Đinh Mùi: today's layer is Ngọ, so the viewed year is 2026
     YearOverviewService.Overview o = at("2027-01-20T03:00:00Z", MALE_1994).overview("tok", 2027);
 
+    assertThat(o.lunarYear()).contains(2026);
     // tuổi Tuất gặp năm Ngọ: no relation, no Tam Tai; tuổi mụ 33 nam: Vân Hớn, Thiên La
     assertThat(labels(o)).containsExactly("Sao chiếu mệnh: Vân Hớn", "Hạn: Thiên La");
     assertThat(o.thaiTue().getFirst().palace()).isEqualTo(nameOn(6));
@@ -274,6 +275,8 @@ class YearOverviewServiceTest {
 
     assertThat(o.folk()).isEmpty();
     assertThat(o.thaiTue()).hasSize(4);
+    // the ring is not gated, so neither is the year it stands for
+    assertThat(o.lunarYear()).contains(2028);
   }
 
   @Test
@@ -333,6 +336,7 @@ class YearOverviewServiceTest {
     YearOverviewService.Overview o = s.overview("tok", 2027);
 
     assertThat(o.folk()).isEmpty();
+    assertThat(o.lunarYear()).isEmpty();
     assertThat(o.areas()).hasSize(6);
   }
 

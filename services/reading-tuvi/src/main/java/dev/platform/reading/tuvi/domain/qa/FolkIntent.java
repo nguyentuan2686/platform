@@ -18,12 +18,15 @@ public record FolkIntent(boolean direct, boolean wedding, boolean house) {
   /** "năm tuổi" but not "những năm tuổi trẻ". */
   private static final Pattern DIRECT =
       word(
-          "tam tai|sao hạn|sao chiếu|kim lâu|hoang ốc|năm tuổi(?! trẻ)|phạm thái tuế"
+          "tam tai|sao hạn|sao chiếu|kim lâu|hoang ốc|năm tuổi"
+              + FolkGrounding.NOT_LIFE_STAGE
+              + "|phạm thái tuế"
               + "|xung thái tuế");
 
   private static final Pattern DIRECT_FOLDED =
       word(
-          "tam tai|sao han|sao chieu|kim lau|hoang oc|nam tuoi(?! tre)|pham thai tue"
+          "tam tai|sao han|sao chieu|kim lau|hoang oc|nam tuoi(?! (?:tre|gia|tho|trung nien|xe|doi muoi|hai muoi|ba muoi"
+              + "|bon muoi|nam muoi|sau muoi|bay muoi|\\d{1,2}(?!\\d)))|pham thai tue"
               + "|xung thai tue");
 
   private static final Pattern KIM_LAU = word("kim lâu");

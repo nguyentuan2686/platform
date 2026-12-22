@@ -132,6 +132,8 @@ public class YearOverviewService {
   }
 
   /**
+   * {@code lunarYear}: the lunar year the layer, so every part below, stands for: the year before
+   * {@code year} when asked before Tết, else {@code year}; empty when the layer fits neither.
    * {@code flowPalace}: the natal palace the year's lưu niên falls in, in Vietnamese. {@code
    * thaiTue}: the ring in ring order, empty from an older chart-svc. {@code folk}: empty while the
    * folk part is off.
@@ -139,6 +141,7 @@ public class YearOverviewService {
   public record Overview(
       int year,
       String canChi,
+      Optional<Integer> lunarYear,
       String flowPalace,
       List<Area> areas,
       List<LuuStar> thaiTue,
@@ -168,13 +171,15 @@ public class YearOverviewService {
       YearlyVerdict.Verdict v = YearlyVerdict.of(chart.chart(), topic, year, layer);
       areas.add(new Area(topic, v.level(), summary(topic, v), reasons(v)));
     }
+    Optional<Integer> lunarYear = lunarYear(year, layer);
     return new Overview(
         year,
         NapAm.canChi(year),
+        lunarYear,
         chart.chart().palace(layer.palaceKey()).nameVi(),
         areas,
         thaiTue(chart.chart(), layer),
-        folk.enabled() ? folk(chart.chart(), birth, year, layer) : Optional.empty());
+        folk.enabled() ? lunarYear.flatMap(y -> folk(chart.chart(), birth, y)) : Optional.empty());
   }
 
   /** The ring the layer carries, as the THÁI TUẾ NĂM line reads it; empty without lưu Thái Tuế. */
@@ -194,20 +199,20 @@ public class YearOverviewService {
         .toList();
   }
 
-  /**
-   * The folk omens for the lunar year the layer stands for (before Tết this year is still the
-   * previous one), each item only with its wording.
-   */
-  private Optional<Folk> folk(Chart chart, Birth birth, int year, FlowLayer layer) {
-    int view;
+  /** The lunar year the layer stands for (before Tết this year is still the previous one). */
+  private static Optional<Integer> lunarYear(int year, FlowLayer layer) {
     try {
-      view = FolkAgeOmens.viewLunarYear(year, layer.branch());
+      return Optional.of(FolkAgeOmens.viewLunarYear(year, layer.branch()));
     } catch (IllegalArgumentException e) {
       // a layer whose branch is neither the year's nor the one before breaks the chart-svc
       // contract: no folk part rather than one for a guessed year
-      LOG.warn("year folk skipped year={} reason=layer_branch", year);
+      LOG.warn("year overview without lunar year year={} reason=layer_branch", year);
       return Optional.empty();
     }
+  }
+
+  /** The folk omens for lunar year {@code view}, each item only with its wording. */
+  private Optional<Folk> folk(Chart chart, Birth birth, int view) {
     Gender gender = "female".equals(birth.gender()) ? Gender.FEMALE : Gender.MALE;
     return FolkAgeOmens.of(chart.lunarBirthYear(), gender, view)
         .map(o -> new Folk(folk.intro().strip(), items(o)));
