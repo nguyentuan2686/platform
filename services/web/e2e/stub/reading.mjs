@@ -1,8 +1,9 @@
 // reading-tuvi stub: basic and today readings answer the captured fixtures; the Q&A API (asks and
 // follow-ups as SSE, history list/get/delete, free quota, guest merge) behaves like the service, in
 // memory (server.mjs records every call, see GET /__calls). Questions are scripted by their text:
-// "bệnh" is refused (never charged), "lỗi" is queued (PAID) or busy (FREE), anything else streams
-// three sentences and is done.
+// "bệnh" is refused (never charged), "lỗi" is queued (PAID) or busy (FREE), a relative named as the
+// asker's own ("con trai em", "bố mẹ tôi") with relative_mode auto gets a `choice` or is read on that
+// relative's chart (family pass), anything else streams three sentences and is done.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { bump, series, wave, windowOf } from "./adminData.mjs";
@@ -111,6 +112,7 @@ function summary(r) {
     follow_ups_left: r.follow_ups_left,
     question_preview: preview(r.messages[0].question),
     refused: r.status === "REFUSED",
+    relative: r.relative ?? null,
   };
 }
 
@@ -135,6 +137,74 @@ function outcomeFrames(r) {
   return [meta, ev("queued", { reading_id: r.id, retry_until: r.retry_until, text: QUEUED_TEXT })];
 }
 
+// --- Relatives (contract askQuestion "Whose chart"): by id, auto-detected, or the asker's own. ---
+const CHOICE_TEXT = {
+  need_relative: "Câu này con hỏi về người thân của con. Mỗi người có lá số riêng, con nhập ngày giờ sinh của người ấy, hoặc hỏi theo lá số của chính con.",
+  choose_relative: "Con muốn hỏi về người nào của con? Con chọn đúng người, hoặc hỏi theo lá số của chính con nhé.",
+  need_family_pass: (label) => `Muốn ta luận theo lá số riêng của ${label}, con cần có gói Gia đình. Con cũng có thể hỏi theo lá số của chính con.`,
+};
+/** Relations the stub detects when named as the asker's own ("con trai em", "mẹ tôi"); a group names several. */
+const GROUPS = [[/bố mẹ (tôi|em|mình)/i, ["bo", "me"]]];
+const MENTIONS = [
+  [/con trai (tôi|em|mình)/i, "con_trai"],
+  [/con gái (tôi|em|mình)/i, "con_gai"],
+  [/vợ (tôi|em|mình)/i, "vo"],
+  [/chồng (tôi|em|mình)/i, "chong"],
+  [/mẹ (tôi|em|mình)/i, "me"],
+  [/bố (tôi|em|mình)/i, "bo"],
+];
+const option = (r) => ({ id: r.id, label: r.label });
+
+/** { relative } | { choice } | { problem: [status, reason] } | {} (the asker's own chart). */
+function whose(body, token, q) {
+  const saved = identity.relativesOf(token);
+  if (body.relative_id !== undefined) {
+    if (body.kind === "FREE") return { problem: [409, "free_self_only"] };
+    const r = saved.find((x) => x.id === body.relative_id);
+    if (!r) return { problem: [404, "not_found"] };
+    if (!identity.hasFamily(token)) {
+      return { choice: { kind: "need_family_pass", relation: r.relation, options: [option(r)], text: CHOICE_TEXT.need_family_pass(r.label) } };
+    }
+    return { relative: r };
+  }
+  if (body.relative_mode !== "auto" || body.as_self === true) return {};
+  const group = GROUPS.find(([re]) => re.test(q))?.[1];
+  const named = group ? null : (MENTIONS.find(([re]) => re.test(q))?.[1] ?? null);
+  if (!group && !named) return {};
+  const fits = saved.filter((r) => (group ?? [named]).includes(r.relation));
+  if (fits.length === 0) return { choice: { kind: "need_relative", relation: named, options: [], text: CHOICE_TEXT.need_relative } };
+  if (fits.length > 1 || group) return { choice: { kind: "choose_relative", relation: named, options: fits.map(option), text: CHOICE_TEXT.choose_relative } };
+  const r = fits[0];
+  if (!identity.hasFamily(token) || body.kind === "FREE") {
+    return { choice: { kind: "need_family_pass", relation: r.relation, options: [option(r)], text: CHOICE_TEXT.need_family_pass(r.label) } };
+  }
+  return { relative: r };
+}
+
+/** A PAID question read on a saved relative's chart: the family pass pays (else 409 family_pass_required). */
+async function askRelative(res, send, body, who, token, q, r) {
+  if (!identity.consumeFamily(token, r.id)) {
+    send(res, 409, problem(409, "family_pass_required"), "application/problem+json");
+    return;
+  }
+  const at = new Date().toISOString();
+  const reading = {
+    id: body.reading_id,
+    subject: who.id,
+    kind: "PAID",
+    topic: body.topic,
+    created_at: at,
+    follow_ups_left: 2,
+    notice: null,
+    retry_until: null,
+    status: "ANSWERED",
+    relative: { label: r.label, relation: r.relation },
+    messages: [{ seq: 0, question: q, answer: ANSWER.join(""), created_at: at }],
+  };
+  readings.set(reading.id, reading);
+  await stream(res, outcomeFrames(reading), true);
+}
+
 async function ask(req, res, body, send, who, token) {
   const q = body?.question;
   if (
@@ -157,6 +227,29 @@ async function ask(req, res, body, send, who, token) {
   }
   if (body.kind === "PAID" && who.kind !== "account") {
     send(res, 403, problem(403, "account_required"), "application/problem+json");
+    return;
+  }
+  if (
+    (body.relative_id !== undefined && !UUID.test(String(body.relative_id))) ||
+    (body.relative_mode !== undefined && body.relative_mode !== "auto") ||
+    (body.as_self !== undefined && typeof body.as_self !== "boolean")
+  ) {
+    send(res, 400, problem(400), "application/problem+json");
+    return;
+  }
+  const chosen = whose(body, token, q);
+  if (chosen.problem) {
+    send(res, chosen.problem[0], problem(...chosen.problem), "application/problem+json");
+    return;
+  }
+  if (chosen.choice) {
+    // not answered: nothing stored, charged or counted
+    const meta = ev("meta", { reading_id: body.reading_id, kind: body.kind, topic: body.topic, follow_ups_left: 0 });
+    await stream(res, [meta, ev("choice", chosen.choice)], false);
+    return;
+  }
+  if (chosen.relative) {
+    await askRelative(res, send, body, who, token, q, chosen.relative);
     return;
   }
   if (!identity.hasProfile(who.id)) {

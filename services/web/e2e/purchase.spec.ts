@@ -114,3 +114,18 @@ test("a month pass shows its questions left and end date, pays before credits, a
   await expect(page.getByRole("img", { name: "Ấn son" })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".balance-chip")).toHaveText("Thẻ tháng · còn 1 câu", { timeout: 10_000 });
 });
+
+test("the family passes are on sale after the plain passes; a year family pass reads as the running pass", async ({ page }) => {
+  await login(page, "/vi/mua");
+  const titles = await page.locator("label.pack .pl").allTextContents();
+  expect(titles.slice(-3)).toEqual(["Thẻ năm", "Gia đình tháng", "Gia đình năm"]);
+  await expect(page.locator("label.pack", { hasText: "Gia đình tháng" })).toContainText("30 ngày · 6 lượt hỏi cho cả nhà (3 lá số)");
+  await expect(page.locator("label.pack", { hasText: "Gia đình năm" })).toContainText("365 ngày · hỏi không giới hạn cho cả nhà");
+  await buy(page, /^Gia đình năm/, "699.000đ");
+  await page.getByRole("button", { name: "Giả lập chuyển khoản (môi trường thử)" }).click();
+  await expect(page.getByText(PAID)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator(".balance-chip")).toHaveText("Gia đình năm", { timeout: 10_000 });
+
+  await page.goto("/vi/tai-khoan");
+  await expect(page.locator(".account-pass")).toContainText("Gia đình năm");
+});

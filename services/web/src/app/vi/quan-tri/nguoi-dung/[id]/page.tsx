@@ -6,6 +6,7 @@ import { accountDetail, listAdminOrders, settle, type AccountDetail } from "@/li
 import { logRefusalOrThrow } from "@/lib/degrade";
 import { formatDateTimeVn } from "@/lib/format";
 import { UpstreamProblem } from "@/lib/http";
+import { PASS_NAME } from "@/lib/pass";
 import { ledgerReasonLabel } from "@/lib/products";
 import { topicLabel } from "@/lib/topics";
 import { AdminFrame } from "../../AdminFrame";
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: "Tài khoản · Quản trị", robot
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REASONS = ["signup_bonus", "purchase", "consume", "refund", "reversal"];
-const PASS: Record<string, string> = { MONTH: "Thẻ tháng", YEAR: "Thẻ năm" };
+const PASS: Record<string, string> = PASS_NAME;
 
 async function load(id: string): Promise<AccountDetail | { error: string }> {
   try {

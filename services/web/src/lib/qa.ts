@@ -1,12 +1,26 @@
 import "server-only";
 import { cfg } from "@/lib/config";
 import { baseUrl, callJson, errorFor, networkError, upstreamHeaders } from "@/lib/http";
-import type { Topic } from "@/lib/identity";
+import type { Relation, Topic } from "@/lib/identity";
 
 // Types mirror the /tuvi/qa/** part of contracts/openapi/reading-tuvi.yaml.
 export type QaKind = "PAID" | "FREE";
 export type QaStatus = "PENDING" | "ANSWERED" | "RETRYING" | "REFUND_PENDING" | "REFUNDED" | "REFUSED" | "FAILED";
-export type AskBody = { reading_id: string; kind: QaKind; topic: Topic; question: string; lang: "vi" };
+export type AskBody = {
+  reading_id: string;
+  kind: QaKind;
+  topic: Topic;
+  question: string;
+  lang: "vi";
+  /** One of the caller's saved relatives: read on their chart (PAID, family pass). */
+  relative_id?: string;
+  /** "auto": a relative the question names is detected (else the caller's own chart). */
+  relative_mode?: "auto";
+  /** True: the caller's own chart even when the question names a relative. */
+  as_self?: boolean;
+};
+/** The relative a reading was read for (as at the time of the question); null for the caller's own chart. */
+export type QaRelative = { label: string; relation: Relation };
 export type FollowUpBody = { message_id: string; question: string };
 export type QaReadingSummary = {
   reading_id: string;
@@ -19,6 +33,8 @@ export type QaReadingSummary = {
   question_preview?: string | null;
   /** A refused question (no answer): listed apart in the history (optional; else status REFUSED). */
   refused?: boolean;
+  /** Whose chart: a saved relative's (optional: older services omit it; null = the caller's own). */
+  relative?: QaRelative | null;
 };
 export type QaMessage = {
   seq: number;

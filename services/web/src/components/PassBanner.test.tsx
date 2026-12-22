@@ -35,6 +35,13 @@ describe("PassBanner", () => {
     expect(container.textContent).toMatch(/^Thẻ năm của con còn 1 ngày/);
   });
 
+  it("names a family pass", async () => {
+    const ends = new Date(Date.now() + 3600_000).toISOString();
+    getViewer.mockResolvedValue(account({ kind: "FAMILY_YEAR", ends_at: ends, questions_left: null }));
+    const { container } = render((await PassBanner())!);
+    expect(container.textContent).toMatch(/^Gia đình năm của con còn 1 ngày/);
+  });
+
   it("is absent far from the end, without a pass, for guests and when identity is down", async () => {
     getViewer.mockResolvedValue(account({ kind: "MONTH", ends_at: new Date(Date.now() + 10 * 86400_000).toISOString(), questions_left: 2 }));
     expect(await PassBanner()).toBeNull();

@@ -30,7 +30,7 @@ export default function TermsPage() {
 
       <h2>Mua lượt hỏi và thẻ</h2>
       <ul>
-        <li>Chỉ người đủ 18 tuổi trở lên mới được mua lượt hỏi hoặc thẻ tháng, thẻ năm.</li>
+        <li>Chỉ người đủ 18 tuổi trở lên mới được mua lượt hỏi, thẻ tháng, thẻ năm hoặc gói Gia đình.</li>
         <li>Giá hiển thị bằng đồng Việt Nam và thanh toán bằng chuyển khoản ngân hàng (VietQR).</li>
         <li>Việc hoàn tiền theo Chính sách hoàn tiền.</li>
       </ul>

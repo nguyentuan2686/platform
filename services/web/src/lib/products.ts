@@ -3,16 +3,32 @@ import type { LedgerEntry } from "@/lib/identity";
 import type { Order, OrderStatus, ProductCode, UnmatchedTransaction } from "@/lib/payment";
 
 /** Display order of the packs on /vi/mua. */
-export const PRODUCT_ORDER: readonly ProductCode[] = ["CREDIT_1", "CREDIT_5", "PASS_MONTH", "PASS_YEAR"];
+export const PRODUCT_ORDER: readonly ProductCode[] = ["CREDIT_1", "CREDIT_5", "PASS_MONTH", "PASS_YEAR", "FAMILY_MONTH", "FAMILY_YEAR"];
 
-/** What a pass grants (identity-svc ProductGrant: PASS_MONTH 30 days / 2 questions, PASS_YEAR 365 days / unlimited). */
-export const PASS_TERMS = { PASS_MONTH: { days: 30, questions: 2 }, PASS_YEAR: { days: 365, questions: null } } as const;
+/**
+ * What a pass grants, copied by hand from identity-svc ProductGrant (null questions = unlimited; FAMILY_YEAR
+ * shares YEAR's hidden daily cap). A family pass also pays for questions about the account's saved relatives.
+ */
+export const PASS_TERMS = {
+  PASS_MONTH: { days: 30, questions: 2 },
+  PASS_YEAR: { days: 365, questions: null },
+  FAMILY_MONTH: { days: 30, questions: 6 },
+  FAMILY_YEAR: { days: 365, questions: null },
+} as const;
+
+/** The account plus its saved relatives (identity-svc keeps at most 2). */
+export const FAMILY_CHARTS = 3;
 
 const COPY: Record<ProductCode, { title: string; hint: string }> = {
   CREDIT_1: { title: "1 lượt", hint: "Thử một câu hỏi" },
   CREDIT_5: { title: "5 lượt", hint: "23.800đ mỗi lượt" },
   PASS_MONTH: { title: "Thẻ tháng", hint: `${PASS_TERMS.PASS_MONTH.questions} câu hỏi trong ${PASS_TERMS.PASS_MONTH.days} ngày · xem ngày chi tiết (sắp có)` },
   PASS_YEAR: { title: "Thẻ năm", hint: `Hỏi không giới hạn trong ${PASS_TERMS.PASS_YEAR.days} ngày · bài vận năm (sắp có)` },
+  FAMILY_MONTH: {
+    title: "Gia đình tháng",
+    hint: `${PASS_TERMS.FAMILY_MONTH.days} ngày · ${PASS_TERMS.FAMILY_MONTH.questions} lượt hỏi cho cả nhà (${FAMILY_CHARTS} lá số)`,
+  },
+  FAMILY_YEAR: { title: "Gia đình năm", hint: `${PASS_TERMS.FAMILY_YEAR.days} ngày · hỏi không giới hạn cho cả nhà` },
 };
 
 export function isProductCode(v: unknown): v is ProductCode {

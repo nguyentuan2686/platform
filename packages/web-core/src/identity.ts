@@ -7,11 +7,12 @@ export type GuestSession = { session_token: string; guest_id: string; expires_at
 export type Me =
   | { kind: "guest"; guest_id: string }
   | { kind: "account"; account_id: string; email_masked?: string; display_name?: string; username?: string };
-export type PassKind = "MONTH" | "YEAR";
+export type PassKind = "MONTH" | "YEAR" | "FAMILY_MONTH" | "FAMILY_YEAR";
 export type Entitlements = {
   credits: number;
   pass: { kind: PassKind; ends_at: string; questions_left: number | null } | null;
-  features: ("daily_detail" | "yearly_reading")[];
+  /** `family`: a running family pass (with questions left): questions about a saved relative are paid. */
+  features: ("daily_detail" | "yearly_reading" | "family")[];
   /** Questions are not charged (identity's server config only); optional for older identity responses. */
   admin?: boolean;
 };

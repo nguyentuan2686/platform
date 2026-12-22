@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { degradeOrThrow } from "@/lib/degrade";
 import { formatDateVn } from "@/lib/format";
+import { PASS_NAME } from "@/lib/pass";
 import { renewalNotice } from "@/lib/renewal";
 import { getViewer, type Viewer } from "@/lib/session";
-
-const KIND = { MONTH: "Thẻ tháng", YEAR: "Thẻ năm" } as const;
 
 /** The renewal reminder, 3 days before an account's pass ends (prepaid: nothing renews by itself). */
 export async function PassBanner() {
@@ -20,7 +19,7 @@ export async function PassBanner() {
   if (!n) return null;
   return (
     <p className="pass-note" role="status">
-      {KIND[n.kind]} của con còn {n.daysLeft} ngày (đến {formatDateVn(n.endsAt)}).{" "}
+      {PASS_NAME[n.kind]} của con còn {n.daysLeft} ngày (đến {formatDateVn(n.endsAt)}).{" "}
       <Link href="/vi/mua">Gia hạn</Link>
     </p>
   );

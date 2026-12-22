@@ -207,6 +207,15 @@ a.balance-chip { text-decoration: none; }
 .tag { display: inline-block; padding: 6px 12px; font-size: 13px; font-family: var(--plain); color: var(--metal-soft); background: transparent; border: 1px solid color-mix(in srgb, var(--metal) 55%, transparent); border-radius: 999px; text-decoration: none; cursor: pointer; }
 .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 14px 0 18px; }
 .account-actions form { margin: 0; }
+/* Người thân (RelativesCard): at most two cards, then "Thêm người thân". */
+.relatives { margin: 22px 0 18px; }
+.relatives-h { margin: 0 0 4px; font-family: var(--display); font-size: 20px; color: var(--paper); }
+.relative-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.relative .nm { font-size: 19px; }
+.relative-edit, .relative-add { margin: 12px 0 0; }
+.relative-edit summary, .relative-add summary { cursor: pointer; color: var(--metal-soft); font-size: 14px; }
+.relative-add summary { display: inline-block; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--metal) 55%, transparent); border-radius: 999px; }
+.relative-edit[open] { flex-basis: 100%; }
 .link-button { padding: 0; font: inherit; font-size: 13px; color: #f0a39b; background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .list-item { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid color-mix(in srgb, var(--metal) 18%, transparent); }
 .list-item .t { color: var(--paper); font-size: 14.5px; }
@@ -393,5 +402,14 @@ a.balance-chip { text-decoration: none; }
 .history-refused { margin: 16px 0 0; }
 .history-refused summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .history-refused .history-row { opacity: 0.8; }
+/* Relatives: "Hỏi cho" picker, whose chart an answer is read on, and the server's choice of chart. */
+.qa-subject { margin: 0 0 12px; }
+.qa-read-on { margin: 8px 0 4px; font-family: var(--plain); font-size: 13px; color: var(--metal-soft); }
+.history-row .w { color: var(--metal-soft); font-size: 12px; overflow-wrap: anywhere; }
+.qa-choice { margin: 10px 0 0; }
+.qa-choice > p { margin: 8px 0; font-size: 14px; line-height: 1.6; color: var(--paper); }
+.qa-choice-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.qa-choice-actions .btn { text-decoration: none; }
+.qa-choice-actions .fine { margin: 0; }
 /* Phones: the guide avatar sits above the tab bar; the page ends above both so the last control is never under it (FA6). */
 @media (max-width: 899px) { main:has(.guide) { padding-bottom: calc(40px + 72px); } }
